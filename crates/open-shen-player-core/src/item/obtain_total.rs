@@ -43,10 +43,7 @@ pub(super) fn cut_to_totals(
         let total = total.unwrap_or(0);
         let count = line.count.min(cap.saturating_sub(total));
         if count < line.count {
-            cut.push(ItemCount {
-                item: line.item,
-                count: line.count - count,
-            });
+            cut.push(ItemCount { item: line.item, count: line.count - count });
         }
         if count == 0 {
             continue;
@@ -57,10 +54,7 @@ pub(super) fn cut_to_totals(
             let mut totals = entity.entry::<ObtainTotals>().or_default().into_mut();
             totals.0.insert(line.item, total.saturating_add(count));
         }
-        kept.push(ItemCount {
-            item: line.item,
-            count,
-        });
+        kept.push(ItemCount { item: line.item, count });
     }
 
     (kept, cut)

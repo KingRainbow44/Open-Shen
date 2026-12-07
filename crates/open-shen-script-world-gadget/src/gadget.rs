@@ -209,10 +209,8 @@ fn create_gather(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     gather_id.ok_or_else(|| missing("gather_id"))?;
     let group = cx.group()?;
 
-    let refused = |message: &str| ScriptError::BadArgument {
-        name: "config_id",
-        message: message.into(),
-    };
+    let refused =
+        |message: &str| ScriptError::BadArgument { name: "config_id", message: message.into() };
     if member(cx.world, group, MemberKind::Gadget, config_id).is_some() {
         return Err(refused("already spawned"));
     }
@@ -369,10 +367,7 @@ fn notify_quest_worktop_selection(
     (group_id, config_id): (u32, u32),
 ) -> Result<i64, ScriptError> {
     let Some(uid) = cx.frame.uid else {
-        return Err(ScriptError::BadArgument {
-            name: "context",
-            message: "no uid".into(),
-        });
+        return Err(ScriptError::BadArgument { name: "context", message: "no uid".into() });
     };
     let player = cx
         .world
@@ -531,10 +526,7 @@ fn spawn_script_gadget(
         .iter()
         .find(|gadget| gadget.config_id == config_id)
         .cloned()
-        .ok_or(GroupError::NoSuchConfig {
-            group: held.key.group,
-            config: config_id,
-        })?;
+        .ok_or(GroupError::NoSuchConfig { group: held.key.group, config: config_id })?;
     if let Some((pos, rot)) = place {
         script.pos = pos;
         script.rot = rot;
@@ -621,10 +613,7 @@ pub(crate) fn vector(name: &'static str, table: Option<&Table>) -> Result<Vec3, 
     let table = table.ok_or_else(|| missing(name))?;
     let axis = |axis: &str| -> Result<f32, ScriptError> {
         let value: Option<f32> = table.get(axis).map_err(|error| bad(name, &error))?;
-        value.ok_or_else(|| ScriptError::BadArgument {
-            name,
-            message: format!("no {axis}"),
-        })
+        value.ok_or_else(|| ScriptError::BadArgument { name, message: format!("no {axis}") })
     };
 
     Ok(Vec3::new(axis("x")?, axis("y")?, axis("z")?))
@@ -641,10 +630,7 @@ fn source_gadget(cx: &ScriptCx) -> Result<Entity, ScriptError> {
 }
 
 fn source_refused(error: GadgetError) -> ScriptError {
-    ScriptError::BadArgument {
-        name: "context",
-        message: error.to_string(),
-    }
+    ScriptError::BadArgument { name: "context", message: error.to_string() }
 }
 
 /// Read here, so a bad entry is -1 as official `getTableValueAsVector`, not a Lua error.
@@ -671,10 +657,7 @@ fn no_entity(cx: &ScriptCx, group_id: u32, config_id: u32) -> ScriptError {
     } else {
         GroupId(group_id)
     };
-    ScriptError::NoEntity {
-        group_id,
-        config_id: ConfigId(config_id),
-    }
+    ScriptError::NoEntity { group_id, config_id: ConfigId(config_id) }
 }
 
 fn refused(cx: &ScriptCx, group_id: u32, config_id: u32, error: GadgetError) -> ScriptError {
@@ -686,10 +669,9 @@ fn refused(cx: &ScriptCx, group_id: u32, config_id: u32, error: GadgetError) -> 
         | GadgetError::NotAMonster(_)
         | GadgetError::UnknownRoute(_)
         | GadgetError::FixedRoute(_)
-        | GadgetError::Started(_) => ScriptError::BadArgument {
-            name: "config_id",
-            message: error.to_string(),
-        },
+        | GadgetError::Started(_) => {
+            ScriptError::BadArgument { name: "config_id", message: error.to_string() }
+        }
     }
 }
 
@@ -701,17 +683,11 @@ fn required_config_id(params: &Table) -> Result<u32, ScriptError> {
 }
 
 pub(crate) fn missing(name: &'static str) -> ScriptError {
-    ScriptError::BadArgument {
-        name,
-        message: "missing".into(),
-    }
+    ScriptError::BadArgument { name, message: "missing".into() }
 }
 
 pub(crate) fn bad(name: &'static str, error: &mlua::Error) -> ScriptError {
-    ScriptError::BadArgument {
-        name,
-        message: error.to_string(),
-    }
+    ScriptError::BadArgument { name, message: error.to_string() }
 }
 
 #[cfg(test)]
@@ -1189,10 +1165,7 @@ mod tests {
         let worktop = harness.gadget(own, 2).unwrap();
         let plain = harness.gadget(own, 1).unwrap();
         for source in [eid(&harness, worktop), eid(&harness, plain), None] {
-            let evt = ScriptEvent {
-                source_eid: source,
-                ..ScriptEvent::default()
-            };
+            let evt = ScriptEvent { source_eid: source, ..ScriptEvent::default() };
             harness.raise(own, EventType::LuaNotify, evt);
         }
         assert_eq!(harness.log(), ["0", "0", "-1", "-1", "-1", "-1"]);
@@ -1239,10 +1212,7 @@ mod tests {
              Record(context, ScriptLib.NotifyQuestWorktopSelection(context, 0, 9))",
         );
         let own = harness.load(7);
-        let evt = ScriptEvent {
-            uid: Some(OWNER),
-            ..ScriptEvent::default()
-        };
+        let evt = ScriptEvent { uid: Some(OWNER), ..ScriptEvent::default() };
         harness.raise(own, EventType::LuaNotify, evt);
         assert_eq!(harness.log(), ["0", "-1", "-1"]);
 

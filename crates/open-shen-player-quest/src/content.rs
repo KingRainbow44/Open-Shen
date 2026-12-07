@@ -1065,15 +1065,9 @@ mod tests {
             start_game_minutes: 0,
         };
         let events = [
-            ContentEvent::QuestState {
-                quest: QUEST,
-                state: QuestState::Finished,
-            },
+            ContentEvent::QuestState { quest: QUEST, state: QuestState::Finished },
             ContentEvent::QuestVar { main: MAIN },
-            ContentEvent::ParentQuestState {
-                main: MAIN,
-                state: ParentQuestState::Finished,
-            },
+            ContentEvent::ParentQuestState { main: MAIN, state: ParentQuestState::Finished },
         ];
         let params = [
             vec![],
@@ -1127,13 +1121,8 @@ mod tests {
             Default::default(),
             Default::default(),
         );
-        let finished = ContentEvent::QuestState {
-            quest: QUEST,
-            state: QuestState::Finished,
-        };
-        let var = ContentEvent::QuestVar {
-            main: MainQuestId(700),
-        };
+        let finished = ContentEvent::QuestState { quest: QUEST, state: QuestState::Finished };
+        let var = ContentEvent::QuestVar { main: MainQuestId(700) };
 
         assert_eq!(
             readers(&quests, &finished),
@@ -1362,11 +1351,7 @@ mod tests {
     fn a_quest_var_write_moves_only_its_own_parents_contents() {
         let mut harness = Harness::with_live_quest();
         accept_by_gm(&mut harness, VAR_QUEST);
-        let two = VarWrite {
-            index: 0,
-            value: 2,
-            op: VarOp::Set,
-        };
+        let two = VarWrite { index: 0, value: 2, op: VarOp::Set };
         let var_main = harness.book().quest(VAR_QUEST).unwrap().main;
 
         write_quest_vars(&mut harness.world, harness.player, MAIN, &[two]).unwrap();

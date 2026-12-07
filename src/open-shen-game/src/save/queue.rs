@@ -348,12 +348,7 @@ impl Saver {
         };
         let (event, result) = match settled {
             Settled::Acked(version, outcome) => {
-                let acked = SaveEvent::Acked {
-                    key,
-                    version,
-                    outcome,
-                    after_ack,
-                };
+                let acked = SaveEvent::Acked { key, version, outcome, after_ack };
                 (Some(acked), outcome.label())
             }
             Settled::Foreign { sent, stored } => {
@@ -558,9 +553,7 @@ fn reply_of(result: SaveResult, stored: u32) -> Reply {
     match result {
         SaveResult::WRITTEN => Reply::Written,
         SaveResult::SUPERSEDED => Reply::Superseded,
-        SaveResult::STALE => Reply::Stale {
-            stored: DataVersion(stored),
-        },
+        SaveResult::STALE => Reply::Stale { stored: DataVersion(stored) },
         SaveResult::REJECTED => Reply::Rejected,
         _ => Reply::Transient,
     }
@@ -572,10 +565,7 @@ fn is_permanent(error: &BrokerError) -> bool {
         error,
         BrokerError::PayloadTooLarge { .. }
             | BrokerError::Decode { .. }
-            | BrokerError::Remote {
-                status: FailStatus::BadRequest,
-                ..
-            }
+            | BrokerError::Remote { status: FailStatus::BadRequest, .. }
     )
 }
 

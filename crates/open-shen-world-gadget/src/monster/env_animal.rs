@@ -54,10 +54,7 @@ pub(crate) fn plan(
         .filter(|item| item.count > 0)
         .copied()
         .collect();
-    plan.reward = InteractReward::Items {
-        items,
-        limit: ItemLimit::EnvAnimal,
-    };
+    plan.reward = InteractReward::Items { items, limit: ItemLimit::EnvAnimal };
     plan.effect = InteractEffect::Capture;
     Ok(plan)
 }
@@ -135,14 +132,8 @@ mod tests {
         assert_eq!(planned.effect, InteractEffect::Capture);
         assert_eq!(planned.gadget, lizard);
         assert_eq!(planned.gadget_id, GadgetId(0));
-        let tail = ItemCount {
-            item: LIZARD_TAIL,
-            count: 1,
-        };
-        let expected = InteractReward::Items {
-            items: vec![tail],
-            limit: ItemLimit::EnvAnimal,
-        };
+        let tail = ItemCount { item: LIZARD_TAIL, count: 1 };
+        let expected = InteractReward::Items { items: vec![tail], limit: ItemLimit::EnvAnimal };
         assert_eq!(planned.reward, expected);
         let started = try_catch(&harness, lizard, InteractOp::Start).unwrap();
         assert_eq!(started.effect, InteractEffect::None);
@@ -183,10 +174,7 @@ mod tests {
         interact::apply(&mut harness.world, planned);
         harness.settle();
 
-        let caught = EnvAnimalCaught {
-            uid: OWNER,
-            animal_id: LIZARD.0,
-        };
+        let caught = EnvAnimalCaught { uid: OWNER, animal_id: LIZARD.0 };
         assert_eq!(harness.events::<EnvAnimalCaught>(), [caught]);
     }
 

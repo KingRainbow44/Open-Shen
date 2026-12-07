@@ -79,10 +79,7 @@ pub enum ProfileError {
 
 impl Default for NameLimits {
     fn default() -> Self {
-        Self {
-            max_chars: 14,
-            max_digits: 6,
-        }
+        Self { max_chars: 14, max_digits: 6 }
     }
 }
 
@@ -119,10 +116,7 @@ impl Birthday {
         if day == 0 || day > days {
             return Err(ProfileError::BadBirthday { month, day });
         }
-        Ok(Self {
-            month: month as u8,
-            day: day as u8,
-        })
+        Ok(Self { month: month as u8, day: day as u8 })
     }
 
     pub fn month(self) -> u32 {
@@ -206,10 +200,7 @@ pub fn unlock_name_card(world: &mut World, player: Entity, card: ItemId) {
     send(
         world,
         Recipient::Player(uid),
-        UnlockNameCardNotify {
-            name_card_id: card.0,
-            ..Default::default()
-        },
+        UnlockNameCardNotify { name_card_id: card.0, ..Default::default() },
     );
 }
 
@@ -314,18 +305,12 @@ pub(crate) fn set_text(world: &mut World, player: Entity, kind: AuditKind, text:
         AuditKind::Nickname => send(
             world,
             to,
-            PlayerNicknameNotify {
-                nickname: text.to_owned(),
-                ..Default::default()
-            },
+            PlayerNicknameNotify { nickname: text.to_owned(), ..Default::default() },
         ),
         AuditKind::Signature => send(
             world,
             to,
-            PlayerSignatureNotify {
-                signature: text.to_owned(),
-                ..Default::default()
-            },
+            PlayerSignatureNotify { signature: text.to_owned(), ..Default::default() },
         ),
     }
 }
@@ -543,11 +528,7 @@ fn set_head_image(world: &mut World, player: Entity, avatar_id: AvatarId) -> Res
     let costume_id = crate::avatar::worn_costume(world, avatar);
     let picture = avatar_picture(world, player, avatar_id).unwrap_or_default();
     let mut profile = world.get_mut::<Profile>(player).ok_or(Retcode::FAIL)?;
-    profile.head_image = HeadImage {
-        avatar_id,
-        costume_id,
-        picture,
-    };
+    profile.head_image = HeadImage { avatar_id, costume_id, picture };
     rebuild_shared(world, player);
     let field = ProfileField::HeadImage;
     emit_player(world, player, PlayerEventKind::ProfileChanged { field });
@@ -604,10 +585,7 @@ fn on_get_all_name_cards(
         .get::<Profile>(ctx.player)
         .map(|profile| profile.name_cards.iter().map(|card| card.0).collect())
         .unwrap_or_default();
-    GetAllUnlockNameCardRsp {
-        name_card_list: cards,
-        ..Default::default()
-    }
+    GetAllUnlockNameCardRsp { name_card_list: cards, ..Default::default() }
 }
 
 fn on_get_profile_picture_data(
@@ -665,11 +643,7 @@ mod tests {
     };
 
     fn birthday_message(month: u32, day: u32) -> BirthdayMessage {
-        BirthdayMessage {
-            month,
-            day,
-            ..Default::default()
-        }
+        BirthdayMessage { month, day, ..Default::default() }
     }
 
     #[test]
@@ -792,10 +766,7 @@ mod tests {
 
     fn set_name(harness: &mut Harness, name: &str) -> SetPlayerNameRsp {
         let ctx = harness.ctx();
-        let req = SetPlayerNameReq {
-            nick_name: name.to_owned(),
-            ..Default::default()
-        };
+        let req = SetPlayerNameReq { nick_name: name.to_owned(), ..Default::default() };
         on_set_name(&mut harness.world, &ctx, req)
     }
 
@@ -906,10 +877,7 @@ mod tests {
 
     fn set_head_image(harness: &mut Harness, avatar_id: AvatarId) -> SetPlayerHeadImageRsp {
         let ctx = harness.ctx();
-        let req = SetPlayerHeadImageReq {
-            avatar_id: avatar_id.0,
-            ..Default::default()
-        };
+        let req = SetPlayerHeadImageReq { avatar_id: avatar_id.0, ..Default::default() };
         on_set_head_image(&mut harness.world, &ctx, req)
     }
 
@@ -928,9 +896,7 @@ mod tests {
         let card = &harness.world.get::<PlayerCard>(player).unwrap().0;
         assert_eq!(card.profile_picture.as_ref().unwrap().avatar_id, AETHER.0);
         harness.settle();
-        let changed = PlayerEventKind::ProfileChanged {
-            field: ProfileField::HeadImage,
-        };
+        let changed = PlayerEventKind::ProfileChanged { field: ProfileField::HeadImage };
         assert!(harness.events().contains(&changed));
     }
 
@@ -1055,9 +1021,7 @@ mod tests {
             ITEM_PICTURE.0
         );
         harness.settle();
-        let changed = PlayerEventKind::ProfileChanged {
-            field: ProfileField::HeadImage,
-        };
+        let changed = PlayerEventKind::ProfileChanged { field: ProfileField::HeadImage };
         assert!(harness.events().contains(&changed));
     }
 

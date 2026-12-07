@@ -172,10 +172,8 @@ mod tests {
             new: false,
             by_overflow_transform: false,
         };
-        let kind = PlayerEventKind::ItemsObtained {
-            items: vec![item],
-            reason: ActionReasonType::GM,
-        };
+        let kind =
+            PlayerEventKind::ItemsObtained { items: vec![item], reason: ActionReasonType::GM };
 
         emit_player(&mut harness.world, harness.player, kind);
         harness.settle();
@@ -262,10 +260,7 @@ mod tests {
     }
 
     fn grant_used_items(harness: &mut Harness) {
-        let items = [ItemCount {
-            item: MARKET_QUEST_ITEM,
-            count: 2,
-        }];
+        let items = [ItemCount { item: MARKET_QUEST_ITEM, count: 2 }];
         let reason = ActionReason::new(ActionReasonType::GM);
         item::grant(&mut harness.world, harness.player, &items, reason);
         harness.settle();
@@ -313,10 +308,7 @@ mod tests {
         assert_eq!(decorate(&mut unopened, &decoration(5)), Err(Retcode::FAIL));
 
         let mut harness = opened_with_items();
-        let other_group = BoothDecoration {
-            group_id: GroupId(133_002_150),
-            ..decoration(5)
-        };
+        let other_group = BoothDecoration { group_id: GroupId(133_002_150), ..decoration(5) };
         assert_eq!(decorate(&mut harness, &other_group), Err(Retcode::FAIL));
         let too_many = BoothDecoration {
             used_items: BTreeMap::from([(MARKET_QUEST_ITEM, 3)]),

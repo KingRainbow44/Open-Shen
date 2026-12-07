@@ -204,10 +204,7 @@ pub fn check_upgrade(
     }
 
     let mora = upgrade_mora(mora_exp(&food_relics, &materials), rate);
-    let mora_cost = Cost(vec![ItemCount {
-        item: MORA,
-        count: mora,
-    }]);
+    let mora_cost = Cost(vec![ItemCount { item: MORA, count: mora }]);
     let mora_cost = check_cost(world, player, &mora_cost, reason)?;
 
     Ok(UpgradePlan {
@@ -219,11 +216,7 @@ pub fn check_upgrade(
 
 /// Pays, adds the exp and rolls a sub stat for each `addPropLevels` entry crossed.
 pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
-    let UpgradePlan {
-        relic: entity,
-        exp,
-        cost,
-    } = plan;
+    let UpgradePlan { relic: entity, exp, cost } = plan;
     let Some(before) = world.get::<Reliquary>(entity).cloned() else {
         return Upgraded::default();
     };
@@ -306,10 +299,7 @@ pub fn on_reliquary_upgrade(
     let items: Vec<ItemCount> = req
         .item_param_list
         .iter()
-        .map(|param| ItemCount {
-            item: ItemId(param.item_id),
-            count: param.count,
-        })
+        .map(|param| ItemCount { item: ItemId(param.item_id), count: param.count })
         .collect();
     let target = Guid(req.target_reliquary_guid);
     let mut rsp = ReliquaryUpgradeRsp {
@@ -385,22 +375,14 @@ mod tests {
     #[test]
     fn sixteen_thousand_three_hundred_exp_takes_a_five_star_artifact_from_0_to_4() {
         let applied = apply_exp(&required, &ADD_PROP_LEVELS, 1, 0, 21, 16300);
-        let expected = RelicExp {
-            level: 5,
-            exp: 0,
-            append_rolls: 1,
-        };
+        let expected = RelicExp { level: 5, exp: 0, append_rolls: 1 };
         assert_eq!(applied, expected);
     }
 
     #[test]
     fn exp_stops_at_the_max_level_and_every_crossed_level_rolls() {
         let applied = apply_exp(&required, &ADD_PROP_LEVELS, 1, 0, 21, 400_000);
-        let expected = RelicExp {
-            level: 21,
-            exp: 0,
-            append_rolls: 5,
-        };
+        let expected = RelicExp { level: 21, exp: 0, append_rolls: 5 };
         assert_eq!(applied, expected);
     }
 
@@ -495,10 +477,7 @@ mod tests {
     }
 
     fn powerup(powerup_multiple: u32, weight: u32) -> ReliquaryPowerupRow {
-        ReliquaryPowerupRow {
-            powerup_multiple,
-            weight,
-        }
+        ReliquaryPowerupRow { powerup_multiple, weight }
     }
 
     #[test]

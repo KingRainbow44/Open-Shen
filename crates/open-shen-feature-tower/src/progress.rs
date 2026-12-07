@@ -588,13 +588,7 @@ mod tests {
         assert_eq!(again, Err(Retcode::ALREADY_HAS_TOWER_BUFF));
         assert_eq!(run(&harness).level_buff, Some(LEVEL_BUFF));
         let selected = harness.pushed().selects;
-        assert_eq!(
-            selected,
-            [SelectTowerBuff {
-                uid: UID,
-                buff: LEVEL_BUFF
-            }]
-        );
+        assert_eq!(selected, [SelectTowerBuff { uid: UID, buff: LEVEL_BUFF }]);
     }
 
     #[test]
@@ -793,10 +787,8 @@ mod tests {
     fn the_handlers_answer_with_the_retcodes() {
         let mut harness = Harness::new();
 
-        let select: TowerBuffSelectRsp = harness.request(TowerBuffSelectReq {
-            tower_buff_id: 4,
-            ..TowerBuffSelectReq::default()
-        });
+        let select: TowerBuffSelectRsp = harness
+            .request(TowerBuffSelectReq { tower_buff_id: 4, ..TowerBuffSelectReq::default() });
         let surrender: TowerSurrenderRsp = harness.request(TowerSurrenderReq::default());
 
         assert_eq!(

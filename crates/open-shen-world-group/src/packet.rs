@@ -183,10 +183,7 @@ function action_create(context, evt) Record(context, "create " .. evt.param1) en
 "#;
 
     fn harness() -> (Harness, EntityId) {
-        let setup = Setup {
-            groups: &[(7, AT, GROUP)],
-            ..Setup::default()
-        };
+        let setup = Setup { groups: &[(7, AT, GROUP)], ..Setup::default() };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, AT);

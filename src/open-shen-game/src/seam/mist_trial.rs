@@ -115,10 +115,7 @@ fn lend(world: &mut World, player: Entity, lends: &[MistTrialLend]) {
 fn lend_one(world: &mut World, player: Entity, lend: MistTrialLend) -> Option<Guid> {
     match lend {
         MistTrialLend::Trial(trial_id) => {
-            let lent = TrialAvatar {
-                trial_id,
-                grant: TrialGrant::MistTrial,
-            };
+            let lent = TrialAvatar { trial_id, grant: TrialGrant::MistTrial };
             let held = trial::trial_avatars(world, player)
                 .into_iter()
                 .find(|(_, avatar)| world.get::<TrialAvatar>(*avatar) == Some(&lent));
@@ -384,10 +381,7 @@ mod tests {
             mist_trial_levels: Table::from_rows("levels", vec![level]).unwrap(),
             ..ActivityTables::default()
         });
-        let dungeon = |id| DungeonRow {
-            id,
-            ..DungeonRow::default()
-        };
+        let dungeon = |id| DungeonRow { id, ..DungeonRow::default() };
         pack.set_dungeon(DungeonTables {
             dungeons: Table::from_rows("dungeons", vec![dungeon(DUNGEON), dungeon(OTHER_DUNGEON)])
                 .unwrap(),
@@ -431,19 +425,10 @@ mod tests {
                 .entity_mut(scene)
                 .insert(DungeonScene::new(def, OWNER, None));
         }
-        let in_scene = InScene {
-            scene,
-            id: EntityId::from_raw(0x0400_0001),
-        };
+        let in_scene = InScene { scene, id: EntityId::from_raw(0x0400_0001) };
         let team = world.spawn((TeamEntity { owner: OWNER }, in_scene)).id();
 
-        Fixture {
-            world,
-            registry,
-            react,
-            scene,
-            team,
-        }
+        Fixture { world, registry, react, scene, team }
     }
 
     fn changes(fixture: &mut Fixture) -> Vec<(Guid, Guid)> {
@@ -483,10 +468,7 @@ mod tests {
     fn a_trial_whose_scene_goes_with_its_last_player_still_counts_a_try() {
         let mut fixture = fixture(Some(DUNGEON));
         open_mist_trial(&mut fixture.world);
-        let context = ActivityDungeon::MistTrial {
-            level_id: LEVEL_ID,
-            lends: Vec::new(),
-        };
+        let context = ActivityDungeon::MistTrial { level_id: LEVEL_ID, lends: Vec::new() };
         fixture.world.entity_mut(fixture.scene).insert(context);
         let mut instance = fixture
             .world

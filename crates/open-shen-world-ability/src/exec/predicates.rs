@@ -503,10 +503,7 @@ mod tests {
     }
 
     fn aimed(target: ActionTarget, predicate: ConfigPredicate) -> ConfigPredicate {
-        ConfigPredicate {
-            target,
-            ..predicate
-        }
+        ConfigPredicate { target, ..predicate }
     }
 
     fn is_self(is_self: bool) -> ConfigPredicate {
@@ -890,10 +887,7 @@ mod tests {
         let monster = stage.monster;
         open_shen_world_combat::set_hp_ratio(&mut stage.harness.world, monster, 0.4);
         let ratio = |logic, value| {
-            let params = HpRatioParams {
-                logic,
-                hp_ratio: DynamicFloat::Const(value),
-            };
+            let params = HpRatioParams { logic, hp_ratio: DynamicFloat::Const(value) };
             predicate(
                 PredicateKind::TargetHpRatio,
                 PredicateParams::HpRatio(params),
@@ -1005,10 +999,7 @@ mod tests {
         };
         assert!(!holds(&stage, Some(monster), &[shield(HasShieldType::All)]));
 
-        let state = MixinState::Shield {
-            cur: 0.0,
-            max: 10.0,
-        };
+        let state = MixinState::Shield { cur: 0.0, max: 10.0 };
         set_state(
             &mut stage.harness.world,
             monster,
@@ -1094,10 +1085,7 @@ mod tests {
     fn by_target_layout_area_reads_a_monster_in_the_normal_climate() {
         let stage = stage();
         let area = |climate: &str, area_id| {
-            let params = LayoutAreaParams {
-                climate_type: climate.to_owned(),
-                area_id,
-            };
+            let params = LayoutAreaParams { climate_type: climate.to_owned(), area_id };
             predicate(
                 PredicateKind::TargetLayoutArea,
                 PredicateParams::LayoutArea(params),

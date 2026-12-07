@@ -171,10 +171,7 @@ mod tests {
         let gallery = started(&mut harness);
         let numbers = |pairs: &[(&str, i64)]| {
             let pairs = pairs.iter().map(|(key, value)| ((*key).to_owned(), *value));
-            ScoreUpdate {
-                numbers: pairs.collect(),
-                ..ScoreUpdate::default()
-            }
+            ScoreUpdate { numbers: pairs.collect(), ..ScoreUpdate::default() }
         };
         let finish = ScoreUpdate {
             flags: BTreeMap::from([

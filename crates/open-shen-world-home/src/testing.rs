@@ -191,10 +191,7 @@ fn goods(goods_id: u32, pool_id: u32, weight: u32, buy_limit: u32) -> HomeLimitS
         pool_id,
         weight,
         buy_limit,
-        cost_items: vec![ItemCount {
-            item: ItemId(204),
-            count: 100,
-        }],
+        cost_items: vec![ItemCount { item: ItemId(204), count: 100 }],
         cond: Vec::new(),
     }
 }
@@ -388,14 +385,8 @@ pub(crate) fn tables() -> HomeTables {
         animals: Table::from_rows(
             "animals",
             vec![
-                HomeAnimalRow {
-                    furniture_id: CAT,
-                    monster_id: MonsterId(28220502),
-                },
-                HomeAnimalRow {
-                    furniture_id: FISH,
-                    monster_id: FISH_MONSTER,
-                },
+                HomeAnimalRow { furniture_id: CAT, monster_id: MonsterId(28220502) },
+                HomeAnimalRow { furniture_id: FISH, monster_id: FISH_MONSTER },
             ],
         )
         .unwrap(),
@@ -424,16 +415,8 @@ pub(crate) fn tables() -> HomeTables {
         least_shop: MultiTable::from_rows(
             "least shop",
             vec![
-                HomeLeastShopRow {
-                    level: 1,
-                    pool_id: 1,
-                    count: 2,
-                },
-                HomeLeastShopRow {
-                    level: 1,
-                    pool_id: 2,
-                    count: 1,
-                },
+                HomeLeastShopRow { level: 1, pool_id: 1, count: 2 },
+                HomeLeastShopRow { level: 1, pool_id: 2, count: 1 },
             ],
         ),
         default_saves: HashMap::from([
@@ -543,10 +526,7 @@ fn raise_fish(pond: &str, fish: &str) -> RaiseFishRow {
 }
 
 fn capacity(max_fish_count: u32) -> FishpondConfig {
-    FishpondConfig {
-        max_fish_count,
-        ..FishpondConfig::default()
-    }
+    FishpondConfig { max_fish_count, ..FishpondConfig::default() }
 }
 
 /// Three levels of one born point each, the lowest first.
@@ -686,11 +666,7 @@ pub(crate) fn const_values() -> ConstValues {
 }
 
 pub(crate) fn scene_tables() -> SceneTables {
-    let scene = |id, scene_type| SceneRow {
-        id,
-        scene_type,
-        ..SceneRow::default()
-    };
+    let scene = |id, scene_type| SceneRow { id, scene_type, ..SceneRow::default() };
     let rows = vec![
         scene(EXTERIOR, SceneType::HomeWorld),
         scene(SECOND_EXTERIOR, SceneType::HomeWorld),
@@ -722,10 +698,7 @@ pub(crate) fn pack() -> ResourcePack {
 /// A home world of `OWNER` with its root and this crate's resources; its scenes cannot spawn.
 pub(crate) fn world() -> World {
     let mut world = World::new();
-    world.insert_resource(WorldOwner {
-        uid: OWNER,
-        kind: WorldKind::Home,
-    });
+    world.insert_resource(WorldOwner { uid: OWNER, kind: WorldKind::Home });
     world.insert_resource(GameData(Arc::new(pack())));
     world.insert_resource(WallClock::new(MONDAY));
     world.insert_resource(WorldRng::from_seed(7));
@@ -883,10 +856,7 @@ pub(crate) fn sample() -> SceneArrangement {
             pose: Pose::default(),
             costume_id: 0,
         }],
-        animals: vec![PlacedAnimal {
-            furniture_id: CAT,
-            pose: Pose::default(),
-        }],
+        animals: vec![PlacedAnimal { furniture_id: CAT, pose: Pose::default() }],
         fields: vec![PlacedField {
             guid: 7,
             furniture_id: FIELD,
@@ -897,11 +867,7 @@ pub(crate) fn sample() -> SceneArrangement {
             pos: Vec3::new(792.0, 316.0, 192.0),
             rot: Vec3::new(0.0, 176.0, 0.0),
         }],
-        dot_patterns: vec![DotPattern {
-            data: vec![1, 2, 3],
-            width: 3,
-            height: 1,
-        }],
+        dot_patterns: vec![DotPattern { data: vec![1, 2, 3], width: 3, height: 1 }],
     };
     SceneArrangement {
         scene_id: EXTERIOR,

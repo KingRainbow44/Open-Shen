@@ -51,10 +51,7 @@ pub fn spawn_npc(world: &mut World, spawn: NpcSpawn) -> Result<Entity, SpawnErro
     let spec = SpawnSpec {
         scene: spawn.scene,
         category: EntityCategory::Npc,
-        transform: Transform {
-            pos: spawn.pos,
-            rot: spawn.rot,
-        },
+        transform: Transform { pos: spawn.pos, rot: spawn.rot },
         visibility: Visibility::Range(VisionLevel::Normal),
         authority: AuthorityRule::Viewer,
         id: SpawnId::Allocate,

@@ -156,10 +156,8 @@ pub fn finish_challenge(
 fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let rows = data.activity().expedition_challenges.iter();
-    let challenges = rows.map(|row| ExpeditionChallengeBin {
-        id: row.id,
-        ..ExpeditionChallengeBin::default()
-    });
+    let challenges =
+        rows.map(|row| ExpeditionChallengeBin { id: row.id, ..ExpeditionChallengeBin::default() });
     let detail = ExpeditionDetailBin {
         challenges: challenges.collect(),
         ..ExpeditionDetailBin::default()
@@ -303,10 +301,7 @@ fn refresh_challenge(world: &mut World, player: Entity, activity: ActivityId) {
 fn challenge_entry(detail: &mut ExpeditionDetailBin, id: u32) -> &mut ExpeditionChallengeBin {
     let at = detail.challenges.partition_point(|held| held.id < id);
     if detail.challenges.get(at).is_none_or(|held| held.id != id) {
-        let added = ExpeditionChallengeBin {
-            id,
-            ..ExpeditionChallengeBin::default()
-        };
+        let added = ExpeditionChallengeBin { id, ..ExpeditionChallengeBin::default() };
         detail.challenges.insert(at, added);
     }
     &mut detail.challenges[at]
@@ -692,10 +687,7 @@ mod tests {
         let unknown = tables
             .expedition_challenges
             .iter()
-            .map(|row| ExpeditionChallengeRow {
-                reward_id: RewardId(1),
-                ..row.clone()
-            });
+            .map(|row| ExpeditionChallengeRow { reward_id: RewardId(1), ..row.clone() });
         tables.expedition_challenges = Table::from_rows("challenges", unknown.collect()).unwrap();
         let mut pack = test_pack();
         pack.set_activity(tables);

@@ -109,10 +109,7 @@ impl BlobStore {
         let blobs = self.fetch(kind, owner, vec![key]).await?;
         match blobs.into_iter().find(|blob| blob.key == key) {
             Some(blob) => decode(kind, blob),
-            None => Ok(Versioned {
-                value: M::default(),
-                version: DataVersion(0),
-            }),
+            None => Ok(Versioned { value: M::default(), version: DataVersion(0) }),
         }
     }
 
@@ -143,12 +140,7 @@ impl BlobStore {
     ) -> Result<(), StoreError> {
         let size = versioned.value.encoded_len();
         if size > MAX_BLOB {
-            return Err(StoreError::TooLarge {
-                kind,
-                owner,
-                key,
-                size,
-            });
+            return Err(StoreError::TooLarge { kind, owner, key, size });
         }
 
         let Some(next) = versioned.version.0.checked_add(1).map(DataVersion) else {
@@ -162,10 +154,7 @@ impl BlobStore {
             blob: versioned.value.encode_to_vec(),
             ..MultiBlob::default()
         };
-        let request = SaveMultiBlobReq {
-            blob: Some(blob),
-            ..SaveMultiBlobReq::default()
-        };
+        let request = SaveMultiBlobReq { blob: Some(blob), ..SaveMultiBlobReq::default() };
         let route = self.broker.route(&dbgate::MULTI_SAVE);
         let reply = self
             .broker
@@ -250,10 +239,7 @@ fn decode<M: Message>(kind: BlobKind, blob: MultiBlob) -> Result<Versioned<M>, S
         source,
     })?;
 
-    Ok(Versioned {
-        value,
-        version: DataVersion(blob.data_version),
-    })
+    Ok(Versioned { value, version: DataVersion(blob.data_version) })
 }
 
 fn refused(kind: BlobKind, owner: u32, key: u32, retcode: i32) -> StoreError {
@@ -327,10 +313,7 @@ mod tests {
                         ..MultiBlob::default()
                     })
                     .collect();
-                let reply = LoadMultiBlobsRsp {
-                    blobs,
-                    ..LoadMultiBlobsRsp::default()
-                };
+                let reply = LoadMultiBlobsRsp { blobs, ..LoadMultiBlobsRsp::default() };
                 request.reply(&reply).await.unwrap();
             }
         });
@@ -379,10 +362,7 @@ mod tests {
     }
 
     fn text(bytes: &[u8]) -> MultiBlob {
-        MultiBlob {
-            blob: bytes.to_vec(),
-            ..MultiBlob::default()
-        }
+        MultiBlob { blob: bytes.to_vec(), ..MultiBlob::default() }
     }
 
     async fn store_with_dbgate() -> (BlobStore, Rows, JoinSet<()>) {
@@ -403,10 +383,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_save_writes_the_next_version_and_loads_back() {
         let (store, rows, _tasks) = store_with_dbgate().await;
-        let mut versioned = Versioned {
-            value: text(b"first"),
-            version: DataVersion(0),
-        };
+        let mut versioned = Versioned { value: text(b"first"), version: DataVersion(0) };
         store
             .save(BlobKind::Social, 7, 0, &mut versioned)
             .await
@@ -427,19 +404,12 @@ mod tests {
     async fn a_save_behind_the_stored_version_is_stale_and_keeps_the_cached_version() {
         let (store, rows, _tasks) = store_with_dbgate().await;
         rows.lock().unwrap().insert((1, 7, 0), (5, Vec::new()));
-        let mut versioned = Versioned {
-            value: text(b"behind"),
-            version: DataVersion(3),
-        };
+        let mut versioned = Versioned { value: text(b"behind"), version: DataVersion(3) };
         let saved = store.save(BlobKind::Mailbox, 7, 0, &mut versioned).await;
         assert!(
             matches!(
                 saved,
-                Err(StoreError::Stale {
-                    kind: BlobKind::Mailbox,
-                    stored: 5,
-                    ..
-                })
+                Err(StoreError::Stale { kind: BlobKind::Mailbox, stored: 5, .. })
             ),
             "{saved:?}"
         );
@@ -473,11 +443,7 @@ mod tests {
         assert!(
             matches!(
                 saved,
-                Err(StoreError::VersionExhausted {
-                    kind: BlobKind::Mailbox,
-                    owner: 7,
-                    key: 0
-                })
+                Err(StoreError::VersionExhausted { kind: BlobKind::Mailbox, owner: 7, key: 0 })
             ),
             "{saved:?}"
         );
@@ -519,10 +485,7 @@ mod tests {
         assert!(
             matches!(
                 loaded,
-                Err(StoreError::Decode {
-                    kind: BlobKind::Calendar,
-                    ..
-                })
+                Err(StoreError::Decode { kind: BlobKind::Calendar, .. })
             ),
             "{loaded:?}"
         );

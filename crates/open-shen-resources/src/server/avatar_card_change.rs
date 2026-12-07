@@ -100,10 +100,7 @@ mod tests {
     #[test]
     fn a_repeat_no_range_holds_gets_nothing() {
         let row: AvatarCardChangeRow = serde_json::from_str(AYAKA).unwrap();
-        let empty = AvatarCardChangeRow {
-            repeat_transfer_list: Vec::new(),
-            ..row.clone()
-        };
+        let empty = AvatarCardChangeRow { repeat_transfer_list: Vec::new(), ..row.clone() };
 
         assert_eq!(row.repeat_award(0), None);
         assert_eq!(empty.repeat_award(1), None);

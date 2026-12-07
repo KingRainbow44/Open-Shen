@@ -176,11 +176,7 @@ mod tests {
     }
 
     fn status(enabled: bool, in_region: bool, is_last: bool) -> RegionalPlayStatus {
-        RegionalPlayStatus {
-            enabled,
-            in_region,
-            is_last,
-        }
+        RegionalPlayStatus { enabled, in_region, is_last }
     }
 
     #[test]

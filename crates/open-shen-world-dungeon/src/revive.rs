@@ -279,9 +279,7 @@ fn revive_on_way_point(world: &mut World, player: Entity) -> Result<(), DungeonE
             scene_id: instance.def.scene_id,
             point_id: *point_id,
         },
-        None => TransferDest::Born {
-            scene_id: instance.def.scene_id,
-        },
+        None => TransferDest::Born { scene_id: instance.def.scene_id },
     };
 
     if let TransferDest::Point { point_id, .. } = &dest {
@@ -639,9 +637,7 @@ mod tests {
         all_dead(&mut harness, OWNER);
         harness.advance(Duration::from_secs(10));
         let player = harness.player(OWNER);
-        let born = TransferDest::Born {
-            scene_id: DUNGEON_SCENE,
-        };
+        let born = TransferDest::Born { scene_id: DUNGEON_SCENE };
         begin_transfer(
             &mut harness.world,
             player,

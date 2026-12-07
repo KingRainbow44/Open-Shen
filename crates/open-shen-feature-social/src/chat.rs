@@ -86,10 +86,7 @@ fn count_line(world: &mut World, ctx: &HandlerCtx, mut pace: ChatPace, now: u32)
     world.entity_mut(ctx.player).insert(PrivateChatPace(pace));
 
     if let Some(over_time) = cooldown_end {
-        let notify = PlayerChatCDNotify {
-            over_time,
-            ..PlayerChatCDNotify::default()
-        };
+        let notify = PlayerChatCDNotify { over_time, ..PlayerChatCDNotify::default() };
         send(world, Recipient::Player(ctx.uid), notify);
     }
 }
@@ -181,10 +178,7 @@ fn notify(world: &mut World, uid: Uid, line: ChatInfo) {
 }
 
 fn respond(world: &mut World, ctx: &HandlerCtx, retcode: Retcode) {
-    let rsp = PrivateChatRsp {
-        retcode: retcode.0,
-        ..PrivateChatRsp::default()
-    };
+    let rsp = PrivateChatRsp { retcode: retcode.0, ..PrivateChatRsp::default() };
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
@@ -229,10 +223,7 @@ pub(crate) fn on_pulled(
 
 fn respond_pull(world: &mut World, ctx: &HandlerCtx, lines: Result<Vec<ChatInfo>, Retcode>) {
     let rsp = match lines {
-        Ok(chat_info) => PullPrivateChatRsp {
-            chat_info,
-            ..PullPrivateChatRsp::default()
-        },
+        Ok(chat_info) => PullPrivateChatRsp { chat_info, ..PullPrivateChatRsp::default() },
         Err(retcode) => PullPrivateChatRsp {
             retcode: retcode.0,
             ..PullPrivateChatRsp::default()
@@ -267,10 +258,7 @@ pub(crate) fn on_recent(
 
     let mut chat_info = contact_lines(world, player, 1);
     chat_info.extend(chats.iter().map(|chat| recent_line(chat, ctx.uid)));
-    let rsp = PullRecentChatRsp {
-        chat_info,
-        ..PullRecentChatRsp::default()
-    };
+    let rsp = PullRecentChatRsp { chat_info, ..PullRecentChatRsp::default() };
     world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
 
@@ -512,10 +500,7 @@ mod tests {
         on_private_chat(&mut world, &ctx(player), line);
 
         assert_eq!(sent(&mut world), [notify("help"), rsp(Retcode::SUCC)]);
-        let message = ContactMessage {
-            uid: UID,
-            text: "help".to_owned(),
-        };
+        let message = ContactMessage { uid: UID, text: "help".to_owned() };
         let (calls, messages) = calls_and_messages(&mut world);
         assert_eq!((calls.len(), messages), (0, vec![message]));
         let history = world.get::<ContactChat>(player).unwrap().last(1);
@@ -661,10 +646,7 @@ mod tests {
             .into_iter()
             .map(|call| call.request)
             .collect();
-        let send = |icon| SocialRequest::SendChat {
-            to: FRIEND,
-            body: ChatBody::Icon(icon),
-        };
+        let send = |icon| SocialRequest::SendChat { to: FRIEND, body: ChatBody::Icon(icon) };
         assert_eq!(icons, [send(5), send(7)]);
     }
 
@@ -781,10 +763,7 @@ mod tests {
         on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(5)));
         let [call] = calls(&mut world).try_into().unwrap();
 
-        let reply = SocialReply::ChatSent {
-            seq: 4,
-            at: UnixMillis(1_795_003_260_000),
-        };
+        let reply = SocialReply::ChatSent { seq: 4, at: UnixMillis(1_795_003_260_000) };
         on_social_reply(&mut world, player, call.ctx, call.request, Ok(reply));
 
         let sent = packets(&mut world);
@@ -870,10 +849,7 @@ mod tests {
         assert_eq!((rsp.retcode, texts), (Retcode::SUCC.0, vec!["3", "4", "5"]));
         assert_eq!(
             call.request,
-            SocialRequest::PullChat {
-                peer: FRIEND,
-                count: 100
-            }
+            SocialRequest::PullChat { peer: FRIEND, count: 100 }
         );
         let Packet::PullPrivateChatRsp(rsp) = only(&mut world) else {
             panic!("a pull response expected");

@@ -207,11 +207,7 @@ mod tests {
     #[test]
     fn a_closed_play_keeps_its_record_marked_closed() {
         let mut harness = Harness::alone();
-        let record = PlayRecord {
-            entry_id: 3,
-            play_type: 1,
-            ..PlayRecord::default()
-        };
+        let record = PlayRecord { entry_id: 3, play_type: 1, ..PlayRecord::default() };
 
         on_play_opened(
             &mut harness.world,
@@ -229,11 +225,7 @@ mod tests {
     }
 
     fn mp_play_of_type(play_type: u32) -> PlayRecord {
-        PlayRecord {
-            entry_id: 4,
-            play_type,
-            ..PlayRecord::default()
-        }
+        PlayRecord { entry_id: 4, play_type, ..PlayRecord::default() }
     }
 
     fn mp_plays(harness: &Harness) -> BTreeMap<u32, PlayRecord> {
@@ -337,10 +329,7 @@ mod tests {
     fn closing_an_mp_play_drops_the_rewards_it_still_owed() {
         let mut harness = Harness::alone();
         let host = harness.host;
-        let owing = PlayRecord {
-            reward_remaining: vec![HOST],
-            ..mp_play_of_type(1)
-        };
+        let owing = PlayRecord { reward_remaining: vec![HOST], ..mp_play_of_type(1) };
         open_mp_play(&mut harness.world, host, 1, owing).unwrap();
 
         close_mp_play(&mut harness.world, host, 1).unwrap();
@@ -374,10 +363,7 @@ mod tests {
             phase: phase.code(),
             ..PlayRecord::default()
         };
-        let closed = PlayRecord {
-            closed: true,
-            ..in_phase(PlayPhase::Open)
-        };
+        let closed = PlayRecord { closed: true, ..in_phase(PlayPhase::Open) };
         let scene_plays = BTreeMap::from([
             (7, in_phase(PlayPhase::Activated)),
             (9, in_phase(PlayPhase::Open)),

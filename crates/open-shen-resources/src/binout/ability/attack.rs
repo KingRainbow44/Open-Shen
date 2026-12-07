@@ -54,11 +54,7 @@ impl From<Map<String, Value>> for BulletWane {
             .map(|value| value as f32)
             .collect();
 
-        Self {
-            wane_delay: float("waneDelay"),
-            damage,
-            unnamed,
-        }
+        Self { wane_delay: float("waneDelay"), damage, unnamed }
     }
 }
 
@@ -354,10 +350,7 @@ mod tests {
         ))
         .unwrap();
         let flat = BulletWane {
-            damage: Some(DamageWane {
-                interval: 0.0,
-                ..wane.damage.unwrap()
-            }),
+            damage: Some(DamageWane { interval: 0.0, ..wane.damage.unwrap() }),
             ..wane.clone()
         };
 
@@ -378,10 +371,7 @@ mod tests {
                  "PLEHJGPCBKK": 0.1, "hitLevelWaneMin": "Mute", "waneDelay": 0.7 }"#,
         ))
         .unwrap();
-        let above_one = BulletWane {
-            unnamed: vec![0.1, 1.5],
-            ..wane.clone()
-        };
+        let above_one = BulletWane { unnamed: vec![0.1, 1.5], ..wane.clone() };
 
         assert_eq!(wane.damage, None);
         assert_eq!(wane.unnamed.len(), 7);

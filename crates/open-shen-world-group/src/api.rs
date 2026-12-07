@@ -78,25 +78,16 @@ pub fn spawn_by_config_with(
     let script = held.script.clone();
     let group_id = held.key.group;
     if member(world, group, kind, config).is_some() {
-        return Err(GroupError::MemberExists {
-            group: group_id,
-            config,
-        });
+        return Err(GroupError::MemberExists { group: group_id, config });
     }
     // Official `createMonster` and `createGadget` refuse a dead one-off.
     let oneoff_dead = world
         .get::<GroupRecords>(group)
         .is_some_and(|records| records.oneoff_dead.contains_key(&(kind, config)));
     if oneoff_dead {
-        return Err(GroupError::OneoffDead {
-            group: group_id,
-            config,
-        });
+        return Err(GroupError::OneoffDead { group: group_id, config });
     }
-    let no_config = GroupError::NoSuchConfig {
-        group: group_id,
-        config,
-    };
+    let no_config = GroupError::NoSuchConfig { group: group_id, config };
     let (level, source) = match kind {
         MemberKind::Monster => script
             .monsters
@@ -132,10 +123,7 @@ pub fn refresh_all_monsters(world: &mut World, group: Entity) -> Result<(), Grou
     let suite = world.get::<SuiteState>(group).map_or(0, |state| state.main);
     let in_suite = suite_script(&script, suite)
         .map(|suite| suite.monsters.clone())
-        .ok_or(GroupError::NoSuchSuite {
-            group: script.id,
-            suite,
-        })?;
+        .ok_or(GroupError::NoSuchSuite { group: script.id, suite })?;
 
     fill_monsters_hp(world, group);
     respawn_first_dead_monster(world, group);

@@ -127,10 +127,7 @@ pub(crate) fn restore(
 
     let running = catalog.fingerprint();
     if bin.rules_fingerprint != running {
-        return Err(RestoreError::Fingerprint {
-            stored: bin.rules_fingerprint,
-            running,
-        });
+        return Err(RestoreError::Fingerprint { stored: bin.rules_fingerprint, running });
     }
 
     let id = NonZeroU32::new(bin.duel_id).ok_or(RestoreError::Invalid("duel id 0"))?;
@@ -204,10 +201,7 @@ fn pending_settles(bins: &[SettleBin]) -> Vec<Settle> {
     let mut settles = Vec::with_capacity(bins.len());
     for bin in bins {
         match GcgSettle::decode(bin.settle.as_slice()) {
-            Ok(settle) => settles.push(Settle {
-                uid: Uid(bin.uid),
-                settle,
-            }),
+            Ok(settle) => settles.push(Settle { uid: Uid(bin.uid), settle }),
             Err(error) => error!("stored card game settle for {} dropped: {error}", bin.uid),
         }
     }
@@ -217,17 +211,11 @@ fn pending_settles(bins: &[SettleBin]) -> Vec<Settle> {
 
 fn seat(bin: &SeatBin) -> Result<Seat, RestoreError> {
     if bin.uid == 0 {
-        return Ok(Seat::Ai {
-            deck: DeckId(bin.ai_deck),
-        });
+        return Ok(Seat::Ai { deck: DeckId(bin.ai_deck) });
     }
 
     let game = ServerId::new(bin.game).ok_or(RestoreError::Invalid("a player seat's game"))?;
-    Ok(Seat::Player {
-        uid: Uid(bin.uid),
-        game,
-        link: Link::Loading,
-    })
+    Ok(Seat::Player { uid: Uid(bin.uid), game, link: Link::Loading })
 }
 
 fn show(bin: &SeatBin) -> SeatShow {
@@ -343,11 +331,7 @@ mod tests {
     fn settle_bin_encoding_matches_the_golden_bytes() {
         let settle = Settle {
             uid: Uid(2),
-            settle: GcgSettle {
-                duel_id: 3,
-                is_win: true,
-                ..GcgSettle::default()
-            },
+            settle: GcgSettle { duel_id: 3, is_win: true, ..GcgSettle::default() },
         };
         let golden = [
             0x08, 0x03, 0x6A, 0x08, 0x08, 0x02, 0x12, 0x04, 0x08, 0x03, 0x28, 0x01,
@@ -455,13 +439,7 @@ mod tests {
         let endless_swarm = GCGGameBusinessType::ACTIVITY_PVE_INFINITE.0;
         let bin = RoomBin {
             business_type: u32::try_from(endless_swarm).unwrap(),
-            seats: vec![
-                SeatBin {
-                    uid: 1,
-                    ..SeatBin::default()
-                },
-                SeatBin::default(),
-            ],
+            seats: vec![SeatBin { uid: 1, ..SeatBin::default() }, SeatBin::default()],
             ..RoomBin::default()
         };
 

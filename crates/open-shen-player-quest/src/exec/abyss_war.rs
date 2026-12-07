@@ -138,11 +138,7 @@ mod tests {
     fn starting_a_level_or_region_finishes_the_step_waiting_on_it() {
         let mut harness = Harness::new();
         for quest in [ABYSS_LEVEL_QUEST, ABYSS_REGION_QUEST] {
-            harness.push(QuestOp::Accept {
-                quest,
-                source: AcceptSource::Gm,
-                gate: Gate::Skip,
-            });
+            harness.push(QuestOp::Accept { quest, source: AcceptSource::Gm, gate: Gate::Skip });
         }
         let (level, region) = (AbyssWarMap::Level, AbyssWarMap::LimitRegion);
         let started = ABYSS_WAR_STARTED;

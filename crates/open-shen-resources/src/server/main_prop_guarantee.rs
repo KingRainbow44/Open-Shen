@@ -41,11 +41,7 @@ pub(crate) fn main_prop_guarantees(
 ) -> Result<Table<MainPropGuaranteeRow>, PackError> {
     let mut checked = Vec::with_capacity(rows.len());
     for (row, json) in rows.into_iter().enumerate() {
-        let invalid = |message: String| PackError::Invalid {
-            path: path.to_owned(),
-            row,
-            message,
-        };
+        let invalid = |message: String| PackError::Invalid { path: path.to_owned(), row, message };
         checked.push(check_row(main_props, json).map_err(invalid)?);
     }
 

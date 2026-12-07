@@ -96,11 +96,7 @@ fn back_reborn(world: &mut World, ctx: &HandlerCtx, id: GalleryId) -> Result<(),
         return Ok(());
     };
 
-    let dest = TransferDest::Pos {
-        scene_id: presence.scene_id,
-        pos,
-        rot: Some(rot),
-    };
+    let dest = TransferDest::Pos { scene_id: presence.scene_id, pos, rot: Some(rot) };
     begin_transfer(world, ctx.player, dest, TransferReason::GalleryBack)?;
 
     let evt = ScriptEvent {
@@ -150,10 +146,7 @@ mod tests {
     use crate::testing::*;
 
     fn interrupt(harness: &mut Harness, uid: open_shen_types::Uid, id: GalleryId) -> Retcode {
-        let req = InterruptGalleryReq {
-            gallery_id: id.0,
-            ..InterruptGalleryReq::default()
-        };
+        let req = InterruptGalleryReq { gallery_id: id.0, ..InterruptGalleryReq::default() };
         let rsp: InterruptGalleryRsp = harness.request(uid, req);
         assert_eq!(rsp.gallery_id, id.0);
         Retcode(rsp.retcode)
@@ -275,9 +268,7 @@ mod tests {
         let mut moving = Harness::new();
         started(&mut moving, TIMED);
         let player = moving.player(OWNER);
-        let dest = TransferDest::Born {
-            scene_id: OTHER_SCENE,
-        };
+        let dest = TransferDest::Born { scene_id: OTHER_SCENE };
         begin_transfer(&mut moving.world, player, dest, TransferReason::Gm).unwrap();
         moving.sequence();
         back_reborn(&mut moving, TIMED);

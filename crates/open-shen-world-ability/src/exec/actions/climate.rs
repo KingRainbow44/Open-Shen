@@ -209,16 +209,9 @@ mod tests {
         let (mut stage, ctx) = metered_stage();
         let player = stage.harness.player(OWNER);
         let area = WeatherAreaId(7);
-        let standing = PlayerWeather {
-            area,
-            ..PlayerWeather::default()
-        };
+        let standing = PlayerWeather { area, ..PlayerWeather::default() };
         stage.harness.world.entity_mut(player).insert(standing);
-        let params = EnviroWeatherParams {
-            area_id: 0,
-            climate_type: 5,
-            trans_duration_s: 2.0,
-        };
+        let params = EnviroWeatherParams { area_id: 0, climate_type: 5, trans_duration_s: 2.0 };
         let weather = config(
             ActionKind::ChangeEnviroWeather,
             ActionParams::EnviroWeather(params),

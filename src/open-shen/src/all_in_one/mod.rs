@@ -539,11 +539,7 @@ async fn start_stages(
 
 /// Gives the server its own broker on `bus` and runs it inside its span.
 fn starting(server: LoadedServer, bus: &InProcessBus, config: &BrokerConfig) -> Starting {
-    let LoadedServer {
-        stage,
-        identity,
-        config: server,
-    } = server;
+    let LoadedServer { stage, identity, config: server } = server;
     let (kind, id) = (identity.kind, identity.id.get());
     let broker = Broker::in_process(bus, identity.clone(), config);
     let dispatch_broker = match &server {
@@ -570,11 +566,7 @@ fn starting(server: LoadedServer, bus: &InProcessBus, config: &BrokerConfig) -> 
         };
         Box::pin(run.instrument(span))
     };
-    Starting {
-        stage,
-        identity,
-        run: Box::new(run),
-    }
+    Starting { stage, identity, run: Box::new(run) }
 }
 
 async fn run(
@@ -750,11 +742,7 @@ mod tests {
                 Ok(())
             })
         };
-        Starting {
-            stage,
-            identity,
-            run: Box::new(run),
-        }
+        Starting { stage, identity, run: Box::new(run) }
     }
 
     /// Every start since `from`, as offsets, in start order.

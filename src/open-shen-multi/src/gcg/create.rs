@@ -77,11 +77,7 @@ pub(crate) fn plan(
             return Err(Retcode::FAIL);
         }
         let game = ServerId::new(player.game).unwrap_or(sender);
-        let seat = Seat::Player {
-            uid,
-            game,
-            link: Link::Loading,
-        };
+        let seat = Seat::Player { uid, game, link: Link::Loading };
         Ok((seat, show(player), player_setup(player)))
     };
     let [(first_seat, first_show, first_setup), second] = match request.players.as_slice() {
@@ -321,10 +317,7 @@ fn reserve(tables: &GcgTables, deck: DeckId) -> Vec<ReserveCard> {
     row.reserve
         .iter()
         .filter(|entry| entry.id != 0)
-        .map(|entry| ReserveCard {
-            id: CardId(entry.id),
-            cond_count: entry.cond_count,
-        })
+        .map(|entry| ReserveCard { id: CardId(entry.id), cond_count: entry.cond_count })
         .collect()
 }
 
@@ -390,14 +383,8 @@ mod tests {
             character_list: deck.characters.iter().map(|card| card.0).collect(),
             card_list: deck.cards.iter().map(|card| card.0).collect(),
             reserve: vec![
-                GcgDeckReserveRow {
-                    id: 1701,
-                    cond_count: 2,
-                },
-                GcgDeckReserveRow {
-                    id: 1101,
-                    cond_count: 0,
-                },
+                GcgDeckReserveRow { id: 1701, cond_count: 2 },
+                GcgDeckReserveRow { id: 1101, cond_count: 0 },
                 GcgDeckReserveRow::default(),
             ],
         };
@@ -487,11 +474,7 @@ mod tests {
     }
 
     fn request(game_id: u32, players: Vec<GcgPlayerData>) -> CreateGcgDuelReq {
-        CreateGcgDuelReq {
-            game_id,
-            players,
-            ..CreateGcgDuelReq::default()
-        }
+        CreateGcgDuelReq { game_id, players, ..CreateGcgDuelReq::default() }
     }
 
     fn planned(request: &CreateGcgDuelReq, config: &GcgConfig) -> Result<Plan, Retcode> {
@@ -530,12 +513,7 @@ mod tests {
     fn a_lone_player_meets_the_games_enemy_deck_as_a_fixed_ai_seat() {
         let planned = planned(&request(1101, vec![player(1)]), &GcgConfig::default()).unwrap();
 
-        assert_eq!(
-            planned.seats[1],
-            Seat::Ai {
-                deck: DeckId(ENEMY)
-            }
-        );
+        assert_eq!(planned.seats[1], Seat::Ai { deck: DeckId(ENEMY) });
         assert_eq!(planned.setup.seats[1].kind, SeatKind::Fixed);
         assert_eq!(planned.setup.seats[0].kind, SeatKind::Built);
         let Seat::Player { game, .. } = planned.seats[0] else {
@@ -569,10 +547,8 @@ mod tests {
 
     #[test]
     fn a_match_ai_fallback_plays_its_match_row_s_ai_game_else_the_match_s_game() {
-        let fallback = |ai_match_id| CreateGcgDuelReq {
-            ai_match_id,
-            ..request(10, vec![player(1)])
-        };
+        let fallback =
+            |ai_match_id| CreateGcgDuelReq { ai_match_id, ..request(10, vec![player(1)]) };
         let config = GcgConfig::default();
 
         let ai_game = planned(&fallback(AI_GAME_MATCH), &config).unwrap();
@@ -610,11 +586,7 @@ mod tests {
         let planned = planned(&request(1101, vec![player(1)]), &GcgConfig::default()).unwrap();
 
         let expected = [
-            PlannedIntention {
-                round: 1,
-                slot: 0,
-                skills: vec![SkillId(11011)],
-            },
+            PlannedIntention { round: 1, slot: 0, skills: vec![SkillId(11011)] },
             PlannedIntention {
                 round: 2,
                 slot: 2,
@@ -629,10 +601,7 @@ mod tests {
     fn an_ai_hp_bonus_raises_each_ai_character_s_hp_and_leaves_the_player_s() {
         let tables = tables();
         let catalog = CardCatalog::load(&tables).unwrap();
-        let bonused = CreateGcgDuelReq {
-            ai_hp_bonus: 3,
-            ..request(1101, vec![player(1)])
-        };
+        let bonused = CreateGcgDuelReq { ai_hp_bonus: 3, ..request(1101, vec![player(1)]) };
 
         let plain = planned(&request(1101, vec![player(1)]), &GcgConfig::default()).unwrap();
         let bonused = planned(&bonused, &GcgConfig::default()).unwrap();
@@ -646,10 +615,8 @@ mod tests {
 
     #[test]
     fn every_ai_seat_takes_its_deck_s_reserve_whatever_the_business_type() {
-        let expected = [(1701, 2), (1101, 0)].map(|(id, cond_count)| ReserveCard {
-            id: CardId(id),
-            cond_count,
-        });
+        let expected = [(1701, 2), (1101, 0)]
+            .map(|(id, cond_count)| ReserveCard { id: CardId(id), cond_count });
 
         for business in [
             GCGGameBusinessType::NONE,
@@ -752,10 +719,7 @@ mod tests {
 
     #[test]
     fn the_first_hand_is_the_games_init_hand_and_random_without_one() {
-        let game = |init_hand| GcgGameRow {
-            init_hand,
-            ..GcgGameRow::default()
-        };
+        let game = |init_hand| GcgGameRow { init_hand, ..GcgGameRow::default() };
 
         assert_eq!(first_hand(&game(GcgInitHand::Random)), FirstHand::Random);
         assert_eq!(
@@ -880,10 +844,7 @@ mod tests {
         ];
 
         for mode_type in modes {
-            let game = GcgGameRow {
-                mode_type,
-                ..GcgGameRow::default()
-            };
+            let game = GcgGameRow { mode_type, ..GcgGameRow::default() };
             let runs = duel_mode(&game).is_ok();
             let built = mode_type == GcgFestivalMode::None || mode_type.is_built();
             assert!(runs || !built, "{mode_type:?}");
@@ -904,10 +865,7 @@ mod tests {
     fn a_rule_with_a_rule_ai_row_thinks_by_it_and_one_without_waits_the_configured_time() {
         let mut tables = tables();
         let catalog = CardCatalog::load(&tables).unwrap();
-        let config = GcgConfig {
-            ai_think_ms: 1500,
-            ..GcgConfig::default()
-        };
+        let config = GcgConfig { ai_think_ms: 1500, ..GcgConfig::default() };
         let row = GcgRuleAiRow {
             rule_id: TestCatalog::RULE.0,
             swap_think_secs: [5, 7],
@@ -946,9 +904,7 @@ mod tests {
                 game: ServerId::new(4).unwrap(),
                 link: Link::Loading,
             },
-            Seat::Ai {
-                deck: DeckId(ENEMY),
-            },
+            Seat::Ai { deck: DeckId(ENEMY) },
         ];
         let card = CardId(1);
 

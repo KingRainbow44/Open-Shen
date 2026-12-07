@@ -146,10 +146,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(postgres.pool_size(Backend::Postgres), 16);
-        let sized = DatabaseConfig {
-            max_connections: Some(3),
-            ..postgres
-        };
+        let sized = DatabaseConfig { max_connections: Some(3), ..postgres };
         assert_eq!(sized.pool_size(Backend::Postgres), 3);
         for backend in [Backend::MySql, Backend::MongoDb] {
             assert_eq!(

@@ -48,11 +48,9 @@ pub(crate) fn execute(world: &mut World, call: AbilityLuaCall) {
                 let frame = gadget_frame(world, &gadget, &call.function, ids);
                 run_controller(world, &gadget, frame, &args)
             }
-            Script::Group {
-                group,
-                group_id,
-                uid,
-            } => run_group(world, &call, group, group_id, uid, &args),
+            Script::Group { group, group_id, uid } => {
+                run_group(world, &call, group, group_id, uid, &args)
+            }
         };
         match ran {
             Ok(Some(0)) => {}
@@ -142,11 +140,7 @@ fn loaded_groups(
 fn group_scripts(groups: Vec<(GroupId, Entity)>, uid: Option<Uid>) -> Vec<Script> {
     groups
         .into_iter()
-        .map(|(group_id, group)| Script::Group {
-            group,
-            group_id,
-            uid,
-        })
+        .map(|(group_id, group)| Script::Group { group, group_id, uid })
         .collect()
 }
 
@@ -235,10 +229,7 @@ end
             server_controller: "probe".to_owned(),
         };
         let controllers = Table::from_rows("Server/GadgetController.json", vec![row]).unwrap();
-        harness.set_gadget_tables(GadgetTables {
-            controllers,
-            ..GadgetTables::default()
-        });
+        harness.set_gadget_tables(GadgetTables { controllers, ..GadgetTables::default() });
         harness.load(7);
         let gadget = harness.gadget();
         (harness, gadget)
@@ -248,10 +239,7 @@ end
         let entity_id = harness.world.get::<InScene>(gadget).unwrap().id;
         let src = LuaCallSrc {
             entity_id,
-            config: Some(ConfigRef {
-                group: GroupId(7),
-                config: ConfigId(1),
-            }),
+            config: Some(ConfigRef { group: GroupId(7), config: ConfigId(1) }),
             gadget_id: Some(PROBE),
             owner_uid: None,
         };
@@ -301,10 +289,7 @@ end
     fn a_gadget_call_without_a_controller_runs_nothing() {
         let (mut harness, gadget) = harness();
         let mut call = call(&harness, gadget, LuaCallType::Gadget);
-        call.src = call.src.map(|src| LuaCallSrc {
-            gadget_id: None,
-            ..src
-        });
+        call.src = call.src.map(|src| LuaCallSrc { gadget_id: None, ..src });
 
         execute(&mut harness.world, call);
 
@@ -344,10 +329,7 @@ end
         execute(&mut harness.world, call);
         assert_eq!(harness.log(), ["8 eight 2.5"]);
 
-        let unmarked = AbilityLuaCall {
-            source_group: None,
-            ..unmarked
-        };
+        let unmarked = AbilityLuaCall { source_group: None, ..unmarked };
         execute(&mut harness.world, unmarked);
         assert!(harness.log().is_empty());
     }
@@ -370,10 +352,9 @@ end
             scene_play: None,
         });
         let mut call = call(&harness, gadget, LuaCallType::CurGalleryControlGroup);
-        call.src = call.src.map(|src| LuaCallSrc {
-            owner_uid: Some(Uid(42)),
-            ..src
-        });
+        call.src = call
+            .src
+            .map(|src| LuaCallSrc { owner_uid: Some(Uid(42)), ..src });
 
         execute(&mut harness.world, call);
 
@@ -404,10 +385,8 @@ end
             gallery_control: Some(|_, _| [GroupId(8)].into()),
             scene_play: Some(|_, _| [GroupId(8)].into()),
         });
-        let without_src = |call_type| AbilityLuaCall {
-            src: None,
-            ..call(&harness, gadget, call_type)
-        };
+        let without_src =
+            |call_type| AbilityLuaCall { src: None, ..call(&harness, gadget, call_type) };
         let calls = [
             LuaCallType::Gadget,
             LuaCallType::FromGroup,

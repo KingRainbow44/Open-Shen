@@ -298,10 +298,7 @@ mod tests {
     fn a_ban_drop_kill_self_names_no_drop_for_the_dying_monster() {
         let (mut harness, _, monster, _) = loaded();
 
-        let params = KillSelfParams {
-            ban_drop: true,
-            ..KillSelfParams::default()
-        };
+        let params = KillSelfParams { ban_drop: true, ..KillSelfParams::default() };
         run(&mut harness, monster, params);
 
         let died = harness.events::<MonsterDied>();
@@ -352,10 +349,7 @@ mod tests {
         let (mut harness, _, _, gadget) = loaded();
         harness.give_hp(gadget, 50.0);
 
-        let params = KillSelfParams {
-            ban_drop: true,
-            ..KillSelfParams::default()
-        };
+        let params = KillSelfParams { ban_drop: true, ..KillSelfParams::default() };
         run(&mut harness, gadget, params);
 
         let died = harness.events::<GadgetDied>();
@@ -412,10 +406,7 @@ mod tests {
     fn kill_self_with_duration_waits_for_the_timer() {
         let (mut harness, group, monster, _) = loaded();
 
-        let params = KillSelfParams {
-            duration: 1.5,
-            ..KillSelfParams::default()
-        };
+        let params = KillSelfParams { duration: 1.5, ..KillSelfParams::default() };
         run(&mut harness, monster, params);
         harness.advance(Duration::from_millis(1499));
         assert_eq!(harness.world.get::<Life>(monster), Some(&Life::ALIVE));

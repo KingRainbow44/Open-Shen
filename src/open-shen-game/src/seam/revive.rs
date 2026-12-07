@@ -39,9 +39,7 @@ struct PendingMpRevive(TimerId);
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
-        world.insert_resource(ReviveHooks {
-            set_current: Some(field_on_entry),
-        });
+        world.insert_resource(ReviveHooks { set_current: Some(field_on_entry) });
         if let Some(mut hooks) = world.get_resource_mut::<KillHooks>() {
             hooks.monster_is_boss = Some(is_boss);
         }
@@ -238,11 +236,7 @@ fn rewind_reborn(world: &mut World, player: Entity) -> Option<TransferDest> {
         return None;
     }
 
-    Some(TransferDest::Pos {
-        scene_id,
-        pos: rewind.pos,
-        rot: Some(rewind.rot),
-    })
+    Some(TransferDest::Pos { scene_id, pos: rewind.pos, rot: Some(rewind.rot) })
 }
 
 /// The nearest point the world owner unlocked in this scene.
@@ -493,9 +487,7 @@ mod tests {
         let team = restored_with(&mut world, &registry, HOST, ids);
         let host = world.resource::<PlayerIndex>().get(HOST).unwrap();
         set_mode(&mut world, WorldMode::Multi);
-        let login = LoginEnter {
-            kind: LoginEnterKind::Fresh,
-        };
+        let login = LoginEnter { kind: LoginEnterKind::Fresh };
         begin_login_enter(&mut world, host, login).unwrap();
         entered(&mut world, &registry, HOST);
         assert_eq!(on_field(&world, host), team);
@@ -503,9 +495,7 @@ mod tests {
         restored_with(&mut world, &registry, GUEST, &[ANEMO]);
         let guest = world.resource::<PlayerIndex>().get(GUEST).unwrap();
         let arrival = Arrival {
-            dest: TransferDest::Born {
-                scene_id: SceneId(3),
-            },
+            dest: TransferDest::Born { scene_id: SceneId(3) },
             reason: TransferReason::TeamJoin,
             from: ArrivalFrom::Elsewhere,
         };
@@ -595,18 +585,13 @@ mod tests {
         if world.get_entity(guest).is_ok() {
             world.despawn(guest);
         }
-        let key = WorldKey {
-            kind: WorldKind::Big,
-            owner: HOST,
-        };
+        let key = WorldKey { kind: WorldKind::Big, owner: HOST };
         crate::coop::left(&mut world, key, GUEST);
         let grown = vec![team[1], team[2], team[0], team[3]];
         assert_eq!(on_field(&world, host), grown);
         assert_eq!(world.get::<ActiveTeam>(host).unwrap().avatars, grown);
 
-        let relog = LoginEnter {
-            kind: LoginEnterKind::Relogin,
-        };
+        let relog = LoginEnter { kind: LoginEnterKind::Relogin };
         begin_login_enter(&mut world, host, relog).unwrap();
         entered(&mut world, &registry, HOST);
         assert_eq!(on_field(&world, host), grown);

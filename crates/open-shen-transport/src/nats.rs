@@ -201,11 +201,7 @@ pub(crate) async fn next_message(subscriber: &mut Subscriber) -> Option<RawMessa
         };
         let reply = message.reply.map(|reply| ReplyTo::new(reply.as_str()));
 
-        return Some(RawMessage {
-            subject,
-            reply,
-            payload: message.payload,
-        });
+        return Some(RawMessage { subject, reply, payload: message.payload });
     }
 }
 
@@ -257,10 +253,7 @@ mod tests {
         ));
         assert!(matches!(
             error(RequestErrorKind::MaxPayloadExceeded),
-            BackendError::PayloadTooLarge {
-                size: 20,
-                limit: 10
-            }
+            BackendError::PayloadTooLarge { size: 20, limit: 10 }
         ));
         for kind in [RequestErrorKind::InvalidSubject, RequestErrorKind::Other] {
             assert!(matches!(error(kind), BackendError::NatsRequest(_)));
@@ -273,10 +266,7 @@ mod tests {
 
         assert!(matches!(
             error(PublishErrorKind::MaxPayloadExceeded),
-            BackendError::PayloadTooLarge {
-                size: 20,
-                limit: 10
-            }
+            BackendError::PayloadTooLarge { size: 20, limit: 10 }
         ));
         for kind in [PublishErrorKind::InvalidSubject, PublishErrorKind::Send] {
             assert!(matches!(error(kind), BackendError::NatsPublish(_)));

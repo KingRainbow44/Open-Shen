@@ -89,10 +89,7 @@ impl TrialGrant {
 
     pub const fn from_record(reason: u32, id: u32, quest: QuestId) -> Option<Self> {
         match reason {
-            Self::BY_QUEST => Some(Self::Quest {
-                main: MainQuestId(id),
-                quest,
-            }),
+            Self::BY_QUEST => Some(Self::Quest { main: MainQuestId(id), quest }),
             _ => None,
         }
     }
@@ -539,10 +536,7 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
         id => SkillDepotId(id),
     };
     let depot_row = tables.skill_depots.get(depot)?;
-    let mut depots = AvatarDepots {
-        current: depot,
-        depots: BTreeMap::new(),
-    };
+    let mut depots = AvatarDepots { current: depot, depots: BTreeMap::new() };
     depots.open_current(tables, promote_level);
     let state = depots.depots.get_mut(&depot).expect("opened above");
     if spec.skill_level != 0 {
@@ -676,9 +670,7 @@ fn build(
         promote_level: loadout.promote_level,
         born,
     };
-    let avatar_id = Avatar {
-        avatar_id: loadout.avatar_id,
-    };
+    let avatar_id = Avatar { avatar_id: loadout.avatar_id };
     let fashion = AvatarFashion {
         costume: loadout.costume,
         ..AvatarFashion::default()
@@ -688,10 +680,7 @@ fn build(
         .insert((avatar_id, core, loadout.depots, trial, fashion));
 
     let weapon = spawn_trial_equip(world, player, avatar, TrialGear::Weapon(loadout.weapon))?;
-    let mut equipment = Equipment {
-        weapon: Some(weapon),
-        ..Default::default()
-    };
+    let mut equipment = Equipment { weapon: Some(weapon), ..Default::default() };
     for (slot, relic) in loadout.relics {
         let relic = spawn_trial_equip(world, player, avatar, TrialGear::Reliquary(relic))?;
         equipment.relics[slot] = Some(relic);
@@ -733,14 +722,9 @@ mod tests {
 
     const LENT: TrialGrant = TrialGrant::TrialAvatarActivity;
     const MAIN: MainQuestId = MainQuestId(306);
-    const GRANT: TrialGrant = TrialGrant::Quest {
-        main: MAIN,
-        quest: QuestId(30602),
-    };
-    const OTHER_GRANT: TrialGrant = TrialGrant::Quest {
-        main: MainQuestId(307),
-        quest: QuestId(30702),
-    };
+    const GRANT: TrialGrant = TrialGrant::Quest { main: MAIN, quest: QuestId(30602) };
+    const OTHER_GRANT: TrialGrant =
+        TrialGrant::Quest { main: MainQuestId(307), quest: QuestId(30702) };
 
     fn granted(harness: &mut Harness) -> (Guid, Entity) {
         let player = harness.player;
@@ -1556,10 +1540,7 @@ mod tests {
         let mut harness = Harness::spawned();
         born(&mut harness);
         let (guid, avatar) = granted(&mut harness);
-        let missing = TrialAvatar {
-            trial_id: TrialId(42),
-            grant: GRANT,
-        };
+        let missing = TrialAvatar { trial_id: TrialId(42), grant: GRANT };
         harness.world.entity_mut(avatar).insert(missing);
         let envelope = harness.snapshot();
 

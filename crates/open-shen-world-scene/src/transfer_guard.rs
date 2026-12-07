@@ -353,11 +353,7 @@ mod tests {
         let mut harness = harness();
         let owner = harness.entered_owner();
         let scene = harness.big_world();
-        let to_point = TransferDest::Pos {
-            scene_id: SceneId(3),
-            pos: point(1.0).0,
-            rot: None,
-        };
+        let to_point = TransferDest::Pos { scene_id: SceneId(3), pos: point(1.0).0, rot: None };
         begin_transfer(
             &mut harness.world,
             owner,
@@ -371,10 +367,7 @@ mod tests {
         harness.done_and_post(OWNER);
         assert!(guard(&harness, scene).is_some_and(|guard| guard.entered().contains(&OWNER)));
 
-        let left = LeftScene {
-            uid: OWNER,
-            scene_id: SceneId(3),
-        };
+        let left = LeftScene { uid: OWNER, scene_id: SceneId(3) };
         emit(&mut harness.world, left);
         harness.settle();
         let guard = guard(&harness, scene).unwrap();
@@ -418,11 +411,7 @@ mod tests {
         let mut guarded = param(&[OWNER, GUEST]);
         guarded.allowed.push(TransferReason::Lua);
         start_guard(&mut harness.world, scene, guarded).unwrap();
-        let into = TransferDest::Pos {
-            scene_id: SceneId(3),
-            pos: point(2.0).0,
-            rot: None,
-        };
+        let into = TransferDest::Pos { scene_id: SceneId(3), pos: point(2.0).0, rot: None };
 
         let refused = begin_transfer(
             &mut harness.world,

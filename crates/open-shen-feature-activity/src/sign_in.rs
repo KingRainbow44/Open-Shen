@@ -524,11 +524,7 @@ mod tests {
     }
 
     fn record(sign_in_count: u32, reward_days: Vec<u32>) -> SignInRecord {
-        SignInRecord {
-            sign_in_count,
-            last_sign_in: NOW,
-            reward_days,
-        }
+        SignInRecord { sign_in_count, last_sign_in: NOW, reward_days }
     }
 
     /// Schedule 1001001 of config 1001 open for a week from `BEGIN`, its two days paying gems.
@@ -637,10 +633,7 @@ mod tests {
         let tables = op_tables(Vec::new(), Vec::new());
         let rules = DailyRules::default();
         let later = UnixMillis(NOW.0 + 3 * DAY_MS);
-        let mut last_day = SignInRecord {
-            sign_in_count: 2,
-            ..SignInRecord::default()
-        };
+        let mut last_day = SignInRecord { sign_in_count: 2, ..SignInRecord::default() };
         let mut too_low = SignInRecord::default();
 
         let past_the_end = auto_sign_in(&mut last_day, &tables, 1001, 30, later, rules);

@@ -571,9 +571,7 @@ mod tests {
         let (mut harness, [traveler, other, lumine]) = party();
         set_up(&mut harness, 2, &[lumine, other], traveler).unwrap();
         let hidden = by_guid(&harness.world, harness.player, lumine).unwrap();
-        let unknown = Avatar {
-            avatar_id: AvatarId(42),
-        };
+        let unknown = Avatar { avatar_id: AvatarId(42) };
         harness.world.entity_mut(hidden).insert(unknown);
         let player = harness.player;
 

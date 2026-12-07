@@ -139,9 +139,6 @@ pub(crate) fn item_counts<'de, D: Deserializer<'de>>(
     Ok(entries
         .into_iter()
         .filter(|entry| entry.id.0 != 0)
-        .map(|entry| ItemCount {
-            item: entry.id,
-            count: entry.count,
-        })
+        .map(|entry| ItemCount { item: entry.id, count: entry.count })
         .collect())
 }

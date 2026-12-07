@@ -142,10 +142,7 @@ mod tests {
             material_type: Some(MaterialType::FishRod),
             ..buy(FIRST, 1)
         };
-        let weapon = ShopBuy {
-            material_type: None,
-            ..buy(FIRST, 1)
-        };
+        let weapon = ShopBuy { material_type: None, ..buy(FIRST, 1) };
 
         assert_eq!(buy_shop_goods(&goods, &rod), Some(Step::Add(1)));
         assert_eq!(buy_shop_goods(&goods, &buy(FIRST, 1)), None);
@@ -193,14 +190,8 @@ mod tests {
         let both = config(kind, "516", "516001,516002");
         let elsewhere = config(kind, "517", "516001,516002");
         let first_bought = Vars::from([(FIRST, 0)]);
-        let mark_first = Step::Mark {
-            key: FIRST,
-            then: None,
-        };
-        let mark_second_and_add = Step::Mark {
-            key: SECOND,
-            then: Some(1),
-        };
+        let mark_first = Step::Mark { key: FIRST, then: None };
+        let mark_second_and_add = Step::Mark { key: SECOND, then: Some(1) };
 
         let first = and_step(&Vars::new(), &both, &buy(FIRST, 1));
         let second = and_step(&first_bought, &both, &buy(SECOND, 1));

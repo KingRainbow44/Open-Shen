@@ -302,9 +302,7 @@ mod tests {
             );
         }
         let aether = by_id(&harness.world, player, AETHER).unwrap();
-        let repeat = Avatar {
-            avatar_id: OTHER_AVATAR,
-        };
+        let repeat = Avatar { avatar_id: OTHER_AVATAR };
         harness.world.entity_mut(aether).insert(repeat);
         let envelope = harness.snapshot();
 

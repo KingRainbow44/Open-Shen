@@ -275,13 +275,8 @@ impl PropPiles {
         }
         let limited = row.is_some();
 
-        pile.entries.insert(
-            key,
-            ModifierProperty {
-                limited,
-                ..*property
-            },
-        );
+        pile.entries
+            .insert(key, ModifierProperty { limited, ..*property });
     }
 
     fn remove(&mut self, key: ModifierKey) {
@@ -411,11 +406,7 @@ mod tests {
     }
 
     fn property(prop: &'static str, value: f32, limited: bool) -> ModifierProperty {
-        ModifierProperty {
-            prop,
-            value,
-            limited,
-        }
+        ModifierProperty { prop, value, limited }
     }
 
     fn rows(rows: &[(&str, f32, f32)]) -> AbilityProps {

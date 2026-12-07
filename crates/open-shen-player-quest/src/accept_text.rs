@@ -390,13 +390,7 @@ pub fn infer(
                 continue;
             };
             if calibration.trusted(rule, kind, source) {
-                rows.push(InferredRow {
-                    quest: step.id,
-                    main: main.id,
-                    rule,
-                    source,
-                    conds,
-                });
+                rows.push(InferredRow { quest: step.id, main: main.id, rule, source, conds });
             }
         }
     }
@@ -500,10 +494,7 @@ mod tests {
     }
 
     fn rank(level: u32) -> Cond {
-        Cond {
-            kind: LEVEL,
-            params: vec![level.into()],
-        }
+        Cond { kind: LEVEL, params: vec![level.into()] }
     }
 
     fn row_cond(cond: &Cond) -> QuestCond {
@@ -531,17 +522,11 @@ mod tests {
     }
 
     fn hidden(row: SubQuestRow) -> SubQuestRow {
-        SubQuestRow {
-            show_type: QuestShowType::Hidden,
-            ..row
-        }
+        SubQuestRow { show_type: QuestShowType::Hidden, ..row }
     }
 
     fn ending(row: SubQuestRow) -> SubQuestRow {
-        SubQuestRow {
-            finish_parent: true,
-            ..row
-        }
+        SubQuestRow { finish_parent: true, ..row }
     }
 
     fn main_row(id: u32, kind: MainQuestType) -> MainQuestRow {
@@ -570,11 +555,7 @@ mod tests {
     }
 
     fn facts(main: u32, client: Option<Requirement>, wiki: Option<Requirement>) -> MainFacts {
-        MainFacts {
-            main: MainQuestId(main),
-            client,
-            wiki,
-        }
+        MainFacts { main: MainQuestId(main), client, wiki }
     }
 
     /// Archon 101 ends on 10102, 102 on 10202 or 10203; 103 has no rows yet.
@@ -609,10 +590,7 @@ mod tests {
 
     #[test]
     fn an_entrance_also_waits_on_the_named_adventure_rank() {
-        let wiki = Requirement {
-            adventure_rank: Some(35),
-            ..after(&[101])
-        };
+        let wiki = Requirement { adventure_rank: Some(35), ..after(&[101]) };
 
         let found = entrance_conds(&chain(), &facts(103, None, Some(wiki)), Method::TextAndWiki);
 
@@ -663,10 +641,7 @@ mod tests {
 
     #[test]
     fn an_incomplete_wiki_requirement_settles_nothing_even_with_a_client_link() {
-        let wiki = Requirement {
-            incomplete: true,
-            ..Requirement::default()
-        };
+        let wiki = Requirement { incomplete: true, ..Requirement::default() };
         let main = facts(103, Some(after(&[101])), Some(wiki));
 
         let with_wiki = entrance_conds(&chain(), &main, Method::TextAndWiki);
@@ -686,10 +661,7 @@ mod tests {
     #[test]
     fn a_named_step_counts_the_shown_steps_of_its_main() {
         let step_of = |step| Requirement {
-            after_steps: vec![StepRequirement {
-                main: MainQuestId(103),
-                step,
-            }],
+            after_steps: vec![StepRequirement { main: MainQuestId(103), step }],
             ..Requirement::default()
         };
         let tables = chain();
@@ -740,10 +712,7 @@ mod tests {
             ],
             Vec::new(),
         );
-        let coop = MainCoopRow {
-            id: 190,
-            main_quest_series: 190,
-        };
+        let coop = MainCoopRow { id: 190, main_quest_series: 190 };
         tables.coop = CoopTables {
             mains: Table::from_rows("coop", vec![coop]).unwrap(),
             ..CoopTables::default()
@@ -778,11 +747,7 @@ mod tests {
 
         let calibration = calibrate(&tables, &text);
 
-        let tally = |exact, wrong, skipped| Tally {
-            exact,
-            wrong,
-            skipped,
-        };
+        let tally = |exact, wrong, skipped| Tally { exact, wrong, skipped };
         let cell = |rule, source| calibration.cells[&(rule, MainKind::Archon, source)];
         assert_eq!(cell(Rule::Entrance, FactSource::Client), tally(1, 0, 1));
         assert_eq!(cell(Rule::Entrance, FactSource::Wiki), tally(1, 1, 0));
@@ -792,11 +757,7 @@ mod tests {
 
     #[test]
     fn a_rule_is_trusted_from_85_percent_over_20_cases() {
-        let tally = |exact, wrong| Tally {
-            exact,
-            wrong,
-            skipped: 0,
-        };
+        let tally = |exact, wrong| Tally { exact, wrong, skipped: 0 };
 
         assert!(tally(17, 3).trusted());
         assert!(!tally(16, 4).trusted());
@@ -810,11 +771,7 @@ mod tests {
             calibration_mains: Vec::new(),
             mains: vec![facts(103, Some(after(&[101])), None)],
         };
-        let trusted = Tally {
-            exact: 20,
-            wrong: 0,
-            skipped: 0,
-        };
+        let trusted = Tally { exact: 20, wrong: 0, skipped: 0 };
         let calibration = |cells: &[(Rule, MainKind, FactSource)]| Calibration {
             cells: cells.iter().map(|&cell| (cell, trusted)).collect(),
         };
@@ -854,19 +811,12 @@ mod tests {
     #[test]
     fn text_and_wiki_falls_back_to_the_client_only_past_a_complete_untrusted_wiki() {
         let tables = chain();
-        let incomplete = Requirement {
-            incomplete: true,
-            ..Requirement::default()
-        };
+        let incomplete = Requirement { incomplete: true, ..Requirement::default() };
         let text = |wiki| TextFacts {
             calibration_mains: Vec::new(),
             mains: vec![facts(103, Some(after(&[101])), Some(wiki))],
         };
-        let trusted = Tally {
-            exact: 20,
-            wrong: 0,
-            skipped: 0,
-        };
+        let trusted = Tally { exact: 20, wrong: 0, skipped: 0 };
         let client_only = Calibration {
             cells: BTreeMap::from([(
                 (Rule::Entrance, MainKind::Archon, FactSource::Client),

@@ -22,10 +22,7 @@ fn closed(_: u32) -> BTreeSet<DungeonId> {
 const NOTHING_PASSED: &BTreeSet<DungeonId> = &BTreeSet::new();
 
 fn fresh(level: u32) -> Progress<'static> {
-    Progress {
-        level,
-        passed: NOTHING_PASSED,
-    }
+    Progress { level, passed: NOTHING_PASSED }
 }
 
 /// Roster 1's first weekly pool, standing in for player-core's `roster_dungeons`.

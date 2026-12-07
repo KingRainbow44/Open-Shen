@@ -22,10 +22,7 @@ impl Mt19937_64 {
                 .wrapping_mul(previous ^ (previous >> 62))
                 .wrapping_add(i as u64);
         }
-        Self {
-            state,
-            index: STATE_LEN,
-        }
+        Self { state, index: STATE_LEN }
     }
 
     pub fn next_u64(&mut self) -> u64 {

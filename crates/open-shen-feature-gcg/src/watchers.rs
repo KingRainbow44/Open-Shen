@@ -130,10 +130,7 @@ pub(crate) fn report_settle(world: &mut World, player: Entity, settle: &Settle) 
         report_with(world, player, kind, &(), artistry_round);
     }
 
-    let settled = QuestTrigger::GcgLevelSettle {
-        level_id: settle.game_id.0,
-        won: settle.is_win,
-    };
+    let settled = QuestTrigger::GcgLevelSettle { level_id: settle.game_id.0, won: settle.is_win };
     trigger(world, player, settled);
     report_with_cx(
         world,
@@ -452,10 +449,7 @@ mod tests {
             faces: BTreeSet::from([GOLD_FACE, 2]),
             ..OwnedCard::default()
         };
-        let face_only = OwnedCard {
-            faces: BTreeSet::from([2]),
-            ..OwnedCard::default()
-        };
+        let face_only = OwnedCard { faces: BTreeSet::from([2]), ..OwnedCard::default() };
         sys.cards.insert(GcgCardId(1301), character);
         sys.cards.insert(GcgCardId(311101), card);
         sys.cards.insert(GcgCardId(1302), face_only);
@@ -463,10 +457,7 @@ mod tests {
     }
 
     fn tables() -> GcgTables {
-        let character = |id| GcgCharRow {
-            id,
-            ..GcgCharRow::default()
-        };
+        let character = |id| GcgCharRow { id, ..GcgCharRow::default() };
         let world_level = GcgWorldLevelRow {
             id: 1,
             level_id: 1101,
@@ -694,11 +685,7 @@ mod tests {
     }
 
     fn festival_game(id: u32, mode_type: GcgFestivalMode) -> GcgGameRow {
-        GcgGameRow {
-            id,
-            mode_type,
-            ..GcgGameRow::default()
-        }
+        GcgGameRow { id, mode_type, ..GcgGameRow::default() }
     }
 
     #[test]

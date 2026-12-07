@@ -355,10 +355,7 @@ pub(crate) fn begin_session(world: &mut World, player: Entity, epoch: LoginEpoch
         return;
     }
 
-    let fresh = StatusVersion {
-        login_epoch,
-        sequence: 0,
-    };
+    let fresh = StatusVersion { login_epoch, sequence: 0 };
     world.entity_mut(player).insert(fresh);
 }
 
@@ -856,11 +853,7 @@ mod tests {
             ..DungeonTables::default()
         });
         world.resource_mut::<GameData>().0 = Arc::new(pack);
-        let play = ScenePlayRef {
-            play_id: 2,
-            play_type: 2,
-            entry_id: 2,
-        };
+        let play = ScenePlayRef { play_id: 2, play_type: 2, entry_id: 2 };
         let scene = scene_entity(&world, SceneId(3)).unwrap();
         let invite = ActiveInvite {
             id: 1001,
@@ -882,11 +875,7 @@ mod tests {
         world.entity_mut(host).insert(LeavingWorld);
         let event = CrossWorldTransfer {
             uid: HOST,
-            dest: CrossWorldDest {
-                kind,
-                owner,
-                dest: TransferDest::Resume,
-            },
+            dest: CrossWorldDest { kind, owner, dest: TransferDest::Resume },
             reason: TransferReason::TransPoint,
         };
         on_cross_world_transfer(world, &event);

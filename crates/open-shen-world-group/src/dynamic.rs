@@ -76,20 +76,14 @@ pub fn register_dynamic_group(
         entry.owners.insert(uid);
         return Ok(());
     }
-    let entry = DynamicEntry {
-        owners: BTreeSet::from([uid]),
-        revise_level,
-    };
+    let entry = DynamicEntry { owners: BTreeSet::from([uid]), revise_level };
     dynamic.0.insert((scene, group), entry);
     debug!("group {group} of scene {scene} registered by {uid}");
 
     let Some(scene_entity) = scene_entity(world, scene) else {
         return Ok(());
     };
-    let key = GroupKey {
-        scene: scene_entity,
-        group,
-    };
+    let key = GroupKey { scene: scene_entity, group };
     let left_for_range = world
         .resource::<GroupIndex>()
         .get(key)
@@ -131,10 +125,9 @@ pub fn unregister_dynamic_group(
     let Some(scene_entity) = scene_entity(world, scene) else {
         return;
     };
-    let loaded = world.resource::<GroupIndex>().get(GroupKey {
-        scene: scene_entity,
-        group,
-    });
+    let loaded = world
+        .resource::<GroupIndex>()
+        .get(GroupKey { scene: scene_entity, group });
     if let Some(loaded) = loaded {
         world.entity_mut(loaded).insert(UnregisterCleared);
         if unload == Unload::Now {
@@ -358,30 +351,17 @@ pub fn create_pattern_group(
     }
     if find_pattern_group(world, scene, pattern_id, parent_quest).is_some() {
         warn!("parent quest {parent_quest} already has a pattern {pattern_id} group, refused");
-        return Err(GroupError::PatternGroupExists {
-            parent_quest,
-            pattern_id,
-        });
+        return Err(GroupError::PatternGroupExists { parent_quest, pattern_id });
     }
 
     let index = world.resource::<PatternGroupIndex>();
     let last = index.last_id.get(&scene).copied().unwrap_or_default();
-    let live = |id| {
-        index
-            .get(GroupKey {
-                scene,
-                group: GroupId(id),
-            })
-            .is_some()
-    };
+    let live = |id| index.get(GroupKey { scene, group: GroupId(id) }).is_some();
     let id = next_pattern_id(last, live).ok_or(GroupError::PatternIdsExhausted(scene))?;
     let mut index = world.resource_mut::<PatternGroupIndex>();
     index.last_id.insert(scene, id);
 
-    let origin = GroupOrigin::Pattern {
-        pattern_id,
-        parent_quest,
-    };
+    let origin = GroupOrigin::Pattern { pattern_id, parent_quest };
     world.insert_resource(place);
     let loaded = load_group(world, scene, GroupId(id), origin);
     world.remove_resource::<PatternPlace>();
@@ -401,10 +381,7 @@ pub fn find_pattern_group(
         return None;
     }
 
-    let owned = GroupOrigin::Pattern {
-        pattern_id,
-        parent_quest,
-    };
+    let owned = GroupOrigin::Pattern { pattern_id, parent_quest };
     world
         .resource::<PatternGroupIndex>()
         .of_scene(scene)
@@ -681,10 +658,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
 
     /// Pattern 40 is block group 9's script, which sits out of range and never loads.
     fn patterned() -> (Harness, Entity) {
-        let setup = Setup {
-            groups: &[(9, FAR, PATTERN)],
-            ..Setup::default()
-        };
+        let setup = Setup { groups: &[(9, FAR, PATTERN)], ..Setup::default() };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let groups = harness.world.resource::<SceneScripts>().0[&BIG_WORLD].clone();
@@ -697,15 +671,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
             .group(&path)
             .unwrap();
         let path = path.into();
-        let patterns = [(
-            40,
-            PatternScript {
-                entry,
-                script,
-                path,
-            },
-        )]
-        .into();
+        let patterns = [(40, PatternScript { entry, script, path })].into();
         harness
             .world
             .insert_resource(PatternScripts(Arc::new(patterns)));
@@ -798,10 +764,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
             create_pattern_group(&mut harness.world, scene, 40, 500, PatternPlace::default());
         assert!(matches!(
             second,
-            Err(GroupError::PatternGroupExists {
-                parent_quest: 500,
-                pattern_id: 40
-            })
+            Err(GroupError::PatternGroupExists { parent_quest: 500, pattern_id: 40 })
         ));
         let unowned = [0, 0].map(|_| {
             create_pattern_group(&mut harness.world, scene, 40, 0, PatternPlace::default())
@@ -815,10 +778,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
     #[test]
     fn a_pattern_group_sits_at_its_place_with_its_revise_level_and_runs_its_own_chunk() {
         let (mut harness, scene) = patterned();
-        let place = PatternPlace {
-            pos: Vec3::new(10.0, 1.0, 20.0),
-            revise_level: 7,
-        };
+        let place = PatternPlace { pos: Vec3::new(10.0, 1.0, 20.0), revise_level: 7 };
         let id = create_pattern_group(&mut harness.world, scene, 40, 0, place).unwrap();
         harness.settle();
 
@@ -859,9 +819,7 @@ suites = { { npcs = { 1 } } }";
         let cache = ScriptCache::preload(
             files.map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec())),
         );
-        let sandbox = SandboxSpec {
-            constants: crate::consts::SANDBOX_TABLES.to_vec(),
-        };
+        let sandbox = SandboxSpec { constants: crate::consts::SANDBOX_TABLES.to_vec() };
         let mut vm = Vm::new(cache, &sandbox, VmLimits::default()).unwrap();
 
         let scripts = load_pattern_scripts(&mut vm, files.map(|(path, _)| path));

@@ -83,18 +83,12 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
                 world.resource_mut::<Log>().0.push(text);
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Record", Value::Function(record))
 }
 
 fn table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -201,17 +195,12 @@ impl Harness {
     /// The owner restored, scene 3 spawned as `kind`; group 7's `action_call` runs `call`.
     pub fn new(kind: SceneKind, call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
-        let sandbox = SandboxSpec {
-            constants: SANDBOX_TABLES.to_vec(),
-        };
+        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let levels = MemberLevels::default();
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[SCENE], &levels, &table(), &config);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
 
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
@@ -250,13 +239,7 @@ impl Harness {
             .unwrap();
         let scene = get_or_spawn_scene_of_kind(&mut world, SCENE, kind).unwrap();
         let group = load_group(&mut world, scene, GroupId(GROUP), GroupOrigin::Block).unwrap();
-        let mut harness = Self {
-            world,
-            registry,
-            react: parts.react,
-            scene,
-            group,
-        };
+        let mut harness = Self { world, registry, react: parts.react, scene, group };
         harness.settle();
 
         harness
@@ -278,11 +261,7 @@ impl Harness {
     pub fn stand_owner_in_scene(&mut self) {
         let owner = self.world.resource::<PlayerIndex>().get(OWNER).unwrap();
         let kind = self.world.get::<SceneRoot>(self.scene).unwrap().kind;
-        let presence = ScenePresence {
-            scene: self.scene,
-            scene_id: SCENE,
-            kind,
-        };
+        let presence = ScenePresence { scene: self.scene, scene_id: SCENE, kind };
         self.world.entity_mut(owner).insert(presence);
     }
 

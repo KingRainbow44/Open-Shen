@@ -241,10 +241,7 @@ pub fn bite(world: &mut World, player: Entity) {
         angler.set_state(FishState::Bite, now)
     });
 
-    let gone = FishBaitGoneNotify {
-        uid: uid.0,
-        ..FishBaitGoneNotify::default()
-    };
+    let gone = FishBaitGoneNotify { uid: uid.0, ..FishBaitGoneNotify::default() };
     send_scene(world, pool, gone);
 }
 
@@ -298,12 +295,7 @@ pub fn check_battle_end(world: &mut World, player: Entity) -> Result<BattleEnd, 
         .ok_or(Retcode::FAIL)?;
     let fish_id = world.get::<Fish>(fish).map_or(0, |held| held.fish_id);
 
-    Ok(BattleEnd::Hooked(Catch {
-        pool,
-        pool_id,
-        fish,
-        fish_id,
-    }))
+    Ok(BattleEnd::Hooked(Catch { pool, pool_id, fish, fish_id }))
 }
 
 /// Official `onFishingSucc`'s pool half and `tryGrantFishReward`'s daily limit.
@@ -433,10 +425,7 @@ pub(super) fn exit_pool(world: &mut World, pool: Entity, uid: Uid, notify: Notif
     }
 
     emit(world, AnglerExited { uid, pool, pool_id });
-    let evt = ScriptEvent {
-        uid: Some(uid),
-        ..ScriptEvent::default()
-    };
+    let evt = ScriptEvent { uid: Some(uid), ..ScriptEvent::default() };
     raise_pool_event(world, pool, EventType::FishingStop, evt);
     if notify == Notify::Send {
         send(world, Recipient::Player(uid), ExitFishingRsp::default());
@@ -483,10 +472,7 @@ pub(super) fn fail(
         }
     }
     if angler.state == FishState::Choose {
-        let gone = FishBaitGoneNotify {
-            uid: uid.0,
-            ..FishBaitGoneNotify::default()
-        };
+        let gone = FishBaitGoneNotify { uid: uid.0, ..FishBaitGoneNotify::default() };
         send_scene(world, pool, gone);
     }
 
@@ -534,12 +520,7 @@ pub(super) fn filter(world: &mut World, pool: Entity, uid: Uid, mode: Filter) ->
 
     let mut seen = Vec::new();
     let mut sightings = Vec::new();
-    for PoolFish {
-        entity: fish,
-        id,
-        fish: held,
-    } in live_fish(world, pool)
-    {
+    for PoolFish { entity: fish, id, fish: held } in live_fish(world, pool) {
         if occupied.contains(&fish) {
             continue;
         }
@@ -573,10 +554,7 @@ pub(super) fn filter(world: &mut World, pool: Entity, uid: Uid, mode: Filter) ->
         if let Some(peer) = peer_of(world, uid) {
             force_authority(world, fish, peer);
         }
-        let chosen = FishChosenNotify {
-            fish_id: id.raw(),
-            ..FishChosenNotify::default()
-        };
+        let chosen = FishChosenNotify { fish_id: id.raw(), ..FishChosenNotify::default() };
         send(world, Recipient::Player(uid), chosen);
     }
     let ids = |indices: &[usize]| -> Vec<u32> {
@@ -730,11 +708,7 @@ mod tests {
         let cast = filter_fish(&sightings, true);
         assert_eq!(
             cast,
-            Filtered {
-                chosen: Some(2),
-                attract: vec![1],
-                flee: vec![0],
-            }
+            Filtered { chosen: Some(2), attract: vec![1], flee: vec![0] }
         );
         let wait = filter_fish(&sightings, false);
         assert_eq!((wait.chosen, wait.flee.len()), (Some(0), 0));
@@ -751,19 +725,12 @@ mod tests {
         world.insert_resource(WallClock::new(UnixMillis(1_000_000)));
         let scene = world.spawn_empty().id();
         let player = world.spawn(PlayerUid(ANGLER)).id();
-        let transform = Transform {
-            pos: POOL_POS,
-            rot: Vec3::ZERO,
-        };
+        let transform = Transform { pos: POOL_POS, rot: Vec3::ZERO };
         let pool = world.spawn(transform).id();
         let mut fish = BTreeSet::new();
         for raw in [0x0200_0002, 0x0200_0001] {
             let id = EntityId::from_raw(raw);
-            let held = Fish {
-                fish_id: 1,
-                pool,
-                last_shock_s: 0,
-            };
+            let held = Fish { fish_id: 1, pool, last_shock_s: 0 };
             fish.insert(world.spawn((InScene { scene, id }, held)).id());
         }
         let held = FishPool {

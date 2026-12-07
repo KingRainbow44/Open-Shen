@@ -352,9 +352,7 @@ mod tests {
     #[test]
     fn a_token_caller_always_needs_the_others_node() {
         let token = Caller::Token("ops".to_owned());
-        let console = Caller::Console {
-            server: ServerId::new(1).unwrap(),
-        };
+        let console = Caller::Console { server: ServerId::new(1).unwrap() };
         for caller in [token, console] {
             let give = admin_op::Op::GrantItems(GrantItemsOp::default());
             let nodes = required_nodes(&caller, &give, Some(OWN));

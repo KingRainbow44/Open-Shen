@@ -15,11 +15,7 @@ pub struct TableReader {
 
 impl TableReader {
     pub(crate) fn root(table: Table, chunk: &str) -> Self {
-        Self {
-            table,
-            chunk: chunk.into(),
-            field: String::new(),
-        }
+        Self { table, chunk: chunk.into(), field: String::new() }
     }
 
     pub fn req<T: FromLua>(&self, key: &str) -> Result<T, LuaError> {
@@ -137,11 +133,7 @@ impl TableReader {
         Ok(entries
             .into_iter()
             .map(|(key, table, field)| {
-                let entry = Self {
-                    table,
-                    chunk: self.chunk.clone(),
-                    field,
-                };
+                let entry = Self { table, chunk: self.chunk.clone(), field };
                 (key, entry)
             })
             .collect())

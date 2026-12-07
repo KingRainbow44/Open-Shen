@@ -167,10 +167,7 @@ pub fn stock() -> Vec<CommandSpec> {
             summary: "which main quests the gate blocks, with this game's failed execs",
             node: Some("command.questreport"),
             target: TargetRule::None,
-            kind: SpecKind::Local {
-                check: check_report_args,
-                exec: quest_report_line,
-            },
+            kind: SpecKind::Local { check: check_report_args, exec: quest_report_line },
         },
         CommandSpec {
             name: "questblock",
@@ -616,10 +613,7 @@ pub fn stock() -> Vec<CommandSpec> {
         summary: "read the pack's gacha tables again and swap them into every world on this game",
         node: Some("command.gacha"),
         target: TargetRule::None,
-        kind: SpecKind::Local {
-            check: check_gacha_args,
-            exec: gacha_line,
-        },
+        kind: SpecKind::Local { check: check_gacha_args, exec: gacha_line },
     });
     #[cfg(feature = "feature-role-combat")]
     specs.push(CommandSpec {
@@ -1457,31 +1451,19 @@ fn gcg(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>
         GcgOp::Week(ids) => gcg_week(world, player, uid, &ids),
         GcgOp::Level(level) => gcg_level(world, player, uid, level),
         GcgOp::Deck { characters, cards } => gcg_deck(world, player, uid, &characters, &cards),
-        GcgOp::Duel {
-            level_type,
-            level_id,
-            config_id,
-        } => gcg_duel(world, player, uid, level_type, level_id, config_id),
+        GcgOp::Duel { level_type, level_id, config_id } => {
+            gcg_duel(world, player, uid, level_type, level_id, config_id)
+        }
         GcgOp::Hp { card, hp } => {
-            let hp = GcgGmHp {
-                card,
-                hp,
-                ..GcgGmHp::default()
-            };
+            let hp = GcgGmHp { card, hp, ..GcgGmHp::default() };
             gcg_change(world, player, uid, gcg_gm_req::Change::Hp(hp))
         }
         GcgOp::Dice(faces) => {
-            let dice = GcgGmDice {
-                faces,
-                ..GcgGmDice::default()
-            };
+            let dice = GcgGmDice { faces, ..GcgGmDice::default() };
             gcg_change(world, player, uid, gcg_gm_req::Change::Dice(dice))
         }
         GcgOp::Hand(card_id) => {
-            let hand = GcgGmHand {
-                card_id,
-                ..GcgGmHand::default()
-            };
+            let hand = GcgGmHand { card_id, ..GcgGmHand::default() };
             gcg_change(world, player, uid, gcg_gm_req::Change::Hand(hand))
         }
     }
@@ -1657,16 +1639,10 @@ fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
         let (level_type, numbers) = rest.split_first().ok_or_else(usage)?;
         let level_type = gcg_level_type(level_type).ok_or_else(usage)?;
         return match ids(numbers)?[..] {
-            [level_id] => Ok(GcgOp::Duel {
-                level_type,
-                level_id,
-                config_id: None,
-            }),
-            [level_id, config_id] => Ok(GcgOp::Duel {
-                level_type,
-                level_id,
-                config_id: Some(config_id),
-            }),
+            [level_id] => Ok(GcgOp::Duel { level_type, level_id, config_id: None }),
+            [level_id, config_id] => {
+                Ok(GcgOp::Duel { level_type, level_id, config_id: Some(config_id) })
+            }
             _ => Err(usage()),
         };
     }
@@ -1691,10 +1667,7 @@ fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
     }
     let (characters, cards) = rest.split_first().ok_or_else(usage)?;
     let characters: Vec<String> = characters.split(',').map(str::to_owned).collect();
-    Ok(GcgOp::Deck {
-        characters: ids(&characters)?,
-        cards: ids(cards)?,
-    })
+    Ok(GcgOp::Deck { characters: ids(&characters)?, cards: ids(cards)? })
 }
 
 #[cfg(feature = "feature-home")]
@@ -1871,30 +1844,22 @@ fn start_of(
     use open_shen_feature_activity::irodori::start_irodori_chess;
 
     let start = match request {
-        ActivityDungeon::Effigy {
-            challenge_id,
-            difficulty,
-            conditions,
-        } => start_effigy(world, player, challenge_id, difficulty, conditions),
-        ActivityDungeon::EffigyV2 {
-            level_id,
-            difficulty,
-            skill_no,
-        } => start_effigy_v2(world, player, level_id, difficulty, skill_no),
-        ActivityDungeon::SlabLoop {
-            dungeon_index,
-            difficulty,
-            conditions,
-        } => start_slab_loop(world, player, dungeon_index, difficulty, conditions),
+        ActivityDungeon::Effigy { challenge_id, difficulty, conditions } => {
+            start_effigy(world, player, challenge_id, difficulty, conditions)
+        }
+        ActivityDungeon::EffigyV2 { level_id, difficulty, skill_no } => {
+            start_effigy_v2(world, player, level_id, difficulty, skill_no)
+        }
+        ActivityDungeon::SlabLoop { dungeon_index, difficulty, conditions } => {
+            start_slab_loop(world, player, dungeon_index, difficulty, conditions)
+        }
         ActivityDungeon::CharAmusement { stage_id } => {
             start_char_amusement(world, player, stage_id)
         }
         ActivityDungeon::Chess { map_id } => start_chess(world, player, map_id),
-        ActivityDungeon::IrodoriChess {
-            level_id,
-            is_hard_map,
-            card_ids,
-        } => start_irodori_chess(world, player, level_id, is_hard_map, card_ids),
+        ActivityDungeon::IrodoriChess { level_id, is_hard_map, card_ids } => {
+            start_irodori_chess(world, player, level_id, is_hard_map, card_ids)
+        }
         ActivityDungeon::FungusFighter(_)
         | ActivityDungeon::MistTrial { .. }
         | ActivityDungeon::TrialAvatar { .. }
@@ -2000,12 +1965,8 @@ fn expedition_arg(args: &[String]) -> Result<ExpeditionAction, String> {
                 ..PathStart::default()
             }))
         }
-        ("recall", 1) => Ok(ExpeditionAction::Recall {
-            path_id: number("path_id")?,
-        }),
-        ("reward", 1) => Ok(ExpeditionAction::Reward {
-            path_id: number("path_id")?,
-        }),
+        ("recall", 1) => Ok(ExpeditionAction::Recall { path_id: number("path_id")? }),
+        ("reward", 1) => Ok(ExpeditionAction::Reward { path_id: number("path_id")? }),
         _ => Err(usage()),
     }
 }
@@ -2050,9 +2011,9 @@ fn fungus_arg(args: &[String]) -> Result<FungusAction, String> {
     };
 
     match (action.to_ascii_lowercase().as_str(), rest) {
-        ("capture", [fungus_id]) => Ok(FungusAction::Capture {
-            fungus_id: number(fungus_id, "fungus_id")?,
-        }),
+        ("capture", [fungus_id]) => {
+            Ok(FungusAction::Capture { fungus_id: number(fungus_id, "fungus_id")? })
+        }
         ("cultivate", [cultivate_id, step]) => Ok(FungusAction::Cultivate {
             cultivate_id: number(cultivate_id, "cultivate_id")?,
             step: number(step, "step")?,
@@ -2109,10 +2070,7 @@ fn activity(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<St
     use open_shen_feature_activity::score::{add_score_by_gm, set_score_limit_by_gm};
 
     let (id, reply) = match activity_arg(args)? {
-        ActivityAction::Score {
-            activity_id,
-            amount,
-        } => {
+        ActivityAction::Score { activity_id, amount } => {
             let activity = ActivityId(activity_id);
             let reply = add_score_by_gm(world, player, activity, amount).map(|added| {
                 let record = world
@@ -2203,13 +2161,9 @@ fn chess_arg(args: &[String]) -> Result<ChessAction, String> {
     };
 
     match (action.to_ascii_lowercase().as_str(), rest) {
-        ("finishmap", [map_id]) => Ok(ChessAction::FinishMap {
-            map_id: number(map_id, "map_id")?,
-        }),
+        ("finishmap", [map_id]) => Ok(ChessAction::FinishMap { map_id: number(map_id, "map_id")? }),
         ("clearmap", []) => Ok(ChessAction::ClearMap),
-        ("level", [level]) => Ok(ChessAction::Level {
-            level: number(level, "level")?,
-        }),
+        ("level", [level]) => Ok(ChessAction::Level { level: number(level, "level")? }),
         _ => Err(usage()),
     }
 }
@@ -2596,21 +2550,13 @@ fn act_dungeon_arg(args: &[String]) -> Result<open_shen_feature_activity::Activi
         while reader.has_more() {
             card_ids.insert(reader.u32("card_id").map_err(text)?);
         }
-        return Ok(ActivityDungeon::IrodoriChess {
-            level_id: id,
-            is_hard_map,
-            card_ids,
-        });
+        return Ok(ActivityDungeon::IrodoriChess { level_id: id, is_hard_map, card_ids });
     }
     let difficulty = reader.u32("difficulty").map_err(text)?;
     if kind == "effigy2" {
         let skill_no = reader.opt_u32("skill_no", 0, 0..=u32::MAX).map_err(text)?;
         reader.finish().map_err(text)?;
-        return Ok(ActivityDungeon::EffigyV2 {
-            level_id: id,
-            difficulty,
-            skill_no,
-        });
+        return Ok(ActivityDungeon::EffigyV2 { level_id: id, difficulty, skill_no });
     }
 
     let mut conditions = Vec::new();
@@ -2618,33 +2564,19 @@ fn act_dungeon_arg(args: &[String]) -> Result<open_shen_feature_activity::Activi
         conditions.push(reader.u32("condition_id").map_err(text)?);
     }
     Ok(match kind.as_str() {
-        "effigy" => ActivityDungeon::Effigy {
-            challenge_id: id,
-            difficulty,
-            conditions,
-        },
-        _ => ActivityDungeon::SlabLoop {
-            dungeon_index: id,
-            difficulty,
-            conditions,
-        },
+        "effigy" => ActivityDungeon::Effigy { challenge_id: id, difficulty, conditions },
+        _ => ActivityDungeon::SlabLoop { dungeon_index: id, difficulty, conditions },
     })
 }
 
 fn op(op: admin_op::Op) -> AdminOp {
-    AdminOp {
-        op: Some(op),
-        ..AdminOp::default()
-    }
+    AdminOp { op: Some(op), ..AdminOp::default() }
 }
 
 fn give(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgError> {
     let item = args.id("item_id", NameKind::Item, names)?;
     let count = args.opt_u32("count", 1, GIVE_COUNT)?;
-    let line = ItemCount {
-        item: ItemId(item),
-        count,
-    };
+    let line = ItemCount { item: ItemId(item), count };
 
     Ok(op(admin_op::Op::GrantItems(GrantItemsOp {
         items: vec![line.into()],
@@ -2709,10 +2641,8 @@ fn spawn(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgErro
 fn prop(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
     let name = args.word("prop_name")?;
     let bare = strip_prefix_ignoring_case(name, PROP_PREFIX);
-    let prop = PlayerProp::from_name(bare).ok_or_else(|| ArgError::UnknownName {
-        what: "prop",
-        name: name.to_owned(),
-    })?;
+    let prop = PlayerProp::from_name(bare)
+        .ok_or_else(|| ArgError::UnknownName { what: "prop", name: name.to_owned() })?;
     let value = args.i64("value")?;
 
     Ok(op(admin_op::Op::SetProp(SetPropOp {
@@ -2838,10 +2768,7 @@ fn mail(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
 }
 
 fn attachment(word: &str) -> Result<ItemCount, ArgError> {
-    let not_a_number = |what, got: &str| ArgError::NotANumber {
-        what,
-        got: got.to_owned(),
-    };
+    let not_a_number = |what, got: &str| ArgError::NotANumber { what, got: got.to_owned() };
     let (item, count) = word
         .split_once(':')
         .ok_or_else(|| not_a_number("item_id:count", word))?;
@@ -2996,11 +2923,7 @@ mod tests {
     use crate::runtime::testing::copy_dir;
 
     fn index() -> NameIndex {
-        let row = |kind, id, name: &str| NameRow {
-            kind,
-            id,
-            name: name.to_owned(),
-        };
+        let row = |kind, id, name: &str| NameRow { kind, id, name: name.to_owned() };
         let english = vec![
             row(NameKind::Item, 104013, "Mystic Enhancement Ore"),
             row(NameKind::Monster, 21010101, "Hilichurl"),
@@ -3013,11 +2936,7 @@ mod tests {
 
     fn parse(parser: super::super::OpParser, line: &str) -> Result<admin_op::Op, ArgError> {
         let (index, quests) = (index(), QuestTables::default());
-        let names = Names {
-            index: &index,
-            lang: Lang::En,
-            quests: &quests,
-        };
+        let names = Names { index: &index, lang: Lang::En, quests: &quests };
         let words = super::super::args::tokenize(line).unwrap();
         let mut args = ArgReader::new(&words);
         let parsed = parser(&mut args, &names)?;
@@ -3027,13 +2946,7 @@ mod tests {
 
     fn grant(item: u32, count: u32) -> admin_op::Op {
         admin_op::Op::GrantItems(GrantItemsOp {
-            items: vec![
-                ItemCount {
-                    item: ItemId(item),
-                    count,
-                }
-                .into(),
-            ],
+            items: vec![ItemCount { item: ItemId(item), count }.into()],
             ..GrantItemsOp::default()
         })
     }
@@ -3054,13 +2967,7 @@ mod tests {
     #[test]
     fn tp_parses_a_position_and_an_optional_scene() {
         let teleport_to = |scene_id, x, y, z| {
-            admin_op::Op::Teleport(TeleportOp {
-                scene_id,
-                x,
-                y,
-                z,
-                ..TeleportOp::default()
-            })
+            admin_op::Op::Teleport(TeleportOp { scene_id, x, y, z, ..TeleportOp::default() })
         };
         assert_eq!(
             parse(teleport, "2000 250 -1000"),
@@ -3077,13 +2984,7 @@ mod tests {
     #[test]
     fn spawn_parses_monsters_with_a_level_and_gadgets_without() {
         let spawn_of = |kind, id, count, level| {
-            admin_op::Op::Spawn(SpawnOp {
-                kind,
-                id,
-                count,
-                level,
-                ..SpawnOp::default()
-            })
+            admin_op::Op::Spawn(SpawnOp { kind, id, count, level, ..SpawnOp::default() })
         };
         assert_eq!(
             parse(spawn, "monster hilichurl 3 20"),
@@ -3149,10 +3050,7 @@ mod tests {
         assert_eq!(parse(prop, "prop_player_level -5"), Ok(level(-5)));
         assert_eq!(
             parse(prop, "player_height 60"),
-            Err(ArgError::UnknownName {
-                what: "prop",
-                name: "player_height".to_owned()
-            })
+            Err(ArgError::UnknownName { what: "prop", name: "player_height".to_owned() })
         );
     }
 
@@ -3177,12 +3075,7 @@ mod tests {
 
     #[test]
     fn godmode_parses_on_and_off_only() {
-        let toggle = |on| {
-            admin_op::Op::Godmode(GodmodeOp {
-                on,
-                ..GodmodeOp::default()
-            })
-        };
+        let toggle = |on| admin_op::Op::Godmode(GodmodeOp { on, ..GodmodeOp::default() });
         assert_eq!(parse(godmode, "on"), Ok(toggle(true)));
         assert_eq!(parse(godmode, "off"), Ok(toggle(false)));
         assert_eq!(parse(godmode, ""), Err(ArgError::Missing("on or off")));
@@ -3199,12 +3092,7 @@ mod tests {
     #[test]
     fn quest_parses_accept_and_finish_with_force_for_accept_only() {
         let quest_op = |action, quest_id, force| {
-            admin_op::Op::Quest(QuestOp {
-                action,
-                quest_id,
-                force,
-                ..QuestOp::default()
-            })
+            admin_op::Op::Quest(QuestOp { action, quest_id, force, ..QuestOp::default() })
         };
         let accept = |force| quest_op(QuestAction::ACCEPT, 35501, force);
         assert_eq!(parse(quest, "accept 35501"), Ok(accept(false)));
@@ -3317,16 +3205,8 @@ mod tests {
                 ..AnnounceOp::default()
             })
         };
-        let seconds = Err(ArgError::OutOfRange {
-            what: "seconds",
-            min: 1,
-            max: 3600,
-        });
-        let length = Err(ArgError::OutOfRange {
-            what: "text length",
-            min: 1,
-            max: 500,
-        });
+        let seconds = Err(ArgError::OutOfRange { what: "seconds", min: 1, max: 3600 });
+        let length = Err(ArgError::OutOfRange { what: "text length", min: 1, max: 500 });
 
         assert_eq!(
             parse(announce, "30 Restart in five minutes"),
@@ -3349,10 +3229,7 @@ mod tests {
 
     #[test]
     fn mail_attachments_parse_as_item_and_count_pairs() {
-        let item = |item, count| ItemCount {
-            item: ItemId(item),
-            count,
-        };
+        let item = |item, count| ItemCount { item: ItemId(item), count };
         let sent = |items: Vec<ItemCount>| {
             admin_op::Op::SendMail(SendMailOp {
                 title: "Hello".to_owned(),
@@ -3361,12 +3238,8 @@ mod tests {
                 ..SendMailOp::default()
             })
         };
-        let not_a_number = |what, got: &str| {
-            Err(ArgError::NotANumber {
-                what,
-                got: got.to_owned(),
-            })
-        };
+        let not_a_number =
+            |what, got: &str| Err(ArgError::NotANumber { what, got: got.to_owned() });
 
         assert_eq!(
             parse(mail, r#"Hello "Welcome back" 202:1000 104013:5"#),
@@ -3381,11 +3254,7 @@ mod tests {
         let eleven = format!("t b {}", ["202:1"; 11].join(" "));
         assert_eq!(
             parse(mail, &eleven),
-            Err(ArgError::OutOfRange {
-                what: "attachments",
-                min: 0,
-                max: 10,
-            })
+            Err(ArgError::OutOfRange { what: "attachments", min: 0, max: 10 })
         );
         assert_eq!(parse(mail, "t"), Err(ArgError::Missing("body")));
     }
@@ -3396,13 +3265,7 @@ mod tests {
             Ok(admin_op::Op::SendMail(SendMailOp {
                 title: "t".to_owned(),
                 content: "b".to_owned(),
-                items: vec![
-                    ItemCount {
-                        item: ItemId(204),
-                        count: 300,
-                    }
-                    .into(),
-                ],
+                items: vec![ItemCount { item: ItemId(204), count: 300 }.into()],
                 item_limit_type,
                 ..SendMailOp::default()
             }))
@@ -3464,12 +3327,7 @@ mod tests {
             let parsed = report_args(&mut reader)?;
             reader.finish().map(|()| parsed)
         };
-        let shown = |json, main: Option<u32>| {
-            Ok(ReportArgs {
-                json,
-                main: main.map(MainQuestId),
-            })
-        };
+        let shown = |json, main: Option<u32>| Ok(ReportArgs { json, main: main.map(MainQuestId) });
 
         assert_eq!(args(&[]), Err(ArgError::Missing("--live")));
         assert_eq!(args(&["--json"]), Err(ArgError::Missing("--live")));
@@ -3690,17 +3548,9 @@ mod tests {
             conditions: vec![22, 66],
         };
         assert_eq!(parse("effigy 1 3 22 66"), Ok(effigy));
-        let v2 = ActivityDungeon::EffigyV2 {
-            level_id: 3,
-            difficulty: 2,
-            skill_no: 3,
-        };
+        let v2 = ActivityDungeon::EffigyV2 { level_id: 3, difficulty: 2, skill_no: 3 };
         assert_eq!(parse("EFFIGY2 3 2 3"), Ok(v2));
-        let normal = ActivityDungeon::EffigyV2 {
-            level_id: 3,
-            difficulty: 0,
-            skill_no: 0,
-        };
+        let normal = ActivityDungeon::EffigyV2 { level_id: 3, difficulty: 0, skill_no: 0 };
         assert_eq!(parse("effigy2 3 0"), Ok(normal));
         let slab = ActivityDungeon::SlabLoop {
             dungeon_index: 5,
@@ -3800,10 +3650,7 @@ mod tests {
             parse("capture 4"),
             Ok(FungusAction::Capture { fungus_id: 4 })
         );
-        let cultivate = FungusAction::Cultivate {
-            cultivate_id: 10,
-            step: 3,
-        };
+        let cultivate = FungusAction::Cultivate { cultivate_id: 10, step: 3 };
         assert_eq!(parse("CULTIVATE 10 3"), Ok(cultivate));
         let usage = Err(format!("usage: {FUNGUS_USAGE}"));
         for refused in [
@@ -3827,15 +3674,9 @@ mod tests {
     fn activity_parses_score_and_setscorelimit_and_refuses_a_bad_line() {
         let parse = |line: &str| activity_arg(&super::super::args::tokenize(line).unwrap());
 
-        let score = ActivityAction::Score {
-            activity_id: 2027,
-            amount: 500,
-        };
+        let score = ActivityAction::Score { activity_id: 2027, amount: 500 };
         assert_eq!(parse("score 2027 500"), Ok(score));
-        let limit = ActivityAction::SetScoreLimit {
-            activity_id: 5111,
-            limit: 6000,
-        };
+        let limit = ActivityAction::SetScoreLimit { activity_id: 5111, limit: 6000 };
         assert_eq!(parse("SETSCORELIMIT 5111 6000"), Ok(limit));
         let usage = Err(format!("usage: {ACTIVITY_USAGE}"));
         for refused in [
@@ -4005,10 +3846,7 @@ mod tests {
             parse("start 1001039"),
             Ok(HideAndSeekAction::Start(1_001_039))
         );
-        let matched = HideAndSeekAction::Match {
-            map_id: 1_001_039,
-            match_id: 1001,
-        };
+        let matched = HideAndSeekAction::Match { map_id: 1_001_039, match_id: 1001 };
         assert_eq!(parse("match 1001039 1001"), Ok(matched));
         assert_eq!(parse("ENDSTAGE"), Ok(HideAndSeekAction::EndStage));
         assert_eq!(parse("end"), Ok(HideAndSeekAction::End));
@@ -4116,11 +3954,7 @@ mod tests {
     #[test]
     fn talent_reads_unlock_an_avatar_and_a_count_up_to_six() {
         let (index, quests) = (index(), QuestTables::default());
-        let names = Names {
-            index: &index,
-            lang: Lang::En,
-            quests: &quests,
-        };
+        let names = Names { index: &index, lang: Lang::En, quests: &quests };
         let parse = |line: &str| talent_args(&super::super::args::tokenize(line).unwrap(), &names);
 
         assert_eq!(parse("unlock 10000032 6"), Ok((AvatarId(10000032), 6)));
@@ -4202,13 +4036,8 @@ mod tests {
     #[test]
     fn gcg_duel_takes_a_level_type_a_level_and_an_optional_config() {
         let parse = |line: &str| gcg_arg(&super::super::args::tokenize(line).unwrap());
-        let duel = |level_type, level_id, config_id| {
-            Ok(GcgOp::Duel {
-                level_type,
-                level_id,
-                config_id,
-            })
-        };
+        let duel =
+            |level_type, level_id, config_id| Ok(GcgOp::Duel { level_type, level_id, config_id });
 
         assert_eq!(
             parse("duel boss 220101"),
@@ -4361,10 +4190,7 @@ mod tests {
         use open_shen_player_core::scene_progress::{is_point_unlocked, unlock_point};
 
         let (mut world, player) = unborn_world();
-        world.insert_resource(WorldOwner {
-            uid: Uid(100_000_001),
-            kind: WorldKind::Big,
-        });
+        world.insert_resource(WorldOwner { uid: Uid(100_000_001), kind: WorldKind::Big });
         let (teyvat, waypoint) = (SceneId(3), PointId(1));
         assert!(unlock_point(&mut world, player, teyvat, waypoint));
         let run = |world: &mut World, line: &str| {
@@ -4405,12 +4231,7 @@ mod tests {
 
         let until = "banned 100000001 from chat until 1795003260".to_owned();
         assert_eq!(banned, Ok(vec![until]));
-        assert_eq!(
-            block,
-            Some(ChatBlock {
-                end_secs: 1_795_003_260
-            })
-        );
+        assert_eq!(block, Some(ChatBlock { end_secs: 1_795_003_260 }));
         let lift = "lifted the chat ban of 100000001".to_owned();
         assert_eq!(lifted, Ok(vec![lift]));
         assert_eq!(world.get::<ChatBlock>(player), Some(&ChatBlock::default()));
@@ -4490,10 +4311,7 @@ mod tests {
         let refused = Err("100000001 is not in their own world".to_owned());
         assert_eq!(run(&mut world, "clear"), refused);
 
-        world.insert_resource(WorldOwner {
-            uid: Uid(100_000_001),
-            kind: WorldKind::Big,
-        });
+        world.insert_resource(WorldOwner { uid: Uid(100_000_001), kind: WorldKind::Big });
         world.insert_resource(GroupLinkReads {
             open_schedule: |_, _, _| Some(2016001),
             ..GroupLinkReads::default()

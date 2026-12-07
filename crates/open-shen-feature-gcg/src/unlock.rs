@@ -173,10 +173,7 @@ fn update(
         .unwrap_or_default();
 
     let quest_done = |main| parent_finished(world, player, main);
-    let view = UnlockView {
-        progress: &progress,
-        quest_done: &quest_done,
-    };
+    let view = UnlockView { progress: &progress, quest_done: &quest_done };
     let changed = change(&mut ch, data.gcg(), &view);
 
     if !changed.is_empty() {
@@ -316,10 +313,7 @@ mod tests {
     const HARD: u32 = 220102;
 
     fn cond(cond_type: &str, param_list: Vec<u32>) -> GcgLevelCond {
-        GcgLevelCond {
-            cond_type: cond_type.into(),
-            param_list,
-        }
+        GcgLevelCond { cond_type: cond_type.into(), param_list }
     }
 
     /// Boss 1 at level 3; its hard level needs level 7 and two of the normal level's challenges.
@@ -366,10 +360,7 @@ mod tests {
     }
 
     fn at(level: u32) -> GcgProgress {
-        GcgProgress {
-            level,
-            ..GcgProgress::default()
-        }
+        GcgProgress { level, ..GcgProgress::default() }
     }
 
     #[test]
@@ -378,14 +369,8 @@ mod tests {
         let progress = at(1);
         let none_done = |_: MainQuestId| false;
         let quest_done = |main| main == MainQuestId(70666);
-        let before = UnlockView {
-            progress: &progress,
-            quest_done: &none_done,
-        };
-        let after = UnlockView {
-            progress: &progress,
-            quest_done: &quest_done,
-        };
+        let before = UnlockView { progress: &progress, quest_done: &none_done };
+        let after = UnlockView { progress: &progress, quest_done: &quest_done };
 
         assert_eq!(unlock_world(&mut ch, &tables(), &before), [3]);
         assert_eq!(unlock_world(&mut ch, &tables(), &after), [4]);
@@ -398,14 +383,8 @@ mod tests {
         let mut ch = GcgChallenges::default();
         let none_done = |_: MainQuestId| false;
         let (low, high) = (at(2), at(7));
-        let below = UnlockView {
-            progress: &low,
-            quest_done: &none_done,
-        };
-        let reached = UnlockView {
-            progress: &high,
-            quest_done: &none_done,
-        };
+        let below = UnlockView { progress: &low, quest_done: &none_done };
+        let reached = UnlockView { progress: &high, quest_done: &none_done };
 
         assert!(unlock_bosses(&mut ch, &tables(), &below).is_empty());
         assert_eq!(unlock_bosses(&mut ch, &tables(), &reached), [1]);

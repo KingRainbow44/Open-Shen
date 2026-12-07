@@ -249,10 +249,7 @@ pub struct BattleWatchers {
 
 impl Default for BattleWatchers {
     fn default() -> Self {
-        Self {
-            join: |_, _, _| {},
-            exit: |_, _, _| {},
-        }
+        Self { join: |_, _, _| {}, exit: |_, _, _| {} }
     }
 }
 
@@ -264,9 +261,7 @@ pub struct BattleRewards {
 
 impl Default for BattleRewards {
     fn default() -> Self {
-        Self {
-            grant: |_, _, _, _| None,
-        }
+        Self { grant: |_, _, _, _| None }
     }
 }
 
@@ -591,14 +586,7 @@ pub fn interrupt(world: &mut World, scene: Entity, play_id: u32) -> Result<(), P
         interrupt_state: state.code(),
         ..ScenePlayBattleInterruptNotify::default()
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
+    send(world, Recipient::Scene { scene, except: None }, notify);
 
     let state = battle(world, scene, play_id).map(|held| held.state);
     let ended = match state {
@@ -745,14 +733,7 @@ pub fn stop(
         cost_time,
         ..ScenePlayBattleResultNotify::default()
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        result,
-    );
+    send(world, Recipient::Scene { scene, except: None }, result);
 
     emit(world, ClearQueued { scene, play_id });
     Ok(())
@@ -1082,11 +1063,7 @@ fn delete_team_entities(world: &mut World, scene: Entity, play_id: u32) {
 }
 
 fn toggled(world: &mut World, owner: Uid, play_id: u32, enabled: bool) {
-    let toggle = ScenePlayBattleToggled {
-        owner,
-        play_id,
-        enabled,
-    };
+    let toggle = ScenePlayBattleToggled { owner, play_id, enabled };
     emit(world, toggle);
 }
 
@@ -1367,11 +1344,7 @@ fn jump_to_born(world: &mut World, scene: Entity, player: Entity, (pos, rot): (V
     let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
         return;
     };
-    let dest = TransferDest::Pos {
-        scene_id,
-        pos,
-        rot: Some(rot),
-    };
+    let dest = TransferDest::Pos { scene_id, pos, rot: Some(rot) };
     if let Err(retcode) = begin_transfer(world, player, dest, TransferReason::MpPlay) {
         debug!("scene play born jump refused: {retcode:?}");
     }
@@ -1425,10 +1398,7 @@ fn raise_event(
         return;
     };
     let owner = world.get::<SceneRoot>(scene).map(|root| root.owner);
-    let evt = ScriptEvent {
-        uid: evt.uid.or(owner),
-        ..evt
-    };
+    let evt = ScriptEvent { uid: evt.uid.or(owner), ..evt };
 
     for group_id in row.notify_groups() {
         if let Some(group) = find_or_load_group(world, scene, group_id) {
@@ -1449,14 +1419,7 @@ fn broadcast_info(world: &mut World, scene: Entity, play_id: u32) {
         battle_info: Some(held.info()),
         ..ScenePlayBattleInfoNotify::default()
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
+    send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
 fn with_battle<T>(
@@ -1691,10 +1654,7 @@ mod tests {
         let mut harness = Harness::new();
         started(&mut harness);
 
-        let died = AvatarDied {
-            team_wiped: false,
-            ..harness.kill_team(OWNER)
-        };
+        let died = AvatarDied { team_wiped: false, ..harness.kill_team(OWNER) };
         on_avatar_died(&mut harness.world, &died);
 
         assert!(play_lines(&mut harness).is_empty());
@@ -1943,10 +1903,7 @@ mod tests {
             index: 6,
             ..UidOp::default()
         };
-        let empty = UidOp {
-            uids: Vec::new(),
-            ..op.clone()
-        };
+        let empty = UidOp { uids: Vec::new(), ..op.clone() };
 
         uid_op(&mut harness.world, scene, SCENE_PLAY, group, op).unwrap();
         let refused = uid_op(&mut harness.world, scene, SCENE_PLAY, group, empty);
@@ -2172,10 +2129,7 @@ mod tests {
                 (GUEST, DropId(SCENE_PLAY_DROPS[2]))
             ]
         );
-        let in_gadget = MpPlayGroupRow {
-            is_direct_to_bag: false,
-            ..data
-        };
+        let in_gadget = MpPlayGroupRow { is_direct_to_bag: false, ..data };
         assert!(direct_rewards(&in_gadget, &levels).is_empty());
     }
 
@@ -2288,10 +2242,7 @@ mod tests {
         let scene = harness.scene();
         let both = vec![(OWNER.0, SEAL_GADGET.0), (GUEST.0, SEAL_GADGET.0)];
         let syncs = team_syncs(&mut harness);
-        let created = Recipient::Scene {
-            scene,
-            except: None,
-        };
+        let created = Recipient::Scene { scene, except: None };
         assert_eq!(
             syncs.first(),
             Some(&(created, vec![(GUEST.0, SEAL_GADGET.0)]))

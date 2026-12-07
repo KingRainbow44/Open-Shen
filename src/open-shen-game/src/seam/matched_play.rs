@@ -25,9 +25,7 @@ pub(super) fn register(r: &mut Registrar) {
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 pub(super) fn register_activity(r: &mut Registrar) {
     r.init_world(|world, _| {
-        world.insert_resource(ActivityMatchCheck {
-            check: Some(check_general_match),
-        });
+        world.insert_resource(ActivityMatchCheck { check: Some(check_general_match) });
     });
 }
 
@@ -39,10 +37,7 @@ pub(super) fn check_general_match(
     sub_type: &str,
     params: &[u32],
 ) -> ActivityMatchResult {
-    let unlimited = || ActivityMatch {
-        params: params.to_vec(),
-        limited: false,
-    };
+    let unlimited = || ActivityMatch { params: params.to_vec(), limited: false };
     match sub_type {
         super::hide_and_seek::HIDE_MATCH_SUB_TYPE => {
             super::hide_and_seek::check_general_match(world, player, params)
@@ -199,9 +194,7 @@ mod tests {
             level_list: vec![AMUSEMENT_LEVEL],
             ..CharAmusementStageRow::default()
         };
-        let overall = CharAmusementOverallRow {
-            schedule_id: AMUSEMENT_SCHEDULE,
-        };
+        let overall = CharAmusementOverallRow { schedule_id: AMUSEMENT_SCHEDULE };
         pack.set_activity(ActivityTables {
             activities: Table::from_rows("activities", activities).unwrap(),
             char_amusement: CharAmusementTables {
@@ -303,10 +296,7 @@ mod tests {
 
     /// A general match of `match_id` drawing `param`, the owner hosting the guest.
     fn matched(match_id: u32, param: u32) -> StartMatchedPlay {
-        let player = |uid| MatchPlayer {
-            uid,
-            ..MatchPlayer::default()
-        };
+        let player = |uid| MatchPlayer { uid, ..MatchPlayer::default() };
         StartMatchedPlay {
             host: OWNER,
             target: MatchTarget::General { match_id, param },
@@ -323,12 +313,8 @@ mod tests {
     fn the_general_match_check_sends_each_sub_type_to_its_activity() {
         let (world, owner) = fixture();
         let check = |sub_type, params: &[u32]| check_general_match(&world, owner, sub_type, params);
-        let unlimited = |params: &[u32]| {
-            Ok(ActivityMatch {
-                params: params.to_vec(),
-                limited: false,
-            })
-        };
+        let unlimited =
+            |params: &[u32]| Ok(ActivityMatch { params: params.to_vec(), limited: false });
         let (bounce, amusement) = (
             BOUNCE_CONJURING_MATCH_SUB_TYPE,
             CHAR_AMUSEMENT_MATCH_SUB_TYPE,
@@ -351,10 +337,7 @@ mod tests {
 
         let scene = world.entity_mut(owner).take::<ScenePresence>().unwrap();
         let away = check(&world);
-        let in_dungeon = ScenePresence {
-            kind: SceneKind::Dungeon,
-            ..scene
-        };
+        let in_dungeon = ScenePresence { kind: SceneKind::Dungeon, ..scene };
         world.entity_mut(owner).insert(in_dungeon);
 
         assert_eq!(away, Some(Retcode::NOT_IN_WORLD_SCENE));

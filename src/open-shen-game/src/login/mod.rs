@@ -546,10 +546,7 @@ pub fn on_session_open(
 /// The gate session's trace, so the login reads as one trace from gate to dbgate; else a new one.
 fn login_context(trace: Option<TraceId>, uid: Uid) -> Context {
     match trace {
-        Some(trace) => Context {
-            trace: Some(trace),
-            uid: Some(uid),
-        },
+        Some(trace) => Context { trace: Some(trace), uid: Some(uid) },
         None => Context::for_player(uid),
     }
 }

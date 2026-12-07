@@ -60,19 +60,13 @@ pub struct TopicRoute<M> {
 
 impl<Q, R> Route<Q, R> {
     fn new(subject: Subject) -> Self {
-        Self {
-            subject,
-            _types: PhantomData,
-        }
+        Self { subject, _types: PhantomData }
     }
 }
 
 impl<M> TopicRoute<M> {
     fn new(subject: Subject) -> Self {
-        Self {
-            subject,
-            _types: PhantomData,
-        }
+        Self { subject, _types: PhantomData }
     }
 }
 
@@ -87,11 +81,7 @@ fn any_subject(scope: &Scope, kind: ServiceKind, operation: &str) -> Result<Subj
 
 impl<Q: Message, R: Message> Rpc<Q, R> {
     pub const fn new(kind: ServiceKind, operation: &'static str) -> Self {
-        Self {
-            kind,
-            operation,
-            _types: PhantomData,
-        }
+        Self { kind, operation, _types: PhantomData }
     }
 
     /// Global kinds ignore the region; a regional kind with `Scope::Global` is an error.
@@ -102,11 +92,7 @@ impl<Q: Message, R: Message> Rpc<Q, R> {
 
 impl<Q: Message, R: Message> InstanceRpc<Q, R> {
     pub const fn new(kind: ServiceKind, operation: &'static str) -> Self {
-        Self {
-            kind,
-            operation,
-            _types: PhantomData,
-        }
+        Self { kind, operation, _types: PhantomData }
     }
 
     pub fn to(&self, scope: &Scope, server: ServerId) -> Result<Route<Q, R>, SubjectError> {
@@ -116,10 +102,7 @@ impl<Q: Message, R: Message> InstanceRpc<Q, R> {
 
 impl<Q: Message, R: Message> KindRpc<Q, R> {
     pub const fn new(operation: &'static str) -> Self {
-        Self {
-            operation,
-            _types: PhantomData,
-        }
+        Self { operation, _types: PhantomData }
     }
 
     pub fn to(
@@ -134,11 +117,7 @@ impl<Q: Message, R: Message> KindRpc<Q, R> {
 
 impl<Q: Message, R: Message> PartitionRpc<Q, R> {
     pub const fn new(kind: ServiceKind, operation: &'static str) -> Self {
-        Self {
-            kind,
-            operation,
-            _types: PhantomData,
-        }
+        Self { kind, operation, _types: PhantomData }
     }
 
     pub fn to(&self, scope: &Scope, partition: u16) -> Result<Route<Q, R>, SubjectError> {
@@ -148,11 +127,7 @@ impl<Q: Message, R: Message> PartitionRpc<Q, R> {
 
 impl<M: Message> Topic<M> {
     pub const fn new(kind: ServiceKind, operation: &'static str) -> Self {
-        Self {
-            kind,
-            operation,
-            _types: PhantomData,
-        }
+        Self { kind, operation, _types: PhantomData }
     }
 
     /// Global kinds ignore the region; a regional kind with `Scope::Global` is an error.
@@ -163,11 +138,7 @@ impl<M: Message> Topic<M> {
 
 impl<M: Message> InstanceTopic<M> {
     pub const fn new(kind: ServiceKind, operation: &'static str) -> Self {
-        Self {
-            kind,
-            operation,
-            _types: PhantomData,
-        }
+        Self { kind, operation, _types: PhantomData }
     }
 
     pub fn to(&self, scope: &Scope, server: ServerId) -> Result<TopicRoute<M>, SubjectError> {
@@ -177,11 +148,7 @@ impl<M: Message> InstanceTopic<M> {
 
 impl<M: Message> PartitionTopic<M> {
     pub const fn new(kind: ServiceKind, operation: &'static str) -> Self {
-        Self {
-            kind,
-            operation,
-            _types: PhantomData,
-        }
+        Self { kind, operation, _types: PhantomData }
     }
 
     pub fn to(&self, scope: &Scope, partition: u16) -> Result<TopicRoute<M>, SubjectError> {
@@ -231,21 +198,14 @@ mod tests {
 
     #[test]
     fn routes_to_a_regional_kind_with_the_global_scope_are_rejected() {
-        let error = SubjectError::WrongScope {
-            kind: ServiceKind::Node,
-            expected: "a region",
-        };
+        let error = SubjectError::WrongScope { kind: ServiceKind::Node, expected: "a region" };
         assert_eq!(LIST.to(&Scope::Global).err(), Some(error));
         assert_eq!(
             LIST.to(&dev()).unwrap().subject.as_str(),
             "dev.node.server.list"
         );
-        let error = || {
-            Some(SubjectError::WrongScope {
-                kind: ServiceKind::Game,
-                expected: "a region",
-            })
-        };
+        let error =
+            || Some(SubjectError::WrongScope { kind: ServiceKind::Game, expected: "a region" });
         assert_eq!(ANNOUNCE.to(&Scope::Global).err(), error());
         assert_eq!(OPEN.to(&Scope::Global, id(1)).err(), error());
     }

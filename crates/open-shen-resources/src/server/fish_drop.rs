@@ -159,10 +159,7 @@ mod tests {
     const OTHER_POOL_DROP: DropId = DropId(9002);
 
     fn fish() -> Table<FishRow> {
-        let row = |id| FishRow {
-            id,
-            ..FishRow::default()
-        };
+        let row = |id| FishRow { id, ..FishRow::default() };
         Table::from_rows("fish", vec![row(OLD_FISH), row(FISH), row(OTHER_FISH)]).unwrap()
     }
 
@@ -281,17 +278,10 @@ mod tests {
             },
         ];
         let stocks = vec![stock(10, FISH), stock(20, OTHER_FISH), stock(21, FISH)];
-        let material = |id| MaterialRow {
-            id: ItemId(id),
-            ..MaterialRow::default()
-        };
+        let material = |id| MaterialRow { id: ItemId(id), ..MaterialRow::default() };
         let pool_drop = |id, item| DropRow {
             id,
-            entries: vec![DropEntry {
-                id: item,
-                count: CountRange::Fixed(1),
-                weight: 1,
-            }],
+            entries: vec![DropEntry { id: item, count: CountRange::Fixed(1), weight: 1 }],
             ..DropRow::default()
         };
         let pool_drops = vec![

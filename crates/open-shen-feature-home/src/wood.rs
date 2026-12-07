@@ -39,10 +39,7 @@ pub fn refreshed(record: WoodRecord, now_secs: u32, rules: DailyRules) -> WoodRe
     if monday(record.last_refresh_secs, rules) >= monday(now_secs, rules) {
         return record;
     }
-    WoodRecord {
-        exchanged: 0,
-        last_refresh_secs: now_secs,
-    }
+    WoodRecord { exchanged: 0, last_refresh_secs: now_secs }
 }
 
 /// Official `getWeekTime(now + 604800)`: next Monday's daily reset, in unix seconds.
@@ -94,10 +91,7 @@ pub fn exchange(
         let (Some(paid), Some(gain), true) = (paid, gain, lots_allowed) else {
             return Err(Retcode::HOME_WORLD_WOOD_MATERIAL_COUNT_INVALID);
         };
-        cost.push(ItemCount {
-            item: material,
-            count: paid,
-        });
+        cost.push(ItemCount { item: material, count: paid });
         gained = gained
             .checked_add(gain)
             .ok_or(Retcode::HOME_WORLD_WOOD_MATERIAL_COUNT_INVALID)?;
@@ -110,18 +104,12 @@ pub fn exchange(
         .ok_or(Retcode::HOME_WORLD_WOOD_EXCHANGE_EXCEED_LIMIT)?;
     let reason = ActionReasonType::WOOD_EXCHANGE;
     let paid = item::check_cost(world, player, &Cost(cost), reason)?;
-    let woods = [ItemCount {
-        item: wood,
-        count: gained,
-    }];
+    let woods = [ItemCount { item: wood, count: gained }];
     let limited = ActionReason::limited(reason, ItemLimitType::WOOD_EXCHANGE);
     item::check_grant(world, player, &woods, limited)?;
     item::pay(world, paid);
     item::grant(world, player, &woods, limited);
-    let kept = WoodRecord {
-        exchanged,
-        ..record
-    };
+    let kept = WoodRecord { exchanged, ..record };
     part_mut::<WoodExchanges>(world, player)
         .0
         .insert(wood, kept);
@@ -137,10 +125,7 @@ fn week_record(world: &World, player: Entity, wood: ItemId) -> WoodRecord {
         .and_then(|records| records.0.get(&wood));
     match saved {
         Some(&record) => refreshed(record, now, rules),
-        None => WoodRecord {
-            exchanged: 0,
-            last_refresh_secs: now,
-        },
+        None => WoodRecord { exchanged: 0, last_refresh_secs: now },
     }
 }
 
@@ -229,18 +214,12 @@ mod tests {
             exchanged: 30,
             last_refresh_secs: MONDAY_RESET_SECS - 1,
         };
-        let same_week = WoodRecord {
-            last_refresh_secs: MONDAY_RESET_SECS,
-            ..record
-        };
+        let same_week = WoodRecord { last_refresh_secs: MONDAY_RESET_SECS, ..record };
 
         let restarted = refreshed(record, MONDAY_RESET_SECS, rules);
         let kept = refreshed(same_week, MONDAY_RESET_SECS + WEEK_SECS - 1, rules);
 
-        let fresh = WoodRecord {
-            exchanged: 0,
-            last_refresh_secs: MONDAY_RESET_SECS,
-        };
+        let fresh = WoodRecord { exchanged: 0, last_refresh_secs: MONDAY_RESET_SECS };
         assert_eq!(restarted, fresh);
         assert_eq!(kept, same_week);
     }
@@ -286,10 +265,7 @@ mod tests {
 
         let done = exchange(&mut harness.world, harness.player, WOOD, &[(PINE, 3)]);
 
-        let expected = Exchanged {
-            gained: 3,
-            exchanged: 3,
-        };
+        let expected = Exchanged { gained: 3, exchanged: 3 };
         assert_eq!(done, Ok(expected));
         assert_eq!((harness.count(PINE), harness.count(WOOD)), (1, 3));
     }

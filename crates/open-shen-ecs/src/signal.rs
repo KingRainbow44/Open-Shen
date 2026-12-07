@@ -128,9 +128,7 @@ impl Routes {
         let route = self
             .by_type
             .entry(TypeId::of::<E>())
-            .or_insert_with(|| Route::Event {
-                subscribers: Vec::new(),
-            });
+            .or_insert_with(|| Route::Event { subscribers: Vec::new() });
         let Route::Event { subscribers } = route else {
             return Err(RegistryError::RouteKindConflict(type_name::<E>()));
         };
@@ -219,10 +217,7 @@ pub struct SettleLimits {
 
 impl Default for SettleLimits {
     fn default() -> Self {
-        Self {
-            max_signals: 4096,
-            max_rounds: 16,
-        }
+        Self { max_signals: 4096, max_rounds: 16 }
     }
 }
 
@@ -666,10 +661,7 @@ mod tests {
         let mut world = world();
         let mut react = empty_react();
         react.add_systems(always_push);
-        let limits = SettleLimits {
-            max_signals: 800,
-            max_rounds: 4,
-        };
+        let limits = SettleLimits { max_signals: 800, max_rounds: 4 };
 
         let report = settle(&mut world, &Routes::default(), &mut react, limits);
         assert_eq!(report.rounds, 4);

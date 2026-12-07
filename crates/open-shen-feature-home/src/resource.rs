@@ -220,17 +220,9 @@ pub(crate) fn on_open_state(world: &mut World, player: Entity, id: OpenStateId) 
     if id == OPEN_STATE && !res.coin.started {
         let data = world.resource::<GameData>().0.clone();
         let base = data.item().const_values.u32(BASE_VALUE).unwrap_or(0);
-        res.coin = Accrual {
-            stored: base,
-            last_secs: now,
-            started: true,
-        };
+        res.coin = Accrual { stored: base, last_secs: now, started: true };
     } else if id == OPEN_STATE_AVATAR && !res.fetter.started {
-        res.fetter = Accrual {
-            stored: 0,
-            last_secs: now,
-            started: true,
-        };
+        res.fetter = Accrual { stored: 0, last_secs: now, started: true };
     } else {
         return;
     }
@@ -267,10 +259,7 @@ pub fn take_coin(world: &mut World, player: Entity) -> Result<HomeResource, Retc
     if res.coin.stored == 0 {
         return Err(Retcode::FAIL);
     }
-    let coin = [ItemCount {
-        item: REALM_CURRENCY,
-        count: res.coin.stored,
-    }];
+    let coin = [ItemCount { item: REALM_CURRENCY, count: res.coin.stored }];
     let reason = ActionReason::limited(
         ActionReasonType::HOME_COIN_COLLECT,
         ItemLimitType::HOME_RESOURCE,
@@ -358,18 +347,10 @@ mod tests {
     use crate::testing::*;
     use crate::unlock::HomeModuleId;
 
-    const TERMS: Terms = Terms {
-        rate: 4,
-        interval: 3600,
-        cap: 20,
-    };
+    const TERMS: Terms = Terms { rate: 4, interval: 3600, cap: 20 };
 
     fn started(stored: u32, last_secs: u32) -> Accrual {
-        Accrual {
-            stored,
-            last_secs,
-            started: true,
-        }
+        Accrual { stored, last_secs, started: true }
     }
 
     #[test]
@@ -619,10 +600,7 @@ mod tests {
             coin: started(0, harness.now_secs()),
             ..RealmResources::default()
         };
-        let no_interval = Terms {
-            interval: 0,
-            ..TERMS
-        };
+        let no_interval = Terms { interval: 0, ..TERMS };
 
         let now = harness.now_secs();
         arm_timer(

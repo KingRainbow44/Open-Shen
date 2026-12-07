@@ -200,10 +200,7 @@ pub fn on_team_started(world: &mut World, host: Uid) {
 
     request(
         world,
-        CancelMatch {
-            uid: host,
-            reason: RemoveReason::Interrupted,
-        },
+        CancelMatch { uid: host, reason: RemoveReason::Interrupted },
     );
 }
 
@@ -218,18 +215,10 @@ pub(crate) fn broadcast_info(world: &mut World, player: Entity) {
 fn info_notify(world: &World, player: Entity) -> Option<PlayerMatchInfoNotify> {
     let (target, params, begin, estimate, host) = match world.get::<MatchState>(player)? {
         MatchState::Idle | MatchState::Starting { .. } | MatchState::Confirming(_) => return None,
-        MatchState::Queued {
-            target,
-            params,
-            begin,
-            estimate,
-        } => (*target, params.as_slice(), *begin, *estimate, None),
-        MatchState::Hosting {
-            target,
-            begin,
-            estimate,
-            ..
-        } => (
+        MatchState::Queued { target, params, begin, estimate } => {
+            (*target, params.as_slice(), *begin, *estimate, None)
+        }
+        MatchState::Hosting { target, begin, estimate, .. } => (
             *target,
             &[][..],
             *begin,
@@ -322,11 +311,7 @@ mod tests {
     #[test]
     fn a_target_fills_its_own_id_field_of_the_info_notify() {
         let dungeon = MatchTarget::Dungeon(DungeonId(5101)).info(&[]);
-        let general = MatchTarget::General {
-            match_id: 7,
-            param: 3,
-        }
-        .info(&[1_001_039, 1_001_040]);
+        let general = MatchTarget::General { match_id: 7, param: 3 }.info(&[1_001_039, 1_001_040]);
 
         assert_eq!((dungeon.dungeon_id, dungeon.match_id), (5101, 0));
         assert_eq!(dungeon.match_type, MatchType::DUNGEON);

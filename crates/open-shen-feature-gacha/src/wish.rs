@@ -223,10 +223,7 @@ fn check_weapon_room(
     let Some(weapon) = banner.pool.iter().find(|row| row.item_type.is_weapon()) else {
         return Ok(());
     };
-    let line = ItemCount {
-        item: weapon.item_id,
-        count: times,
-    };
+    let line = ItemCount { item: weapon.item_id, count: times };
     check_grant(world, player, &[line], ActionReason::new(GACHA))
         .map_err(|_| Retcode::ITEM_EXCEED_LIMIT)
 }
@@ -282,10 +279,7 @@ fn plan_grants(
         let mut grant = if pulled.item_type.is_avatar() {
             plan_avatar(world, player, data, pulled.item, &mut constellations)
         } else {
-            let line = ItemCount {
-                item: pulled.item,
-                count: 1,
-            };
+            let line = ItemCount { item: pulled.item, count: 1 };
             PullGrant {
                 item: Some(line),
                 ..PullGrant::new(TokenOutcome::New)
@@ -306,10 +300,7 @@ fn plan_avatar(
     item: ItemId,
     constellations: &mut BTreeMap<AvatarId, u32>,
 ) -> PullGrant {
-    let Some(AvatarCard {
-        avatar: avatar_id, ..
-    }) = avatar_card(data, item)
-    else {
+    let Some(AvatarCard { avatar: avatar_id, .. }) = avatar_card(data, item) else {
         error!("gacha avatar item {item} paid for but gains no avatar");
         return PullGrant::new(TokenOutcome::New);
     };
@@ -333,10 +324,7 @@ fn plan_avatar(
     } else {
         TokenOutcome::Maxed
     };
-    PullGrant {
-        transfer,
-        ..PullGrant::new(outcome)
-    }
+    PullGrant { transfer, ..PullGrant::new(outcome) }
 }
 
 /// Every grant line, plus each new avatar's initial weapon, which `avatar::obtain` grants.
@@ -344,10 +332,7 @@ fn room_needed(data: &ResourcePack, grants: &[PullGrant]) -> Vec<ItemCount> {
     let mut lines: Vec<ItemCount> = grants.iter().flat_map(PullGrant::lines).collect();
     for avatar_id in grants.iter().filter_map(|grant| grant.new_avatar) {
         if let Some(row) = data.avatar().avatars.get(avatar_id) {
-            lines.push(ItemCount {
-                item: row.initial_weapon,
-                count: 1,
-            });
+            lines.push(ItemCount { item: row.initial_weapon, count: 1 });
         }
     }
     lines
@@ -401,10 +386,7 @@ fn apply_grant(
         is_transfer_item_new: is_new(line.item),
         ..GachaTransferItem::default()
     });
-    let gacha_item = ItemCount {
-        item: client_item(data, pulled.item),
-        count: 1,
-    };
+    let gacha_item = ItemCount { item: client_item(data, pulled.item), count: 1 };
     GachaItem {
         gacha_item: Some(param(gacha_item)),
         transfer_items: transfer_items.collect(),
@@ -634,9 +616,9 @@ mod tests {
     #[test]
     fn the_general_restriction_refuses_a_wish_past_its_types_daily_limit() {
         let mut harness = Harness::new(CHARACTER);
-        harness.world.insert_resource(GachaRules {
-            general_restrict: true,
-        });
+        harness
+            .world
+            .insert_resource(GachaRules { general_restrict: true });
         harness.give(FATE, 20);
 
         assert_eq!(wish(&mut harness, 10).retcode, 0);

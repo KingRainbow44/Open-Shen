@@ -105,10 +105,7 @@ mod tests {
     }
 
     fn context() -> ContextFields {
-        ContextFields {
-            group_id: GroupId(7),
-            ..ContextFields::default()
-        }
+        ContextFields { group_id: GroupId(7), ..ContextFields::default() }
     }
 
     fn act(vm: &mut Vm, function: &str, recorder: &mut Recorder, event: &ScriptEvent) -> i64 {

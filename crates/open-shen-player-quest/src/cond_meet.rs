@@ -127,12 +127,7 @@ fn offered(world: &World, player: Entity, quest: QuestId) -> bool {
         return false;
     }
 
-    let cx = CondCx {
-        world,
-        player,
-        quest,
-        main: row.main,
-    };
+    let cx = CondCx { world, player, quest, main: row.main };
     holds(&cx, accept, false) != holds(&cx, accept, true)
 }
 
@@ -254,12 +249,8 @@ mod tests {
         assert!(updates(&mut harness).is_empty());
     }
 
-    const ROUNDS: QuestOp = QuestOp::RemoveParent {
-        main: MainQuestId(1),
-    };
-    const HELD_BACK: QuestOp = QuestOp::RemoveParent {
-        main: MainQuestId(2),
-    };
+    const ROUNDS: QuestOp = QuestOp::RemoveParent { main: MainQuestId(1) };
+    const HELD_BACK: QuestOp = QuestOp::RemoveParent { main: MainQuestId(2) };
 
     /// Checks the quest, holds it live unstarted as an under-level chapter does, checks it again.
     fn rounds(world: &mut World, player: Entity, op: QuestOp) {
@@ -304,10 +295,7 @@ mod tests {
         let main = MainQuestId(932);
         book.parents.insert(
             main,
-            ParentQuest {
-                total_finish_count: 1,
-                ..ParentQuest::new(main)
-            },
+            ParentQuest { total_finish_count: 1, ..ParentQuest::new(main) },
         );
 
         check_all(&mut harness.world, harness.player);

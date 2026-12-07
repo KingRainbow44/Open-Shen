@@ -164,13 +164,7 @@ fn appear_facts(world: &World, entity: Entity) -> Option<AppearFacts> {
                 .collect()
         })
         .unwrap_or_default();
-    Some(AppearFacts {
-        entity,
-        category,
-        owner,
-        moving,
-        field_mates,
-    })
+    Some(AppearFacts { entity, category, owner, moving, field_mates })
 }
 
 #[cfg(test)]

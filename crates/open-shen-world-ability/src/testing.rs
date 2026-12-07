@@ -179,10 +179,7 @@ fn entity(names: &[(&str, bool)]) -> ConfigEntity {
             ..EntityAbility::default()
         })
         .collect();
-    ConfigEntity {
-        abilities,
-        ..ConfigEntity::default()
-    }
+    ConfigEntity { abilities, ..ConfigEntity::default() }
 }
 
 fn plain_modifier() -> ConfigModifier {
@@ -214,10 +211,7 @@ pub(crate) fn ability_tables() -> AbilityTables {
         hash: GUARDED,
         is_dynamic: false,
         modifiers: vec![
-            ConfigModifier {
-                name: "A_Plain".to_owned(),
-                ..plain_modifier()
-            },
+            ConfigModifier { name: "A_Plain".to_owned(), ..plain_modifier() },
             ConfigModifier {
                 name: "B_Guard".to_owned(),
                 state: Some(AbilityState::Invincible),
@@ -333,10 +327,7 @@ pub(crate) fn ability_tables() -> AbilityTables {
         .unwrap(),
         feature_tags: FeatureTagGroups::from_rows(
             "test",
-            vec![FeatureTagGroupRow {
-                group_id: FEATURE_GROUP,
-                tag_ids: vec![1051, 0],
-            }],
+            vec![FeatureTagGroupRow { group_id: FEATURE_GROUP, tag_ids: vec![1051, 0] }],
         )
         .unwrap(),
         state_resistances: Table::from_rows(
@@ -404,11 +395,8 @@ fn cd_depot() -> AvatarSkillDepotRow {
 }
 
 fn cd_talents() -> OpenConfigTable {
-    let modify = |skill_id, cd_delta, cd_ratio| TalentMixin::ModifySkillCd {
-        skill_id,
-        cd_delta,
-        cd_ratio,
-    };
+    let modify =
+        |skill_id, cd_delta, cd_ratio| TalentMixin::ModifySkillCd { skill_id, cd_delta, cd_ratio };
     let file = [
         (
             CD_TALENT.to_owned(),
@@ -483,10 +471,7 @@ pub(crate) fn pack() -> ResourcePack {
         scenes: Table::from_rows("SceneExcelConfigData.json", vec![scene, dungeon]).unwrap(),
         world_areas: Table::from_rows("WorldAreaConfigData.json", world_areas()).unwrap(),
         team_ability_zones: team_ability_zones(),
-        climate: ClimateConfig {
-            length: 100.0,
-            ..ClimateConfig::default()
-        },
+        climate: ClimateConfig { length: 100.0, ..ClimateConfig::default() },
         ..SceneTables::default()
     });
     let heal = BuffRow {
@@ -502,9 +487,7 @@ pub(crate) fn pack() -> ResourcePack {
     };
     let share_cd = ShareCdRow {
         id: SHARE_CD,
-        cool_down_list: vec![CoolDown {
-            cool_down_time_s: 4.0,
-        }],
+        cool_down_list: vec![CoolDown { cool_down_time_s: 4.0 }],
         max_charge_num: 1,
         is_use_real_time: false,
     };
@@ -529,10 +512,7 @@ pub(crate) fn pack() -> ResourcePack {
         open_configs: cd_talents(),
         ..AvatarTables::default()
     });
-    let path = |hash, path: &str| PathHashRow {
-        hash: PathHash(hash),
-        path: path.to_owned(),
-    };
+    let path = |hash, path: &str| PathHashRow { hash: PathHash(hash), path: path.to_owned() };
     let paths = vec![path(1, AVATAR_CONFIG), path(2, MONSTER_CONFIG)];
     pack.set_path_hashes(PathHashIndex::from_rows(paths).unwrap());
     pack.set_monster(monster_tables());
@@ -587,10 +567,7 @@ fn team_ability_zones() -> TeamAbilityZones {
         bottom: 0.0,
         top: 10.0,
         points: [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
-            .map(|(x, y)| ZonePoint {
-                x: low + x,
-                y: low + y,
-            })
+            .map(|(x, y)| ZonePoint { x: low + x, y: low + y })
             .to_vec(),
     };
     let rows = vec![
@@ -648,11 +625,7 @@ pub(crate) fn watch_guarded_adds(world: &mut World, ability: AbilityTables) -> A
     world.init_resource::<SeenOnAdd>();
 
     let mut guarded = ConfigAbility::clone(ability.configs.by_hash(GUARDED).unwrap());
-    let site = LocalId::AbilityMixin {
-        mixin: 0,
-        config: 0,
-        action: 0,
-    };
+    let site = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
     guarded.sites = [(site, mixin(kind, MixinParams::None))]
         .into_iter()
         .collect();
@@ -850,10 +823,7 @@ impl Harness {
         let spec = SpawnSpec {
             scene,
             category: EntityCategory::Avatar,
-            transform: Transform {
-                pos,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos, rot: Vec3::ZERO },
             visibility: Visibility::Always,
             authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
@@ -1033,8 +1003,5 @@ impl Harness {
 }
 
 fn meet() -> VisionContext {
-    VisionContext {
-        kind: VisionType::MEET,
-        param: 0,
-    }
+    VisionContext { kind: VisionType::MEET, param: 0 }
 }

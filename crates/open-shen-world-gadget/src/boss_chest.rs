@@ -292,10 +292,7 @@ pub fn chest_dungeon(world: &World, gadget: Entity) -> Option<DungeonId> {
 /// Official `findDropIdCountByFallbackDropIdOrDropTag` at `getBossDeadLevel`.
 fn dead_level_drop(world: &World, gadget: Entity, dead_level: u32) -> Option<(DropId, u32)> {
     let chest = world.get::<Chest>(gadget)?;
-    let at_dead_level = Chest {
-        level: dead_level,
-        ..chest.clone()
-    };
+    let at_dead_level = Chest { level: dead_level, ..chest.clone() };
     let data = &world.resource::<GameData>().0;
     match chest::reward(&at_dead_level, &data.drops().chest_drops) {
         Ok(InteractReward::Drop { drop, count, .. }) => Some((drop, count)),
@@ -771,10 +768,7 @@ mod tests {
             chest.remain.insert(GUEST);
         });
         let id = harness.entity_id(gadget);
-        let claim = |uid| BossChestClaim {
-            uid,
-            ..try_check(&harness, OWNER, gadget).unwrap()
-        };
+        let claim = |uid| BossChestClaim { uid, ..try_check(&harness, OWNER, gadget).unwrap() };
         let (first, last) = (claim(OWNER), claim(GUEST));
 
         apply(&mut harness.world, &first);

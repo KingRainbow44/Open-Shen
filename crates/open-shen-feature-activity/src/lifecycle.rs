@@ -295,11 +295,7 @@ pub(crate) fn settle_activity(
     record.phase = ActivityPhase::Settled;
     let schedule_id = record.schedule_id;
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
-        let settled = ActivitySettled {
-            uid,
-            activity_id: activity,
-            schedule_id,
-        };
+        let settled = ActivitySettled { uid, activity_id: activity, schedule_id };
         emit(world, settled);
     }
 }
@@ -337,11 +333,7 @@ fn drop_record(
     }
 
     if open && let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
-        let settled = ActivitySettled {
-            uid,
-            activity_id: activity,
-            schedule_id,
-        };
+        let settled = ActivitySettled { uid, activity_id: activity, schedule_id };
         emit(world, settled);
     }
 }
@@ -1193,11 +1185,7 @@ mod tests {
     }
 
     fn quest_changed(quest: u32, state: QuestState) -> QuestStateChanged {
-        QuestStateChanged {
-            uid: UID,
-            quest_id: QuestId(quest),
-            state,
-        }
+        QuestStateChanged { uid: UID, quest_id: QuestId(quest), state }
     }
 
     #[test]

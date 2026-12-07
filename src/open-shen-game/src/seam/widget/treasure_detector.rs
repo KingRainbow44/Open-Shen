@@ -221,10 +221,7 @@ mod tests {
         };
         world.entity_mut(host).insert(slots);
 
-        let changed = WidgetSlotsChanged {
-            uid: HOST,
-            slots: Vec::new(),
-        };
+        let changed = WidgetSlotsChanged { uid: HOST, slots: Vec::new() };
         slots_changed(&mut world, &changed);
 
         assert!(!alive(&world, cleared));

@@ -87,11 +87,7 @@ mod tests {
     use crate::exec::mixins::recover_infos;
     use crate::exec::testing::{Stage, mixin};
 
-    const SITE: LocalId = LocalId::AbilityMixin {
-        mixin: 0,
-        config: 0,
-        action: 0,
-    };
+    const SITE: LocalId = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
 
     fn combat(entering: bool) -> AbilityData {
         AbilityData::AbilityMixinAvatarCombat(AbilityMixinAvatarCombat {

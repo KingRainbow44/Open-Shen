@@ -316,11 +316,7 @@ mod tests {
 
     #[test]
     fn origin_url_omits_a_default_port() {
-        let origin = |scheme, host: &str, port| Origin {
-            scheme,
-            host: host.into(),
-            port,
-        };
+        let origin = |scheme, host: &str, port| Origin { scheme, host: host.into(), port };
         assert_eq!(
             origin(Scheme::Http, "example.org", 80).url(),
             "http://example.org"

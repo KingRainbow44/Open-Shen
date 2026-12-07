@@ -88,10 +88,8 @@ fn change_to_target_level_tag_with_param_table(
         name: "level_tag_id",
         message: format!("scene {} has no layout", row.scene_id),
     })?;
-    let pos = vector(&params, "pos").ok_or_else(|| ScriptError::BadArgument {
-        name: "pos",
-        message: "missing".into(),
-    })?;
+    let pos = vector(&params, "pos")
+        .ok_or_else(|| ScriptError::BadArgument { name: "pos", message: "missing".into() })?;
 
     let radius = match params.get::<Option<u32>>("radius") {
         Ok(Some(radius)) if radius != 0 => radius as f32,
@@ -177,10 +175,7 @@ fn change_level_tag_checked(
     }
 
     change_level_tag_jumping(cx.world, row.scene_id, tag, jump).map_err(|error| {
-        ScriptError::BadArgument {
-            name: "level_tag_id",
-            message: error.to_string(),
-        }
+        ScriptError::BadArgument { name: "level_tag_id", message: error.to_string() }
     })?;
     cx.world
         .resource_mut::<LevelTagCooldown>()
@@ -230,9 +225,7 @@ mod tests {
         LevelTagGroupsRow {
             id,
             initial_level_tag_id_list: tags.last().copied().into_iter().collect(),
-            level_tag_group_list: vec![LevelTagGroup {
-                level_tag_id_list: tags,
-            }],
+            level_tag_group_list: vec![LevelTagGroup { level_tag_id_list: tags }],
             change_cd_s,
         }
     }
@@ -298,10 +291,7 @@ mod tests {
             .world
             .resource_mut::<WallClock>()
             .set(UnixMillis(BASE_MS + at_s * 1000));
-        let evt = ScriptEvent {
-            param1: tag,
-            ..ScriptEvent::default()
-        };
+        let evt = ScriptEvent { param1: tag, ..ScriptEvent::default() };
         harness.raise(group, EventType::LuaNotify, evt);
     }
 
@@ -364,11 +354,7 @@ mod tests {
             .world
             .resource_mut::<WallClock>()
             .set(UnixMillis(BASE_MS + at_s * 1000));
-        let evt = ScriptEvent {
-            param1,
-            param2,
-            ..ScriptEvent::default()
-        };
+        let evt = ScriptEvent { param1, param2, ..ScriptEvent::default() };
         harness.raise(group, EventType::LuaNotify, evt);
     }
 

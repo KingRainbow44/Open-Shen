@@ -37,10 +37,7 @@ impl SitOnChair {
     }
 
     fn seated(chair_id: u64) -> Self {
-        Self {
-            chair_id,
-            unlock_at: None,
-        }
+        Self { chair_id, unlock_at: None }
     }
 
     /// 0 once a lock's timer ran out, as official's timer resets the id.
@@ -149,11 +146,7 @@ fn on_sit_down(world: &mut World, ctx: &HandlerCtx, msg: EvtAvatarSitDownNotify)
 fn sat_down(world: &World, player: Entity, msg: &EvtAvatarSitDownNotify) -> Option<AvatarSatDown> {
     let scene_id = world.get::<ScenePresence>(player)?.scene_id;
     let pos = msg.position.as_ref().map(from_vector).unwrap_or_default();
-    Some(AvatarSatDown {
-        player,
-        scene_id,
-        pos,
-    })
+    Some(AvatarSatDown { player, scene_id, pos })
 }
 
 /// Official `onEvtAvatarStandUpNotify`.
@@ -259,18 +252,12 @@ mod tests {
     }
 
     fn sit(scene: &mut Scene, ctx: &HandlerCtx, chair_id: u64) {
-        let notify = EvtAvatarSitDownNotify {
-            chair_id,
-            ..EvtAvatarSitDownNotify::default()
-        };
+        let notify = EvtAvatarSitDownNotify { chair_id, ..EvtAvatarSitDownNotify::default() };
         on_sit_down(&mut scene.world, ctx, notify);
     }
 
     fn stand(scene: &mut Scene, ctx: &HandlerCtx, chair_id: u64) {
-        let notify = EvtAvatarStandUpNotify {
-            chair_id,
-            ..EvtAvatarStandUpNotify::default()
-        };
+        let notify = EvtAvatarStandUpNotify { chair_id, ..EvtAvatarStandUpNotify::default() };
         on_stand_up(&mut scene.world, ctx, notify);
     }
 
@@ -328,13 +315,7 @@ mod tests {
 
     #[test]
     fn in_coop_a_locked_chair_refuses_everyone_until_its_timer_runs_out() {
-        let Coop {
-            mut scene,
-            owner,
-            guest,
-            owner_avatar,
-            ..
-        } = coop();
+        let Coop { mut scene, owner, guest, owner_avatar, .. } = coop();
 
         assert_eq!(lock(&mut scene, &owner, CHAIR).retcode, Retcode::SUCC.0);
         let held = scene.world.get::<SitOnChair>(owner_avatar).copied();
@@ -349,13 +330,7 @@ mod tests {
 
     #[test]
     fn a_sit_down_holds_the_chair_until_the_stand_up() {
-        let Coop {
-            mut scene,
-            owner,
-            guest,
-            guest_avatar,
-            ..
-        } = coop();
+        let Coop { mut scene, owner, guest, guest_avatar, .. } = coop();
 
         sit(&mut scene, &guest, CHAIR);
         later(&mut scene, Duration::from_secs(60));
@@ -368,9 +343,7 @@ mod tests {
 
     #[test]
     fn a_sit_down_and_a_stand_up_reach_the_whole_scene() {
-        let Coop {
-            mut scene, guest, ..
-        } = coop();
+        let Coop { mut scene, guest, .. } = coop();
 
         sit(&mut scene, &guest, CHAIR);
         stand(&mut scene, &guest, CHAIR);
@@ -386,9 +359,7 @@ mod tests {
 
     #[test]
     fn a_sit_down_tells_who_sat_where_in_which_scene() {
-        let Coop {
-            mut scene, guest, ..
-        } = coop();
+        let Coop { mut scene, guest, .. } = coop();
         let notify = EvtAvatarSitDownNotify {
             chair_id: CHAIR,
             position: Some(by_amber()),
@@ -419,13 +390,7 @@ mod tests {
 
     #[test]
     fn an_avatar_leaving_the_scene_frees_its_chair() {
-        let Coop {
-            mut scene,
-            owner,
-            guest,
-            guest_avatar,
-            ..
-        } = coop();
+        let Coop { mut scene, owner, guest, guest_avatar, .. } = coop();
 
         sit(&mut scene, &guest, CHAIR);
         on_avatar_left(&mut scene.world, guest_avatar);

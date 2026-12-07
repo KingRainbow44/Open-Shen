@@ -49,10 +49,7 @@ impl IntoLua for Nil {
 }
 
 pub(crate) fn refused(error: PlayError) -> ScriptError {
-    ScriptError::BadArgument {
-        name: "play_index",
-        message: error.to_string(),
-    }
+    ScriptError::BadArgument { name: "play_index", message: error.to_string() }
 }
 
 pub(crate) fn no_play(group_id: GroupId, play_index: u32) -> ScriptError {

@@ -135,12 +135,7 @@ impl Duel {
                 reacted,
                 targets,
             } => {
-                let run = SkillRunning {
-                    from_seq,
-                    use_kind,
-                    reacted,
-                    targets,
-                };
+                let run = SkillRunning { from_seq, use_kind, reacted, targets };
                 self.use_skill(catalog, source, skill, run)
             }
             Action::Damage(damage) => self.deal(catalog, damage),
@@ -157,12 +152,9 @@ impl Duel {
                 Vec::new()
             }
             Action::Effect { ctx, effect } => self.run_effect(catalog, &ctx, &effect),
-            Action::Trigger {
-                card,
-                skill,
-                index,
-                event,
-            } => self.run_trigger(catalog, card, skill, index, event),
+            Action::Trigger { card, skill, index, event } => {
+                self.run_trigger(catalog, card, skill, index, event)
+            }
             Action::Fire(event) => self.collect(catalog, &event),
             Action::Consume { card, count } => self.consume(catalog, card, count),
             Action::Spend(used) => self.spend_use(catalog, used),
@@ -205,20 +197,12 @@ impl Duel {
         skill: SkillId,
         run: SkillRunning,
     ) -> Vec<Action> {
-        let SkillRunning {
-            from_seq,
-            use_kind,
-            reacted,
-            targets,
-        } = run;
+        let SkillRunning { from_seq, use_kind, reacted, targets } = run;
         if use_kind == SkillUse::Active {
             self.use_intended(source, skill);
         }
         if use_kind != SkillUse::Effect {
-            self.emit(Msg::UseSkill {
-                card: source,
-                skill,
-            });
+            self.emit(Msg::UseSkill { card: source, skill });
             let owner = self.owner(source).index();
             let uses = &mut self.fields[owner].round_vars.skill_uses;
             *uses.entry((source, skill)).or_default() += 1;
@@ -272,10 +256,12 @@ impl Duel {
                     targets,
                     ..ScriptCtx::new(source, skill)
                 };
-                actions.extend(script.on_use.iter().map(|effect| Action::Effect {
-                    ctx: ctx.clone(),
-                    effect: effect.clone(),
-                }));
+                actions.extend(
+                    script
+                        .on_use
+                        .iter()
+                        .map(|effect| Action::Effect { ctx: ctx.clone(), effect: effect.clone() }),
+                );
             }
             Some(SkillRun::Unwritten) | None => debug!("skill {skill:?} has no runnable effect"),
         }
@@ -319,10 +305,7 @@ impl Duel {
             }
         }
 
-        self.emit(Msg::UseSkillEnd {
-            card: source,
-            skill,
-        });
+        self.emit(Msg::UseSkillEnd { card: source, skill });
     }
 
     /// Official `onCardDie`: defeats, removals, then reserves if `reserve`, held for any pick due.
@@ -428,10 +411,7 @@ impl Duel {
     /// Strips the character; its attachments' `LeavePlay` triggers come back (`onDelCard`).
     fn defeat(&mut self, catalog: &CardCatalog, guid: CardGuid) -> Vec<Action> {
         let owner = self.owner(guid);
-        self.emit(Msg::CharDie {
-            controller: owner,
-            card: guid,
-        });
+        self.emit(Msg::CharDie { controller: owner, card: guid });
         self.drop_intentions(guid);
         self.stats[owner.index()].defeated_characters += 1;
         let id = self.cards[&guid].id;
@@ -520,10 +500,7 @@ impl Duel {
 
         let taken = self.seats[owner.index()].reserve_taken;
         let cur_index = u32::try_from(taken).expect("a reserve index fits u32");
-        self.emit(Msg::WaitingListChange {
-            controller: owner,
-            cur_index,
-        });
+        self.emit(Msg::WaitingListChange { controller: owner, cur_index });
 
         actions
     }
@@ -651,10 +628,7 @@ mod tests {
     const GUARD: u32 = 900_002;
 
     fn normal_attack() -> Operation {
-        Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        }
+        Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] }
     }
 
     #[test]
@@ -669,16 +643,11 @@ mod tests {
             .apply(&catalog, Controller::A, normal_attack(), T0)
             .unwrap();
 
-        assert!(msgs(&packs).contains(&&Msg::CharDie {
-            controller: Controller::B,
-            card: victim
-        }));
+        assert!(msgs(&packs).contains(&&Msg::CharDie { controller: Controller::B, card: victim }));
         assert_eq!(duel.phase(), Phase::Die);
         assert_eq!(
             duel.awaiting(),
-            &Awaiting::DieSelect {
-                who: BTreeSet::from([Controller::B])
-            }
+            &Awaiting::DieSelect { who: BTreeSet::from([Controller::B]) }
         );
         assert_eq!(
             duel.apply(&catalog, Controller::B, Operation::Pass, T0),
@@ -688,19 +657,13 @@ mod tests {
             duel.apply(&catalog, Controller::A, Operation::Pass, T0),
             Err(OpError::NotYourTurn)
         );
-        let pick = Operation::SelectOnStage {
-            character: victim,
-            dice: Vec::new(),
-        };
+        let pick = Operation::SelectOnStage { character: victim, dice: Vec::new() };
         assert_eq!(
             duel.apply(&catalog, Controller::B, pick, T0),
             Err(OpError::Defeated)
         );
         let next = duel.field(Controller::B).characters[1];
-        let pick = Operation::SelectOnStage {
-            character: next,
-            dice: Vec::new(),
-        };
+        let pick = Operation::SelectOnStage { character: next, dice: Vec::new() };
         duel.apply(&catalog, Controller::B, pick, T0).unwrap();
         assert_eq!(duel.active(Controller::B), Some(next));
         assert_eq!(duel.phase(), Phase::Main);
@@ -748,9 +711,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             duel.awaiting(),
-            &Awaiting::DieSelect {
-                who: BTreeSet::from([Controller::B])
-            }
+            &Awaiting::DieSelect { who: BTreeSet::from([Controller::B]) }
         );
         duel.apply(&catalog, Controller::B, pick(&duel, Controller::B), T0)
             .unwrap();
@@ -771,9 +732,7 @@ mod tests {
         let mut duel = in_main(&catalog, [0, 0]);
         give_omni(&mut duel, Controller::A, 8);
         let [a, b] = Controller::ALL.map(|side| duel.active(side).unwrap());
-        let on = Place::Status {
-            on: Target::Character,
-        };
+        let on = Place::Status { on: Target::Character };
         let status = create(&mut duel, &catalog, Controller::B, 900_001, on);
         set_hp(&mut duel, b, 1);
 
@@ -816,10 +775,7 @@ mod tests {
         let mut setup = setup;
         setup.seats[1].reserve = reserve
             .iter()
-            .map(|&(id, cond_count)| ReserveCard {
-                id: CardId(id),
-                cond_count,
-            })
+            .map(|&(id, cond_count)| ReserveCard { id: CardId(id), cond_count })
             .collect();
         let mut duel = started(catalog, setup, 1);
         to_main(catalog, &mut duel, [0, 0]);
@@ -838,10 +794,7 @@ mod tests {
     }
 
     fn select(character: CardGuid) -> Operation {
-        Operation::SelectOnStage {
-            character,
-            dice: Vec::new(),
-        }
+        Operation::SelectOnStage { character, dice: Vec::new() }
     }
 
     fn removals(msgs: &[&Msg]) -> Vec<Vec<CardGuid>> {
@@ -1036,10 +989,7 @@ mod tests {
     fn a_pass_brings_both_sides_reserves_the_fallen_side_first() {
         let catalog = CardCatalog::for_tests().build();
         let mut setup = setup();
-        setup.seats[0].reserve = vec![ReserveCard {
-            id: CardId(1701),
-            cond_count: 3,
-        }];
+        setup.seats[0].reserve = vec![ReserveCard { id: CardId(1701), cond_count: 3 }];
         let mut duel = against_a_reserve(&catalog, setup, &[(1701, 2)]);
         let fallen = duel.field(Controller::B).characters[1];
         set_hp(&mut duel, fallen, 0);
@@ -1064,10 +1014,7 @@ mod tests {
     fn a_reserve_card_joins_just_before_a_later_slot_active() {
         let catalog = CardCatalog::for_tests().build();
         let mut setup = setup();
-        setup.seats[1].reserve = vec![ReserveCard {
-            id: CardId(1701),
-            cond_count: 2,
-        }];
+        setup.seats[1].reserve = vec![ReserveCard { id: CardId(1701), cond_count: 2 }];
         let mut duel = started(&catalog, setup, 1);
         to_main(&catalog, &mut duel, [0, 1]);
         let lineup = duel.field(Controller::B).characters.clone();
@@ -1149,10 +1096,7 @@ mod tests {
         let kinds: Vec<&str> = msgs(&log)
             .into_iter()
             .filter_map(|msg| match msg {
-                Msg::AddCards {
-                    zone: Zone::Character,
-                    ..
-                } => Some("character"),
+                Msg::AddCards { zone: Zone::Character, .. } => Some("character"),
                 Msg::ModifyAdd { .. } => Some("status"),
                 Msg::WaitingListChange { .. } => Some("waiting"),
                 _ => None,
@@ -1216,9 +1160,7 @@ mod tests {
         set_hp(&mut duel, fallen, 0);
         duel.fresh_defeats.push(fallen);
 
-        let place = Place::Status {
-            on: Target::ActiveOrChosen,
-        };
+        let place = Place::Status { on: Target::ActiveOrChosen };
         create(&mut duel, &catalog, Controller::B, HITTING, place);
         duel.hand_turn(&catalog);
         let picked = duel.field(Controller::B).characters[1];
@@ -1253,10 +1195,7 @@ mod tests {
             .unwrap();
         assert!(duel.outcome().is_none());
         let joined = duel.field(Controller::B).characters[3];
-        let select = Operation::SelectOnStage {
-            character: joined,
-            dice: Vec::new(),
-        };
+        let select = Operation::SelectOnStage { character: joined, dice: Vec::new() };
         duel.apply(&catalog, Controller::B, select, T0).unwrap();
         duel.apply(&catalog, Controller::B, Operation::Pass, T0)
             .unwrap();
@@ -1404,18 +1343,12 @@ mod tests {
         let aura = &mut duel.character_mut(target).unwrap().aura;
         aura.apply(Element::Cryo, catalog.reactions(), &[101]);
 
-        let attack = Operation::Attack {
-            skill: SkillId(13011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(13011), dice: vec![0, 1, 2] };
         let physical = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
         give_omni(&mut duel, Controller::B, 8);
         duel.apply(&catalog, Controller::B, Operation::Pass, T0)
             .unwrap();
-        let elemental = Operation::Attack {
-            skill: SkillId(13012),
-            dice: vec![0, 1, 2],
-        };
+        let elemental = Operation::Attack { skill: SkillId(13012), dice: vec![0, 1, 2] };
         let packs = duel.apply(&catalog, Controller::A, elemental, T0).unwrap();
 
         assert!(
@@ -1460,10 +1393,7 @@ mod tests {
             replace: None,
         };
         duel.apply(&catalog, Controller::A, play, T0).unwrap();
-        let elemental = Operation::Attack {
-            skill: SkillId(13012),
-            dice: vec![0, 1, 2],
-        };
+        let elemental = Operation::Attack { skill: SkillId(13012), dice: vec![0, 1, 2] };
         duel.apply(&catalog, Controller::A, elemental, T0).unwrap();
         duel.apply(&catalog, Controller::A, Operation::Surrender, T0)
             .unwrap();

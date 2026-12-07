@@ -447,11 +447,7 @@ pub(crate) fn hold(world: &mut World, player: Entity, quest: QuestId, main: Main
     };
     held.occupancy
         .register(quest, main, &npcs.exclusive, &npcs.places);
-    let step = Held {
-        main,
-        npcs: npcs.exclusive,
-        places: npcs.places,
-    };
+    let step = Held { main, npcs: npcs.exclusive, places: npcs.places };
     held.held.insert(quest, step);
 }
 
@@ -782,11 +778,7 @@ mod tests {
     };
 
     fn accept(harness: &mut Harness, quest: QuestId, source: AcceptSource) {
-        harness.push(QuestOp::Accept {
-            quest,
-            source,
-            gate: Gate::Honour,
-        });
+        harness.push(QuestOp::Accept { quest, source, gate: Gate::Honour });
     }
 
     fn state(harness: &Harness, quest: QuestId) -> Option<QuestState> {
@@ -823,10 +815,7 @@ mod tests {
                 placed: None,
             },
         };
-        let script = QuestScript {
-            npcs: vec![npc],
-            ..QuestScript::default()
-        };
+        let script = QuestScript { npcs: vec![npc], ..QuestScript::default() };
         let data = test_tables();
         let parent = |quest: QuestId| {
             let main = data.subs.get(quest).unwrap().main;
@@ -890,10 +879,7 @@ mod tests {
             room,
             pos: Vec3::new(x, 50.0, 0.0),
         };
-        let scene = |npcs: Vec<NpcBorn>| NpcBornGroups {
-            npcs,
-            ..NpcBornGroups::default()
-        };
+        let scene = |npcs: Vec<NpcBorn>| NpcBornGroups { npcs, ..NpcBornGroups::default() };
         let scenes = HashMap::from([
             (
                 SceneId(3),
@@ -917,9 +903,7 @@ mod tests {
         accept(&mut harness, HOLDER_QUEST, AcceptSource::Gm);
         accept(&mut harness, WAITER_QUEST, AcceptSource::Gm);
         assert_eq!(state(&harness, WAITER_QUEST), Some(QuestState::Unstarted));
-        harness.push(QuestOp::Finish {
-            quest: HOLDER_QUEST,
-        });
+        harness.push(QuestOp::Finish { quest: HOLDER_QUEST });
 
         assert_eq!(state(&harness, WAITER_QUEST), Some(QuestState::Unfinished));
     }
@@ -949,9 +933,7 @@ mod tests {
         accept(&mut harness, HOLDER_QUEST, AcceptSource::Gm);
         accept(&mut harness, PLACE_WAITER, AcceptSource::Gm);
         assert_eq!(state(&harness, PLACE_WAITER), Some(QuestState::Unstarted));
-        harness.push(QuestOp::Finish {
-            quest: HOLDER_QUEST,
-        });
+        harness.push(QuestOp::Finish { quest: HOLDER_QUEST });
 
         assert_eq!(state(&harness, PLACE_WAITER), Some(QuestState::Unfinished));
     }
@@ -969,9 +951,7 @@ mod tests {
         assert_eq!(state(&harness, SHARER_QUEST), Some(QuestState::Unstarted));
         let deleted: Vec<wire::QuestDelNotify> = of(&harness.sent());
         assert!(deleted.iter().any(|del| del.quest_id == SHARER_QUEST.0));
-        harness.push(QuestOp::Finish {
-            quest: HOLDER_QUEST,
-        });
+        harness.push(QuestOp::Finish { quest: HOLDER_QUEST });
         assert_eq!(state(&harness, SHARER_QUEST), Some(QuestState::Unfinished));
     }
 
@@ -1053,9 +1033,7 @@ mod tests {
         accept(&mut harness, SECOND_WAITER, AcceptSource::Gm);
         harness.sent();
 
-        harness.push(QuestOp::Finish {
-            quest: HOLDER_QUEST,
-        });
+        harness.push(QuestOp::Finish { quest: HOLDER_QUEST });
 
         assert_eq!(state(&harness, WAITER_QUEST), Some(QuestState::Unfinished));
         assert_eq!(state(&harness, SECOND_WAITER), Some(QuestState::Unstarted));
@@ -1070,10 +1048,7 @@ mod tests {
 
     fn ask(harness: &mut Harness, quest: QuestId) -> wire::GetQuestLackingResourceRsp {
         let ctx = harness.ctx();
-        let req = wire::GetQuestLackingResourceReq {
-            quest_id: quest.0,
-            ..Default::default()
-        };
+        let req = wire::GetQuestLackingResourceReq { quest_id: quest.0, ..Default::default() };
         on_get_lacking_resource(&mut harness.world, &ctx, req)
     }
 
@@ -1114,9 +1089,7 @@ mod tests {
         let mut harness = Harness::new();
         place_held_npc(&mut harness);
         accept(&mut harness, HOLDER_QUEST, AcceptSource::Gm);
-        harness.push(QuestOp::Finish {
-            quest: HOLDER_QUEST,
-        });
+        harness.push(QuestOp::Finish { quest: HOLDER_QUEST });
 
         let rsp = ask(&mut harness, WAITER_QUEST);
 
@@ -1174,9 +1147,7 @@ mod tests {
         accept(&mut harness, WAITER_QUEST, AcceptSource::Gm);
         harness.sent();
 
-        harness.push(QuestOp::Finish {
-            quest: HOLDER_QUEST,
-        });
+        harness.push(QuestOp::Finish { quest: HOLDER_QUEST });
 
         assert_eq!(state(&harness, WAITER_QUEST), Some(QuestState::Unfinished));
         let waiter = sent_quest(&mut harness, WAITER_QUEST).unwrap();

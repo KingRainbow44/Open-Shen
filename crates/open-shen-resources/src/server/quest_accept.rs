@@ -79,10 +79,7 @@ pub(crate) struct GainItem {
 
 impl GainItem {
     pub(crate) fn to_count(&self) -> ItemCount {
-        ItemCount {
-            item: self.item_id,
-            count: self.count,
-        }
+        ItemCount { item: self.item_id, count: self.count }
     }
 }
 
@@ -164,10 +161,7 @@ mod tests {
         let gain = rows[0].gain_items.iter().map(|line| line.to_count());
         assert_eq!(
             gain.collect::<Vec<_>>(),
-            [ItemCount {
-                item: ItemId(1021),
-                count: 1
-            }]
+            [ItemCount { item: ItemId(1021), count: 1 }]
         );
     }
 

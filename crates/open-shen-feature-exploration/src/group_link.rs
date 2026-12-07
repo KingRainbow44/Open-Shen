@@ -161,10 +161,7 @@ pub fn unregister(world: &mut World, owner: Entity, bundle_id: u32, force: bool)
         let groups = row.group_list.clone();
         request(world, GroupRequest::Unregister { uid, groups, force });
     }
-    let delete = GroupLinkDeleteNotify {
-        bundle_id,
-        ..GroupLinkDeleteNotify::default()
-    };
+    let delete = GroupLinkDeleteNotify { bundle_id, ..GroupLinkDeleteNotify::default() };
     broadcast(world, delete);
     true
 }
@@ -279,15 +276,7 @@ fn pay_reward(
         );
         if let Some(uid) = uid_of(world, owner) {
             let hint_group = row.hint_group;
-            request(
-                world,
-                DropBundleReward {
-                    uid,
-                    items,
-                    hint_group,
-                    reason,
-                },
-            );
+            request(world, DropBundleReward { uid, items, hint_group, reason });
         }
         return;
     }
@@ -458,12 +447,7 @@ fn bundle_info(world: &World, bundle_id: u32, bundle: &LinkedBundle) -> GroupLin
     GroupLinkBundle {
         bundle_id,
         radius: row.hint_radius,
-        center: Some(Vector {
-            x: pos.x,
-            y: pos.y,
-            z: pos.z,
-            ..Vector::default()
-        }),
+        center: Some(Vector { x: pos.x, y: pos.y, z: pos.z, ..Vector::default() }),
         is_activated: bundle.activated,
         is_show_mark: bundle.show_mark,
         scene_id: scene_id.0,
@@ -721,10 +705,7 @@ mod tests {
 
         assert!(finished(&harness, GROUP_LINK_ACTIVITY));
         assert!(!finished(&harness, GROUP_LINK_ACTIVITY + 1));
-        let announced = GroupBundleFinished {
-            uid: UID,
-            bundle_id: LINK_BUNDLE,
-        };
+        let announced = GroupBundleFinished { uid: UID, bundle_id: LINK_BUNDLE };
         assert_eq!(harness.events_of::<GroupBundleFinished>(), [announced]);
     }
 
@@ -741,10 +722,7 @@ mod tests {
         assert_eq!(harness.count(GEM), 99_990);
         let dropped = DropBundleReward {
             uid: UID,
-            items: vec![ItemCount {
-                item: GEM,
-                count: LINK_BUNDLE_GEMS,
-            }],
+            items: vec![ItemCount { item: GEM, count: LINK_BUNDLE_GEMS }],
             hint_group: LINK_GROUP,
             reason: ActionReason::limited(
                 ActionReasonType::GROUP_LINK_BUNDLE_FINISH,
@@ -760,10 +738,7 @@ mod tests {
         let mut harness = Harness::new();
         register_open(&mut harness, LINK_BUNDLE);
         let player = harness.player;
-        let counted = [ItemCount {
-            item: GEM,
-            count: 1,
-        }];
+        let counted = [ItemCount { item: GEM, count: 1 }];
         item::count_output(&mut harness.world, player, &counted, GROUP_LINK_DROP_LIMIT);
         let before = harness.count(GEM);
 
@@ -910,15 +885,9 @@ mod tests {
         register_open(&mut harness, LINK_BUNDLE);
         let player = harness.player;
         let mut links = held(&harness);
-        let closed = LinkedBundle {
-            activity_id: 7,
-            ..links.bundles[&LINK_BUNDLE]
-        };
+        let closed = LinkedBundle { activity_id: 7, ..links.bundles[&LINK_BUNDLE] };
         links.bundles.insert(UNPAID_BUNDLE, closed);
-        let finished = FinishedBundles {
-            schedule_id: 1,
-            bundles: BTreeSet::from([1]),
-        };
+        let finished = FinishedBundles { schedule_id: 1, bundles: BTreeSet::from([1]) };
         links.finished.insert(7, finished);
         harness.world.entity_mut(player).insert(links);
         let asked = harness.intents_of::<GroupRequest>().len();
@@ -954,10 +923,7 @@ mod tests {
         register_open(&mut harness, LINK_BUNDLE);
         let player = harness.player;
         let mut links = held(&harness);
-        let closed = LinkedBundle {
-            activity_id: 7,
-            ..links.bundles[&LINK_BUNDLE]
-        };
+        let closed = LinkedBundle { activity_id: 7, ..links.bundles[&LINK_BUNDLE] };
         links.bundles.insert(UNPAID_BUNDLE, closed);
         harness.world.entity_mut(player).insert(links.clone());
         harness.world.resource_mut::<GroupLinkReads>().is_relogin = |_, _| true;

@@ -115,10 +115,9 @@ fn stack_item(
             delete_info: super::expire::delete_info(world, player, item_id),
             ..Default::default()
         }),
-        ItemClass::Furniture => item::Detail::Furniture(Furniture {
-            count: stack.count,
-            ..Default::default()
-        }),
+        ItemClass::Furniture => {
+            item::Detail::Furniture(Furniture { count: stack.count, ..Default::default() })
+        }
         _ => return None,
     };
     Some(Item {
@@ -160,10 +159,7 @@ pub fn auto_pick_drop_info(
         let item = classify(&data, line.item_id)
             .zip(stored)
             .and_then(|(class, stack)| {
-                let added = Stack {
-                    count: line.count,
-                    ..stack
-                };
+                let added = Stack { count: line.count, ..stack };
                 stack_item(world, player, line.item_id, added, class)
             });
         match item {
@@ -185,10 +181,7 @@ pub fn auto_pick_drop_info(
             ..Default::default()
         });
     }
-    GadgetAutoPickDropInfoNotify {
-        item_list,
-        ..Default::default()
-    }
+    GadgetAutoPickDropInfoNotify { item_list, ..Default::default() }
 }
 
 /// The item part of the login burst: store limits, the store, then the 7.2 unlock guard's table.
@@ -298,10 +291,7 @@ pub(super) fn queue_hint(
     let mut item_list: Vec<ItemHint> = kept.into_iter().map(item_hint).collect();
     let mut overflow_transformed_item_list = Vec::new();
     for item in transformed {
-        let hint = ItemHint {
-            is_new: false,
-            ..item_hint(item)
-        };
+        let hint = ItemHint { is_new: false, ..item_hint(item) };
         match item_list
             .iter_mut()
             .find(|kept| kept.item_id == hint.item_id)
@@ -375,11 +365,7 @@ fn flush_store_for(world: &mut World, player: Entity) {
     let Some(mut batch) = world.get_mut::<StoreBatch>(player) else {
         return;
     };
-    let StoreBatch {
-        changed,
-        deleted,
-        hints,
-    } = std::mem::take(&mut *batch);
+    let StoreBatch { changed, deleted, hints } = std::mem::take(&mut *batch);
 
     let item_list: Vec<Item> = changed
         .into_iter()
@@ -472,18 +458,9 @@ mod tests {
         let player = harness.player;
         let weapon = grant(&mut harness, DULL_BLADE);
         let lines = [
-            ItemCount {
-                item: ORE,
-                count: 3,
-            },
-            ItemCount {
-                item: MORA,
-                count: 100,
-            },
-            ItemCount {
-                item: MORA,
-                count: 50,
-            },
+            ItemCount { item: ORE, count: 3 },
+            ItemCount { item: MORA, count: 100 },
+            ItemCount { item: MORA, count: 50 },
         ];
         let reason = ActionReasonType::DUNGEON_STATUE_DROP.into();
         let mut obtained = super::super::grant(&mut harness.world, player, &lines, reason).obtained;
@@ -655,10 +632,7 @@ mod tests {
     fn give(harness: &mut Harness, list: &[(ItemId, u32)], reason: ActionReasonType) {
         let items: Vec<_> = list
             .iter()
-            .map(|(item, count)| ItemCount {
-                item: *item,
-                count: *count,
-            })
+            .map(|(item, count)| ItemCount { item: *item, count: *count })
             .collect();
         let player = harness.player;
         crate::item::grant(&mut harness.world, player, &items, reason.into());

@@ -560,12 +560,7 @@ fn steps(world: &World, player: Entity, event: &WatcherEvent) -> Vec<(crate::Wat
             if missed_login(event, state) {
                 continue;
             }
-            let cx = Cx {
-                world,
-                player,
-                cur: state.cur,
-                vars: &state.vars,
-            };
+            let cx = Cx { world, player, cur: state.cur, vars: &state.vars };
             if let Some(found) = step(&cx, &state.config, event) {
                 steps.push((id, found));
             }
@@ -653,10 +648,7 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
             }
             let items = items
                 .iter()
-                .map(|item| ItemCount {
-                    item: item.item_id,
-                    count: item.count,
-                })
+                .map(|item| ItemCount { item: item.item_id, count: item.count })
                 .collect();
             WatcherEvent::ItemsObtained { items }
         }
@@ -667,78 +659,55 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
             ) {
                 return None;
             }
-            WatcherEvent::ItemsLost {
-                items: items.clone(),
+            WatcherEvent::ItemsLost { items: items.clone() }
+        }
+        PlayerEventKind::ItemUsed { item, count } => {
+            WatcherEvent::ItemUsed { item_id: *item, count: *count }
+        }
+        PlayerEventKind::LevelUp { old, new } => WatcherEvent::LevelUp { old: *old, new: *new },
+        PlayerEventKind::LoggedIn { last, now } => {
+            WatcherEvent::LoggedIn { last: *last, now: *now }
+        }
+        PlayerEventKind::PropChanged { prop: PlayerProp::WorldLevelLimit, old, new } => {
+            WatcherEvent::WorldLevelLimitChanged {
+                old: u32::try_from(*old).unwrap_or(0),
+                new: u32::try_from(*new).unwrap_or(0),
             }
         }
-        PlayerEventKind::ItemUsed { item, count } => WatcherEvent::ItemUsed {
-            item_id: *item,
-            count: *count,
-        },
-        PlayerEventKind::LevelUp { old, new } => WatcherEvent::LevelUp {
-            old: *old,
-            new: *new,
-        },
-        PlayerEventKind::LoggedIn { last, now } => WatcherEvent::LoggedIn {
-            last: *last,
-            now: *now,
-        },
-        PlayerEventKind::PropChanged {
-            prop: PlayerProp::WorldLevelLimit,
-            old,
-            new,
-        } => WatcherEvent::WorldLevelLimitChanged {
-            old: u32::try_from(*old).unwrap_or(0),
-            new: u32::try_from(*new).unwrap_or(0),
-        },
-        PlayerEventKind::AvatarLevelUp {
-            old_level,
-            new_level,
-            ..
-        } => WatcherEvent::AvatarLevelUp {
-            old: *old_level,
-            new: *new_level,
-        },
+        PlayerEventKind::AvatarLevelUp { old_level, new_level, .. } => {
+            WatcherEvent::AvatarLevelUp { old: *old_level, new: *new_level }
+        }
         // Promotion only ever moves one level, so the level before is one below.
-        PlayerEventKind::AvatarPromoted {
-            guid,
-            promote_level,
-        } => WatcherEvent::AvatarPromoted {
+        PlayerEventKind::AvatarPromoted { guid, promote_level } => WatcherEvent::AvatarPromoted {
             old: promote_level.saturating_sub(1),
             new: *promote_level,
             element: promoted_element(world, *guid),
         },
-        PlayerEventKind::AvatarObtained {
-            guid, avatar_id, ..
-        } => obtained_avatar(world, *guid, *avatar_id),
-        PlayerEventKind::ElementChanged { new, .. } => WatcherEvent::ElementTypeChanged {
-            element: new.code(),
-        },
+        PlayerEventKind::AvatarObtained { guid, avatar_id, .. } => {
+            obtained_avatar(world, *guid, *avatar_id)
+        }
+        PlayerEventKind::ElementChanged { new, .. } => {
+            WatcherEvent::ElementTypeChanged { element: new.code() }
+        }
         PlayerEventKind::ExpeditionStarted { .. } => WatcherEvent::ExpeditionStarted,
         PlayerEventKind::ExpeditionFinished { expedition_id, .. } => {
-            WatcherEvent::ExpeditionFinished {
-                city_id: expedition_city(world, *expedition_id),
-            }
+            WatcherEvent::ExpeditionFinished { city_id: expedition_city(world, *expedition_id) }
         }
         PlayerEventKind::SkillUpgraded { .. } => WatcherEvent::SkillUpgraded,
         PlayerEventKind::FetterLevelUp { .. } => WatcherEvent::FetterLevelUpdated,
-        PlayerEventKind::PointUnlocked { scene_id, point_id } => WatcherEvent::PointUnlocked {
-            scene_id: *scene_id,
-            point_id: *point_id,
-        },
-        PlayerEventKind::AreaUnlocked { scene_id, area_id } => WatcherEvent::AreaUnlocked {
-            scene_id: *scene_id,
-            area_id: *area_id,
-        },
-        PlayerEventKind::WeaponUpgraded {
-            guid,
-            old_level,
-            new_level,
-        } => WatcherEvent::WeaponUpgraded {
-            weapon_id: weapon_id(world, *guid)?,
-            old: *old_level,
-            new: *new_level,
-        },
+        PlayerEventKind::PointUnlocked { scene_id, point_id } => {
+            WatcherEvent::PointUnlocked { scene_id: *scene_id, point_id: *point_id }
+        }
+        PlayerEventKind::AreaUnlocked { scene_id, area_id } => {
+            WatcherEvent::AreaUnlocked { scene_id: *scene_id, area_id: *area_id }
+        }
+        PlayerEventKind::WeaponUpgraded { guid, old_level, new_level } => {
+            WatcherEvent::WeaponUpgraded {
+                weapon_id: weapon_id(world, *guid)?,
+                old: *old_level,
+                new: *new_level,
+            }
+        }
         // Promotion only ever moves one level, so the level before is one below.
         PlayerEventKind::WeaponPromoted { promote_level, .. } => WatcherEvent::WeaponPromoted {
             old: promote_level.saturating_sub(1),
@@ -748,31 +717,24 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
             weapon_id: weapon_id(world, *guid)?,
             refinement: *refinement,
         },
-        PlayerEventKind::RelicUpgraded {
-            guid,
-            old_level,
-            new_level,
-        } => WatcherEvent::RelicUpgraded {
-            rank: relic_rank(world, *guid)?,
-            old: *old_level,
-            new: *new_level,
-        },
-        PlayerEventKind::DungeonFinished {
-            dungeon_id,
-            first_pass,
-            mode,
-        } => WatcherEvent::DungeonFinished {
-            dungeon_id: *dungeon_id,
-            first_pass: *first_pass,
-            mode: *mode,
-        },
+        PlayerEventKind::RelicUpgraded { guid, old_level, new_level } => {
+            WatcherEvent::RelicUpgraded {
+                rank: relic_rank(world, *guid)?,
+                old: *old_level,
+                new: *new_level,
+            }
+        }
+        PlayerEventKind::DungeonFinished { dungeon_id, first_pass, mode } => {
+            WatcherEvent::DungeonFinished {
+                dungeon_id: *dungeon_id,
+                first_pass: *first_pass,
+                mode: *mode,
+            }
+        }
         PlayerEventKind::BossChestTaken => WatcherEvent::BossChestTaken,
-        PlayerEventKind::EquipChanged {
-            avatar,
-            slot,
-            item,
-            change,
-        } => relic_changed(world, *avatar, *slot, *item, *change)?,
+        PlayerEventKind::EquipChanged { avatar, slot, item, change } => {
+            relic_changed(world, *avatar, *slot, *item, *change)?
+        }
         _ => return None,
     })
 }
@@ -800,11 +762,7 @@ fn relic_changed(
         relics.push(item_id);
     }
 
-    Some(WatcherEvent::RelicChanged {
-        item_id,
-        change,
-        relics,
-    })
+    Some(WatcherEvent::RelicChanged { item_id, change, relics })
 }
 
 fn promoted_element(world: &World, guid: Guid) -> Option<u32> {
@@ -872,10 +830,7 @@ mod tests {
         assert_eq!(
             input,
             Some(WatcherEvent::ItemsObtained {
-                items: vec![ItemCount {
-                    item: ItemId(101),
-                    count: 3
-                }]
+                items: vec![ItemCount { item: ItemId(101), count: 3 }]
             })
         );
     }
@@ -890,18 +845,12 @@ mod tests {
 
     #[test]
     fn a_promotion_reads_as_one_level_up() {
-        let promoted = PlayerEventKind::AvatarPromoted {
-            guid: open_shen_types::Guid(1),
-            promote_level: 2,
-        };
+        let promoted =
+            PlayerEventKind::AvatarPromoted { guid: open_shen_types::Guid(1), promote_level: 2 };
 
         assert_eq!(
             translate(&World::new(), &promoted),
-            Some(WatcherEvent::AvatarPromoted {
-                old: 1,
-                new: 2,
-                element: None
-            })
+            Some(WatcherEvent::AvatarPromoted { old: 1, new: 2, element: None })
         );
     }
 

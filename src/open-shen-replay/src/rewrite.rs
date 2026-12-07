@@ -158,11 +158,7 @@ mod tests {
     use super::*;
 
     fn golden(kind: &str, body: Json) -> Received {
-        Received {
-            at_ms: 0,
-            kind: kind.into(),
-            body,
-        }
+        Received { at_ms: 0, kind: kind.into(), body }
     }
 
     const AVATAR: u64 = 16_777_432;

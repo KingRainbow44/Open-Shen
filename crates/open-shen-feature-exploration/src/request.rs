@@ -223,10 +223,7 @@ pub(crate) fn accepted_num(world: &World, player: Entity) -> u32 {
 }
 
 pub(crate) fn request_info(record: &CityReputation, is_open: bool) -> CityReputationRequestInfo {
-    let mut info = CityReputationRequestInfo {
-        is_open,
-        ..CityReputationRequestInfo::default()
-    };
+    let mut info = CityReputationRequestInfo { is_open, ..CityReputationRequestInfo::default() };
     if is_open {
         info.request_info_list = record
             .requests
@@ -406,11 +403,7 @@ pub(crate) fn on_parent_quest_state_changed(world: &mut World, event: &ParentQue
         );
         reward::grant(world, player, row.reward_id, reason);
 
-        let finished = ReputationRequestFinished {
-            uid: event.uid,
-            city_id: city,
-            request_id,
-        };
+        let finished = ReputationRequestFinished { uid: event.uid, city_id: city, request_id };
         emit(world, finished);
     }
 }
@@ -690,11 +683,7 @@ mod tests {
         finish(&mut harness, request);
         finish(&mut harness, request);
 
-        let finished = ReputationRequestFinished {
-            uid: UID,
-            city_id: city(),
-            request_id: request,
-        };
+        let finished = ReputationRequestFinished { uid: UID, city_id: city(), request_id: request };
         assert_eq!(harness.events_of::<ReputationRequestFinished>(), [finished]);
     }
 

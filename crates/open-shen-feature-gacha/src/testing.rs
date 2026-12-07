@@ -150,10 +150,7 @@ fn avatar_tables() -> AvatarTables {
             ..AvatarTalentRow::default()
         })
     });
-    let gacha_state = OpenStateRow {
-        id: OPEN_STATE_GACHA.0,
-        ..OpenStateRow::default()
-    };
+    let gacha_state = OpenStateRow { id: OPEN_STATE_GACHA.0, ..OpenStateRow::default() };
     AvatarTables {
         avatars: Table::from_rows("avatars", rows.into()).unwrap(),
         skill_depots: Table::from_rows("depots", depots.into()).unwrap(),
@@ -207,10 +204,7 @@ fn weapon_tables() -> WeaponTables {
         FOUR_WEAPON,
         THREE_WEAPON,
     ];
-    let rows = weapons.map(|id| WeaponRow {
-        id,
-        ..WeaponRow::default()
-    });
+    let rows = weapons.map(|id| WeaponRow { id, ..WeaponRow::default() });
     WeaponTables {
         weapons: Table::from_rows("weapons", rows.into()).unwrap(),
         ..WeaponTables::default()
@@ -245,11 +239,7 @@ fn pooled(pool_id: u32, item_id: ItemId, item_type: GachaItemType) -> GachaPoolR
 }
 
 fn up(rarity: Rarity, prob: u32, items: &[ItemId]) -> GachaUpRow {
-    GachaUpRow {
-        rarity,
-        prob,
-        items: items.to_vec(),
-    }
+    GachaUpRow { rarity, prob, items: items.to_vec() }
 }
 
 fn banner(id: u32, gacha_type: GachaType, pool_id: u32, prob_rule_id: u32) -> GachaBannerRow {
@@ -356,11 +346,7 @@ fn prob_rules() -> Vec<GachaProbRuleRow> {
         chance_by_streak: vec![chance],
         source: "Recovered".to_owned(),
     };
-    let prob_rule = |id, item_types, radiance| GachaProbRuleRow {
-        id,
-        item_types,
-        radiance,
-    };
+    let prob_rule = |id, item_types, radiance| GachaProbRuleRow { id, item_types, radiance };
 
     vec![
         prob_rule(
@@ -457,10 +443,8 @@ fn gacha_tables() -> GachaTables {
         token(5, GachaItemType::WeaponS3, None, STARDUST, 15),
     ];
 
-    let restrict = |gacha_type, general_limit_count| GachaRestrictRow {
-        gacha_type,
-        general_limit_count,
-    };
+    let restrict =
+        |gacha_type, general_limit_count| GachaRestrictRow { gacha_type, general_limit_count };
     let restricts = vec![restrict(301, RESTRICT_LIMIT), restrict(400, RESTRICT_LIMIT)];
 
     GachaTables {
@@ -538,10 +522,10 @@ pub(crate) fn card_pack() -> ResourcePack {
     };
 
     let mut tables = gacha_tables();
-    let pools = tables.pools.iter().map(|row| GachaPoolRow {
-        item_id: as_card(row.item_id),
-        ..*row
-    });
+    let pools = tables
+        .pools
+        .iter()
+        .map(|row| GachaPoolRow { item_id: as_card(row.item_id), ..*row });
     tables.pools = MultiTable::from_rows("pools", pools.collect());
     let banners = tables.banners.iter().cloned().map(|mut row| {
         row.up.iter_mut().for_each(|up| as_cards(&mut up.items));
@@ -724,10 +708,7 @@ impl Harness {
     }
 
     pub(crate) fn give(&mut self, item_id: ItemId, count: u32) {
-        let line = ItemCount {
-            item: item_id,
-            count,
-        };
+        let line = ItemCount { item: item_id, count };
         let reason = ActionReason::new(ActionReasonType::GM);
         item::grant(&mut self.world, self.player, &[line], reason);
         self.settle();

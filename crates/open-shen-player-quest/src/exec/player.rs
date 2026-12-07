@@ -256,10 +256,7 @@ pub(super) fn set_is_game_time_locked(cx: &mut ExecCx, exec: &QuestExec) -> Resu
     set_game_time_locked(cx.world, cx.player, prop_lock);
     request(
         cx.world,
-        LockGameTime {
-            uid: cx.uid,
-            lock: lock_of(locked),
-        },
+        LockGameTime { uid: cx.uid, lock: lock_of(locked) },
     );
     Ok(())
 }
@@ -406,12 +403,7 @@ mod tests {
         let short = run_exec(&mut harness, QUEST, MAIN, run, &["2", "3"]);
         let bad = run_exec(&mut harness, QUEST, MAIN, run, &["1", "x", "3"]);
 
-        let set = SetAranaraCollection {
-            uid: UID,
-            collection_type: 1,
-            id: 2,
-            state: 3,
-        };
+        let set = SetAranaraCollection { uid: UID, collection_type: 1, id: 2, state: 3 };
         assert_eq!(harness.intents(), [format!("{set:?}")]);
         assert!(matches!(short, Err(ExecError::MissingParam { index: 2 })));
         assert!(matches!(bad, Err(ExecError::BadParam { index: 1, .. })));
@@ -427,12 +419,8 @@ mod tests {
         let short = run_exec(&mut harness, QUEST, MAIN, active, &["2005"]);
         let bad = run_exec(&mut harness, QUEST, MAIN, inactive, &["x", "2005006"]);
 
-        let set = |cond_id, state| SetActivityCondState {
-            uid: UID,
-            activity_id: 2005,
-            cond_id,
-            state,
-        };
+        let set =
+            |cond_id, state| SetActivityCondState { uid: UID, activity_id: 2005, cond_id, state };
         let wanted = [
             format!("{:?}", set(2005005, CondActive::Active)),
             format!("{:?}", set(2005006, CondActive::Inactive)),
@@ -461,19 +449,11 @@ mod tests {
         let avatar = harness
             .world
             .spawn((
-                Avatar {
-                    avatar_id: TRAVELER,
-                },
-                AvatarDepots {
-                    current: COMMON_DEPOT,
-                    depots: BTreeMap::new(),
-                },
+                Avatar { avatar_id: TRAVELER },
+                AvatarDepots { current: COMMON_DEPOT, depots: BTreeMap::new() },
             ))
             .id();
-        let team = ActiveTeam {
-            avatars: vec![avatar],
-            current: avatar,
-        };
+        let team = ActiveTeam { avatars: vec![avatar], current: avatar };
         harness.world.entity_mut(harness.player).insert(team);
 
         let wind = ElementType::Wind.code().to_string();
@@ -483,10 +463,7 @@ mod tests {
 
         let plan =
             avatar::check_change_element_to(&harness.world, harness.player, ElementType::Wind);
-        let change = ChangeAvatarElement {
-            uid: UID,
-            plan: plan.unwrap(),
-        };
+        let change = ChangeAvatarElement { uid: UID, plan: plan.unwrap() };
         assert_eq!(harness.intents(), [format!("{change:?}")]);
         assert!(matches!(refused, Err(ExecError::Refused(Retcode::FAIL))));
         let depots = harness.world.get::<AvatarDepots>(avatar).unwrap();
@@ -620,19 +597,11 @@ mod tests {
         let avatar = harness
             .world
             .spawn((
-                Avatar {
-                    avatar_id: TRAVELER,
-                },
-                AvatarDepots {
-                    current: COMMON_DEPOT,
-                    depots: BTreeMap::new(),
-                },
+                Avatar { avatar_id: TRAVELER },
+                AvatarDepots { current: COMMON_DEPOT, depots: BTreeMap::new() },
             ))
             .id();
-        let team = ActiveTeam {
-            avatars: vec![avatar],
-            current: avatar,
-        };
+        let team = ActiveTeam { avatars: vec![avatar], current: avatar };
         harness.world.entity_mut(harness.player).insert(team);
 
         run_exec(&mut harness, QUEST, MAIN, change_skill_depot, &["1"]).unwrap();
@@ -641,10 +610,7 @@ mod tests {
 
         let plan =
             avatar::check_change_element_to(&harness.world, harness.player, ElementType::Wind);
-        let change = ChangeAvatarElement {
-            uid: UID,
-            plan: plan.unwrap(),
-        };
+        let change = ChangeAvatarElement { uid: UID, plan: plan.unwrap() };
         assert_eq!(harness.intents(), [format!("{change:?}")]);
         assert!(matches!(past, Err(ExecError::Refused(Retcode::FAIL))));
         assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
@@ -659,10 +625,7 @@ mod tests {
 
         let locked = prop(&harness.world, harness.player, PlayerProp::IsGameTimeLocked);
         assert_eq!(locked, 1);
-        let lock = LockGameTime {
-            uid: UID,
-            lock: QuestLock::Locked,
-        };
+        let lock = LockGameTime { uid: UID, lock: QuestLock::Locked };
         assert_eq!(harness.intents(), [format!("{lock:?}")]);
         assert!(matches!(empty, Err(ExecError::MissingParam { index: 0 })));
     }
@@ -688,10 +651,7 @@ mod tests {
 
         let locked = prop(&harness.world, harness.player, PlayerProp::IsGameTimeLocked);
         assert_eq!(locked, 1);
-        let lock = LockGameTime {
-            uid: UID,
-            lock: QuestLock::Locked,
-        };
+        let lock = LockGameTime { uid: UID, lock: QuestLock::Locked };
         assert_eq!(harness.intents(), [format!("{lock:?}")]);
     }
 

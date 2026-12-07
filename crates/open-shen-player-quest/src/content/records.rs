@@ -180,10 +180,7 @@ mod tests {
     }
 
     fn with_text(kind: QuestContentType, params: &[i64], text: &str) -> QuestContent {
-        QuestContent {
-            param_str: text.into(),
-            ..content(kind, params)
-        }
+        QuestContent { param_str: text.into(), ..content(kind, params) }
     }
 
     fn record(harness: &mut Harness, state: ExecState) {
@@ -325,10 +322,7 @@ mod tests {
         let failed = content(QuestContentType::QuestCheckEqual, &[i64::from(CHECK), 0]);
         let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
         let mut parent = crate::state::ParentQuest::new(CHECK_MAIN);
-        let record = CheckRecord {
-            is_success: true,
-            ..CheckRecord::default()
-        };
+        let record = CheckRecord { is_success: true, ..CheckRecord::default() };
         parent.check_records.insert(CHECK, record);
         book.parents.insert(CHECK_MAIN, parent);
 

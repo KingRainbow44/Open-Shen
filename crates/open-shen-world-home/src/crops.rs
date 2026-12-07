@@ -19,14 +19,8 @@ use crate::plant::{HomeFields, SubField, SubFieldStatus, next_change, status};
 use crate::root::home_root;
 use crate::scenes::live_scene;
 
-const MISS: VisionContext = VisionContext {
-    kind: VisionType::MISS,
-    param: 0,
-};
-const DIE: VisionContext = VisionContext {
-    kind: VisionType::DIE,
-    param: 0,
-};
+const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
+const DIE: VisionContext = VisionContext { kind: VisionType::DIE, param: 0 };
 
 /// A sub field: its field's module, scene and guid, then its index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -463,10 +457,7 @@ mod tests {
             .scenes
             .get_mut(&EXTERIOR)
             .unwrap();
-        let sub_pose = Pose {
-            pos: SUB_POS,
-            rot: SUB_ROT,
-        };
+        let sub_pose = Pose { pos: SUB_POS, rot: SUB_ROT };
         exterior.blocks.get_mut(&1).unwrap().fields = vec![PlacedField {
             guid: GUID,
             furniture_id: FIELD,

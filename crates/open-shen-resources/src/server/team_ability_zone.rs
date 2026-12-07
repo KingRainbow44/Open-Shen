@@ -44,11 +44,8 @@ impl TeamAbilityZones {
     pub fn from_rows(path: &str, rows: Vec<TeamAbilityZoneRow>) -> Result<Self, PackError> {
         let mut by_scene: HashMap<SceneId, Vec<TeamAbilityZone>> = HashMap::new();
         for (row, zone) in rows.into_iter().enumerate() {
-            let invalid = |message: String| PackError::Invalid {
-                path: path.to_owned(),
-                row,
-                message,
-            };
+            let invalid =
+                |message: String| PackError::Invalid { path: path.to_owned(), row, message };
             if zone.ability_name.trim().is_empty() {
                 return Err(invalid("blank ability name".to_owned()));
             }
@@ -66,9 +63,7 @@ impl TeamAbilityZones {
                 .or_default()
                 .push(TeamAbilityZone {
                     ability_name: zone.ability_name,
-                    shape: AreaPolygon {
-                        road_points: road_points.collect(),
-                    },
+                    shape: AreaPolygon { road_points: road_points.collect() },
                     bottom: zone.bottom,
                     top: zone.top,
                 });

@@ -74,10 +74,7 @@ fn body<'a>(callout: &'a AuditCallout, request: &'a RenameAuditRequest) -> Renam
             auto_fail_secs,
         }],
     };
-    let aux = |name, value: &str| AuxField {
-        name,
-        value: value.to_owned(),
-    };
+    let aux = |name, value: &str| AuxField { name, value: value.to_owned() };
 
     RenameAuditBody {
         entity_id: format!("{}_{uid}_{rename_id}", request.region),
@@ -322,10 +319,7 @@ mod tests {
     }
 
     fn op(op: offline_op::Op) -> OfflineOp {
-        OfflineOp {
-            op: Some(op),
-            ..OfflineOp::default()
-        }
+        OfflineOp { op: Some(op), ..OfflineOp::default() }
     }
 
     #[test]

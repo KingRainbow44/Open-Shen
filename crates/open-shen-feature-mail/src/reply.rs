@@ -96,10 +96,7 @@ pub fn on_mails_updated(
         Err(retcode) => {
             debug!("mail update {op:?} failed with retcode {}", retcode.0);
             if let Some(ctx) = ctx.filter(|_| op == MailOp::Delete) {
-                let rsp = DelMailRsp {
-                    retcode: retcode.0,
-                    ..DelMailRsp::default()
-                };
+                let rsp = DelMailRsp { retcode: retcode.0, ..DelMailRsp::default() };
                 world.resource_mut::<Outbox>().respond(&ctx, rsp);
             }
             return;
@@ -131,10 +128,7 @@ pub fn on_mails_updated(
     }
 
     if let Some(ctx) = ctx.filter(|_| op == MailOp::Delete) {
-        let rsp = DelMailRsp {
-            mail_id_list: updated.ids,
-            ..DelMailRsp::default()
-        };
+        let rsp = DelMailRsp { mail_id_list: updated.ids, ..DelMailRsp::default() };
         world.resource_mut::<Outbox>().respond(&ctx, rsp);
     }
 }
@@ -324,10 +318,7 @@ fn badge(world: &World, player: Entity) -> ClientNewMailNotify {
 
 /// Answers a `GetMailItemReq` with `retcode` and nothing claimed.
 pub(crate) fn refuse(world: &mut World, ctx: &HandlerCtx, retcode: Retcode) {
-    let rsp = GetMailItemRsp {
-        retcode: retcode.0,
-        ..GetMailItemRsp::default()
-    };
+    let rsp = GetMailItemRsp { retcode: retcode.0, ..GetMailItemRsp::default() };
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 

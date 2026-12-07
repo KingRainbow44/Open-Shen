@@ -40,9 +40,7 @@ fn achievement_moved(world: &mut World, event: &AchievementMoved) {
 
 /// Official `PlayerCodexComp::onMonsterBeKilledByHateList`, once per uid on the list.
 fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
-    let input = CodexInput::MonsterKilled {
-        monster_id: event.monster_id,
-    };
+    let input = CodexInput::MonsterKilled { monster_id: event.monster_id };
     for &uid in &event.uids {
         if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
             record(world, player, input);

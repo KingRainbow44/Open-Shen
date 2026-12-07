@@ -88,23 +88,11 @@ mod tests {
     #[test]
     fn quest_var_conds_read_the_parent_of_the_accepting_quest() {
         let mut harness = Harness::with_live_quest();
-        let write = VarWrite {
-            index: 2,
-            value: -3,
-            op: VarOp::Set,
-        };
+        let write = VarWrite { index: 2, value: -3, op: VarOp::Set };
         write_quest_vars(&mut harness.world, harness.player, MAIN, &[write]).unwrap();
         let (world, player) = (&harness.world, harness.player);
-        let ours = CondCx {
-            world,
-            player,
-            quest: QUEST,
-            main: MAIN,
-        };
-        let other = CondCx {
-            main: MainQuestId(9999),
-            ..ours
-        };
+        let ours = CondCx { world, player, quest: QUEST, main: MAIN };
+        let other = CondCx { main: MainQuestId(9999), ..ours };
 
         assert!(quest_var_equal(&ours, &cond(&[2, -3])));
         assert!(quest_var_greater(&ours, &cond(&[2, -4])));
@@ -122,23 +110,11 @@ mod tests {
     #[test]
     fn quest_var_not_equal_reads_the_parent_its_third_param_names() {
         let mut harness = Harness::with_live_quest();
-        let write = VarWrite {
-            index: 2,
-            value: -3,
-            op: VarOp::Set,
-        };
+        let write = VarWrite { index: 2, value: -3, op: VarOp::Set };
         write_quest_vars(&mut harness.world, harness.player, MAIN, &[write]).unwrap();
         let (world, player) = (&harness.world, harness.player);
-        let ours = CondCx {
-            world,
-            player,
-            quest: QUEST,
-            main: MAIN,
-        };
-        let other = CondCx {
-            main: MainQuestId(9999),
-            ..ours
-        };
+        let ours = CondCx { world, player, quest: QUEST, main: MAIN };
+        let other = CondCx { main: MainQuestId(9999), ..ours };
         let named = |index, want, parent: MainQuestId| cond(&[index, want, i64::from(parent.0)]);
 
         assert!(quest_var_not_equal(&other, &named(2, 0, MAIN)));
@@ -153,12 +129,7 @@ mod tests {
         let mut harness = Harness::new();
         set_global_var(&mut harness.world, harness.player, 9001, -2);
         let (world, player) = (&harness.world, harness.player);
-        let cx = CondCx {
-            world,
-            player,
-            quest: QUEST,
-            main: MAIN,
-        };
+        let cx = CondCx { world, player, quest: QUEST, main: MAIN };
 
         assert!(global_var_equal(&cx, &cond(&[9001, -2])));
         assert!(global_var_less(&cx, &cond(&[9001, -1])));

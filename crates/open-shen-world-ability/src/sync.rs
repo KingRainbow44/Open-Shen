@@ -546,10 +546,7 @@ mod tests {
             MixinKind::AvatarCombat,
             MixinState::InCombat(true),
         );
-        let held = MixinSlot {
-            local_id: 5,
-            ..ability
-        };
+        let held = MixinSlot { local_id: 5, ..ability };
         set_state(
             world,
             entity,
@@ -1052,13 +1049,7 @@ mod tests {
         names.remember(key_hash("ShieldTime"), Some("ShieldTime"));
         names.remember(key_hash("Unnamed"), None);
         harness.clear_sent();
-        Peers {
-            harness,
-            host_id,
-            team_id,
-            team_ability,
-            guest_id,
-        }
+        Peers { harness, host_id, team_id, team_ability, guest_id }
     }
 
     /// What the guest is owed of the host: the named overrides, then the shared adds.

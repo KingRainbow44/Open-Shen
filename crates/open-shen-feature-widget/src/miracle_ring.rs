@@ -324,10 +324,7 @@ pub fn split_reward(
         }
         if count > fits {
             let spilled = count - fits;
-            reward.ground.push(ItemCount {
-                item,
-                count: spilled,
-            });
+            reward.ground.push(ItemCount { item, count: spilled });
         }
     }
 
@@ -499,10 +496,7 @@ mod tests {
                 value: 1,
             },
         ];
-        let drop = |tag, drop| MiracleRingDropRow {
-            tag,
-            drop_ids: vec![drop],
-        };
+        let drop = |tag, drop| MiracleRingDropRow { tag, drop_ids: vec![drop] };
         let drops = vec![
             drop(MiracleTag::Scoin, MORA_DROP),
             drop(MiracleTag::WeaponExp, DropId(21200300)),
@@ -542,11 +536,7 @@ mod tests {
     }
 
     fn materials() -> Vec<MaterialRow> {
-        let material = |id, item_type| MaterialRow {
-            id,
-            item_type,
-            ..MaterialRow::default()
-        };
+        let material = |id, item_type| MaterialRow { id, item_type, ..MaterialRow::default() };
 
         vec![
             material(ORE, ItemType::Material),
@@ -557,11 +547,7 @@ mod tests {
     }
 
     fn weapons() -> Vec<WeaponRow> {
-        let weapon = |id, enhance_rule| WeaponRow {
-            id,
-            enhance_rule,
-            ..WeaponRow::default()
-        };
+        let weapon = |id, enhance_rule| WeaponRow { id, enhance_rule, ..WeaponRow::default() };
 
         vec![weapon(SWORD, 0), weapon(FEEDLESS_SWORD, 1)]
     }
@@ -611,10 +597,8 @@ mod tests {
     #[test]
     fn a_reward_time_past_now_or_within_the_cd_is_cooling() {
         let rules = rules();
-        let taken = |last_take_reward_s| MiracleRing {
-            last_take_reward_s,
-            ..MiracleRing::default()
-        };
+        let taken =
+            |last_take_reward_s| MiracleRing { last_take_reward_s, ..MiracleRing::default() };
 
         assert!(!in_reward_cd(&taken(0), &rules, NOW));
         assert!(in_reward_cd(&taken(NOW - 597_599), &rules, NOW));
@@ -626,18 +610,9 @@ mod tests {
     fn a_use_is_checked_in_official_order() {
         let rules = rules();
         let idle = MiracleRing::default();
-        let no_avatar = UseSite {
-            avatar: None,
-            ..site()
-        };
-        let dungeon = UseSite {
-            in_dungeon: true,
-            ..site()
-        };
-        let just_used = MiracleRing {
-            last_use_s: NOW - 4,
-            ..MiracleRing::default()
-        };
+        let no_avatar = UseSite { avatar: None, ..site() };
+        let dungeon = UseSite { in_dungeon: true, ..site() };
+        let just_used = MiracleRing { last_use_s: NOW - 4, ..MiracleRing::default() };
         let cooling = MiracleRing {
             last_take_reward_s: NOW - 60,
             ..MiracleRing::default()
@@ -713,10 +688,7 @@ mod tests {
     fn a_delivery_is_checked_in_official_order() {
         let rules = rules();
         let mine = EntityId::from_raw(5);
-        let cooling = MiracleRing {
-            last_take_reward_s: NOW - 60,
-            ..placed(5)
-        };
+        let cooling = MiracleRing { last_take_reward_s: NOW - 60, ..placed(5) };
         let unclaimed = MiracleRing {
             delivered: BTreeMap::from([(MiracleTag::Scoin, 3)]),
             ..placed(5)
@@ -771,10 +743,7 @@ mod tests {
         ]);
         assert_eq!(
             delivered,
-            Ok(Delivery {
-                items: vec![line(ORE, 14), line(BOOK, 3)],
-                tags,
-            })
+            Ok(Delivery { items: vec![line(ORE, 14), line(BOOK, 3)], tags })
         );
     }
 
@@ -819,14 +788,8 @@ mod tests {
     #[test]
     fn a_random_roll_picks_any_tag_with_a_drop_and_the_other_follows_the_delivery() {
         let pack = pack();
-        let always = RingRules {
-            random_drop_prob: 1.0,
-            ..rules()
-        };
-        let never = RingRules {
-            random_drop_prob: 0.0,
-            ..rules()
-        };
+        let always = RingRules { random_drop_prob: 1.0, ..rules() };
+        let never = RingRules { random_drop_prob: 0.0, ..rules() };
         let books = BTreeMap::from([(MiracleTag::SkillBook, 3)]);
         let mut rng = WorldRng::from_seed(7);
 
@@ -877,10 +840,7 @@ mod tests {
         );
         assert_eq!(
             split_reward(&pack, &[line(MORA, 7)], &[MORA], full),
-            Ok(Reward {
-                bag: Vec::new(),
-                ground: vec![line(MORA, 7)],
-            })
+            Ok(Reward { bag: Vec::new(), ground: vec![line(MORA, 7)] })
         );
     }
 
@@ -910,10 +870,7 @@ mod tests {
 
     #[test]
     fn the_data_notify_carries_the_ring_and_the_reward_cd() {
-        let ring = MiracleRing {
-            last_take_reward_s: NOW,
-            ..placed(5)
-        };
+        let ring = MiracleRing { last_take_reward_s: NOW, ..placed(5) };
 
         let notify = data_notify(&ring, Some(&rules()));
 

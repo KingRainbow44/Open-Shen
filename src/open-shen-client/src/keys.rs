@@ -303,10 +303,7 @@ mod tests {
     fn the_body_024_serves_for_the_committed_keys_parses_back_to_the_embedded_values() {
         let pem = spki_pem(&server_public());
         let keys = parse_patch_config(&body(Some(EMBEDDED_SDK_KEY_XML), Some(&pem), true));
-        let expected = PatchKeys {
-            source: KeySource::Fetched,
-            ..embedded()
-        };
+        let expected = PatchKeys { source: KeySource::Fetched, ..embedded() };
         assert_eq!(keys, Ok(expected));
     }
 }

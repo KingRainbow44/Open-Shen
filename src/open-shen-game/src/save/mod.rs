@@ -164,10 +164,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         Ok(envelope) => cx.env().saves.submit(SaveJob {
             key: AggregateKey::Player(uid),
             version: DataVersion(versions.player.0 + 1),
-            body: SaveBody::Player {
-                envelope: Arc::new(envelope),
-                summary,
-            },
+            body: SaveBody::Player { envelope: Arc::new(envelope), summary },
             after_ack,
         }),
         Err(error) => {
@@ -226,9 +223,7 @@ fn reenter(
     if !in_scene {
         return;
     }
-    let relogin = LoginEnter {
-        kind: LoginEnterKind::Relogin,
-    };
+    let relogin = LoginEnter { kind: LoginEnterKind::Relogin };
     if let Err(retcode) = begin_login_enter(cx.world, player, relogin) {
         error!(
             "player {} could not enter its scene again: {retcode:?}",
@@ -310,10 +305,7 @@ fn owner_blocks(
     uid: Uid,
     versions: &SaveVersions,
 ) -> Option<BTreeMap<BlockId, WaitingBlock>> {
-    let big = WorldKey {
-        kind: WorldKind::Big,
-        owner: uid,
-    };
+    let big = WorldKey { kind: WorldKind::Big, owner: uid };
     if cx.key() != big {
         return None;
     }
@@ -490,10 +482,7 @@ fn close_session(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason) -> Option<
 }
 
 fn own_big_world(uid: Uid) -> WorldKey {
-    WorldKey {
-        kind: WorldKind::Big,
-        owner: uid,
-    }
+    WorldKey { kind: WorldKind::Big, owner: uid }
 }
 
 /// Nothing of this player will be saved, so node may log it in anywhere.
@@ -586,10 +575,7 @@ mod tests {
     const UID: u32 = 10001;
 
     async fn harness(reconnect_grace_ms: u64) -> Harness {
-        let config = LoginSaveConfig {
-            reconnect_grace_ms,
-            ..LoginSaveConfig::default()
-        };
+        let config = LoginSaveConfig { reconnect_grace_ms, ..LoginSaveConfig::default() };
         Harness::new(login_registry(), config).await
     }
 
@@ -1422,10 +1408,7 @@ mod tests {
         #[tokio::test(start_paused = true)]
         async fn a_leave_from_the_owners_home_holds_no_block_snapshot() {
             let harness = born::stock_harness("").await;
-            let home = WorldKey {
-                kind: WorldKind::Home,
-                owner: Uid(UID),
-            };
+            let home = WorldKey { kind: WorldKind::Home, owner: Uid(UID) };
             let world = harness.env.directory.get_or_start(home, &harness.env);
             let held = |cx: &mut WorldCx<'_>| {
                 let store = cx.world.contains_resource::<BlockStore>();

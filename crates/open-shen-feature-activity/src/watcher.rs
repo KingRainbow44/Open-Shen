@@ -456,10 +456,7 @@ mod tests {
     fn a_watcher_reward_the_bag_cannot_hold_is_refused_and_left_untaken() {
         let mut harness = Harness::open(BANNER);
         harness.progress(0);
-        let held = [ItemCount {
-            item: GEM,
-            count: 9_990,
-        }];
+        let held = [ItemCount { item: GEM, count: 9_990 }];
         let reason = ActionReasonType::GM.into();
         item::grant(&mut harness.world, harness.player, &held, reason);
 

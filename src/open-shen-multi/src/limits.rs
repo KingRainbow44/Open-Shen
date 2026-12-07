@@ -78,12 +78,7 @@ impl MatchSizes {
             .filter_map(|row| Some((row.id, new_rule(row, &tables.match_new_rules)?)))
             .collect();
 
-        Self {
-            chess,
-            mp_plays,
-            generals,
-            new_rules,
-        }
+        Self { chess, mp_plays, generals, new_rules }
     }
 
     /// Official `DungeonMatchUnit::initMaxPlayers`: 2 for a `DUNGEON_CHESS` dungeon, else 4.
@@ -151,9 +146,7 @@ impl Limits {
         social: &SocialConfig,
     ) -> Result<Self, MissingConst> {
         let slot = |name, slot| slot_of(values, name, slot);
-        let mail = MailCaps {
-            normal: slot(MAIL_MAX_NUM, 0)?,
-        };
+        let mail = MailCaps { normal: slot(MAIL_MAX_NUM, 0)? };
 
         let max_friends = match social.max_friends {
             Some(count) => count,
@@ -268,10 +261,7 @@ mod tests {
             &DungeonTables::default(),
             &SocialConfig::default(),
         );
-        let first = MissingConst {
-            name: SOCIAL_CONFIG,
-            slot: 0,
-        };
+        let first = MissingConst { name: SOCIAL_CONFIG, slot: 0 };
         assert_eq!(missing, Err(first));
 
         let social = SocialConfig {
@@ -284,10 +274,7 @@ mod tests {
 
         let zero = values(&[(MAIL_MAX_NUM, &["0"]), (SOCIAL_CONFIG, &["1", "1", "1"])]);
         let refused = Limits::read(&zero, &DungeonTables::default(), &SocialConfig::default());
-        let mail = MissingConst {
-            name: MAIL_MAX_NUM,
-            slot: 0,
-        };
+        let mail = MissingConst { name: MAIL_MAX_NUM, slot: 0 };
         assert_eq!(refused, Err(mail));
     }
 
@@ -416,11 +403,7 @@ mod tests {
 
     #[test]
     fn a_general_row_without_a_confirm_time_confirms_at_once_as_official() {
-        let general = MatchRow {
-            id: 7,
-            max_player_num: 2,
-            ..MatchRow::default()
-        };
+        let general = MatchRow { id: 7, max_player_num: 2, ..MatchRow::default() };
         let sizes = MatchSizes::read(&match_tables(vec![general], Vec::new()));
 
         let confirm = sizes.general(7).map(|team| team.confirm);

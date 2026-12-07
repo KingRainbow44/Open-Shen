@@ -34,17 +34,10 @@ pub async fn serve_http<E: std::error::Error + 'static>(
     service: HttpService<E>,
     shutdown: CancellationToken,
 ) -> Result<(), HttpServeError<E>> {
-    let HttpService {
-        listen,
-        router,
-        background,
-    } = service;
+    let HttpService { listen, router, background } = service;
     let listener = TcpListener::bind(listen)
         .await
-        .map_err(|source| HttpServeError::Bind {
-            addr: listen,
-            source,
-        })?;
+        .map_err(|source| HttpServeError::Bind { addr: listen, source })?;
 
     serve_listener(listener, router, background, shutdown).await
 }

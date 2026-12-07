@@ -330,10 +330,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
                     .push(format!("{group} {tag}"));
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Record", Value::Function(record))?;
 
     let listed = vm
@@ -352,18 +349,12 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
                 })
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Listed", Value::Function(listed))
 }
 
 fn vision_table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -922,10 +913,7 @@ fn scene_play() -> MpPlayGroupRow {
         single_prepare_secs: SINGLE_PREPARE.as_secs() as u32,
         is_direct_to_bag: true,
         reward_vec: SCENE_PLAY_DROPS
-            .map(|drop_id| MpPlayReward {
-                drop_id: DropId(drop_id),
-                reward_preview: 0,
-            })
+            .map(|drop_id| MpPlayReward { drop_id: DropId(drop_id), reward_preview: 0 })
             .to_vec(),
         ability_group_list: vec![1, 2, 3],
         server_lua_call_group_list: vec![CONTROL_GROUP],
@@ -1029,9 +1017,7 @@ fn pack() -> ResourcePack {
         vintage_hunting_monsters: vintage_hunting_monsters(),
         mechanicus_map_points: ResourceTable::from_rows(
             "MechanicusMapPointExcelConfigData.json",
-            vec![MechanicusMapPointRow {
-                id: MECHANICUS_POINT,
-            }],
+            vec![MechanicusMapPointRow { id: MECHANICUS_POINT }],
         )
         .unwrap(),
         ..ActivityTables::default()
@@ -1208,10 +1194,7 @@ impl Harness {
             &vision_table(),
             &config,
         );
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -1241,9 +1224,7 @@ impl Harness {
         harness.restore(OWNER, WorldRole::Owner);
         harness.give_avatar(OWNER);
         let player = harness.player(OWNER);
-        let login = LoginEnter {
-            kind: LoginEnterKind::Fresh,
-        };
+        let login = LoginEnter { kind: LoginEnterKind::Fresh };
         begin_login_enter(&mut harness.world, player, login).unwrap();
         harness.arrive(OWNER);
         harness
@@ -1265,9 +1246,7 @@ impl Harness {
         self.give_avatar(uid);
         let player = self.player(uid);
         let arrival = Arrival {
-            dest: TransferDest::Born {
-                scene_id: BIG_WORLD,
-            },
+            dest: TransferDest::Born { scene_id: BIG_WORLD },
             reason: TransferReason::TeamJoin,
             from: ArrivalFrom::Elsewhere,
         };
@@ -1302,18 +1281,15 @@ impl Harness {
             refresh(&mut props, &sources);
         }
         entry.insert((
-            Avatar {
-                avatar_id: AvatarId(10000001),
-            },
+            Avatar { avatar_id: AvatarId(10000001) },
             AvatarSceneInfo(info),
             props,
             Life::ALIVE,
             HpGuards::default(),
         ));
-        self.world.entity_mut(player).insert(ActiveTeam {
-            current: avatar,
-            avatars: vec![avatar],
-        });
+        self.world
+            .entity_mut(player)
+            .insert(ActiveTeam { current: avatar, avatars: vec![avatar] });
     }
 
     pub fn player(&self, uid: Uid) -> Entity {

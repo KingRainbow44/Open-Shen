@@ -260,10 +260,7 @@ fn invoke_slot(
     if let Some((key, index)) = index
         && config.sites.modifier_mixins(index).contains(&local_id)
     {
-        return Some(MixinSlot {
-            source: MixinSource::Modifier(key),
-            local_id,
-        });
+        return Some(MixinSlot { source: MixinSource::Modifier(key), local_id });
     }
 
     let held = config.sites.ability_mixins().contains(&local_id);
@@ -621,11 +618,7 @@ pub(crate) mod testing {
                 Life::ALIVE,
                 HpGuards::default(),
             ));
-            let mut stage = Self {
-                harness,
-                avatar,
-                monster,
-            };
+            let mut stage = Self { harness, avatar, monster };
             stage.props(avatar, base);
             stage.props(monster, base);
             stage
@@ -943,20 +936,13 @@ mod tests {
     fn a_modifier_invoke_runs_on_the_ability_the_modifier_belongs_to() {
         let mut stage = Stage::new(&BASE);
         let (avatar, monster) = (stage.avatar, stage.monster);
-        let site = LocalId::ModifierAction {
-            modifier: 0,
-            config: 0,
-            action: 1,
-        };
+        let site = LocalId::ModifierAction { modifier: 0, config: 0, action: 1 };
         let id = stage.ability(
             avatar,
             vec![(site, set_value("Out", DynamicFloat::Const(5.0)))],
             &[],
         );
-        let applied = AppliedModifier {
-            parent_name: TESTED,
-            ..modifier(avatar, id, 7)
-        };
+        let applied = AppliedModifier { parent_name: TESTED, ..modifier(avatar, id, 7) };
         apply_modifier(&mut stage.harness.world, monster, applied).unwrap();
         let head = AbilityInvokeEntryHead {
             instanced_modifier_id: 7,
@@ -1056,16 +1042,9 @@ mod tests {
 
     fn lose_hp_site(stage: &mut Stage, site: Site) -> LocalId {
         let (avatar, monster) = (stage.avatar, stage.monster);
-        let local = LocalId::ModifierAction {
-            modifier: 0,
-            config: 0,
-            action: 1,
-        };
+        let local = LocalId::ModifierAction { modifier: 0, config: 0, action: 1 };
         let id = stage.ability(avatar, vec![(local, site)], &[]);
-        let applied = AppliedModifier {
-            parent_name: TESTED,
-            ..modifier(avatar, id, 7)
-        };
+        let applied = AppliedModifier { parent_name: TESTED, ..modifier(avatar, id, 7) };
         apply_modifier(&mut stage.harness.world, monster, applied).unwrap();
         local
     }
@@ -1125,11 +1104,7 @@ mod tests {
     fn lose_hp_without_a_parent_instance_runs_the_named_config_on_fixed_values() {
         let mut stage = Stage::new(&BASE);
         let monster = stage.monster;
-        let local = LocalId::ModifierAction {
-            modifier: 0,
-            config: 0,
-            action: 1,
-        };
+        let local = LocalId::ModifierAction { modifier: 0, config: 0, action: 1 };
         let params = LoseHpParams {
             amount: DynamicFloat::Const(100.0),
             amount_by_caster_attack_ratio: DynamicFloat::Const(1.0),
@@ -1163,11 +1138,7 @@ mod tests {
     fn lose_hp_without_a_parent_ignores_a_same_id_instance_on_the_holder() {
         let mut stage = Stage::new(&BASE);
         let monster = stage.monster;
-        let local = LocalId::ModifierAction {
-            modifier: 0,
-            config: 0,
-            action: 1,
-        };
+        let local = LocalId::ModifierAction { modifier: 0, config: 0, action: 1 };
         let params = LoseHpParams {
             amount: DynamicFloat::Const(100.0),
             amount_by_caster_attack_ratio: DynamicFloat::Const(1.0),
@@ -1224,11 +1195,7 @@ mod tests {
         let local = lose_hp_site(&mut stage, set_value("Out", DynamicFloat::Const(1.0)));
 
         meta_lose_hp(&mut stage, 7, local);
-        let missing = LocalId::ModifierAction {
-            modifier: 0,
-            config: 0,
-            action: 2,
-        };
+        let missing = LocalId::ModifierAction { modifier: 0, config: 0, action: 2 };
         meta_lose_hp(&mut stage, 7, missing);
 
         assert_eq!(fails(&mut stage).len(), 2);
@@ -1411,17 +1378,9 @@ mod tests {
         let mut stage = Stage::new(&BASE);
         let avatar = stage.avatar;
         let combat = || mixin(MixinKind::AvatarCombat, MixinParams::None);
-        let of_modifier = |modifier| LocalId::ModifierMixin {
-            modifier,
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
-        let of_ability = LocalId::AbilityMixin {
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
+        let of_modifier =
+            |modifier| LocalId::ModifierMixin { modifier, mixin: 0, config: 0, action: 0 };
+        let of_ability = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
         let sites = vec![
             (of_modifier(0), combat()),
             (of_modifier(1), combat()),
@@ -1478,11 +1437,7 @@ mod tests {
     fn a_server_run_mixin_without_an_invoke_hook_is_not_counted_unimplemented() {
         let mut stage = Stage::new(&BASE);
         let avatar = stage.avatar;
-        let site = LocalId::AbilityMixin {
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
+        let site = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
         let debug = mixin(MixinKind::Debug, MixinParams::None);
         let id = stage.ability(avatar, vec![(site, debug)], &[]);
 
@@ -1501,17 +1456,10 @@ mod tests {
 
         let mut stage = Stage::new(&BASE);
         let (avatar, monster) = (stage.avatar, stage.monster);
-        let site = LocalId::AbilityMixin {
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
+        let site = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
         let combat = mixin(MixinKind::AvatarCombat, MixinParams::None);
         let id = stage.ability_with(avatar, vec![(site, combat)], &[], 1);
-        let applied = AppliedModifier {
-            parent_name: TESTED,
-            ..modifier(avatar, id, 7)
-        };
+        let applied = AppliedModifier { parent_name: TESTED, ..modifier(avatar, id, 7) };
         apply_modifier(&mut stage.harness.world, monster, applied).unwrap();
         let head = AbilityInvokeEntryHead {
             instanced_ability_id: id.0,

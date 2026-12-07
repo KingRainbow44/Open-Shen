@@ -55,10 +55,7 @@ pub async fn follow_clock(
     };
     let key = clock_key(region);
     let route = broker.route(&sdk::SETTING_LIST);
-    let request = ListSettingsReq {
-        prefix: key.clone(),
-        ..ListSettingsReq::default()
-    };
+    let request = ListSettingsReq { prefix: key.clone(), ..ListSettingsReq::default() };
     let context = Context::default();
 
     let mut reload = tokio::time::interval(RELOAD_INTERVAL);

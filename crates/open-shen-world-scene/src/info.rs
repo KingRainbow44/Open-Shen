@@ -392,10 +392,7 @@ mod tests {
             .get_mut::<AvatarSceneInfo>(avatar)
             .unwrap()
             .0
-            .weapon = Some(SceneWeaponInfo {
-            guid: 5,
-            ..SceneWeaponInfo::default()
-        });
+            .weapon = Some(SceneWeaponInfo { guid: 5, ..SceneWeaponInfo::default() });
 
         let info = build_entity_info(&harness.world, avatar);
 
@@ -416,10 +413,7 @@ mod tests {
         let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::new(1.0, 2.0, 3.0));
         harness.world.entity_mut(monster).insert((
             BornPos(Vec3::new(4.0, 5.0, 6.0)),
-            Motion {
-                last_scene_time_ms: 77,
-                ..Motion::default()
-            },
+            Motion { last_scene_time_ms: 77, ..Motion::default() },
         ));
 
         let info = build_entity_info(&harness.world, monster);
@@ -553,12 +547,8 @@ mod tests {
                 ..SceneGadgetInfo::default()
             }))
         };
-        let carries = |entity| {
-            carries_int_motion(&SceneEntityInfo {
-                entity,
-                ..SceneEntityInfo::default()
-            })
-        };
+        let carries =
+            |entity| carries_int_motion(&SceneEntityInfo { entity, ..SceneEntityInfo::default() });
 
         assert!(carries(Some(Entity::Avatar(Default::default()))));
         assert!(carries(Some(Entity::Monster(Default::default()))));
@@ -664,10 +654,7 @@ mod tests {
         assert_eq!(info.costume_id, 203);
         assert_eq!(
             harness.world.get::<ShownLook>(avatar),
-            Some(&ShownLook {
-                costume_id: 203,
-                trace_effect_id: 0
-            })
+            Some(&ShownLook { costume_id: 203, trace_effect_id: 0 })
         );
     }
 
@@ -749,10 +736,7 @@ mod tests {
         assert_eq!(info.costume_id, 203);
         assert_eq!(
             harness.world.get::<ShownLook>(avatar),
-            Some(&ShownLook {
-                costume_id: 203,
-                trace_effect_id: 801
-            })
+            Some(&ShownLook { costume_id: 203, trace_effect_id: 801 })
         );
     }
 

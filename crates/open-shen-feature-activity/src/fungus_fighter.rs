@@ -1245,10 +1245,7 @@ mod tests {
 
     fn settle(harness: &mut Harness, dungeon: DungeonId, used_time: u32) -> Option<(u32, bool)> {
         let player = harness.player;
-        let run = TrainingRun {
-            used_time,
-            ..TrainingRun::default()
-        };
+        let run = TrainingRun { used_time, ..TrainingRun::default() };
         let settled = settle_training(&mut harness.world, player, dungeon, run);
         harness.settle();
         settled

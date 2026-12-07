@@ -151,10 +151,7 @@ mod tests {
     }
 
     fn count(miss_count: u32, guarantee_count: u32) -> GuaranteeCount {
-        GuaranteeCount {
-            miss_count,
-            guarantee_count,
-        }
+        GuaranteeCount { miss_count, guarantee_count }
     }
 
     /// Hands out `draws` in order and records every bound asked for.

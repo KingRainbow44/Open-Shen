@@ -95,10 +95,7 @@ fn decode_with(
     let data = PlayerData::decode(bytes)?;
     if data.format > current {
         warn!("save of {} has envelope format {}", uid.0, data.format);
-        return Err(EnvelopeError::NewerFormat {
-            stored: data.format,
-            current,
-        });
+        return Err(EnvelopeError::NewerFormat { stored: data.format, current });
     }
     let mut envelope = envelope_of(data.parts)?;
     run_steps(uid, &mut envelope, data.format, steps, current)?;
@@ -162,10 +159,7 @@ pub fn decode_block(uid: Uid, bytes: &[u8]) -> Result<BlockGroups, EnvelopeError
     let data = BlockData::decode(bytes)?;
     if data.format > BLOCK_FORMAT {
         warn!("block of {} has format {}", uid.0, data.format);
-        return Err(EnvelopeError::NewerBlockFormat {
-            stored: data.format,
-            current: BLOCK_FORMAT,
-        });
+        return Err(EnvelopeError::NewerBlockFormat { stored: data.format, current: BLOCK_FORMAT });
     }
     let mut groups = BlockGroups::new();
     for group in data.groups {
@@ -199,10 +193,7 @@ pub fn decode_home(owner: Uid, bytes: &[u8]) -> Result<SaveEnvelope, EnvelopeErr
     let data = HomeData::decode(bytes)?;
     if data.format > HOME_FORMAT {
         warn!("home of {} has format {}", owner.0, data.format);
-        return Err(EnvelopeError::NewerHomeFormat {
-            stored: data.format,
-            current: HOME_FORMAT,
-        });
+        return Err(EnvelopeError::NewerHomeFormat { stored: data.format, current: HOME_FORMAT });
     }
     envelope_of(data.parts)
 }
@@ -281,17 +272,11 @@ mod tests {
 
     #[test]
     fn an_envelope_with_a_newer_format_is_rejected_with_newer_format() {
-        let newer = PlayerData {
-            format: PLAYER_FORMAT + 1,
-            ..PlayerData::default()
-        };
+        let newer = PlayerData { format: PLAYER_FORMAT + 1, ..PlayerData::default() };
         let error = decode_player(UID, &newer.encode_to_vec()).unwrap_err();
         assert!(matches!(
             error,
-            EnvelopeError::NewerFormat {
-                stored: 2,
-                current: 1
-            }
+            EnvelopeError::NewerFormat { stored: 2, current: 1 }
         ));
     }
 
@@ -420,17 +405,11 @@ mod tests {
 
     #[test]
     fn a_block_with_a_newer_format_is_refused() {
-        let newer = BlockData {
-            format: BLOCK_FORMAT + 1,
-            ..BlockData::default()
-        };
+        let newer = BlockData { format: BLOCK_FORMAT + 1, ..BlockData::default() };
         let error = decode_block(UID, &newer.encode_to_vec()).unwrap_err();
         assert!(matches!(
             error,
-            EnvelopeError::NewerBlockFormat {
-                stored: 2,
-                current: 1
-            }
+            EnvelopeError::NewerBlockFormat { stored: 2, current: 1 }
         ));
     }
 
@@ -476,17 +455,11 @@ mod tests {
 
     #[test]
     fn a_home_with_a_newer_format_is_refused() {
-        let newer = HomeData {
-            format: HOME_FORMAT + 1,
-            ..HomeData::default()
-        };
+        let newer = HomeData { format: HOME_FORMAT + 1, ..HomeData::default() };
         let error = decode_home(UID, &newer.encode_to_vec()).unwrap_err();
         assert!(matches!(
             error,
-            EnvelopeError::NewerHomeFormat {
-                stored: 2,
-                current: 1
-            }
+            EnvelopeError::NewerHomeFormat { stored: 2, current: 1 }
         ));
     }
 

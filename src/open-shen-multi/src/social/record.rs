@@ -266,10 +266,7 @@ impl SocialRecord {
         }
 
         self.asks_in.remove(&other);
-        let friendship = Friendship {
-            since: at,
-            remark: String::new(),
-        };
+        let friendship = Friendship { since: at, remark: String::new() };
         self.friends.insert(other, friendship);
 
         Ok(Applied::Changed)
@@ -330,10 +327,7 @@ mod tests {
     fn friends_with(uids: &[u32]) -> SocialRecord {
         let mut record = SocialRecord::default();
         for &uid in uids {
-            let friendship = Friendship {
-                since: AT,
-                remark: String::new(),
-            };
+            let friendship = Friendship { since: AT, remark: String::new() };
             record.friends.insert(Uid(uid), friendship);
         }
         record
@@ -383,10 +377,7 @@ mod tests {
         );
         assert_eq!(full.clone().apply(A, asked, &LIMITS), Ok(Applied::Changed));
 
-        let caps = SocialLimits {
-            friend_caps_at_ask: true,
-            ..LIMITS
-        };
+        let caps = SocialLimits { friend_caps_at_ask: true, ..LIMITS };
         let own = full.clone().apply(B, Half::Ask, &caps);
         assert_eq!(own, Err(SocialError::OwnListFull));
         let target = full.clone().apply(A, asked, &caps);
@@ -425,9 +416,7 @@ mod tests {
     fn asking_twice_is_refused_after_the_ask_cap() {
         let mut target = SocialRecord::default();
         target.asks_in.insert(A, AT);
-        let again = Half::Asked {
-            at: UnixMillis(2000),
-        };
+        let again = Half::Asked { at: UnixMillis(2000) };
         assert_eq!(
             target.apply(A, again, &LIMITS),
             Err(SocialError::AlreadyAsked)
@@ -565,17 +554,13 @@ mod tests {
     fn a_resent_half_not_in_force_is_checked_as_a_first_try() {
         let mut record = SocialRecord::default();
         record.asks_in.insert(A, AT);
-        let later = Half::Asked {
-            at: UnixMillis(2000),
-        };
+        let later = Half::Asked { at: UnixMillis(2000) };
         let asked = record.apply_resent(A, later, &LIMITS);
         assert_eq!(asked, Err(SocialError::AlreadyAsked));
 
         let accepted = record.apply_resent(A, Half::Accept { at: AT }, &LIMITS);
         assert_eq!(accepted, Ok(Applied::Changed));
-        let stale = Half::Accept {
-            at: UnixMillis(2000),
-        };
+        let stale = Half::Accept { at: UnixMillis(2000) };
         let again = record.apply_resent(A, stale, &LIMITS);
         assert_eq!(again, Err(SocialError::AlreadyFriends));
     }

@@ -180,19 +180,11 @@ mod tests {
         init_server_entity_abilities(&mut harness.world, team, ServerEntity::Team);
         let player = harness.player(OWNER);
 
-        Standing {
-            harness,
-            player,
-            avatar,
-            team,
-        }
+        Standing { harness, player, avatar, team }
     }
 
     fn stand_at(standing: &mut Standing, pos: Vec3) {
-        let location = PlayerLocation {
-            pos,
-            ..PlayerLocation::default()
-        };
+        let location = PlayerLocation { pos, ..PlayerLocation::default() };
         let player = standing.player;
         standing.harness.world.entity_mut(player).insert(location);
         standing.harness.settle();
@@ -265,11 +257,7 @@ mod tests {
         let mut standing = standing();
         let dungeon = standing.harness.level_dungeon();
         let root = *standing.harness.world.get::<SceneRoot>(dungeon).unwrap();
-        let presence = ScenePresence {
-            scene: dungeon,
-            scene_id: root.id,
-            kind: root.kind,
-        };
+        let presence = ScenePresence { scene: dungeon, scene_id: root.id, kind: root.kind };
         let player = standing.player;
         standing.harness.world.entity_mut(player).insert(presence);
 
@@ -396,10 +384,7 @@ mod tests {
         };
         let before = ids(&standing);
 
-        let location = PlayerLocation {
-            pos: IN_GROUP_ZONE,
-            ..PlayerLocation::default()
-        };
+        let location = PlayerLocation { pos: IN_GROUP_ZONE, ..PlayerLocation::default() };
         let mut player = standing.harness.world.entity_mut(standing.player);
         player.remove::<CurrentArea>();
         player.insert(location);
@@ -455,10 +440,7 @@ mod tests {
                 pos: Vec3::ZERO,
                 same_scene: SameScene::No,
             },
-            vision: VisionContext {
-                kind: VisionType::MEET,
-                param: 0,
-            },
+            vision: VisionContext { kind: VisionType::MEET, param: 0 },
         };
         world.entity_mut(standing.player).insert(entering);
 

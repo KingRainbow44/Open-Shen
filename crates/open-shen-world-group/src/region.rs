@@ -709,10 +709,7 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
             let spec = SpawnSpec {
                 scene,
                 category,
-                transform: Transform {
-                    pos: inside,
-                    rot: Vec3::ZERO,
-                },
+                transform: Transform { pos: inside, rot: Vec3::ZERO },
                 visibility: Visibility::Hidden,
                 authority: AuthorityRule::Host,
                 id: SpawnId::Allocate,
@@ -752,10 +749,7 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
         };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
-        let inside = Transform {
-            pos: Vec3::new(505.0, 0.0, 500.0),
-            rot: Vec3::ZERO,
-        };
+        let inside = Transform { pos: Vec3::new(505.0, 0.0, 500.0), rot: Vec3::ZERO };
         harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
         let first = harness.avatar(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
         let player = harness.player(OWNER);
@@ -803,10 +797,7 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
         };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
-        let inside = Transform {
-            pos: Vec3::new(505.0, 0.0, 500.0),
-            rot: Vec3::ZERO,
-        };
+        let inside = Transform { pos: Vec3::new(505.0, 0.0, 500.0), rot: Vec3::ZERO };
         harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
         let first = harness.avatar(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
         let avatar_id = AvatarId(10000007);

@@ -152,18 +152,12 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
                 world.resource_mut::<Log>().0.push(text);
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Record", Value::Function(record))
 }
 
 fn vision_table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -453,10 +447,7 @@ fn pack() -> ResourcePack {
         prepare_secs: 20,
         resin_cost: 40,
         reward_vec: SCENE_PLAY_DROPS
-            .map(|drop_id| MpPlayReward {
-                drop_id,
-                reward_preview: 0,
-            })
+            .map(|drop_id| MpPlayReward { drop_id, reward_preview: 0 })
             .to_vec(),
         ..MpPlayGroupRow::default()
     };
@@ -519,10 +510,7 @@ impl Harness {
             &vision_table(),
             &config,
         );
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
 
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
@@ -594,22 +582,17 @@ impl Harness {
             refresh(&mut props, &sources);
         }
         entry.insert((
-            Avatar {
-                avatar_id: AvatarId(10000001),
-            },
+            Avatar { avatar_id: AvatarId(10000001) },
             AvatarSceneInfo(info),
             props,
             Life::ALIVE,
             HpGuards::default(),
         ));
-        self.world.entity_mut(player).insert(ActiveTeam {
-            current: avatar,
-            avatars: vec![avatar],
-        });
+        self.world
+            .entity_mut(player)
+            .insert(ActiveTeam { current: avatar, avatars: vec![avatar] });
 
-        let login = LoginEnter {
-            kind: LoginEnterKind::Fresh,
-        };
+        let login = LoginEnter { kind: LoginEnterKind::Fresh };
         begin_login_enter(&mut self.world, player, login).unwrap();
         let token = self
             .world
@@ -694,9 +677,8 @@ impl Harness {
 
     /// `make_dungeon` with the owner on its team at chess level 1.
     pub fn make_chess_dungeon(&mut self) {
-        self.world.insert_resource(ChessReads {
-            level: |_, uid| (uid == OWNER).then_some(1),
-        });
+        self.world
+            .insert_resource(ChessReads { level: |_, uid| (uid == OWNER).then_some(1) });
         self.make_dungeon();
         let scene = self.scene();
         let mut instance = self.world.get_mut::<DungeonScene>(scene).unwrap();
@@ -744,10 +726,7 @@ impl Harness {
 
     /// Raises `EVENT_LUA_NOTIFY` on group 9 from `uid` and returns what it recorded.
     pub fn call_as(&mut self, uid: Option<Uid>) -> Vec<String> {
-        let evt = ScriptEvent {
-            uid,
-            ..ScriptEvent::default()
-        };
+        let evt = ScriptEvent { uid, ..ScriptEvent::default() };
         let event = GroupEvent::new(EventType::LuaNotify, GroupTarget::Group(self.group), evt);
         raise(&mut self.world, event);
         self.settle();

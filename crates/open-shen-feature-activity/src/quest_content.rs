@@ -19,11 +19,7 @@ pub fn update_quest_content(world: &mut World, player: Entity, activity: Activit
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
-    let updated = ActivityTriggerUpdated {
-        uid,
-        activity_id: activity,
-        key,
-    };
+    let updated = ActivityTriggerUpdated { uid, activity_id: activity, key };
     emit(world, updated);
 }
 

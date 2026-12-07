@@ -124,20 +124,12 @@ mod tests {
     }
 
     fn add(buff: BuffId) -> Site {
-        let params = ServerBuffParams {
-            buff_id: buff.0,
-            time_s: 5.0,
-            is_team_buff: false,
-        };
+        let params = ServerBuffParams { buff_id: buff.0, time_s: 5.0, is_team_buff: false };
         action(ActionKind::AddServerBuff, ActionParams::ServerBuff(params))
     }
 
     fn remove(buff: BuffId, is_team_buff: bool) -> ConfigAction {
-        let params = ServerBuffParams {
-            buff_id: buff.0,
-            time_s: 0.0,
-            is_team_buff,
-        };
+        let params = ServerBuffParams { buff_id: buff.0, time_s: 0.0, is_team_buff };
         let site = action(
             ActionKind::RemoveServerBuff,
             ActionParams::ServerBuff(params),
@@ -268,10 +260,7 @@ mod tests {
         let avatar = stage.avatar;
         let id = stage.ability(avatar, Vec::new(), &[]);
         let npc = spawn_kind(&mut stage, EntityCategory::Npc);
-        let ctx = ExecCtx {
-            target: npc,
-            ..hook_ctx(avatar, avatar, id, None)
-        };
+        let ctx = ExecCtx { target: npc, ..hook_ctx(avatar, avatar, id, None) };
         let Site::Action(action) = add(HEAL_BUFF) else {
             unreachable!()
         };

@@ -73,10 +73,7 @@ pub(crate) struct Diagnostics {
 
 impl Diagnostics {
     pub(crate) fn new(scope: Scope) -> Self {
-        Self {
-            scope,
-            list: Vec::new(),
-        }
+        Self { scope, list: Vec::new() }
     }
 
     pub(crate) fn error(&mut self, kind: DiagnosticKind, location: &str, message: String) {

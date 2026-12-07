@@ -138,10 +138,7 @@ pub fn modify_reward_by_talent(
     let mut talent = Vec::new();
     for line in rewards.iter_mut() {
         line.count = line.count.saturating_add(extra);
-        talent.push(ItemCount {
-            item: line.item,
-            count: extra,
-        });
+        talent.push(ItemCount { item: line.item, count: extra });
     }
 
     talent
@@ -260,14 +257,8 @@ mod tests {
         let missing = fishing_team(&guids(&[1, 2]), Guid(1), TRAVELER, 4);
         let held = fishing_team(&guids(&[1, 10, 2]), Guid(2), TRAVELER, 4);
 
-        let joined = FishingTeam::Swap {
-            team: guids(&[1, 2, 10]),
-            lead: TRAVELER,
-        };
-        let kept = FishingTeam::Swap {
-            team: guids(&[1, 10, 2]),
-            lead: TRAVELER,
-        };
+        let joined = FishingTeam::Swap { team: guids(&[1, 2, 10]), lead: TRAVELER };
+        let kept = FishingTeam::Swap { team: guids(&[1, 10, 2]), lead: TRAVELER };
         assert_eq!(missing, joined);
         assert_eq!(held, kept);
     }
@@ -277,14 +268,8 @@ mod tests {
         let full = fishing_team(&guids(&[1, 2, 3, 4]), Guid(3), TRAVELER, 4);
         let alone = fishing_team(&[], Guid(0), TRAVELER, 0);
 
-        let swapped = FishingTeam::Swap {
-            team: guids(&[2, 3, 4, 10]),
-            lead: TRAVELER,
-        };
-        let only = FishingTeam::Swap {
-            team: vec![TRAVELER],
-            lead: TRAVELER,
-        };
+        let swapped = FishingTeam::Swap { team: guids(&[2, 3, 4, 10]), lead: TRAVELER };
+        let only = FishingTeam::Swap { team: vec![TRAVELER], lead: TRAVELER };
         assert_eq!(full, swapped);
         assert_eq!(alone, only);
     }
@@ -293,10 +278,7 @@ mod tests {
     fn a_held_traveler_keeps_a_team_over_the_allowed_size() {
         let held = fishing_team(&guids(&[1, 10, 2]), Guid(2), TRAVELER, 2);
 
-        let kept = FishingTeam::Swap {
-            team: guids(&[1, 10, 2]),
-            lead: TRAVELER,
-        };
+        let kept = FishingTeam::Swap { team: guids(&[1, 10, 2]), lead: TRAVELER };
         assert_eq!(held, kept);
     }
 

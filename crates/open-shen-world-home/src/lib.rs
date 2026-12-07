@@ -46,11 +46,7 @@ pub use root::{
 pub use shop::{HomeShopPools, HomeWeekClock};
 pub use validate::ArrangementFacts;
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "world-home",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "world-home", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_play::PLUGIN);

@@ -222,10 +222,7 @@ fn roll_aims(
         for (aim, add) in store.aims.iter_mut().zip(draw.adds) {
             *aim = aim.saturating_add(add);
         }
-        let pool = VintageRandomPoolBin {
-            ids: draw.rest,
-            ..VintageRandomPoolBin::default()
-        };
+        let pool = VintageRandomPoolBin { ids: draw.rest, ..VintageRandomPoolBin::default() };
         store.random_pools.insert(draw.template, pool);
     }
 }
@@ -602,10 +599,7 @@ fn settle_store(
     for (index, (&attr, &add)) in store.attrs.iter().zip(&op.add_attr_list).enumerate() {
         let level = attr.checked_add(add).ok_or(Retcode::FAIL)?;
         costs.push(level_cost(tables, op.store_id, index, attr, level)?);
-        attrs.push(Buffed {
-            base: level,
-            buff: 0,
-        });
+        attrs.push(Buffed { base: level, buff: 0 });
     }
 
     let help_skill = if op.help_uid == 0 {
@@ -968,10 +962,7 @@ pub(crate) mod tests {
 
     /// Stores 1 and 2 at 100 a attr; rounds 1 to 3; an attr level's cumulative cost is itself.
     fn market_tables() -> VintageMarketTables {
-        let attr = VintageStoreAttr {
-            default_value: 100,
-            max_value: 150,
-        };
+        let attr = VintageStoreAttr { default_value: 100, max_value: 150 };
         let store = |store_id| VintageStoreRow {
             store_id,
             attr_list: vec![attr; 3],
@@ -990,20 +981,14 @@ pub(crate) mod tests {
             store_list: vec![round_store(11), round_store(21)],
         };
         let cost = VintageAttrUpgradeCost { cost: vec![10; 3] };
-        let upgrade = |level| VintageAttrUpgradeRow {
-            id: level,
-            store_config: vec![cost.clone(); 2],
-        };
+        let upgrade =
+            |level| VintageAttrUpgradeRow { id: level, store_config: vec![cost.clone(); 2] };
         let template = |id, template_id, add_attr_list| VintageAttrTemplateRow {
             id,
             template_id,
             add_attr_list,
         };
-        let factor = |id, attr_value, factor| VintageAttrFactorRow {
-            id,
-            attr_value,
-            factor,
-        };
+        let factor = |id, attr_value, factor| VintageAttrFactorRow { id, attr_value, factor };
         let event = |id, effect_type, effect_param| VintageEventRow {
             id,
             trigger_type: TypeName::Known(VintageEventTrigger::Round),
@@ -1019,10 +1004,7 @@ pub(crate) mod tests {
         let npc = VintageNpcEventRow {
             id: NPC_EVENT,
             duration: 1,
-            branch_list: vec![VintageNpcEventBranch {
-                talk_id: NPC_TALK,
-                reward_id: NPC_REWARD,
-            }],
+            branch_list: vec![VintageNpcEventBranch { talk_id: NPC_TALK, reward_id: NPC_REWARD }],
             reward_skill_list: STRATEGIES.to_vec(),
         };
         let skills = vec![
@@ -1092,11 +1074,7 @@ pub(crate) mod tests {
         tables.vintage_market = market_tables();
         let deal = VintageDealRow {
             item_id: MARKET_QUEST_ITEM,
-            trader_config: vec![VintageTraderDemand {
-                id: TRADER,
-                num: 5,
-                price: 140,
-            }],
+            trader_config: vec![VintageTraderDemand { id: TRADER, num: 5, price: 140 }],
         };
         tables.vintage_deals = Table::from_rows("deals", vec![deal]).unwrap();
 
@@ -1157,14 +1135,8 @@ pub(crate) mod tests {
         watchers.extend([finish, coin_c]);
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
 
-        let coin = |item, count| ItemCount {
-            item: ItemId(item),
-            count,
-        };
-        let reward = |reward_id, reward_item_list| RewardRow {
-            reward_id,
-            reward_item_list,
-        };
+        let coin = |item, count| ItemCount { item: ItemId(item), count };
+        let reward = |reward_id, reward_item_list| RewardRow { reward_id, reward_item_list };
         let popularity = AppliedVirtual::VintagePopularity.item_id().0;
         let rewards = vec![
             reward(NPC_REWARD, vec![coin(COIN_A, 500), coin(COIN_C, 50)]),
@@ -1336,10 +1308,7 @@ pub(crate) mod tests {
         let mut market = VintageMarketBin::default();
         let mut coins = BTreeMap::new();
         open_store(&tables, &mut market, &mut coins, 1, &mut rng);
-        let stray = VintageStoreBin {
-            aims: vec![1; 3],
-            ..VintageStoreBin::default()
-        };
+        let stray = VintageStoreBin { aims: vec![1; 3], ..VintageStoreBin::default() };
         market.stores.insert(3, stray);
 
         next_round(&tables, &mut market, &mut rng);
@@ -1735,10 +1704,7 @@ pub(crate) mod tests {
             params: vec![param.into()],
         };
         let detail = VintageDetailBin {
-            market: Some(VintageMarketBin {
-                round: 3,
-                ..VintageMarketBin::default()
-            }),
+            market: Some(VintageMarketBin { round: 3, ..VintageMarketBin::default() }),
             ..VintageDetailBin::default()
         };
 

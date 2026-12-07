@@ -89,11 +89,7 @@ mod tests {
     const POINT: (SceneId, PointId) = (SceneId(3), PointId(357));
 
     fn pair(scene: u32, point: u32) -> Uint32Pair {
-        Uint32Pair {
-            key: scene,
-            value: point,
-            ..Uint32Pair::default()
-        }
+        Uint32Pair { key: scene, value: point, ..Uint32Pair::default() }
     }
 
     fn notified(harness: &mut Harness) -> Vec<(Option<Uint32Pair>, bool)> {

@@ -162,10 +162,7 @@ mod tests {
         assert_eq!(draft.candidates.count, 6);
         assert_eq!(
             draft.candidates.seen[1],
-            GcgPickSeen {
-                id: 111503,
-                drafts: 1
-            }
+            GcgPickSeen { id: 111503, drafts: 1 }
         );
         assert_eq!(draft.drafts, 3);
         let journey = table.get((13, 8101, 0)).unwrap();

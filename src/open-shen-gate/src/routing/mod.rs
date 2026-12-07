@@ -273,17 +273,12 @@ impl Routing {
             return None;
         }
         match input {
-            TunnelInput::Frame {
-                kind,
-                client_seq,
-                body,
-                flags,
-            } => forward::to_client(out, kind, client_seq, &body, flags),
-            TunnelInput::Encoded {
-                cmd_id,
-                body,
-                flags,
-            } => forward::encoded_to_client(out, cmd_id, &body, flags),
+            TunnelInput::Frame { kind, client_seq, body, flags } => {
+                forward::to_client(out, kind, client_seq, &body, flags)
+            }
+            TunnelInput::Encoded { cmd_id, body, flags } => {
+                forward::encoded_to_client(out, cmd_id, &body, flags)
+            }
             TunnelInput::Closed(reason) => {
                 self.phase = Phase::Closed;
                 kick::game_kick(out, reason);
@@ -320,10 +315,9 @@ impl Routing {
             | Phase::AwaitLogin
             | Phase::LoggingIn
             | Phase::Opening { transfer: None, .. } => Some(CloseReason::LoginUnfinished),
-            Phase::Transferring { .. }
-            | Phase::Opening {
-                transfer: Some(_), ..
-            } => transfer::transfer_failed(),
+            Phase::Transferring { .. } | Phase::Opening { transfer: Some(_), .. } => {
+                transfer::transfer_failed()
+            }
             _ => None,
         }
     }
@@ -626,11 +620,7 @@ pub(crate) mod testing {
         }
 
         pub fn client(&mut self, packet: Packet, client_seq: ClientSeq) -> Option<CloseReason> {
-            let head = ClientHead {
-                seq: client_seq,
-                sent_ms: None,
-                rtt_ms: None,
-            };
+            let head = ClientHead { seq: client_seq, sent_ms: None, rtt_ms: None };
             self.client_with(packet, head)
         }
 
@@ -668,9 +658,9 @@ pub(crate) mod testing {
             while let Ok(command) = self.commands.try_recv() {
                 sent.push(match command {
                     DriverCmd::Send { message, .. } => self.open(message),
-                    DriverCmd::CloseAfterFlush {
-                        reason, deadline, ..
-                    } => Sent::CloseAfterFlush(reason, deadline),
+                    DriverCmd::CloseAfterFlush { reason, deadline, .. } => {
+                        Sent::CloseAfterFlush(reason, deadline)
+                    }
                     DriverCmd::Close { .. } => Sent::Close,
                 });
             }

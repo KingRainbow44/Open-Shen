@@ -41,10 +41,7 @@ fn cook_request(world: &World, target: Entity) -> Option<AbilityCookRequested> {
     };
     let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
     let uid = original_player(world, avatar)?;
-    Some(AbilityCookRequested {
-        uid,
-        avatar: avatar_id,
-    })
+    Some(AbilityCookRequested { uid, avatar: avatar_id })
 }
 
 #[cfg(test)]
@@ -79,10 +76,7 @@ mod tests {
 
         let requested = requested(&mut stage, avatar);
 
-        let expected = AbilityCookRequested {
-            uid: OWNER,
-            avatar: AVATAR,
-        };
+        let expected = AbilityCookRequested { uid: OWNER, avatar: AVATAR };
         assert_eq!(requested, [expected]);
     }
 
@@ -96,10 +90,7 @@ mod tests {
 
         let requested = requested(&mut stage, pot);
 
-        let expected = AbilityCookRequested {
-            uid: OWNER,
-            avatar: AVATAR,
-        };
+        let expected = AbilityCookRequested { uid: OWNER, avatar: AVATAR };
         assert_eq!(requested, [expected]);
     }
 

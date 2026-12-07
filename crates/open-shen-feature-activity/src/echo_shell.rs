@@ -139,10 +139,7 @@ pub fn take_shell(
         detail.dungeons.entry(dungeon.0).or_default().taken_shells += 1;
     }
     write_detail(world, player, activity, &detail);
-    let notify = EchoShellUpdateNotify {
-        shell_id,
-        ..EchoShellUpdateNotify::default()
-    };
+    let notify = EchoShellUpdateNotify { shell_id, ..EchoShellUpdateNotify::default() };
     crate::send_to(world, player, notify);
     send_info(world, player, activity);
 
@@ -269,11 +266,8 @@ mod tests {
             ),
             typed(INTERACT_SHELL, EchoShellType::NormalInteract, vec![]),
         ];
-        let reward = |id, shell_count| EchoShellRewardRow {
-            id,
-            reward_id: FIVE_GEMS.0,
-            shell_count,
-        };
+        let reward =
+            |id, shell_count| EchoShellRewardRow { id, reward_id: FIVE_GEMS.0, shell_count };
         let rewards = vec![reward(TWO_SHELL_REWARD, 2), reward(FOUR_SHELL_REWARD, 4)];
         let dungeon =
             |dungeon_id: DungeonId, total_chest_count, total_shell_count| EchoShellDungeonRow {
@@ -298,10 +292,7 @@ mod tests {
     }
 
     fn take(harness: &mut Harness, reward_id: u32) -> EchoShellTakeRewardRsp {
-        let req = EchoShellTakeRewardReq {
-            reward_id,
-            ..EchoShellTakeRewardReq::default()
-        };
+        let req = EchoShellTakeRewardReq { reward_id, ..EchoShellTakeRewardReq::default() };
         harness.request(req.into())
     }
 
@@ -437,10 +428,7 @@ mod tests {
 
         assert_eq!(
             plain,
-            Ok(ShellInteract {
-                shell_type: EchoShellType::NormalEcho,
-                reminder: 0,
-            })
+            Ok(ShellInteract { shell_type: EchoShellType::NormalEcho, reminder: 0 })
         );
         assert_eq!(
             image,

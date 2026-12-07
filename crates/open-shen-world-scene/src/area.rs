@@ -142,10 +142,8 @@ pub(crate) fn on_enter_world_area(
     ctx: &HandlerCtx,
     req: EnterWorldAreaReq,
 ) -> EnterWorldAreaRsp {
-    let refuse = |retcode: Retcode| EnterWorldAreaRsp {
-        retcode: retcode.0,
-        ..EnterWorldAreaRsp::default()
-    };
+    let refuse =
+        |retcode: Retcode| EnterWorldAreaRsp { retcode: retcode.0, ..EnterWorldAreaRsp::default() };
     let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() else {
         return refuse(Retcode::FAIL);
     };
@@ -246,11 +244,7 @@ pub(crate) fn login_area(
         .filter(|area| area.level1.0 == level1)
         .map_or(AreaId(0), |area| area.level2);
 
-    Some(CurrentArea {
-        scene,
-        level1: AreaId(level1),
-        level2,
-    })
+    Some(CurrentArea { scene, level1: AreaId(level1), level2 })
 }
 
 /// What a level 1 report would be accepted for: a row of this scene listed in a city.
@@ -412,10 +406,7 @@ pub fn reset_instance_forces(world: &mut World, scene: Entity) {
 }
 
 fn in_scene(scene: Entity) -> Recipient {
-    Recipient::Scene {
-        scene,
-        except: None,
-    }
+    Recipient::Scene { scene, except: None }
 }
 
 fn unlock_notify(force: u32) -> SceneForceUnlockNotify {
@@ -471,11 +462,7 @@ mod tests {
 
     fn enter(harness: &mut testing::Harness, area_type: u32, area_id: u32) -> EnterWorldAreaRsp {
         let ctx = harness.ctx(harness.owner);
-        let req = EnterWorldAreaReq {
-            area_type,
-            area_id,
-            ..EnterWorldAreaReq::default()
-        };
+        let req = EnterWorldAreaReq { area_type, area_id, ..EnterWorldAreaReq::default() };
         on_enter_world_area(&mut harness.world, &ctx, req)
     }
 
@@ -508,10 +495,7 @@ mod tests {
         );
 
         enter(&mut harness, AREA_TYPE_LEVEL1, testing::AREA);
-        let area = CurrentArea {
-            level2: AreaId(0),
-            ..area
-        };
+        let area = CurrentArea { level2: AreaId(0), ..area };
         assert_eq!(harness.world.get::<CurrentArea>(owner), Some(&area));
     }
 
@@ -751,10 +735,7 @@ mod tests {
             row(2, testing::LOCKED_WORLD, elsewhere),
             row(3, SceneId(3), in_city),
         ];
-        let city = CityRow {
-            city_id: 1,
-            area_id_vec: vec![elsewhere, in_city],
-        };
+        let city = CityRow { city_id: 1, area_id_vec: vec![elsewhere, in_city] };
         let square = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
         let road_points: Vec<Vec3> = square.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec();
         let level1 = [cityless, elsewhere, in_city]
@@ -784,9 +765,7 @@ mod tests {
         harness.settle();
         let reported = harness.events::<WorldAreaEntered>().len();
 
-        let relogin = LoginEnter {
-            kind: LoginEnterKind::Relogin,
-        };
+        let relogin = LoginEnter { kind: LoginEnterKind::Relogin };
         begin_login_enter(&mut harness.world, owner, relogin).unwrap();
         harness.ready_and_init(harness.owner);
         harness.done_and_post(harness.owner);
@@ -858,10 +837,7 @@ mod tests {
         assert_eq!(lists.len(), 1);
         assert_eq!(lists[0].0, Recipient::World { except: None });
         assert!(lists[0].1.info_list.iter().all(|info| !info.is_locked));
-        let in_scene = |scene| Recipient::Scene {
-            scene,
-            except: None,
-        };
+        let in_scene = |scene| Recipient::Scene { scene, except: None };
         let unlocks: Vec<(Recipient, Vec<u32>, bool)> = harness
             .sent::<SceneForceUnlockNotify>()
             .into_iter()
@@ -965,10 +941,7 @@ mod tests {
 
         let lists = harness.sent::<PlayerWorldSceneInfoListNotify>();
         assert_eq!(lists.len(), 1);
-        let handed = WorldSceneListSent {
-            owner: harness.owner,
-            list: lists[0].1.clone(),
-        };
+        let handed = WorldSceneListSent { owner: harness.owner, list: lists[0].1.clone() };
         assert_eq!(harness.events::<WorldSceneListSent>(), [handed]);
     }
 
@@ -1102,10 +1075,7 @@ mod tests {
 
         assert_eq!((first, again), (true, false));
         assert_eq!(scene_forces(&harness.world, dungeon), BTreeSet::from([8]));
-        let to = Recipient::Scene {
-            scene: dungeon,
-            except: None,
-        };
+        let to = Recipient::Scene { scene: dungeon, except: None };
         assert_eq!(forces_sent(&mut harness), (vec![(to, vec![8])], vec![]));
     }
 
@@ -1123,10 +1093,7 @@ mod tests {
 
         assert_eq!((never, first, again), (false, true, false));
         assert_eq!(scene_forces(&harness.world, dungeon), BTreeSet::from([9]));
-        let to = Recipient::Scene {
-            scene: dungeon,
-            except: None,
-        };
+        let to = Recipient::Scene { scene: dungeon, except: None };
         assert_eq!(forces_sent(&mut harness), (vec![], vec![(to, vec![8])]));
     }
 
@@ -1141,10 +1108,7 @@ mod tests {
         reset_instance_forces(&mut harness.world, dungeon);
 
         assert!(scene_forces(&harness.world, dungeon).is_empty());
-        let to = Recipient::Scene {
-            scene: dungeon,
-            except: None,
-        };
+        let to = Recipient::Scene { scene: dungeon, except: None };
         let locks = vec![(to.clone(), vec![8]), (to, vec![9])];
         assert_eq!(forces_sent(&mut harness), (vec![], locks));
         assert!(unlock_instance_force(&mut harness.world, dungeon, 8));

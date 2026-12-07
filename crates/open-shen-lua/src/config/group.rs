@@ -614,10 +614,7 @@ pub(crate) fn extract_pools(root: &TableReader) -> Result<Vec<MonsterPoolScript>
             monster.level = monster.level.max(1);
             monsters.push(monster);
         }
-        pools.push(MonsterPoolScript {
-            pool_id: pool.req("pool_id")?,
-            monsters,
-        });
+        pools.push(MonsterPoolScript { pool_id: pool.req("pool_id")?, monsters });
     }
 
     Ok(pools)
@@ -891,10 +888,7 @@ function condition_EVENT_ENTER_REGION_4007(context, evt) return true end
 
         let group = load(source).unwrap();
 
-        let pool = |pool_id, rand_weight| GroupMonsterPool {
-            pool_id,
-            rand_weight,
-        };
+        let pool = |pool_id, rand_weight| GroupMonsterPool { pool_id, rand_weight };
         assert_eq!(group.monster_pools, [pool(1004, 100), pool(1005, 0)]);
         assert!(load(FULL).unwrap().monster_pools.is_empty());
     }
@@ -914,10 +908,7 @@ function condition_EVENT_ENTER_REGION_4007(context, evt) return true end
         assert!(chest.autopick && !group.gadgets[0].autopick);
         assert_eq!(
             chest.explore,
-            Some(Explore {
-                name: "chest".into(),
-                exp: 1
-            })
+            Some(Explore { name: "chest".into(), exp: 1 })
         );
         assert_eq!(group.gadgets[0].state, None);
         assert_eq!(group.npcs[0].npc_id, NpcId(1500));

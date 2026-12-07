@@ -108,10 +108,7 @@ mod tests {
 
     #[test]
     fn the_response_fields_win_over_the_hotfix_fields() {
-        let configured = HotfixConfig {
-            client_data_version: 5,
-            ..entry()
-        };
+        let configured = HotfixConfig { client_data_version: 5, ..entry() };
         let rsp = with_versions(succeeded(), Some(&configured));
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert!(rsp.is_new_player && !rsp.is_relogin);
@@ -134,10 +131,7 @@ mod tests {
     #[test]
     fn next_resource_url_is_sent_only_beside_a_next_res_version_with_a_branch() {
         let url = "https://cdn.example.org/next";
-        let without = HotfixConfig {
-            next_resource_url: url.into(),
-            ..entry()
-        };
+        let without = HotfixConfig { next_resource_url: url.into(), ..entry() };
         let rsp = with_versions(succeeded(), Some(&without));
         assert!(rsp.next_resource_url.is_empty() && rsp.next_res_version_config.is_none());
         let no_branch = HotfixConfig {

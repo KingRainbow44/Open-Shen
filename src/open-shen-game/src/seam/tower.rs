@@ -533,10 +533,7 @@ mod tests {
 
         let expected = FightStatistic {
             kills: BTreeMap::from([(keqing, 4)]),
-            highest_hit: FightPair {
-                avatar: bennett,
-                value: 9_120,
-            },
+            highest_hit: FightPair { avatar: bennett, value: 9_120 },
             damage_taken: BTreeMap::from([(keqing, 120), (bennett, 80)]),
             normal_skills: BTreeMap::from([(keqing, 3)]),
             bursts: BTreeMap::from([(bennett, 1)]),

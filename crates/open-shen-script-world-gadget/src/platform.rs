@@ -69,10 +69,7 @@ fn set_platform_point_array(
     } else if let Some(monster) = member(cx.world, group, MemberKind::Monster, config) {
         set_monster_route(cx.world, monster, setup).map_err(refused)?;
     } else {
-        return Err(ScriptError::NoEntity {
-            group_id: cx.frame.group_id,
-            config_id: config,
-        });
+        return Err(ScriptError::NoEntity { group_id: cx.frame.group_id, config_id: config });
     }
 
     Ok(0)
@@ -173,17 +170,11 @@ fn own_gadget(cx: &ScriptCx, config_id: u32) -> Result<Entity, ScriptError> {
 }
 
 fn refused(error: GadgetError) -> ScriptError {
-    ScriptError::BadArgument {
-        name: "config_id",
-        message: error.to_string(),
-    }
+    ScriptError::BadArgument { name: "config_id", message: error.to_string() }
 }
 
 fn bad(name: &'static str, error: &mlua::Error) -> ScriptError {
-    ScriptError::BadArgument {
-        name,
-        message: error.to_string(),
-    }
+    ScriptError::BadArgument { name, message: error.to_string() }
 }
 
 #[cfg(test)]

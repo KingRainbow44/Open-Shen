@@ -183,11 +183,7 @@ mod tests {
             .unwrap(),
             ..AvatarTables::default()
         });
-        let bow = WeaponRow {
-            id: BOW,
-            rank_level: 3,
-            ..WeaponRow::default()
-        };
+        let bow = WeaponRow { id: BOW, rank_level: 3, ..WeaponRow::default() };
         pack.set_weapon(WeaponTables {
             weapons: Table::from_rows("weapons", vec![bow]).unwrap(),
             ..WeaponTables::default()
@@ -236,14 +232,8 @@ mod tests {
             .zip(1..)
             .map(|(level, skill)| (SkillId(skill), *level))
             .collect();
-        let state = DepotState {
-            skill_levels,
-            ..DepotState::default()
-        };
-        let depots = AvatarDepots {
-            current: DEPOT,
-            depots: [(DEPOT, state)].into(),
-        };
+        let state = DepotState { skill_levels, ..DepotState::default() };
+        let depots = AvatarDepots { current: DEPOT, depots: [(DEPOT, state)].into() };
 
         world
             .spawn((Avatar { avatar_id }, core, depots, Equipment::default()))

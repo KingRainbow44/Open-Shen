@@ -241,10 +241,7 @@ pub(super) fn avatar_capture_animal(
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::AvatarCaptureAnimal {
-        avatar_id,
-        monster_id,
-    }) = *event
+    let ContentEvent::World(QuestTrigger::AvatarCaptureAnimal { avatar_id, monster_id }) = *event
     else {
         return None;
     };
@@ -272,11 +269,7 @@ pub(super) fn capture_use_capture_tag_list(
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::CaptureSucc {
-        monster_id,
-        material_id,
-    }) = *event
-    else {
+    let ContentEvent::World(QuestTrigger::CaptureSucc { monster_id, material_id }) = *event else {
         return None;
     };
     let data = tables(cx.world);
@@ -347,9 +340,7 @@ mod tests {
         let mut harness = Harness::new();
         let lamp = content(QuestContentType::SpecificWidgetAttached, &[220133, 0]);
         let changed = ContentEvent::World(QuestTrigger::WidgetSlotsChanged);
-        let used = ContentEvent::World(QuestTrigger::UseWidget {
-            material_id: ItemId(220133),
-        });
+        let used = ContentEvent::World(QuestTrigger::UseWidget { material_id: ItemId(220133) });
         let unread = specific_widget_attached(&cx(&harness), &lamp, &changed);
         let unread_now = specific_widget_attached_now(&cx(&harness), &lamp);
 
@@ -372,10 +363,7 @@ mod tests {
     }
 
     fn give(harness: &mut Harness, count: u32) {
-        let line = ItemCount {
-            item: MATERIAL,
-            count,
-        };
+        let line = ItemCount { item: MATERIAL, count };
         grant(
             &mut harness.world,
             harness.player,
@@ -385,10 +373,7 @@ mod tests {
     }
 
     fn take(harness: &mut Harness, count: u32) {
-        let cost = Cost(vec![ItemCount {
-            item: MATERIAL,
-            count,
-        }]);
+        let cost = Cost(vec![ItemCount { item: MATERIAL, count }]);
         let token = check_cost(
             &harness.world,
             harness.player,
@@ -400,22 +385,14 @@ mod tests {
     }
 
     fn changed(held: u32, change: ItemChange) -> ContentEvent {
-        ContentEvent::Item {
-            item: MATERIAL,
-            held,
-            change,
-        }
+        ContentEvent::Item { item: MATERIAL, held, change }
     }
 
     #[test]
     fn a_material_type_content_moves_by_the_amount_of_any_material_of_its_type() {
         let harness = Harness::new();
         let crickets = content(QuestContentType::ObtainMaterialWithSubtype, &[9, 0]);
-        let moved = |item, change| ContentEvent::Item {
-            item,
-            held: 0,
-            change,
-        };
+        let moved = |item, change| ContentEvent::Item { item, held: 0, change };
         let got = |event| obtain_material_with_subtype(&cx(&harness), &crickets, &event);
 
         let caught = moved(CRICKET, ItemChange::Obtained(2));
@@ -584,14 +561,9 @@ mod tests {
         let harness = Harness::new();
         let widget = content(QuestContentType::UseWidget, &[220009, 0]);
         let used = |material| {
-            ContentEvent::World(QuestTrigger::UseWidget {
-                material_id: ItemId(material),
-            })
+            ContentEvent::World(QuestTrigger::UseWidget { material_id: ItemId(material) })
         };
-        let from_bag = ContentEvent::ItemUsed {
-            item: ItemId(220009),
-            count: 2,
-        };
+        let from_bag = ContentEvent::ItemUsed { item: ItemId(220009), count: 2 };
 
         let got = |event| use_widget(&cx(&harness), &widget, &event);
         assert_eq!(got(used(220009)), Some(Step::Add(1)));
@@ -625,12 +597,8 @@ mod tests {
     #[test]
     fn fishing_succ_filters_furniture_by_param_0_and_an_empty_list_never_counts() {
         let harness = Harness::new();
-        let caught = |furniture| {
-            ContentEvent::World(QuestTrigger::FishingSucc {
-                fish_id: 1,
-                furniture,
-            })
-        };
+        let caught =
+            |furniture| ContentEvent::World(QuestTrigger::FishingSucc { fish_id: 1, furniture });
         let step = |params: &[i64], furniture| {
             let fishing = content(QuestContentType::FishingSucc, params);
             fishing_succ(&cx(&harness), &fishing, &caught(furniture))
@@ -643,9 +611,7 @@ mod tests {
         assert_eq!(step(&[2, 0], true), Some(Step::Add(1)));
         assert_eq!(step(&[2, 0], false), None);
         assert_eq!(step(&[], false), None);
-        let other = ContentEvent::World(QuestTrigger::UseWidget {
-            material_id: ItemId(220009),
-        });
+        let other = ContentEvent::World(QuestTrigger::UseWidget { material_id: ItemId(220009) });
         let any = content(QuestContentType::FishingSucc, &[0, 0]);
         assert_eq!(fishing_succ(&cx(&harness), &any, &other), None);
     }

@@ -81,19 +81,10 @@ fn reflective_encode_matches_the_compiled_codec_for_every_fixture_message() {
         ..PingReq::default()
     });
     assert_paths_agree(PingReq::default());
-    assert_paths_agree(PingRsp {
-        retcode: -1,
-        client_time: 2,
-        ..PingRsp::default()
-    });
+    assert_paths_agree(PingRsp { retcode: -1, client_time: 2, ..PingRsp::default() });
     let entity = SceneEntityInfo {
         entity_id: 0x0800_0001,
-        pos: Some(Vector {
-            x: 1.0,
-            y: -0.0,
-            z: 3.5,
-            ..Vector::default()
-        }),
+        pos: Some(Vector { x: 1.0, y: -0.0, z: 3.5, ..Vector::default() }),
         guest_ids: vec![0x0800_0002, 0],
         owners: BTreeMap::from([(0x0800_0003, 4), (0, 0)]),
         entity: Some(Entity::Avatar(AvatarInfo {
@@ -101,10 +92,7 @@ fn reflective_encode_matches_the_compiled_codec_for_every_fixture_message() {
             name: "a".to_owned(),
             ..AvatarInfo::default()
         })),
-        motion: Some(Motion {
-            speed: 2.0,
-            ..Motion::default()
-        }),
+        motion: Some(Motion { speed: 2.0, ..Motion::default() }),
         ..SceneEntityInfo::default()
     };
     let monster = SceneEntityInfo {
@@ -123,10 +111,7 @@ fn reflective_encode_matches_the_compiled_codec_for_every_fixture_message() {
         host_entity_id: 0x0800_0001,
         ..EnterSceneDoneRsp::default()
     });
-    let leaf = TreeNode {
-        value: 9,
-        ..TreeNode::default()
-    };
+    let leaf = TreeNode { value: 9, ..TreeNode::default() };
     assert_paths_agree(TreeNotify {
         root: Some(TreeNode {
             value: 1,
@@ -141,10 +126,7 @@ fn reflective_encode_matches_the_compiled_codec_for_every_fixture_message() {
         ratios: vec![0.25, 0.0],
         stamp: 0,
         pick: Some(Pick::Kind(EnterType::SELF)),
-        owner: Some(EntityOwner {
-            owner_id: AVATAR_ONE,
-            ..EntityOwner::default()
-        }),
+        owner: Some(EntityOwner { owner_id: AVATAR_ONE, ..EntityOwner::default() }),
         ..MiscNotify::default()
     });
     assert_paths_agree(MiscNotify {
@@ -162,10 +144,7 @@ fn reflective_encode_matches_the_compiled_codec_for_every_fixture_message() {
         entity_list: vec![too_wide],
         ..SceneEntityAppearNotify::default()
     });
-    assert_paths_agree(OnlyInV99Req {
-        a: 4,
-        ..OnlyInV99Req::default()
-    });
+    assert_paths_agree(OnlyInV99Req { a: 4, ..OnlyInV99Req::default() });
 }
 
 fn entry(combat_data: CombatData) -> CombatInvokeEntry {
@@ -195,10 +174,7 @@ fn reflective_encode_matches_the_compiled_codec_for_payloads() {
         scene_time: 9,
         ..EntityMoveInfo::default()
     }));
-    let set_pos = entry(CombatData::SetPos(Vector {
-        y: 2.0,
-        ..Vector::default()
-    }));
+    let set_pos = entry(CombatData::SetPos(Vector { y: 2.0, ..Vector::default() }));
     assert_paths_agree(CombatInvocationsNotify {
         invoke_list: vec![
             hit.clone(),
@@ -238,19 +214,9 @@ fn reflective_encode_matches_the_compiled_codec_for_non_command_messages() {
             "{version:?}"
         );
     }
-    let vector = Vector {
-        x: 1.0,
-        z: -2.0,
-        ..Vector::default()
-    };
-    let motion = Motion {
-        speed: 4.0,
-        ..Motion::default()
-    };
-    let owner = EntityOwner {
-        owner_id: AVATAR_ONE,
-        ..EntityOwner::default()
-    };
+    let vector = Vector { x: 1.0, z: -2.0, ..Vector::default() };
+    let motion = Motion { speed: 4.0, ..Motion::default() };
+    let owner = EntityOwner { owner_id: AVATAR_ONE, ..EntityOwner::default() };
     assert_base_agrees(&vector);
     assert_base_agrees(&motion);
     assert_base_agrees(&owner);

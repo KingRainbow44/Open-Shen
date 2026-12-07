@@ -214,11 +214,7 @@ fn effigy_picks(cx: &ScriptCx) -> Result<EffigyPicks, ScriptError> {
     dungeon_id(cx)?;
     effigy_opening(cx)?;
     match cx.world.get::<ActivityDungeon>(cx.frame.scene) {
-        Some(ActivityDungeon::Effigy {
-            challenge_id,
-            difficulty,
-            conditions,
-        }) => Ok(EffigyPicks {
+        Some(ActivityDungeon::Effigy { challenge_id, difficulty, conditions }) => Ok(EffigyPicks {
             challenge_id: *challenge_id,
             difficulty: *difficulty,
             conditions: conditions.clone(),
@@ -258,10 +254,7 @@ fn dungeon_id(cx: &ScriptCx) -> Result<DungeonId, ScriptError> {
 
 /// Official `getTableValueAsVector`: an array of ids; an empty one is refused too.
 fn pool_ids(pools: Value) -> Result<Vec<u32>, ScriptError> {
-    let bad = |message: String| ScriptError::BadArgument {
-        name: "pool_list",
-        message,
-    };
+    let bad = |message: String| ScriptError::BadArgument { name: "pool_list", message };
     let Value::Table(pools) = pools else {
         return Err(bad(format!("a {} is no table", pools.type_name())));
     };
@@ -330,10 +323,7 @@ pub(crate) fn bind_to_points(
 }
 
 fn refused(message: &str) -> ScriptError {
-    ScriptError::BadArgument {
-        name: "context",
-        message: message.into(),
-    }
+    ScriptError::BadArgument { name: "context", message: message.into() }
 }
 
 #[cfg(test)]
@@ -503,11 +493,7 @@ mod tests {
         let mut harness = Harness::new(
             "Record(context, ScriptLib.GetEffigyChallengeV2DungeonDifficulty(context))",
         );
-        let picks = ActivityDungeon::EffigyV2 {
-            level_id: 1,
-            difficulty: 3,
-            skill_no: 11,
-        };
+        let picks = ActivityDungeon::EffigyV2 { level_id: 1, difficulty: 3, skill_no: 11 };
         assert_eq!(harness.call(), ["-1"]);
 
         harness.put_dungeon(V2_CHALLENGE_DUNGEON);

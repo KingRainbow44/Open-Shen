@@ -367,10 +367,7 @@ struct Wire {
 
 impl Wire {
     fn of(cmd_id: CmdId, body: &[u8]) -> Self {
-        Self {
-            cmd_id,
-            len: body.len(),
-        }
+        Self { cmd_id, len: body.len() }
     }
 }
 
@@ -435,18 +432,12 @@ mod tests {
 
     fn client_frame(packet: &Packet, seq: u32) -> Vec<u8> {
         let (cmd_id, body) = encode(packet);
-        let head = PacketHead {
-            client_sequence_id: seq,
-            ..Default::default()
-        };
+        let head = PacketHead { client_sequence_id: seq, ..Default::default() };
         sealed(cmd_id, &head, &body)
     }
 
     fn ping(seq: u32) -> Packet {
-        Packet::PingReq(Box::new(PingReq {
-            seq,
-            ..Default::default()
-        }))
+        Packet::PingReq(Box::new(PingReq { seq, ..Default::default() }))
     }
 
     fn ready(token: u32) -> Packet {
@@ -472,10 +463,7 @@ mod tests {
                 }
             })
             .collect();
-        Packet::UnionCmdNotify(Box::new(UnionCmdNotify {
-            cmd_list,
-            ..Default::default()
-        }))
+        Packet::UnionCmdNotify(Box::new(UnionCmdNotify { cmd_list, ..Default::default() }))
     }
 
     fn detected(limits: LimitsConfig) -> SessionCore {
@@ -559,10 +547,7 @@ mod tests {
     }
 
     fn closing(limits: LimitsConfig) -> LimitsConfig {
-        LimitsConfig {
-            close_on_packet_flood: true,
-            ..limits
-        }
+        LimitsConfig { close_on_packet_flood: true, ..limits }
     }
 
     #[test]
@@ -737,10 +722,7 @@ mod tests {
     fn compressed_frame_is_dropped_and_counted() {
         let mut core = detected(LimitsConfig::default());
         let (cmd_id, body) = encode(&ping(1));
-        let head = PacketHead {
-            decompressed_len: 8,
-            ..Default::default()
-        };
+        let head = PacketHead { decompressed_len: 8, ..Default::default() };
         let actions = run(&mut core, sealed(cmd_id, &head, &body));
         assert!(matches!(
             actions[..],
@@ -869,10 +851,7 @@ mod tests {
 
     #[test]
     fn union_over_the_entry_limit_is_dropped() {
-        let mut core = detected(LimitsConfig {
-            max_union_entries: 2,
-            ..LimitsConfig::default()
-        });
+        let mut core = detected(LimitsConfig { max_union_entries: 2, ..LimitsConfig::default() });
         let actions = run(
             &mut core,
             client_frame(&union_of(&[ready(1), ready(2), ready(3)]), 3),
@@ -904,10 +883,7 @@ mod tests {
             source: DecodeError::InvalidEntityId { field: 1 },
         };
         assert_eq!(decode_drop_reason(&error), DropReason::Decode);
-        let unknown = ProtoError::UnknownCmdId {
-            version: "v72",
-            cmd_id: CmdId(1),
-        };
+        let unknown = ProtoError::UnknownCmdId { version: "v72", cmd_id: CmdId(1) };
         assert_eq!(decode_drop_reason(&unknown), DropReason::UnknownCmd);
     }
 

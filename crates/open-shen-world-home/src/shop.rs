@@ -195,13 +195,8 @@ pub fn owner_shop_info(
     let rolled = match (kept, copy.module_id) {
         (None, Some(module_id)) => {
             let data = world.resource::<GameData>().0.clone();
-            roll_outside_spot(data.home(), module_id, copy.home_level, uid, period).map(|spot| {
-                OwnerSpotRoll {
-                    last_refresh,
-                    module_id,
-                    spot,
-                }
-            })
+            roll_outside_spot(data.home(), module_id, copy.home_level, uid, period)
+                .map(|spot| OwnerSpotRoll { last_refresh, module_id, spot })
         }
         _ => None,
     };
@@ -237,10 +232,7 @@ fn spot_pose(tables: &HomeTables, spot: DjinnSpot) -> Option<Pose> {
     let block = blocks.iter().find(|block| block.block_id == spot.block)?;
     let djinn = block.weekend_djinn_info_list.get(spot.index as usize)?;
 
-    Some(Pose {
-        pos: djinn.pos,
-        rot: djinn.rot,
-    })
+    Some(Pose { pos: djinn.pos, rot: djinn.rot })
 }
 
 fn shop_time_now(world: &World) -> ShopTime {
@@ -251,12 +243,7 @@ fn shop_time_now(world: &World) -> ShopTime {
 
 fn fill_info(uid: Uid, time: ShopTime, pose: Option<Pose>) -> HomeLimitedShopInfo {
     let secs = |at: UnixMillis| u32::try_from(at.0 / 1000).unwrap_or(u32::MAX);
-    let vector = |at: Vec3| Vector {
-        x: at.x,
-        y: at.y,
-        z: at.z,
-        ..Vector::default()
-    };
+    let vector = |at: Vec3| Vector { x: at.x, y: at.y, z: at.z, ..Vector::default() };
 
     HomeLimitedShopInfo {
         djinn_pos: pose.map(|pose| vector(pose.pos)),
@@ -357,11 +344,7 @@ pub fn apply_buy(world: &mut World, uid: Uid, plan: &BuyPlan) {
 
 /// Official `fillGoodsInfo`; `disable_type` is the buyer's shop state, not the home's.
 fn goods_info(row: &HomeLimitShopRow, bought: u32) -> HomeLimitedShopGoods {
-    let item = |item: ItemId, count| ItemParam {
-        item_id: item.0,
-        count,
-        ..ItemParam::default()
-    };
+    let item = |item: ItemId, count| ItemParam { item_id: item.0, count, ..ItemParam::default() };
     HomeLimitedShopGoods {
         goods_item: Some(item(row.item_id, 1)),
         cost_item_list: row
@@ -666,10 +649,7 @@ mod tests {
     #[test]
     fn a_spot_pose_is_read_from_the_scenes_default_save() {
         let tables = tables();
-        let missing = DjinnSpot {
-            index: 1,
-            ..spot(2)
-        };
+        let missing = DjinnSpot { index: 1, ..spot(2) };
 
         let pose = spot_pose(&tables, spot(2)).unwrap();
 
@@ -706,11 +686,7 @@ mod tests {
     }
 
     fn spot(block: u32) -> DjinnSpot {
-        DjinnSpot {
-            scene_id: EXTERIOR,
-            block,
-            index: 0,
-        }
+        DjinnSpot { scene_id: EXTERIOR, block, index: 0 }
     }
 
     #[test]
@@ -740,11 +716,7 @@ mod tests {
         let (info, rolled) = owner_shop_info(&mut world, OWNER, copy(MONDAY, None));
         let (_, never_refreshed) = owner_shop_info(&mut world, OWNER, copy(UnixMillis(0), None));
 
-        let roll = OwnerSpotRoll {
-            last_refresh: MONDAY,
-            module_id: 1,
-            spot: spot(1),
-        };
+        let roll = OwnerSpotRoll { last_refresh: MONDAY, module_id: 1, spot: spot(1) };
         assert_eq!(info.djinn_pos.map(|pos| pos.x), Some(1.0));
         assert_eq!(rolled, Some(roll));
         assert_eq!(never_refreshed, Some(roll));
@@ -756,10 +728,7 @@ mod tests {
         world
             .resource_mut::<WallClock>()
             .set(at(WEEK_MS + 4 * DAY_MS + 5 * HOUR_MS));
-        let stale = OwnerShopCopy {
-            home_level: 2,
-            ..copy(MONDAY, Some(spot(7)))
-        };
+        let stale = OwnerShopCopy { home_level: 2, ..copy(MONDAY, Some(spot(7))) };
 
         let (info, rolled) = owner_shop_info(&mut world, OWNER, stale);
 
@@ -796,10 +765,7 @@ mod tests {
         world
             .resource_mut::<WallClock>()
             .set(at(4 * DAY_MS + 5 * HOUR_MS));
-        let no_realm = OwnerShopCopy {
-            module_id: None,
-            ..copy(MONDAY, None)
-        };
+        let no_realm = OwnerShopCopy { module_id: None, ..copy(MONDAY, None) };
 
         let (info, rolled) = owner_shop_info(&mut world, OWNER, no_realm);
 
@@ -838,10 +804,7 @@ mod tests {
 
             let mut outside = world();
             outside.resource_mut::<WallClock>().set(friday);
-            let never_rolled = OwnerShopCopy {
-                home_level: 2,
-                ..copy(UnixMillis(0), None)
-            };
+            let never_rolled = OwnerShopCopy { home_level: 2, ..copy(UnixMillis(0), None) };
             let (_, rolled) = owner_shop_info(&mut outside, OWNER, never_rolled);
 
             assert_eq!(rolled.map(|roll| roll.spot), Some(in_home));
@@ -855,9 +818,7 @@ mod tests {
     fn a_copy_refreshed_inside_the_home_stays_fresh_outside_in_the_same_time_zone() {
         let mut world = shop_world();
         let friday = at(4 * DAY_MS + 5 * HOUR_MS);
-        world.insert_resource(HomeWeekClock {
-            timezone: "Etc/GMT-8".parse().unwrap(),
-        });
+        world.insert_resource(HomeWeekClock { timezone: "Etc/GMT-8".parse().unwrap() });
         world.resource_mut::<WallClock>().set(friday);
         check_refresh(&mut world, friday);
 
@@ -920,11 +881,7 @@ mod tests {
     fn a_roll_picks_the_pool_count_without_repeating_recorded_goods() {
         let tables = tables();
         let rows: Vec<&HomeLimitShopRow> = tables.limit_shop.iter().collect();
-        let pools = [HomeLeastShopRow {
-            level: 1,
-            pool_id: 1,
-            count: 2,
-        }];
+        let pools = [HomeLeastShopRow { level: 1, pool_id: 1, count: 2 }];
         let mut record = BTreeMap::from([(1, BTreeSet::from([101]))]);
         let mut rng = WorldRng::from_seed(3);
 
@@ -938,11 +895,7 @@ mod tests {
     fn a_short_pool_fills_from_the_whole_pool_and_clears_its_record() {
         let tables = tables();
         let rows: Vec<&HomeLimitShopRow> = tables.limit_shop.iter().collect();
-        let pools = [HomeLeastShopRow {
-            level: 1,
-            pool_id: 1,
-            count: 2,
-        }];
+        let pools = [HomeLeastShopRow { level: 1, pool_id: 1, count: 2 }];
         let mut record = BTreeMap::from([(1, BTreeSet::from([101, 102]))]);
         let mut rng = WorldRng::from_seed(3);
 
@@ -958,16 +911,8 @@ mod tests {
         let mut tables = tables();
         let fallback = HomeShopPools {
             rows: vec![
-                HomeLeastShopRow {
-                    level: 1,
-                    pool_id: 9,
-                    count: 1,
-                },
-                HomeLeastShopRow {
-                    level: 2,
-                    pool_id: 8,
-                    count: 1,
-                },
+                HomeLeastShopRow { level: 1, pool_id: 9, count: 1 },
+                HomeLeastShopRow { level: 2, pool_id: 8, count: 1 },
             ],
         };
 
@@ -1061,12 +1006,7 @@ mod tests {
 
         let sent = world.resource_mut::<Outbox>().take();
         assert_eq!(sent.len(), 1);
-        assert_eq!(
-            sent[0].to,
-            Recipient::World {
-                except: Some(GUEST)
-            }
-        );
+        assert_eq!(sent[0].to, Recipient::World { except: Some(GUEST) });
         let notify = HomeLimitedShopInfoChangeNotify::try_from(sent[0].packet.clone()).unwrap();
         let listed = &notify.goods_list[0];
         assert_eq!(
@@ -1117,11 +1057,7 @@ mod tests {
     fn the_merchant_spot_is_rerolled_when_its_position_is_gone() {
         let tables = tables();
         let mut module = ModuleState::new(&tables, 1, 1).unwrap();
-        let gone = DjinnSpot {
-            scene_id: EXTERIOR,
-            block: 2,
-            index: 0,
-        };
+        let gone = DjinnSpot { scene_id: EXTERIOR, block: 2, index: 0 };
 
         let past_the_config = DjinnSpot { index: 1, ..gone };
 

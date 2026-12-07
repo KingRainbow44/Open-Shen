@@ -55,12 +55,7 @@ pub(super) fn open_chest_with_gadget_id(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::ChestOpened {
-        gadget_id,
-        group_area_id,
-        ..
-    } = *event
-    else {
+    let WatcherEvent::ChestOpened { gadget_id, group_area_id, .. } = *event else {
         return None;
     };
     let listed = id_set(config, 0).contains(&gadget_id.0);
@@ -70,10 +65,7 @@ pub(super) fn open_chest_with_gadget_id(
 
 /// Official `MonsterDieWatcher`: p0 the monsters, p1 whether a co-op kill counts.
 pub(super) fn monster_die(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
-    let WatcherEvent::MonsterDied {
-        monster_id, mode, ..
-    } = *event
-    else {
+    let WatcherEvent::MonsterDied { monster_id, mode, .. } = *event else {
         return None;
     };
     let listed = id_set(config, 0).contains(&monster_id.0);
@@ -91,10 +83,7 @@ pub(super) fn monster_category_die(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::MonsterDied {
-        monster_id, mode, ..
-    } = *event
-    else {
+    let WatcherEvent::MonsterDied { monster_id, mode, .. } = *event else {
         return None;
     };
     let data = &cx.world.resource::<GameData>().0;
@@ -145,10 +134,7 @@ pub(super) fn unlock_gate_temple(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::GadgetInteractConsumed {
-        gadget_id, area_id, ..
-    } = *event
-    else {
+    let WatcherEvent::GadgetInteractConsumed { gadget_id, area_id, .. } = *event else {
         return None;
     };
     let listed = id_set(config, 0).contains(&gadget_id.0);
@@ -202,12 +188,7 @@ pub(super) fn kill_gadgets_by_specific_skill(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::GadgetKilledByAbility {
-        ability,
-        gadget_id,
-        group_id,
-    } = event
-    else {
+    let WatcherEvent::GadgetKilledByAbility { ability, gadget_id, group_id } = event else {
         return None;
     };
     let abilities: Vec<&str> = config.params[0]
@@ -245,12 +226,7 @@ pub(super) fn group_variable_set_value_to(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::GroupVariableSet {
-        group_id,
-        name,
-        value,
-    } = event
-    else {
+    let WatcherEvent::GroupVariableSet { group_id, name, value } = event else {
         return None;
     };
     let wanted: i64 = config.params[2].trim().parse().ok()?;
@@ -262,11 +238,7 @@ pub(super) fn group_variable_set_value_to(
 
 /// Official `WorldGatherWatcher`: p0 the groups, p1 the point types; both filled never counts.
 pub(super) fn world_gather(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
-    let WatcherEvent::WorldGathered {
-        group_id,
-        point_type,
-    } = *event
-    else {
+    let WatcherEvent::WorldGathered { group_id, point_type } = *event else {
         return None;
     };
     let groups = id_set(config, 0);
@@ -330,12 +302,7 @@ pub(super) fn capture_env_animal_reach_num(
 
 /// Official `CaptureAnimalWatcher`: p0 material, p2 tags, p3 monsters, p1 describe ids (assumed).
 pub(super) fn capture_animal(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
-    let WatcherEvent::AnimalCaptured {
-        material_id,
-        monster_id,
-        describe_id,
-        match_tags,
-    } = event
+    let WatcherEvent::AnimalCaptured { material_id, monster_id, describe_id, match_tags } = event
     else {
         return None;
     };
@@ -365,12 +332,7 @@ pub(super) fn kill_monster_in_area(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::MonsterDied {
-        area_id: Some(area_id),
-        describe_id,
-        ..
-    } = *event
-    else {
+    let WatcherEvent::MonsterDied { area_id: Some(area_id), describe_id, .. } = *event else {
         return None;
     };
     let listed = id_set(config, 0).contains(&area_id) && id_set(config, 1).contains(&describe_id);
@@ -398,11 +360,7 @@ pub(super) fn kill_monsters_without_vehicle(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::KilledWithoutVehicle {
-        group_id,
-        monster_id,
-    } = *event
-    else {
+    let WatcherEvent::KilledWithoutVehicle { group_id, monster_id } = *event else {
         return None;
     };
     let monsters = id_set(config, 0);
@@ -535,12 +493,7 @@ mod tests {
     }
 
     fn died(harness: &mut Harness, monster_id: MonsterId, mode: RunMode) {
-        harness.feed(WatcherEvent::MonsterDied {
-            monster_id,
-            mode,
-            area_id: None,
-            describe_id: 0,
-        });
+        harness.feed(WatcherEvent::MonsterDied { monster_id, mode, area_id: None, describe_id: 0 });
     }
 
     #[test]
@@ -617,11 +570,7 @@ mod tests {
     }
 
     fn interacted(harness: &mut Harness, gadget_id: GadgetId, area_id: u32) {
-        harness.feed(WatcherEvent::GadgetInteractConsumed {
-            gadget_id,
-            area_id,
-            interact_id: 0,
-        });
+        harness.feed(WatcherEvent::GadgetInteractConsumed { gadget_id, area_id, interact_id: 0 });
     }
 
     #[test]
@@ -646,10 +595,7 @@ mod tests {
     }
 
     fn gathered(harness: &mut Harness, group_id: u32, point_type: u32) {
-        harness.feed(WatcherEvent::WorldGathered {
-            group_id: GroupId(group_id),
-            point_type,
-        });
+        harness.feed(WatcherEvent::WorldGathered { group_id: GroupId(group_id), point_type });
     }
 
     #[test]
@@ -766,9 +712,7 @@ mod tests {
         harness.add(ID, &watcher);
 
         for gadget_id in [70_950_095, 70_720_214] {
-            harness.feed(WatcherEvent::PlatformStarted {
-                gadget_id: GadgetId(gadget_id),
-            });
+            harness.feed(WatcherEvent::PlatformStarted { gadget_id: GadgetId(gadget_id) });
         }
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
@@ -898,10 +842,7 @@ mod tests {
         );
 
         for (describe_id, monster_id) in [(402, HILICHURL), (403, MonsterId(29_030_106))] {
-            harness.feed(WatcherEvent::MpMonsterKilled {
-                describe_id,
-                monster_id,
-            });
+            harness.feed(WatcherEvent::MpMonsterKilled { describe_id, monster_id });
         }
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
@@ -919,9 +860,7 @@ mod tests {
         harness.add(ID, &watcher);
 
         for gadget_id in [SHRINE.0, 70_510_009] {
-            harness.feed(WatcherEvent::GadgetInteractable {
-                gadget_id: GadgetId(gadget_id),
-            });
+            harness.feed(WatcherEvent::GadgetInteractable { gadget_id: GadgetId(gadget_id) });
         }
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
@@ -981,9 +920,7 @@ mod tests {
         let mut harness = Harness::new();
         let kind = WatcherTriggerType::TakeGeneralReward;
         harness.add(ID, &config(kind, ["70950021", "", "", "", ""], 18));
-        let taken = |gadget_id| WatcherEvent::GeneralRewardTaken {
-            gadget_id: GadgetId(gadget_id),
-        };
+        let taken = |gadget_id| WatcherEvent::GeneralRewardTaken { gadget_id: GadgetId(gadget_id) };
 
         harness.feed(taken(70_950_021));
         harness.feed(taken(70_330_041));

@@ -25,11 +25,7 @@ pub fn accept(
     push(
         world,
         player,
-        QuestOp::Accept {
-            quest,
-            source,
-            gate: Gate::Honour,
-        },
+        QuestOp::Accept { quest, source, gate: Gate::Honour },
     );
     Ok(())
 }
@@ -51,11 +47,7 @@ pub fn force_accept(
     push(
         world,
         player,
-        QuestOp::Accept {
-            quest,
-            source: AcceptSource::Gm,
-            gate,
-        },
+        QuestOp::Accept { quest, source: AcceptSource::Gm, gate },
     );
     Ok(())
 }
@@ -164,11 +156,7 @@ fn parent_steps(
             .finish_exec
             .iter()
             .any(|exec| exec.kind.known() == Some(QuestExecType::RollbackQuest));
-        steps.push(ParentStep {
-            order: row.order,
-            quest,
-            rolls_back,
-        });
+        steps.push(ParentStep { order: row.order, quest, rolls_back });
     }
     steps.sort_by_key(|step| step.order);
 
@@ -280,12 +268,7 @@ pub fn rollback_refuses(world: &World, player: Entity, quest: QuestId) -> bool {
     let Some(accept) = &row.accept else {
         return false;
     };
-    let cx = CondCx {
-        world,
-        player,
-        quest,
-        main: row.main,
-    };
+    let cx = CondCx { world, player, quest, main: row.main };
 
     !eval_conds(&cx, accept.cond_comb, &accept.conds)
 }

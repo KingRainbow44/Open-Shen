@@ -54,10 +54,7 @@ impl Link {
         let epoch = Instant::now();
         let rng = StdRng::seed_from_u64(11);
         let mut server = KcpServer::new(config, epoch, rng);
-        let connect = Handshake::Connect {
-            token: 0,
-            data: CONNECT_DATA,
-        };
+        let connect = Handshake::Connect { token: 0, data: CONNECT_DATA };
         server.handle_datagram(epoch, CLIENT, &connect.encode());
         let establish = server.poll_transmit().expect("an establish").payload;
         let Some(Handshake::Establish { conv, token, .. }) =
@@ -69,13 +66,7 @@ impl Link {
 
         let wire = Wire::default();
         let client = ys_client(conv, token, form, wire.clone());
-        Self {
-            server,
-            epoch,
-            conv,
-            client,
-            wire,
-        }
+        Self { server, epoch, conv, client, wire }
     }
 
     fn at(&self, ms: u32) -> Instant {
@@ -158,10 +149,7 @@ fn ys_kcp_checked_output_is_accepted_and_reassembled() {
 
 #[test]
 fn ys_kcp_plain_full_segments_pass_the_push_cap() {
-    let config = KcpConfig {
-        cap_push_length: true,
-        ..KcpConfig::default()
-    };
+    let config = KcpConfig { cap_push_length: true, ..KcpConfig::default() };
     let mut link = Link::with_config(HeaderForm::Plain, config);
     let messages = [message(5, 3000)];
     link.client.send(&messages[0]).unwrap();

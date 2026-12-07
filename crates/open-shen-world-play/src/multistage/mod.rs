@@ -446,14 +446,7 @@ pub fn end_stage(world: &mut World, play: Entity, success: bool) {
         group_id: group.0,
         ..MultistagePlayStageEndNotify::default()
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
+    send(world, Recipient::Scene { scene, except: None }, notify);
     // A kind's end may move to its next stage or end the play; official raises after either.
     if let Some(stage) = StageEvent::of(world, play).or(before) {
         stage.raise(world, EventType::SceneMultistagePlayStageEnd, Some(success));
@@ -489,14 +482,7 @@ pub fn end(world: &mut World, play: Entity, success: bool) {
         group_id: group.0,
         ..MultistagePlayEndNotify::default()
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
+    send(world, Recipient::Scene { scene, except: None }, notify);
     if let Some(mut plays) = world.get_mut::<SceneMultistagePlays>(scene) {
         plays.0.remove(&(group, play_index));
     }
@@ -671,14 +657,7 @@ fn notify_stage(world: &mut World, play: Entity) {
             info: Some(info),
             ..MultistagePlayInfoNotify::default()
         };
-        send(
-            world,
-            Recipient::Scene {
-                scene,
-                except: None,
-            },
-            notify,
-        );
+        send(world, Recipient::Scene { scene, except: None }, notify);
     }
 }
 
@@ -852,13 +831,7 @@ mod tests {
         let sent = harness.sent::<MultistagePlayInfoNotify>();
         assert_eq!(sent.len(), 1);
         let scene = harness.scene();
-        assert_eq!(
-            sent[0].0,
-            Recipient::Scene {
-                scene,
-                except: None
-            }
-        );
+        assert_eq!(sent[0].0, Recipient::Scene { scene, except: None });
         let info = sent[0].1.info.clone().unwrap();
         assert_eq!(
             (

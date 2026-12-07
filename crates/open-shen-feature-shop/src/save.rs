@@ -82,10 +82,7 @@ fn shop_to_bin(state: &ShopRecords) -> ShopCompBin {
             ..GoodsRecordBin::default()
         });
 
-    ShopCompBin {
-        goods: goods.collect(),
-        ..ShopCompBin::default()
-    }
+    ShopCompBin { goods: goods.collect(), ..ShopCompBin::default() }
 }
 
 fn shop_from_bin(bin: ShopCompBin) -> ShopRecords {
@@ -97,9 +94,7 @@ fn shop_from_bin(bin: ShopCompBin) -> ShopRecords {
         (record.goods_id, goods)
     });
 
-    ShopRecords {
-        goods: goods.collect(),
-    }
+    ShopRecords { goods: goods.collect() }
 }
 
 fn pass_to_bin(state: &BattlePass) -> BattlePassCompBin {
@@ -120,11 +115,7 @@ fn pass_to_bin(state: &BattlePass) -> BattlePassCompBin {
     let reward_plans = state
         .reward_plans
         .iter()
-        .map(|(&tier, &plan)| RewardPlanBin {
-            tier,
-            plan,
-            ..RewardPlanBin::default()
-        });
+        .map(|(&tier, &plan)| RewardPlanBin { tier, plan, ..RewardPlanBin::default() });
 
     BattlePassCompBin {
         season_id: state.season_id.unwrap_or(0),
@@ -201,11 +192,8 @@ fn recharge_to_bin(state: &Recharge) -> RechargeCompBin {
         ..CardBin::default()
     });
     let mcoins = state.mcoin_bought.iter();
-    let mcoins = mcoins.map(|(&config_id, &bought)| McoinBin {
-        config_id,
-        bought,
-        ..McoinBin::default()
-    });
+    let mcoins =
+        mcoins.map(|(&config_id, &bought)| McoinBin { config_id, bought, ..McoinBin::default() });
 
     RechargeCompBin {
         cards: cards.collect(),
@@ -250,13 +238,8 @@ mod tests {
         b"\x0a\x08\x08\x65\x10\xd0\x0f\x18\xe8\x07\x12\x04\x08\x06\x10\x02\x18\xb8\x17";
 
     fn shop() -> ShopRecords {
-        let record = GoodsRecord {
-            bought: 2,
-            last_buy: UnixMillis(1000),
-        };
-        ShopRecords {
-            goods: BTreeMap::from([(100_001, record)]),
-        }
+        let record = GoodsRecord { bought: 2, last_buy: UnixMillis(1000) };
+        ShopRecords { goods: BTreeMap::from([(100_001, record)]) }
     }
 
     fn pass() -> BattlePass {

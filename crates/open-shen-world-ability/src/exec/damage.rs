@@ -439,13 +439,7 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
                 MixinHook::BeingHit,
                 MixinParams::Shield(params),
             ) => {
-                let shield = HeldShield {
-                    holder: actor,
-                    slot,
-                    mixin,
-                    params,
-                    ctx: &ctx,
-                };
+                let shield = HeldShield { holder: actor, slot, mixin, params, ctx: &ctx };
                 pending.extend(shield_hit(world, &shield, ori_damage, calc));
             }
             (MixinKind::GlobalSubShield, MixinHook::BeingHit, _) => {
@@ -672,9 +666,7 @@ fn shield_hit(
     ori_damage: f32,
     calc: &mut HitCalc,
 ) -> Option<PendingAbsorb> {
-    let HeldShield {
-        mixin, params, ctx, ..
-    } = shield;
+    let HeldShield { mixin, params, ctx, .. } = shield;
     if calc.force_angle > hook_eval(world, ctx, mixin, &params.shield_angle) {
         return None;
     }
@@ -749,9 +741,7 @@ fn modifier_name(world: &World, holder: Entity, key: ModifierKey) -> Option<Stri
 
 /// Official `onBeingHit`'s heal by `amountByGetDamage` of the damage the shield absorbed.
 fn absorb_heal(world: &World, shield: &HeldShield, defender: Entity, absorbed: f32) -> f32 {
-    let HeldShield {
-        mixin, params, ctx, ..
-    } = shield;
+    let HeldShield { mixin, params, ctx, .. } = shield;
     let caster = ctx.caster;
     let ratio = |value: &DynamicFloat| hook_eval(world, ctx, mixin, value);
 
@@ -772,12 +762,7 @@ fn absorb_heal(world: &World, shield: &HeldShield, defender: Entity, absorbed: f
 
 /// Official order: the challenge hears of the absorb, then the defender heals.
 fn land(world: &mut World, absorb: PendingAbsorb) {
-    let PendingAbsorb {
-        event,
-        caster,
-        heal,
-        global_main,
-    } = absorb;
+    let PendingAbsorb { event, caster, heal, global_main } = absorb;
     let defender = event.defender;
     emit(world, event);
 
@@ -806,13 +791,7 @@ fn absorb(
     ori_damage: f32,
     calc: &mut HitCalc,
 ) -> Option<Absorbed> {
-    let HeldShield {
-        holder,
-        slot,
-        mixin,
-        params,
-        ..
-    } = *shield;
+    let HeldShield { holder, slot, mixin, params, .. } = *shield;
     let Some(MixinState::Shield { cur, max }) = world.get::<MixinStates>(holder)?.get(slot) else {
         return None;
     };
@@ -903,15 +882,8 @@ mod tests {
         assert!((actual - expected).abs() < 0.001, "{actual} != {expected}");
     }
 
-    const MIXIN: LocalId = LocalId::AbilityMixin {
-        mixin: 0,
-        config: 0,
-        action: 0,
-    };
-    const SITE: LocalId = LocalId::AbilityAction {
-        config: 0,
-        action: 7,
-    };
+    const MIXIN: LocalId = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
+    const SITE: LocalId = LocalId::AbilityAction { config: 0, action: 7 };
 
     /// An avatar of 100 attack and a monster of 1000 HP, both level 90, recompute on.
     fn stage() -> Stage {
@@ -971,10 +943,7 @@ mod tests {
         });
         let world = &mut stage.harness.world;
         world.insert_resource(GameData(Arc::new(pack)));
-        world.insert_resource(CombatLimits {
-            recompute_damage: true,
-            ..CombatLimits::default()
-        });
+        world.insert_resource(CombatLimits { recompute_damage: true, ..CombatLimits::default() });
         world.entity_mut(stage.avatar).insert(CreatureLevel(90));
         world.entity_mut(stage.monster).insert(CreatureLevel(90));
         stage
@@ -982,10 +951,7 @@ mod tests {
 
     fn tagged(tag: &str, damage_percentage: DynamicFloat) -> AttackInfo {
         AttackInfo {
-            attack_property: AttackProperty {
-                damage_percentage,
-                ..AttackProperty::default()
-            },
+            attack_property: AttackProperty { damage_percentage, ..AttackProperty::default() },
             attack_tag: tag.to_owned(),
             ..AttackInfo::default()
         }
@@ -1010,11 +976,7 @@ mod tests {
         let lazer = tagged("Lazer", DynamicFloat::Const(1.5));
         let named = BulletWane {
             wane_delay: 0.5,
-            damage: Some(DamageWane {
-                interval: 0.1,
-                ratio: 0.1,
-                min_ratio: 0.3,
-            }),
+            damage: Some(DamageWane { interval: 0.1, ratio: 0.1, min_ratio: 0.3 }),
             unnamed: Vec::new(),
         };
         let unnamed = BulletWane {
@@ -1022,10 +984,7 @@ mod tests {
             damage: None,
             unnamed: vec![0.05, 0.1],
         };
-        let waned = |wane: BulletWane| AttackInfo {
-            bullet_wane: Some(wane),
-            ..lazer.clone()
-        };
+        let waned = |wane: BulletWane| AttackInfo { bullet_wane: Some(wane), ..lazer.clone() };
         ConfigEntity {
             damage_actions: vec![
                 None,
@@ -1117,10 +1076,7 @@ mod tests {
             instanced_modifier_id: modifier,
             ..attack(&stage, ability, SITE).ability_identifier.unwrap()
         };
-        let unknown = AbilityIdentifier {
-            instanced_ability_id: ability + 1,
-            ..id(5)
-        };
+        let unknown = AbilityIdentifier { instanced_ability_id: ability + 1, ..id(5) };
 
         let world = &stage.harness.world;
         let by_applier = hit_source(world, scene, &id(5));
@@ -1240,10 +1196,7 @@ mod tests {
         assert_eq!(resolve(&mut stage, &other_site), None);
         let no_instance = attack(&stage, ability + 9, SITE);
         assert_eq!(resolve(&mut stage, &no_instance), None);
-        let anim = AttackResult {
-            anim_event_id: "Attack01".to_owned(),
-            ..hit
-        };
+        let anim = AttackResult { anim_event_id: "Attack01".to_owned(), ..hit };
         assert_eq!(resolve(&mut stage, &anim), None);
     }
 
@@ -1361,10 +1314,7 @@ mod tests {
         );
         let ability = stage.ability(avatar, vec![(SITE, site)], &[("Skill_Dmg", 2.0)]);
         let hit = attack(&stage, ability.0, SITE);
-        let target = |target_type| AttackResult {
-            target_type,
-            ..hit.clone()
-        };
+        let target = |target_type| AttackResult { target_type, ..hit.clone() };
 
         let foe = resolve_site(&mut stage, &target(2), avatar).unwrap();
         assert_eq!(
@@ -1484,10 +1434,7 @@ mod tests {
 
     #[test]
     fn a_listed_damage_mixin_with_an_unread_key_keeps_the_client_damage() {
-        let unread = |tag: &str| ModifyDamageParams {
-            unread: true,
-            ..ratio(&[tag], 0.5)
-        };
+        let unread = |tag: &str| ModifyDamageParams { unread: true, ..ratio(&[tag], 0.5) };
         let mut stage = stage();
         let listed = abilities(
             &mut stage,
@@ -1554,9 +1501,7 @@ mod tests {
     /// A hit from `force_angle` on a monster holding an element shield of `shield_angle`.
     fn shielded(force_angle: f32, shield_angle: f32) -> Option<f32> {
         let mut stage = stage();
-        let params = ElementShieldParams {
-            shield_angle: DynamicFloat::Const(shield_angle),
-        };
+        let params = ElementShieldParams { shield_angle: DynamicFloat::Const(shield_angle) };
         let shield = mixin(MixinKind::ElementShield, MixinParams::ElementShield(params));
         let ability = abilities(&mut stage, Vec::new(), vec![shield]);
         let collision = HitCollision {
@@ -1719,12 +1664,7 @@ mod tests {
     /// The avatar's sub shield, in modifier `M0` of its ability.
     fn sub_shielded(stage: &mut Stage) {
         let avatar = stage.avatar;
-        let site = LocalId::ModifierMixin {
-            modifier: 0,
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
+        let site = LocalId::ModifierMixin { modifier: 0, mixin: 0, config: 0, action: 0 };
         let sub = mixin(MixinKind::GlobalSubShield, MixinParams::None);
         let id = stage.ability_with(avatar, vec![(site, sub)], &[], 1);
         stage.apply(avatar, id, 0, 4);
@@ -1827,12 +1767,7 @@ mod tests {
 
         let mut stage = self::stage();
         let monster = stage.monster;
-        let site = LocalId::ModifierMixin {
-            modifier: 0,
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
+        let site = LocalId::ModifierMixin { modifier: 0, mixin: 0, config: 0, action: 0 };
         let sub = mixin(MixinKind::GlobalSubShield, MixinParams::None);
         let id = stage.ability_with(monster, vec![(site, sub)], &[], 1);
         stage.apply(monster, id, 0, 4);
@@ -1991,15 +1926,8 @@ mod tests {
         let avatar = stage.avatar;
         let elite = shield_site(MixinKind::EliteShield, shield_params(360.0, 0.1));
         stage.ability(avatar, vec![(MIXIN, elite)], &[]);
-        let site = LocalId::ModifierMixin {
-            modifier: 0,
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
-        let params = MixinParams::SwitchHeal(SwitchHealParams {
-            ratio: DynamicFloat::Const(2.0),
-        });
+        let site = LocalId::ModifierMixin { modifier: 0, mixin: 0, config: 0, action: 0 };
+        let params = MixinParams::SwitchHeal(SwitchHealParams { ratio: DynamicFloat::Const(2.0) });
         let switch = mixin(MixinKind::SwitchHealToHpDebts, params);
         let id = stage.ability_with(avatar, vec![(site, switch)], &[], 1);
         stage.apply(avatar, id, 0, 3);
@@ -2031,11 +1959,7 @@ mod tests {
 
         hit_from(&mut stage, bullet, avatar);
 
-        let absorbed = ShieldAbsorbed {
-            defender: avatar,
-            attacker: monster,
-            amount: 100.0,
-        };
+        let absorbed = ShieldAbsorbed { defender: avatar, attacker: monster, amount: 100.0 };
         assert_eq!(stage.harness.events::<ShieldAbsorbed>(), [absorbed]);
     }
 
@@ -2160,12 +2084,7 @@ mod tests {
 
     /// Gives `holder` a modifier holding mixin `name`, where the 7.2 pack puts these kinds.
     fn in_modifier(stage: &mut Stage, holder: Entity, name: &str) {
-        let site = LocalId::ModifierMixin {
-            modifier: 0,
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
+        let site = LocalId::ModifierMixin { modifier: 0, mixin: 0, config: 0, action: 0 };
         let ability = stage.ability_with(holder, vec![(site, named(name))], &[], 1);
         stage.apply(holder, ability, 0, 1);
     }
@@ -2254,10 +2173,7 @@ mod tests {
         let defend = mixin(MixinKind::MonsterDefend, MixinParams::None);
         let ability = abilities(&mut stage, Vec::new(), vec![defend]);
         let landed = attack(&stage, ability, SITE);
-        let blocked = AttackResult {
-            damage: 0.0,
-            ..landed.clone()
-        };
+        let blocked = AttackResult { damage: 0.0, ..landed.clone() };
 
         assert_eq!(recompute_attack(&mut stage, &blocked), Some(0.0));
         assert_eq!(recompute_attack(&mut stage, &landed), Some(100.0));

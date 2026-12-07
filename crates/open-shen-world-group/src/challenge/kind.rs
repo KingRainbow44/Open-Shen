@@ -283,11 +283,7 @@ pub fn compose(
         })
         .collect();
     let display = display.iter().map(|index| at(*index)).collect();
-    Ok(Composition {
-        params,
-        conds,
-        display,
-    })
+    Ok(Composition { params, conds, display })
 }
 
 #[cfg(test)]
@@ -295,11 +291,7 @@ mod tests {
     use super::*;
 
     fn spec(kind: CondKind, param_index: u32, params: &[u32]) -> CondSpec {
-        CondSpec {
-            kind,
-            param_index,
-            params: params.to_vec(),
-        }
+        CondSpec { kind, param_index, params: params.to_vec() }
     }
 
     #[test]

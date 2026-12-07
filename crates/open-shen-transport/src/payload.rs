@@ -79,10 +79,7 @@ mod tests {
         let unknown = [u32::from(u16::MAX), u32::from(u16::MAX) + 1];
 
         for kind in unknown {
-            let payload = GamePayload {
-                kind,
-                ..GamePayload::default()
-            };
+            let payload = GamePayload { kind, ..GamePayload::default() };
             let refused = payload.to_packet();
             assert!(
                 matches!(refused, Err(GamePayloadError::UnknownKind(found)) if found == kind),

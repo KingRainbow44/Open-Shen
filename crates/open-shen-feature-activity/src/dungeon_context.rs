@@ -109,11 +109,7 @@ pub fn challenge_settle_detail(
     end: ChallengeEnd,
 ) -> Option<FinishDetail> {
     match context {
-        ActivityDungeon::Effigy {
-            challenge_id,
-            difficulty,
-            conditions,
-        } => {
+        ActivityDungeon::Effigy { challenge_id, difficulty, conditions } => {
             let run = EffigyRun {
                 challenge_id: *challenge_id,
                 difficulty: *difficulty,
@@ -122,11 +118,7 @@ pub fn challenge_settle_detail(
             let result = crate::effigy::settle_challenge(world, player, run, end)?;
             Some(FinishDetail::EffigyChallengeDungeonResultInfo(result))
         }
-        ActivityDungeon::SlabLoop {
-            dungeon_index,
-            difficulty,
-            conditions,
-        } => {
+        ActivityDungeon::SlabLoop { dungeon_index, difficulty, conditions } => {
             let run = LoopRun {
                 dungeon_index: *dungeon_index,
                 difficulty: *difficulty,
@@ -147,11 +139,7 @@ pub fn dungeon_settle_detail(
     end: DungeonEnd,
 ) -> Option<SettleDetail> {
     match context {
-        ActivityDungeon::Effigy {
-            challenge_id,
-            difficulty,
-            conditions,
-        } => {
+        ActivityDungeon::Effigy { challenge_id, difficulty, conditions } => {
             let run = EffigyRun {
                 challenge_id: *challenge_id,
                 difficulty: *difficulty,
@@ -160,11 +148,7 @@ pub fn dungeon_settle_detail(
             let result = crate::effigy::settle_dungeon(world, player, run, end)?;
             Some(SettleDetail::EffigyChallengeDungeonResultInfo(result))
         }
-        ActivityDungeon::SlabLoop {
-            dungeon_index,
-            difficulty,
-            conditions,
-        } => {
+        ActivityDungeon::SlabLoop { dungeon_index, difficulty, conditions } => {
             let run = LoopRun {
                 dungeon_index: *dungeon_index,
                 difficulty: *difficulty,
@@ -180,11 +164,7 @@ pub fn dungeon_settle_detail(
 /// What official's starts keep once the dungeon is entered: slab loop, crystal link, spray, rogue.
 pub fn entered(world: &mut World, player: Entity, context: &ActivityDungeon) {
     match context {
-        ActivityDungeon::SlabLoop {
-            dungeon_index,
-            difficulty,
-            conditions,
-        } => {
+        ActivityDungeon::SlabLoop { dungeon_index, difficulty, conditions } => {
             let run = LoopRun {
                 dungeon_index: *dungeon_index,
                 difficulty: *difficulty,
@@ -314,11 +294,7 @@ pub fn start_effigy(
 
     Ok(DungeonStart {
         dungeon_id: challenge.dungeon_id,
-        context: ActivityDungeon::Effigy {
-            challenge_id,
-            difficulty,
-            conditions,
-        },
+        context: ActivityDungeon::Effigy { challenge_id, difficulty, conditions },
         revise_level: Some(row.monster_level),
     })
 }
@@ -354,11 +330,7 @@ pub fn start_effigy_v2(
         .filter(|&level| level != 0);
     Ok(DungeonStart {
         dungeon_id,
-        context: ActivityDungeon::EffigyV2 {
-            level_id,
-            difficulty,
-            skill_no,
-        },
+        context: ActivityDungeon::EffigyV2 { level_id, difficulty, skill_no },
         revise_level,
     })
 }
@@ -389,11 +361,7 @@ pub fn start_slab_loop(
 
     Ok(DungeonStart {
         dungeon_id: row.dungeon_id,
-        context: ActivityDungeon::SlabLoop {
-            dungeon_index,
-            difficulty,
-            conditions,
-        },
+        context: ActivityDungeon::SlabLoop { dungeon_index, difficulty, conditions },
         revise_level: None,
     })
 }
@@ -711,9 +679,7 @@ mod tests {
 
         let expected = DungeonStart {
             dungeon_id: AMUSEMENT_DUNGEON,
-            context: ActivityDungeon::CharAmusement {
-                stage_id: AMUSEMENT_STAGE,
-            },
+            context: ActivityDungeon::CharAmusement { stage_id: AMUSEMENT_STAGE },
             revise_level: None,
         };
         assert_eq!(started, expected);

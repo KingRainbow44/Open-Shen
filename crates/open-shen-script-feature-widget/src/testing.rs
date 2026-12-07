@@ -82,18 +82,12 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
                 world.resource_mut::<Log>().0.push(text);
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Record", Value::Function(record))
 }
 
 fn table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -135,10 +129,7 @@ fn widgets() -> WidgetTables {
 
 /// Monster 28030301 carries capture tags 1001 and 1002.
 fn monsters() -> MonsterTables {
-    let tag = |capture_type| CaptureTag {
-        capture_type,
-        ..CaptureTag::default()
-    };
+    let tag = |capture_type| CaptureTag { capture_type, ..CaptureTag::default() };
     let crab = CaptureRow {
         monster_id: MonsterId(28030301),
         tags: vec![tag(1001), tag(1002), tag(0)],
@@ -197,17 +188,12 @@ impl Harness {
     /// The owner and a guest restored, in no scene yet; group 7's `action_call` runs `call`.
     pub fn new(call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
-        let sandbox = SandboxSpec {
-            constants: SANDBOX_TABLES.to_vec(),
-        };
+        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let levels = MemberLevels::default();
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[BIG_WORLD], &levels, &table(), &config);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
 
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
@@ -243,13 +229,7 @@ impl Harness {
         }
         let scene = get_or_spawn_scene_of_kind(&mut world, BIG_WORLD, SceneKind::BigWorld).unwrap();
         let group = load_group(&mut world, scene, GroupId(GROUP), GroupOrigin::Block).unwrap();
-        let mut harness = Self {
-            world,
-            registry,
-            react: parts.react,
-            scene,
-            group,
-        };
+        let mut harness = Self { world, registry, react: parts.react, scene, group };
         harness.settle();
         harness.world.resource_mut::<Outbox>().take();
 

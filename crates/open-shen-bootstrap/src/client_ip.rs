@@ -122,10 +122,7 @@ mod tests {
     }
 
     fn behind_cloudflare(proxies: &[&str]) -> HttpConfig {
-        HttpConfig {
-            trust_cf_connecting_ip: true,
-            ..http(proxies, 1)
-        }
+        HttpConfig { trust_cf_connecting_ip: true, ..http(proxies, 1) }
     }
 
     fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {

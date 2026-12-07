@@ -443,17 +443,11 @@ mod tests {
         let small = Limit { soft: 1, hard: 2 };
         let mut world = World::new();
         world.insert_resource(data);
-        world.insert_resource(BagOverrides {
-            weapons: Some(small),
-            ..BagOverrides::default()
-        });
+        world.insert_resource(BagOverrides { weapons: Some(small), ..BagOverrides::default() });
 
         init_world(&mut world, &init);
 
-        let expected = BagLimits {
-            weapons: small,
-            ..BagLimits::default()
-        };
+        let expected = BagLimits { weapons: small, ..BagLimits::default() };
         assert_eq!(*world.resource::<BagLimits>(), expected);
     }
 
@@ -599,10 +593,7 @@ mod tests {
             ..ItemTables::default()
         });
         let no_activity = [1, 2, 3].map(|id| classify(&pack, ItemId(id)));
-        let buff = SlabBuffRow {
-            id: 38,
-            ..SlabBuffRow::default()
-        };
+        let buff = SlabBuffRow { id: 38, ..SlabBuffRow::default() };
         pack.set_activity(ActivityTables {
             slab: SlabTables {
                 buffs: Table::from_rows("buffs", vec![buff]).unwrap(),
@@ -632,10 +623,7 @@ mod tests {
             item_type: ItemType::Material,
             stack_limit: 1,
             use_on_gain: true,
-            item_use: vec![ItemUse {
-                use_op,
-                use_param: vec!["0".to_owned()],
-            }],
+            item_use: vec![ItemUse { use_op, use_param: vec!["0".to_owned()] }],
             ..MaterialRow::default()
         };
         let rows = (1..).zip(ops).map(row).collect();
@@ -665,10 +653,7 @@ mod tests {
             item_type: ItemType::Material,
             stack_limit: 1,
             use_on_gain: true,
-            item_use: vec![ItemUse {
-                use_op,
-                use_param: vec!["1".to_owned()],
-            }],
+            item_use: vec![ItemUse { use_op, use_param: vec!["1".to_owned()] }],
             ..MaterialRow::default()
         };
         let rows = (1..).zip(ops).map(row).collect();

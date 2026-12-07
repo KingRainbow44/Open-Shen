@@ -352,10 +352,7 @@ impl Node {
 
     async fn on_heartbeat(&mut self, request: Request<ServerHeartbeatReq, ServerHeartbeatRsp>) {
         let message = &request.message;
-        let load = Load {
-            current: message.load,
-            max: message.max_load,
-        };
+        let load = Load { current: message.load, max: message.max_load };
         let state = ServerState::from_status(message.status);
         let outcome = self
             .store
@@ -432,10 +429,7 @@ impl Node {
             .expect("regional kinds have ping subjects");
         let (broker, timeout) = (self.broker.clone(), self.probe_timeout);
         // Trace only: the reporting login's uid would pin a server-wide DOWN on one player.
-        let context = Context {
-            trace: notify.context.trace,
-            uid: None,
-        };
+        let context = Context { trace: notify.context.trace, uid: None };
         let probe = async move {
             let request = PingReq::default();
             let answer = broker
@@ -445,11 +439,7 @@ impl Node {
                 answer,
                 Err(BrokerError::NoResponders { .. } | BrokerError::Timeout { .. })
             );
-            Probed {
-                key,
-                failed,
-                context,
-            }
+            Probed { key, failed, context }
         };
         self.probes.spawn(probe.in_current_span());
     }
@@ -700,11 +690,7 @@ impl Node {
         context: &Context,
     ) -> Result<(), BrokerError> {
         let topic = self.broker.topic_to(&game::PLAYER_KICK, game);
-        let notify = KickPlayerNotify {
-            uid: uid.0,
-            reason,
-            ..KickPlayerNotify::default()
-        };
+        let notify = KickPlayerNotify { uid: uid.0, reason, ..KickPlayerNotify::default() };
         self.broker.publish(&topic, &notify, context).await
     }
 
@@ -754,10 +740,7 @@ impl Node {
             Ok(()) => Retcode::SUCC,
             Err(_) => Retcode::ANOTHER_LOGIN,
         };
-        let reply = HoldLoginsRsp {
-            retcode: retcode.0,
-            ..HoldLoginsRsp::default()
-        };
+        let reply = HoldLoginsRsp { retcode: retcode.0, ..HoldLoginsRsp::default() };
         answer(request.reply(&reply).await);
     }
 
@@ -853,12 +836,7 @@ impl Node {
                         ..ServerChangedNotify::default()
                     }
                 }
-                StoreChange::ServerDown {
-                    identity,
-                    reason,
-                    players_purged,
-                    homes_purged,
-                } => {
+                StoreChange::ServerDown { identity, reason, players_purged, homes_purged } => {
                     let (kind, id) = (identity.kind.label(), identity.id.get());
                     let (label, players, homes) = (reason.label(), players_purged, homes_purged);
                     info!("{kind} {id} down ({label}), dropped {players} players, {homes} homes");
@@ -1046,12 +1024,7 @@ mod tests {
         let task = tokio::spawn(run(NodeConfig::default(), node, shutdown.clone()));
         let started = tokio::time::timeout(WAIT, started.next()).await;
         let started = started.expect("node started in time").unwrap().message;
-        Running {
-            task,
-            shutdown,
-            started,
-            incarnation,
-        }
+        Running { task, shutdown, started, incarnation }
     }
 
     async fn register(server: &Broker) {
@@ -1245,10 +1218,7 @@ mod tests {
             login_epoch: epoch,
             ..PlayerStatus::default()
         };
-        let request = ReannounceReq {
-            players: vec![player],
-            ..ReannounceReq::default()
-        };
+        let request = ReannounceReq { players: vec![player], ..ReannounceReq::default() };
         let route = game_server.route(&node::PLAYER_REANNOUNCE);
         game_server
             .request(&route, &request, &Context::default())
@@ -1294,10 +1264,7 @@ mod tests {
         let node = start_node(&bus).await;
         let newer = broker(&bus, ServiceKind::Game, 1);
         let lower = Incarnation::new(newer.identity().incarnation.get() - 1).unwrap();
-        let older = Identity {
-            incarnation: lower,
-            ..newer.identity().clone()
-        };
+        let older = Identity { incarnation: lower, ..newer.identity().clone() };
         let config = toml::from_str("kind = \"in_process\"").unwrap();
         let older = Broker::in_process(&bus, older, &config);
         register(&newer).await;
@@ -1308,10 +1275,7 @@ mod tests {
             .await
             .unwrap();
         let reannounced = reannounce(&older, 7, 10).await;
-        let request = LocatePlayersReq {
-            uids: vec![7],
-            ..LocatePlayersReq::default()
-        };
+        let request = LocatePlayersReq { uids: vec![7], ..LocatePlayersReq::default() };
         let route = older.route(&node::PLAYER_LOCATE);
         let located = older
             .request(&route, &request, &Context::default())
@@ -1331,10 +1295,7 @@ mod tests {
             home_epoch: epoch,
             ..AnnouncedHomeBody::default()
         };
-        let request = ReannounceReq {
-            homes: vec![home],
-            ..ReannounceReq::default()
-        };
+        let request = ReannounceReq { homes: vec![home], ..ReannounceReq::default() };
         let route = game_server.route(&node::PLAYER_REANNOUNCE);
         game_server
             .request(&route, &request, &Context::default())
@@ -1406,10 +1367,7 @@ mod tests {
 
         let refused = matches!(
             by_gate,
-            Err(BrokerError::Remote {
-                status: FailStatus::BadRequest,
-                ..
-            })
+            Err(BrokerError::Remote { status: FailStatus::BadRequest, .. })
         );
         assert!(refused, "{by_gate:?}");
         assert_eq!(by_game.outcome, CommitOutcome::COMMITTED);
@@ -1453,10 +1411,7 @@ mod tests {
             .await
             .unwrap();
 
-        let request = LocatePlayersReq {
-            uids: vec![7],
-            ..LocatePlayersReq::default()
-        };
+        let request = LocatePlayersReq { uids: vec![7], ..LocatePlayersReq::default() };
         let route = gate.route(&node::PLAYER_LOCATE);
         let reply = gate
             .request(&route, &request, &Context::default())
@@ -1477,20 +1432,14 @@ mod tests {
         let bus = InProcessBus::new();
         let node = start_node(&bus).await;
         let admin = broker(&bus, ServiceKind::Admin, 1);
-        let request = ListServersReq {
-            kind: 200,
-            ..ListServersReq::default()
-        };
+        let request = ListServersReq { kind: 200, ..ListServersReq::default() };
 
         let route = admin.route(&node::SERVER_LIST);
         let reply = admin.request(&route, &request, &Context::default()).await;
 
         let refused = matches!(
             reply,
-            Err(BrokerError::Remote {
-                status: FailStatus::BadRequest,
-                ..
-            })
+            Err(BrokerError::Remote { status: FailStatus::BadRequest, .. })
         );
         assert!(refused, "{reply:?}");
         node.stop().await;

@@ -235,11 +235,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             ..PersistentDungeonBin::default()
         })
         .collect();
-    PersistentDungeonsCompBin {
-        dungeons,
-        ..PersistentDungeonsCompBin::default()
-    }
-    .encode(out);
+    PersistentDungeonsCompBin { dungeons, ..PersistentDungeonsCompBin::default() }.encode(out);
     Ok(())
 }
 
@@ -256,10 +252,7 @@ fn seed_bin(envelope: &SaveEnvelope) -> GroupSeedBin {
             (tag.clone(), part)
         })
         .collect();
-    GroupSeedBin {
-        parts,
-        ..GroupSeedBin::default()
-    }
+    GroupSeedBin { parts, ..GroupSeedBin::default() }
 }
 
 fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
@@ -382,11 +375,7 @@ mod tests {
                       \x1a\x01\x01\x22\x01\x02";
         let bin = PersistentDungeonsCompBin::decode(bytes).unwrap();
 
-        let part = PartBin {
-            schema: 1,
-            data: vec![1],
-            ..PartBin::default()
-        };
+        let part = PartBin { schema: 1, data: vec![1], ..PartBin::default() };
         let seed = GroupSeedBin {
             parts: [("t".to_owned(), part)].into(),
             ..GroupSeedBin::default()
@@ -563,24 +552,15 @@ mod tests {
     fn a_reset_scene_clears_the_owners_world_state_of_the_scene_but_keeps_its_entry() {
         let mut harness = Harness::persistent();
         let owner = harness.player(OWNER);
-        let tag = SceneTagOp {
-            tag: SceneTagId(2236),
-            op: TagOp::Add,
-        };
+        let tag = SceneTagOp { tag: SceneTagId(2236), op: TagOp::Add };
         let dirty = OwnedScene {
             owner_location: Some(SceneLocation::default()),
             tag_ops: vec![tag],
             weather_areas: Some(WeatherAreas::default()),
             room_locked: false,
-            spring: SpringPool {
-                cur: 1.0,
-                last_recover_ms: 1,
-            },
+            spring: SpringPool { cur: 1.0, last_recover_ms: 1 },
         };
-        let other = OwnedScene {
-            tag_ops: vec![tag],
-            ..OwnedScene::default()
-        };
+        let other = OwnedScene { tag_ops: vec![tag], ..OwnedScene::default() };
         let owned = OwnedWorld {
             scenes: [(DUNGEON_SCENE, dirty), (BIG_WORLD, other.clone())].into(),
             ..OwnedWorld::default()

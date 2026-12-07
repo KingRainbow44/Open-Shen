@@ -117,10 +117,7 @@ mod tests {
         let punishes = MatchPunish {
             entries: BTreeMap::from([(
                 7,
-                PunishEntry {
-                    times: 2,
-                    end: UnixMillis(1_795_003_260_000),
-                },
+                PunishEntry { times: 2, end: UnixMillis(1_795_003_260_000) },
             )]),
             last_refresh: UnixMillis(1_795_003_200_000),
         };

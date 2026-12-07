@@ -71,10 +71,7 @@ fn kick(
 }
 
 fn close(handle: &SessionHandle, reason: CloseReason, driver: &mpsc::Sender<DriverCmd>) {
-    let close = DriverCmd::Close {
-        conv: handle.conv,
-        reason,
-    };
+    let close = DriverCmd::Close { conv: handle.conv, reason };
     if driver.try_send(close).is_err() {
         debug!(
             "session {} not closed, its inbox and the udp task are full",
@@ -588,10 +585,7 @@ mod tests {
         assert!(
             matches!(
                 closes[..],
-                [DriverCmd::Close {
-                    reason: CloseReason::ServerKick,
-                    ..
-                }]
+                [DriverCmd::Close { reason: CloseReason::ServerKick, .. }]
             ),
             "{closes:?}"
         );
@@ -601,30 +595,16 @@ mod tests {
     async fn account_ban_closes_unrouted_sessions_of_that_account() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
-        let grant = Grant {
-            game: GAME,
-            epoch: 1,
-        };
+        let grant = Grant { game: GAME, epoch: 1 };
         let target = TransferTarget::default();
         let phases = [
             Phase::AwaitToken,
-            Phase::Verifying {
-                request: Box::default(),
-                client_seq: ClientSeq(1),
-            },
+            Phase::Verifying { request: Box::default(), client_seq: ClientSeq(1) },
             Phase::AwaitLogin,
             Phase::LoggingIn,
-            Phase::Opening {
-                grant,
-                transfer: None,
-            },
-            Phase::Transferring {
-                target: target.clone(),
-            },
-            Phase::Opening {
-                grant,
-                transfer: Some(target),
-            },
+            Phase::Opening { grant, transfer: None },
+            Phase::Transferring { target: target.clone() },
+            Phase::Opening { grant, transfer: Some(target) },
         ];
         for phase in phases {
             let mut routing = Routing::new(deps.clone());

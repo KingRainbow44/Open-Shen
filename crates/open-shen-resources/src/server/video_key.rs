@@ -45,10 +45,7 @@ mod tests {
 
     fn mains() -> Vec<MainQuestRow> {
         [35, 351]
-            .map(|id| MainQuestRow {
-                id: MainQuestId(id),
-                ..MainQuestRow::default()
-            })
+            .map(|id| MainQuestRow { id: MainQuestId(id), ..MainQuestRow::default() })
             .into()
     }
 

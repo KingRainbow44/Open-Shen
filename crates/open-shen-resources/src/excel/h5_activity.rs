@@ -210,12 +210,7 @@ impl H5ActivityTables {
                 Table::default()
             });
 
-        Self {
-            activities,
-            watchers,
-            schedules,
-            red_points,
-        }
+        Self { activities, watchers, schedules, red_points }
     }
 
     pub(crate) fn row_counts(&self) -> [usize; 4] {
@@ -350,11 +345,7 @@ fn check_red_points(
 }
 
 fn invalid(path: &str, row: usize, message: String) -> PackError {
-    PackError::Invalid {
-        path: path.to_owned(),
-        row,
-        message,
-    }
+    PackError::Invalid { path: path.to_owned(), row, message }
 }
 
 #[cfg(test)]
@@ -553,10 +544,7 @@ mod tests {
             daily_refresh_second: second,
             ..red_point(1, 100, 200)
         };
-        let stray = RedPointConfigRow {
-            daily_refresh_second: 60,
-            ..red_point(1, 100, 200)
-        };
+        let stray = RedPointConfigRow { daily_refresh_second: 60, ..red_point(1, 100, 200) };
         let bad = [
             red_point(1, 0, 200),
             red_point(1, 100, 0),

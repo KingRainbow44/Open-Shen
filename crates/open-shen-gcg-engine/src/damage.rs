@@ -140,10 +140,7 @@ impl Duel {
         actions.extend(used.into_iter().map(Action::Spend));
         if let Some(reaction) = reaction {
             actions.extend([
-                Action::ReactionBegin {
-                    card: damage.target,
-                    skill: reaction.skill,
-                },
+                Action::ReactionBegin { card: damage.target, skill: reaction.skill },
                 Action::UseSkill {
                     source: damage.source,
                     skill: reaction.skill,
@@ -152,9 +149,7 @@ impl Duel {
                     reacted: Some(damage.target),
                     targets: Vec::new(),
                 },
-                Action::ReactionEnd {
-                    skill: reaction.skill,
-                },
+                Action::ReactionEnd { skill: reaction.skill },
             ]);
         }
         let event = |point, side| Event {
@@ -305,10 +300,7 @@ impl Duel {
             let taken = left.min(usable.saturating_mul(deduction_per_shield));
             left -= taken;
             self.stats[owner.index()].shield_absorbed += taken;
-            details.push(DamageDetail {
-                card: Some(card),
-                skill: shield.skill,
-            });
+            details.push(DamageDetail { card: Some(card), skill: shield.skill });
             if ignore_shield_cost {
                 continue;
             }
@@ -322,11 +314,7 @@ impl Duel {
             }
         }
 
-        Absorbed {
-            left,
-            actions,
-            shields: details,
-        }
+        Absorbed { left, actions, shields: details }
     }
 }
 
@@ -459,11 +447,7 @@ mod tests {
             _ => duel.active(from.other()).unwrap(),
         };
         let before = duel.character(struck).unwrap().hp;
-        let effect = Effect::Damage {
-            element,
-            amount: Value::Const(amount),
-            target,
-        };
+        let effect = Effect::Damage { element, amount: Value::Const(amount), target };
         let source = duel.active(from).unwrap();
         run(duel, catalog, source, effect);
 
@@ -550,10 +534,7 @@ mod tests {
         give_omni(&mut duel, Controller::A, 8);
         let target = duel.active(Controller::B).unwrap();
 
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
 
         let all = msgs(&packs);
@@ -611,9 +592,9 @@ mod tests {
         let spent: Vec<(CardGuid, i32)> = msgs(&duel.take_log())
             .into_iter()
             .filter_map(|msg| match msg {
-                Msg::TokenChange {
-                    card, token, after, ..
-                } if *token != TokenKey::HP => Some((*card, *after)),
+                Msg::TokenChange { card, token, after, .. } if *token != TokenKey::HP => {
+                    Some((*card, *after))
+                }
                 _ => None,
             })
             .collect();
@@ -651,10 +632,7 @@ mod tests {
         let target = duel.active(Controller::B).unwrap();
         cryo_aura(&mut duel, &catalog, target);
 
-        let attack = Operation::Attack {
-            skill: SkillId(13012),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(13012), dice: vec![0, 1, 2] };
         let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
 
         let hits: Vec<(SkillId, u32)> = msgs(&packs)
@@ -676,10 +654,7 @@ mod tests {
         let target = duel.active(Controller::B).unwrap();
         cryo_aura(&mut duel, &catalog, target);
 
-        let attack = Operation::Attack {
-            skill: SkillId(13012),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(13012), dice: vec![0, 1, 2] };
         let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
 
         let all = msgs(&packs);
@@ -711,30 +686,18 @@ mod tests {
         let target = duel.active(Controller::B).unwrap();
         cryo_aura(&mut duel, &catalog, target);
 
-        let attack = Operation::Attack {
-            skill: SkillId(13012),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(13012), dice: vec![0, 1, 2] };
         let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
 
         let all = msgs(&packs);
-        assert!(all.contains(&&Msg::ReactionBegin {
-            card: target,
-            skill: SkillId(101)
-        }));
-        assert!(all.contains(&&Msg::ReactionEnd {
-            skill: SkillId(101)
-        }));
+        assert!(all.contains(&&Msg::ReactionBegin { card: target, skill: SkillId(101) }));
+        assert!(all.contains(&&Msg::ReactionEnd { skill: SkillId(101) }));
         let results: Vec<(SkillId, u32, u32, u32)> = all
             .iter()
             .filter_map(|msg| match msg {
-                Msg::SkillResult {
-                    skill,
-                    damage,
-                    seq,
-                    from_seq,
-                    ..
-                } => Some((*skill, *damage, *seq, *from_seq)),
+                Msg::SkillResult { skill, damage, seq, from_seq, .. } => {
+                    Some((*skill, *damage, *seq, *from_seq))
+                }
                 _ => None,
             })
             .collect();
@@ -934,14 +897,9 @@ mod tests {
                 _ => None,
             })
             .expect("the hit sends its result");
-        let on = |card: CardGuid, id: u32| DamageDetail {
-            card: Some(card),
-            skill: SkillId(id * 10),
-        };
-        let melt = DamageDetail {
-            card: None,
-            skill: SkillId(101),
-        };
+        let on =
+            |card: CardGuid, id: u32| DamageDetail { card: Some(card), skill: SkillId(id * 10) };
+        let melt = DamageDetail { card: None, skill: SkillId(101) };
         let expected = [
             on(attacker[2], INFUSE),
             on(attacker[1], ADD),

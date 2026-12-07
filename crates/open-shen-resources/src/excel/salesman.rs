@@ -157,13 +157,7 @@ mod tests {
         assert_eq!(special.obtain_method, SalesmanObtainMethod::DayProbability);
         assert_eq!(special.reward_type, SalesmanRewardType::Reward);
         let cost = &tables.dailies.get(9).unwrap().cost_item_list;
-        assert_eq!(
-            cost,
-            &[ItemCount {
-                item: ItemId(100001),
-                count: 5
-            }]
-        );
+        assert_eq!(cost, &[ItemCount { item: ItemId(100001), count: 5 }]);
     }
 
     #[test]

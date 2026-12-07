@@ -193,11 +193,7 @@ pub fn begin_transfer(
     } else {
         SameScene::No
     };
-    let origin = Origin::InWorld {
-        scene_id: presence.scene_id,
-        pos,
-        same_scene,
-    };
+    let origin = Origin::InWorld { scene_id: presence.scene_id, pos, same_scene };
     let token = start(world, player, dest, reason, origin)?;
     if let Some(jump) = jump {
         emit(world, jump);
@@ -211,11 +207,7 @@ fn point_jump(world: &World, player: Entity, dest: &TransferDest) -> Option<Poin
         return None;
     };
     let uid = world.get::<PlayerUid>(player)?.0;
-    Some(PointJumpStarted {
-        uid,
-        scene_id,
-        point_id,
-    })
+    Some(PointJumpStarted { uid, scene_id, point_id })
 }
 
 /// Into this world from outside any scene: a login or an arrival.
@@ -394,10 +386,7 @@ fn start(
         reason,
         enter_type: enter_type(&origin, dest.kind, own_world(world, player)),
         origin,
-        vision: VisionContext {
-            kind: reason.vision(),
-            param: 0,
-        },
+        vision: VisionContext { kind: reason.vision(), param: 0 },
     };
     let notify = player_enter_scene_notify(world, player, &entering);
     world
@@ -432,10 +421,7 @@ mod tests {
     use crate::testing::{self, Harness};
 
     fn waypoint() -> TransferDest {
-        TransferDest::Point {
-            scene_id: SceneId(3),
-            point_id: testing::WAYPOINT,
-        }
+        TransferDest::Point { scene_id: SceneId(3), point_id: testing::WAYPOINT }
     }
 
     #[test]
@@ -443,9 +429,7 @@ mod tests {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
         let reason = TransferReason::TransPoint;
-        let born = TransferDest::Born {
-            scene_id: SceneId(3),
-        };
+        let born = TransferDest::Born { scene_id: SceneId(3) };
         begin_transfer(&mut harness.world, owner, born, reason).unwrap();
         harness.settle();
         assert!(harness.events::<PointJumpStarted>().is_empty());
@@ -599,9 +583,7 @@ mod tests {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
         harness.clear_sent();
-        let home = TransferDest::Born {
-            scene_id: testing::HOME,
-        };
+        let home = TransferDest::Born { scene_id: testing::HOME };
         let started = begin_transfer(
             &mut harness.world,
             owner,
@@ -682,9 +664,7 @@ mod tests {
         let mut harness = testing::harness();
         let owner = harness.player(harness.owner);
         assert!(!is_entering(&harness.world, owner));
-        let login = LoginEnter {
-            kind: LoginEnterKind::Fresh,
-        };
+        let login = LoginEnter { kind: LoginEnterKind::Fresh };
         harness.set_layout(SceneId(3), testing::layout());
         begin_login_enter(&mut harness.world, owner, login).unwrap();
         assert!(is_entering(&harness.world, owner));
@@ -727,9 +707,7 @@ mod tests {
     fn a_move_out_of_the_world_is_past_ready() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
-        let home = TransferDest::Born {
-            scene_id: testing::HOME,
-        };
+        let home = TransferDest::Born { scene_id: testing::HOME };
 
         let started = begin_transfer(&mut harness.world, owner, home, TransferReason::EnterHome);
 
@@ -754,9 +732,7 @@ mod tests {
         )
         .unwrap();
         let old = harness.world.get::<Entering>(owner).unwrap().token;
-        let relogin = LoginEnter {
-            kind: LoginEnterKind::Relogin,
-        };
+        let relogin = LoginEnter { kind: LoginEnterKind::Relogin };
 
         let token = begin_login_enter(&mut harness.world, owner, relogin).unwrap();
 
@@ -792,9 +768,7 @@ mod tests {
         )
         .unwrap();
         let old = *harness.world.get::<Entering>(guest).unwrap();
-        let relogin = LoginEnter {
-            kind: LoginEnterKind::Relogin,
-        };
+        let relogin = LoginEnter { kind: LoginEnterKind::Relogin };
 
         assert_eq!(
             begin_login_enter(&mut harness.world, guest, relogin),
@@ -823,9 +797,7 @@ mod tests {
         )
         .unwrap();
         harness.world.entity_mut(owner).remove::<Entering>();
-        let relogin = LoginEnter {
-            kind: LoginEnterKind::Relogin,
-        };
+        let relogin = LoginEnter { kind: LoginEnterKind::Relogin };
         begin_login_enter(&mut harness.world, owner, relogin).unwrap();
 
         let later = harness.sent::<PlayerEnterSceneNotify>();
@@ -842,9 +814,7 @@ mod tests {
         let avatar = current_avatar(&harness.world, owner).unwrap();
         let then = valid + Vec3::new(1.0, 0.0, 0.0);
         harness.walk_past_last_valid(harness.owner, avatar, valid, then);
-        let relogin = LoginEnter {
-            kind: LoginEnterKind::Relogin,
-        };
+        let relogin = LoginEnter { kind: LoginEnterKind::Relogin };
         begin_login_enter(&mut harness.world, owner, relogin).unwrap();
         let dest = harness.world.get::<Entering>(owner).unwrap().dest;
         harness.ready_and_init(harness.owner);

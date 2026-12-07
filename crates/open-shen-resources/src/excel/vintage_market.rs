@@ -122,10 +122,7 @@ impl TryFrom<RawEffect> for VintageMarketEffect {
         let params = pieces.map(read).collect::<Result<Vec<u32>, _>>();
         let params = params.map_err(|error| format!("effect param {:?}: {error}", raw.param))?;
 
-        Ok(Self {
-            effect_type: raw.effect_type,
-            params,
-        })
+        Ok(Self { effect_type: raw.effect_type, params })
     }
 }
 

@@ -117,16 +117,16 @@ mod tests {
         let guest = harness.player(GUEST);
         let other = harness.world.spawn_empty().id();
 
-        harness.world.entity_mut(guest).insert(LastDeath {
-            murderer: Some(other),
-            ..LastDeath::default()
-        });
+        harness
+            .world
+            .entity_mut(guest)
+            .insert(LastDeath { murderer: Some(other), ..LastDeath::default() });
         assert!(engaged_players(&harness.world, monster).is_empty());
 
-        harness.world.entity_mut(guest).insert(LastDeath {
-            murderer: Some(monster),
-            ..LastDeath::default()
-        });
+        harness
+            .world
+            .entity_mut(guest)
+            .insert(LastDeath { murderer: Some(monster), ..LastDeath::default() });
         assert_eq!(engaged_players(&harness.world, monster), [GUEST]);
     }
 }

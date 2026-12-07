@@ -72,10 +72,7 @@ async fn from_dbgate(
     uid: Uid,
     context: &Context,
 ) -> Result<LoadedPlayer, LoginError> {
-    let request = LoadPlayerReq {
-        uid: uid.0,
-        ..LoadPlayerReq::default()
-    };
+    let request = LoadPlayerReq { uid: uid.0, ..LoadPlayerReq::default() };
     let route = broker.route(&dbgate::PLAYER_LOAD);
     let rsp = broker.request(&route, &request, context).await?;
     if rsp.retcode != Retcode::SUCC.0 {

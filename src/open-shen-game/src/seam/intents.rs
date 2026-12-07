@@ -334,14 +334,11 @@ mod tests {
         world.init_resource::<SignalQueue>();
         let player = world.resource::<PlayerIndex>().get(UID).unwrap();
         let avatar = wounded(&mut world, player, Guid::new(UID, 1));
-        world.entity_mut(avatar).insert(Avatar {
-            avatar_id: AvatarId(10000007),
-        });
+        world
+            .entity_mut(avatar)
+            .insert(Avatar { avatar_id: AvatarId(10000007) });
         let weapon = wounded(&mut world, player, Guid::new(UID, 2));
-        let heal_of = |guid| HealAvatar {
-            avatar: guid,
-            amount: HealAmount::Flat(100.0),
-        };
+        let heal_of = |guid| HealAvatar { avatar: guid, amount: HealAmount::Flat(100.0) };
 
         heal_avatar(&mut world, heal_of(Guid::new(UID, 2)));
         heal_avatar(&mut world, heal_of(Guid::new(UID, 3)));
@@ -493,10 +490,7 @@ mod tests {
         world.init_resource::<Outbox>();
         world.init_resource::<SignalQueue>();
         let player = world.resource::<PlayerIndex>().get(UID).unwrap();
-        let berries = [ItemCount {
-            item: BERRY,
-            count: held,
-        }];
+        let berries = [ItemCount { item: BERRY, count: held }];
         grant(
             &mut world,
             player,
@@ -508,11 +502,7 @@ mod tests {
     }
 
     fn use_berries(world: &mut World, count: u32) {
-        let intent = UseItemFromAbility {
-            uid: UID,
-            item: BERRY,
-            count,
-        };
+        let intent = UseItemFromAbility { uid: UID, item: BERRY, count };
         use_item_from_ability(world, intent);
     }
 

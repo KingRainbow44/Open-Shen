@@ -636,10 +636,7 @@ pub(crate) mod tests {
     #[test]
     fn a_body_s_reason_grants_its_claim_and_none_or_one_past_i32_grants_as_an_attachment() {
         let reason = |reason_type| {
-            let body = MailBody {
-                reason_type,
-                ..MailBody::default()
-            };
+            let body = MailBody { reason_type, ..MailBody::default() };
             NewMail::from_body(body, MailSource::Game, 30)
                 .unwrap()
                 .reason
@@ -660,18 +657,11 @@ pub(crate) mod tests {
     #[test]
     fn a_body_takes_its_expire_days_or_the_default() {
         let attachment = MailAttachment {
-            item: Some(ItemCount {
-                item: 201,
-                count: 5,
-                ..ItemCount::default()
-            }),
+            item: Some(ItemCount { item: 201, count: 5, ..ItemCount::default() }),
             level: 2,
             ..MailAttachment::default()
         };
-        let text = MailText {
-            title: "t".into(),
-            ..MailText::default()
-        };
+        let text = MailText { title: "t".into(), ..MailText::default() };
         let body = MailBody {
             content: Some(mail_body::Content::Text(text)),
             items: vec![attachment.clone()],
@@ -680,19 +670,10 @@ pub(crate) mod tests {
         };
         let mail = NewMail::from_body(body.clone(), MailSource::Admin, 30).unwrap();
         assert_eq!(mail.lifetime, DAY * 7);
-        assert_eq!(
-            mail.items,
-            [MailItem {
-                level: 2,
-                ..item(201, 5)
-            }]
-        );
+        assert_eq!(mail.items, [MailItem { level: 2, ..item(201, 5) }]);
         assert_eq!(mail.importance, Importance::Normal);
 
-        let defaulted = MailBody {
-            expire_days: 0,
-            ..body.clone()
-        };
+        let defaulted = MailBody { expire_days: 0, ..body.clone() };
         let mail = NewMail::from_body(defaulted, MailSource::Admin, 30).unwrap();
         assert_eq!(mail.lifetime, DAY * 30);
     }
@@ -700,11 +681,7 @@ pub(crate) mod tests {
     #[test]
     fn an_admin_mail_carries_at_most_20_items_and_a_game_or_stored_global_mail_50() {
         let attachment = MailAttachment {
-            item: Some(ItemCount {
-                item: 201,
-                count: 1,
-                ..ItemCount::default()
-            }),
+            item: Some(ItemCount { item: 201, count: 1, ..ItemCount::default() }),
             ..MailAttachment::default()
         };
         let carrying = |count| MailBody {
@@ -810,20 +787,14 @@ pub(crate) mod tests {
             (vec![item(202, 1)], 4),
         ];
         for (items, days) in lifetimes {
-            let mail = NewMail {
-                lifetime: DAY * days,
-                ..new_mail(items)
-            };
+            let mail = NewMail { lifetime: DAY * days, ..new_mail(items) };
             mailbox.insert(mail, NOW, caps(10)).unwrap();
         }
         mailbox.update(MailUpdate::Star, &[id(3)]);
         mailbox.claim(&[id(4)], NOW, || request(1));
         mailbox.confirm(request(1));
 
-        let late = NewMail {
-            lifetime: DAY * 10,
-            ..new_mail(vec![])
-        };
+        let late = NewMail { lifetime: DAY * 10, ..new_mail(vec![]) };
         mailbox.insert(late.clone(), NOW, caps(4)).unwrap();
         assert_eq!(ids(&mailbox), [1, 2, 4, 5]);
         mailbox.insert(late.clone(), NOW, caps(4)).unwrap();
@@ -864,10 +835,7 @@ pub(crate) mod tests {
     #[test]
     fn expired_mails_are_removed_even_with_unclaimed_items() {
         let mut mailbox = mailbox_of(&[vec![item(201, 1)], vec![]]);
-        let later = NewMail {
-            lifetime: DAY * 3,
-            ..new_mail(vec![])
-        };
+        let later = NewMail { lifetime: DAY * 3, ..new_mail(vec![]) };
         mailbox.insert(later, NOW, caps(10)).unwrap();
 
         assert!(mailbox.expire(NOW).is_empty());
@@ -1156,10 +1124,7 @@ pub(crate) mod tests {
             mailbox.claim(&[id(6)], NOW, || request(2));
 
             let other = global(7, NOW, NOW.saturating_add(DAY));
-            let revoked = GlobalMail {
-                revoked: true,
-                ..window
-            };
+            let revoked = GlobalMail { revoked: true, ..window };
             let dropped = mailbox.drop_revoked(&[revoked.clone(), other]);
             assert_eq!(dropped, [id(3), id(4), id(5)]);
             assert_eq!(ids(&mailbox), [1, 2, 6]);
@@ -1225,10 +1190,7 @@ pub(crate) mod tests {
 
             let window = global(3, NOW, NOW.saturating_add(DAY));
             let bulky_global = GlobalMail {
-                mail: NewMail {
-                    content: bulky(),
-                    ..window.mail.clone()
-                },
+                mail: NewMail { content: bulky(), ..window.mail.clone() },
                 ..window
             };
             let delivered = mailbox.deliver_global(&[bulky_global], UnixMillis(0), NOW, caps(10));

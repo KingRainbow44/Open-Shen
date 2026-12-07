@@ -237,10 +237,7 @@ fn encrypt_chunked(public: &PublicKey, content: &[u8]) -> Result<Vec<u8>, Crypto
 
 /// Every `client/` file must be `<decimal u32>.pem` or `.der`, so a typo fails at startup.
 fn load_clients(dir: &Path) -> Result<BTreeMap<KeyId, PublicKey>, CryptoError> {
-    let io_error = |source| CryptoError::KeyIo {
-        path: dir.to_owned(),
-        source,
-    };
+    let io_error = |source| CryptoError::KeyIo { path: dir.to_owned(), source };
     let mut clients = BTreeMap::new();
     for entry in fs::read_dir(dir).map_err(io_error)? {
         let path = entry.map_err(io_error)?.path();
@@ -266,9 +263,7 @@ fn client_key_id(path: &Path) -> Option<KeyId> {
 fn read_private(path: &Path) -> Result<PrivateKey, CryptoError> {
     match read_key(path)? {
         KeyFile::Private(key) => Ok(key),
-        KeyFile::Public(_) => Err(CryptoError::KeyFormat {
-            path: path.to_owned(),
-        }),
+        KeyFile::Public(_) => Err(CryptoError::KeyFormat { path: path.to_owned() }),
     }
 }
 
@@ -281,18 +276,14 @@ fn read_public(path: &Path) -> Result<PublicKey, CryptoError> {
 }
 
 fn read_key(path: &Path) -> Result<KeyFile, CryptoError> {
-    let bytes = fs::read(path).map_err(|source| CryptoError::KeyIo {
-        path: path.to_owned(),
-        source,
-    })?;
+    let bytes =
+        fs::read(path).map_err(|source| CryptoError::KeyIo { path: path.to_owned(), source })?;
     let key = if bytes.starts_with(PEM_PREFIX) {
         std::str::from_utf8(&bytes).ok().and_then(parse_pem)
     } else {
         parse_der(&bytes)
     };
-    key.ok_or_else(|| CryptoError::KeyFormat {
-        path: path.to_owned(),
-    })
+    key.ok_or_else(|| CryptoError::KeyFormat { path: path.to_owned() })
 }
 
 fn parse_pem(pem: &str) -> Option<KeyFile> {

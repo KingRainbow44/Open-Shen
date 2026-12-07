@@ -69,10 +69,7 @@ pub fn refresh(props: &mut FightProps, sources: &PropSources) -> Refresh {
     };
     props.cur.set(FightProp::CurHp, hp);
 
-    Refresh {
-        before,
-        after: props.appear_map(),
-    }
+    Refresh { before, after: props.appear_map() }
 }
 
 fn derive(props: &FightProps, layer: Layer) -> PropTable {

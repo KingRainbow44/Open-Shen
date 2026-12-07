@@ -174,10 +174,7 @@ mod tests {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let mut harness = Harness::new(&deps);
-        let rsp = Packet::PingRsp(Box::new(PingRsp {
-            seq: 6,
-            ..Default::default()
-        }));
+        let rsp = Packet::PingRsp(Box::new(PingRsp { seq: 6, ..Default::default() }));
         let mut body = Vec::new();
         rsp.encode_base(&mut body);
         let mut out = Outbound::new(&mut harness.core);

@@ -30,11 +30,7 @@ pub(crate) fn check_time_groups(
     path: &str,
     rows: Vec<ActivityTimeGroupRow>,
 ) -> Result<Table<ActivityTimeGroupRow>, PackError> {
-    let invalid = |row, message| PackError::Invalid {
-        path: path.to_owned(),
-        row,
-        message,
-    };
+    let invalid = |row, message| PackError::Invalid { path: path.to_owned(), row, message };
 
     let mut seen = BTreeSet::new();
     for (row, group) in rows.iter().enumerate() {

@@ -37,10 +37,7 @@ impl TeamCounterAvatars {
             .collect();
         let hexenzirkel = topics.iter().map(|topic| topic.avatar_id).collect();
 
-        Self {
-            moon_phase,
-            hexenzirkel,
-        }
+        Self { moon_phase, hexenzirkel }
     }
 }
 
@@ -201,10 +198,7 @@ mod tests {
             tag_ids: vec![MOON_PHASE_FEATURE_TAG],
         };
         let feature_tags = FeatureTagGroups::from_rows("groups", vec![row]).unwrap();
-        pack.set_ability(AbilityTables {
-            feature_tags,
-            ..AbilityTables::default()
-        });
+        pack.set_ability(AbilityTables { feature_tags, ..AbilityTables::default() });
         let harness = Harness::restored_on(pack, &SaveEnvelope::default(), NOW, true);
         let without = Harness::spawned();
 
@@ -219,13 +213,7 @@ mod tests {
     fn counter_levels_count_only_listed_team_avatars() {
         let levels = counter_levels(&lists(), &[MOON, WITCH, PLAIN, MOON]);
 
-        assert_eq!(
-            levels,
-            CounterLevels {
-                moon_phase: 2,
-                hexenzirkel: 1,
-            }
-        );
+        assert_eq!(levels, CounterLevels { moon_phase: 2, hexenzirkel: 1 });
         let empty = counter_levels(&TeamCounterAvatars::default(), &[MOON, WITCH]);
         assert_eq!(empty, CounterLevels::default());
     }

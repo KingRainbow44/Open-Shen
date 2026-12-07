@@ -1568,10 +1568,7 @@ mod tests {
         );
         assert!(matches!(
             resin.map(|entry| &entry.mode),
-            Some(TriggerMode::Server {
-                on: EventKind::ItemsLost,
-                ..
-            })
+            Some(TriggerMode::Server { on: EventKind::ItemsLost, .. })
         ));
     }
 

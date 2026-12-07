@@ -116,11 +116,8 @@ mod tests {
             gallery_id,
             ..BounceConjuringChapterRow::default()
         };
-        let preview = BounceConjuringPreviewRow {
-            id: 1,
-            activity_id: 5032,
-            activity_stay_time: 10,
-        };
+        let preview =
+            BounceConjuringPreviewRow { id: 1, activity_id: 5032, activity_stay_time: 10 };
         let chapters = vec![chapter(1, 7006), chapter(2, 7013)];
         let tables = BounceConjuringTables {
             chapters: Table::from_rows(CHAPTER_EXCEL, chapters).unwrap(),

@@ -312,10 +312,7 @@ mod tests {
     use crate::testing::*;
 
     fn level(arena_challenge_id: u32, arena_challenge_level: u32) -> ArenaLevel {
-        ArenaLevel {
-            arena_challenge_id,
-            arena_challenge_level,
-        }
+        ArenaLevel { arena_challenge_id, arena_challenge_level }
     }
 
     fn gallery_of(harness: &Harness, level: ArenaLevel) -> Result<u32, Retcode> {
@@ -372,10 +369,8 @@ mod tests {
         let extra = level(1, ARENA_EXTRA_LEVEL);
 
         assert_eq!(gallery_of(&harness, extra), Err(Retcode::FAIL));
-        let [first, second] = ARENA_NORMAL_WATCHERS.map(|id| WatcherId {
-            kind: WatcherKind::Activity,
-            id,
-        });
+        let [first, second] =
+            ARENA_NORMAL_WATCHERS.map(|id| WatcherId { kind: WatcherKind::Activity, id });
         finish(&mut harness.world, harness.player, first);
         assert_eq!(gallery_of(&harness, extra), Err(Retcode::FAIL));
         finish(&mut harness.world, harness.player, second);
@@ -397,11 +392,7 @@ mod tests {
     }
 
     fn arena_key(group_id: GroupId, index: u32) -> ArenaChallengeKey {
-        ArenaChallengeKey {
-            scene_id: SceneId(3),
-            group_id,
-            index,
-        }
+        ArenaChallengeKey { scene_id: SceneId(3), group_id, index }
     }
 
     #[test]

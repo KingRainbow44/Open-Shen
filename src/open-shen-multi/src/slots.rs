@@ -28,11 +28,7 @@ pub type SlotGuard<T> = OwnedMutexGuard<Slot<T>>;
 impl<K: Copy + Eq + Hash + Ord, T> Slots<K, T> {
     /// `service` labels the slot metrics.
     pub fn new(service: MultiService, idle: Duration) -> Self {
-        Self {
-            map: Mutex::new(HashMap::new()),
-            idle,
-            service,
-        }
+        Self { map: Mutex::new(HashMap::new()), idle, service }
     }
 
     /// Locks `key`'s slot, loading it with `load` when empty; a failed load leaves it empty.
@@ -120,10 +116,7 @@ mod tests {
     const IDLE: Duration = Duration::from_secs(600);
 
     fn loaded(value: u32) -> Result<Versioned<u32>, StoreError> {
-        Ok(Versioned {
-            value,
-            version: DataVersion(1),
-        })
+        Ok(Versioned { value, version: DataVersion(1) })
     }
 
     fn counting(

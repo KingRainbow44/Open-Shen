@@ -99,10 +99,7 @@ pub(crate) fn team_entity(world: &World, scene: Entity, uid: Uid) -> Option<Enti
 }
 
 fn refused(name: &'static str, message: &str) -> ScriptError {
-    ScriptError::BadArgument {
-        name,
-        message: message.to_owned(),
-    }
+    ScriptError::BadArgument { name, message: message.to_owned() }
 }
 
 #[cfg(test)]

@@ -42,10 +42,7 @@ pub(crate) enum Depth {
 impl PackDir {
     pub fn open(config: &ResourcesConfig) -> Result<Self, PackError> {
         let root = config.path.clone();
-        let root_error = |source| PackError::Io {
-            path: root.display().to_string(),
-            source,
-        };
+        let root_error = |source| PackError::Io { path: root.display().to_string(), source };
         let source = match fs::metadata(&root) {
             Ok(metadata) if metadata.is_dir() => PackSource::Dir(root.clone()),
             Ok(_) if is_zip(&root) => PackSource::Zip(ZipPack::open(&root)?),
@@ -61,11 +58,7 @@ impl PackDir {
             source: io::Error::new(ErrorKind::InvalidData, error),
         })?;
         let manifest = PackManifest::parse(&text)?;
-        Ok(Self {
-            root,
-            source,
-            manifest,
-        })
+        Ok(Self { root, source, manifest })
     }
 
     /// `resources.path` as configured: the pack directory or the zip file.
@@ -102,11 +95,7 @@ impl PackDir {
             };
             let source = self.read(&join(SCENE_SCRIPTS_DIR, &name))?;
             let path = format!("Scene/{name}");
-            scripts.push(SceneMetaScript {
-                scene,
-                path,
-                source,
-            });
+            scripts.push(SceneMetaScript { scene, path, source });
         }
         Ok(scripts)
     }
@@ -142,10 +131,8 @@ impl PackDir {
 impl PackSource {
     fn read(&self, relative: &str) -> Result<Vec<u8>, PackError> {
         match self {
-            Self::Dir(root) => fs::read(root.join(relative)).map_err(|source| PackError::Io {
-                path: relative.to_owned(),
-                source,
-            }),
+            Self::Dir(root) => fs::read(root.join(relative))
+                .map_err(|source| PackError::Io { path: relative.to_owned(), source }),
             Self::Zip(zip) => zip.read(relative),
         }
     }
@@ -183,10 +170,7 @@ fn list_dir(
     depth: Depth,
     names: &mut Vec<String>,
 ) -> Result<(), PackError> {
-    let io_error = |source| PackError::Io {
-        path: directory.to_owned(),
-        source,
-    };
+    let io_error = |source| PackError::Io { path: directory.to_owned(), source };
     for entry in fs::read_dir(root.join(directory)).map_err(io_error)? {
         let path = entry.map_err(io_error)?.path();
         let name = path.file_name().unwrap_or_default();
@@ -265,10 +249,7 @@ mod tests {
     const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/pack-minimal");
 
     fn fixture() -> PackDir {
-        PackDir::open(&ResourcesConfig {
-            path: PathBuf::from(FIXTURE),
-        })
-        .unwrap()
+        PackDir::open(&ResourcesConfig { path: PathBuf::from(FIXTURE) }).unwrap()
     }
 
     fn dir_pack(temp: &TempPath, files: &[(&str, &[u8])]) -> PackDir {
@@ -277,10 +258,7 @@ mod tests {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, contents).unwrap();
         }
-        PackDir::open(&ResourcesConfig {
-            path: temp.0.clone(),
-        })
-        .unwrap()
+        PackDir::open(&ResourcesConfig { path: temp.0.clone() }).unwrap()
     }
 
     fn zip_pack(temp: &TempPath, files: &[(&str, &[u8])]) -> PackDir {

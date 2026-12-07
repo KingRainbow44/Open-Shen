@@ -122,10 +122,7 @@ async fn fake_sdk(mut service: Service<ListSettingsReq, ListSettingsRsp>, listed
         let settings = listed.lock().unwrap().clone();
         let answered = match settings {
             Some(settings) => {
-                let reply = ListSettingsRsp {
-                    settings,
-                    ..ListSettingsRsp::default()
-                };
+                let reply = ListSettingsRsp { settings, ..ListSettingsRsp::default() };
                 request.reply(&reply).await
             }
             None => request.fail(FailStatus::Unavailable, "sdk down").await,
@@ -169,10 +166,7 @@ async fn fake_node(mut service: Service<ListServersReq, ListServersRsp>, listed:
         let servers = listed.lock().unwrap().clone();
         let answered = match servers {
             Some(servers) => {
-                let reply = ListServersRsp {
-                    servers,
-                    ..ListServersRsp::default()
-                };
+                let reply = ListServersRsp { servers, ..ListServersRsp::default() };
                 request.reply(&reply).await
             }
             None => request.fail(FailStatus::Unavailable, "node down").await,

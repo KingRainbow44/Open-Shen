@@ -158,11 +158,7 @@ pub(crate) fn on_take_watcher_reward_batch(
 
 /// Official `getMergedItemParamVec`: other items as given, then materials summed by ascending id.
 fn merged(data: &ResourcePack, items: &[ItemCount]) -> Vec<ItemParam> {
-    let param = |item_id, count| ItemParam {
-        item_id,
-        count,
-        ..ItemParam::default()
-    };
+    let param = |item_id, count| ItemParam { item_id, count, ..ItemParam::default() };
     let mut params = Vec::new();
     let mut materials: BTreeMap<u32, u32> = BTreeMap::new();
     for line in items {

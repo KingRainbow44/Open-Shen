@@ -90,10 +90,7 @@ async fn listen_and_serve(
     let region_pad = Ec2b::for_region(region.as_str()).derive_pad();
     let socket = UdpSocket::bind(config.listen)
         .await
-        .map_err(|source| GateError::Bind {
-            addr: config.listen,
-            source,
-        })?;
+        .map_err(|source| GateError::Bind { addr: config.listen, source })?;
     let bound = socket.local_addr()?;
     info!(
         "gate listening on {bound}, advertised as {}",
@@ -315,12 +312,7 @@ mod tests {
         let peer = SocketAddr::from(([127, 0, 0, 1], 5000));
         let table = Arc::new(SessionTable::default());
         let handle = table.insert(Conv::new(5).unwrap(), peer, inbox);
-        sender
-            .send(NewSession {
-                handle,
-                inbox: receiver,
-            })
-            .unwrap();
+        sender.send(NewSession { handle, inbox: receiver }).unwrap();
         let stop = CancellationToken::new();
         let (seen_sender, seen) = oneshot::channel();
         let udp = tokio::spawn({
@@ -387,12 +379,7 @@ mod tests {
         let peer = SocketAddr::from(([127, 0, 0, 1], 5000));
         let (inbox, receiver) = mpsc::channel(8);
         let handle = table.insert(Conv::new(5).unwrap(), peer, inbox);
-        sender
-            .send(NewSession {
-                handle,
-                inbox: receiver,
-            })
-            .unwrap();
+        sender.send(NewSession { handle, inbox: receiver }).unwrap();
         let (hook_sender, mut hook_ran) = oneshot::channel();
         let hook = {
             let table = table.clone();

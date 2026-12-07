@@ -531,11 +531,7 @@ mod tests {
             let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
             let ctx = harness.ctx(OWNER);
             let sender = crate::invoke::invoke_ctx(&harness.world, &ctx).unwrap();
-            Self {
-                harness,
-                avatar,
-                sender,
-            }
+            Self { harness, avatar, sender }
         }
 
         fn run(
@@ -969,10 +965,7 @@ mod tests {
     ) -> AppliedModifier {
         let mut meta = Meta::new();
         let mut pack = crate::testing::pack();
-        pack.set_ability(AbilityTables {
-            defaults,
-            ..crate::testing::ability_tables()
-        });
+        pack.set_ability(AbilityTables { defaults, ..crate::testing::ability_tables() });
         meta.harness.world.insert_resource(GameData(Arc::new(pack)));
 
         let scene = meta.sender.scene;

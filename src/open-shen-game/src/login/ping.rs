@@ -26,10 +26,7 @@ pub struct PingChecks {
 
 impl Default for PingChecks {
     fn default() -> Self {
-        Self {
-            enabled: false,
-            timescale_limit: TIMESCALE_LIMIT,
-        }
+        Self { enabled: false, timescale_limit: TIMESCALE_LIMIT }
     }
 }
 
@@ -189,26 +186,15 @@ mod tests {
     }
 
     fn ue_ping(ue_time: f32) -> PingReq {
-        PingReq {
-            seq: 4,
-            ue_time,
-            ..PingReq::default()
-        }
+        PingReq { seq: 4, ue_time, ..PingReq::default() }
     }
 
     fn clock(sent_ms: u64, ue_time: f32) -> PingClock {
-        PingClock {
-            sent_ms: UnixMillis(sent_ms),
-            ue_time,
-        }
+        PingClock { sent_ms: UnixMillis(sent_ms), ue_time }
     }
 
     fn tick_ping(total_tick_time: f64) -> PingReq {
-        PingReq {
-            seq: 4,
-            total_tick_time,
-            ..PingReq::default()
-        }
+        PingReq { seq: 4, total_tick_time, ..PingReq::default() }
     }
 
     #[test]
@@ -222,11 +208,7 @@ mod tests {
             client_seq: ClientSeq(9),
             sent_ms: None,
         };
-        let req = PingReq {
-            seq: 4,
-            client_time: 77,
-            ..PingReq::default()
-        };
+        let req = PingReq { seq: 4, client_time: 77, ..PingReq::default() };
         let rsp = on_ping(&mut world, &ctx, req);
         assert_eq!(
             (rsp.retcode, rsp.seq, rsp.client_time),
@@ -341,10 +323,7 @@ mod tests {
 
     #[test]
     fn a_ping_check_failure_still_answers_the_ping() {
-        let checks = PingChecks {
-            enabled: true,
-            ..PingChecks::default()
-        };
+        let checks = PingChecks { enabled: true, ..PingChecks::default() };
         let (mut world, ctx) = ping_world(checks);
         on_ping(&mut world, &ctx, tick_ping(100.0));
         let rsp = on_ping(&mut world, &ctx, tick_ping(50.0));
@@ -356,10 +335,7 @@ mod tests {
     }
 
     fn stamped(ctx: HandlerCtx, sent_ms: u64) -> HandlerCtx {
-        HandlerCtx {
-            sent_ms: Some(UnixMillis(sent_ms)),
-            ..ctx
-        }
+        HandlerCtx { sent_ms: Some(UnixMillis(sent_ms)), ..ctx }
     }
 
     #[test]
@@ -371,10 +347,7 @@ mod tests {
 
     #[test]
     fn a_ping_without_a_sent_ms_is_timescale_checked_as_sent_at_zero() {
-        let checks = PingChecks {
-            enabled: true,
-            ..PingChecks::default()
-        };
+        let checks = PingChecks { enabled: true, ..PingChecks::default() };
         let (mut world, ctx) = ping_world(checks);
         on_ping(&mut world, &ctx, ue_ping(5.0));
         assert_eq!(world.get::<PingClock>(ctx.player), Some(&clock(0, 5.0)));
@@ -465,10 +438,7 @@ mod tests {
 
     #[test]
     fn a_timescale_failure_still_answers_the_ping() {
-        let checks = PingChecks {
-            enabled: true,
-            ..PingChecks::default()
-        };
+        let checks = PingChecks { enabled: true, ..PingChecks::default() };
         let (mut world, ctx) = ping_world(checks);
         on_ping(&mut world, &stamped(ctx, 10_000), ue_ping(5.0));
 

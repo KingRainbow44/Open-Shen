@@ -349,11 +349,7 @@ mod tests {
     }
 
     fn end(index: u32, success: bool, in_limit_time: i64) -> ChallengeEnd {
-        ChallengeEnd {
-            index,
-            success,
-            in_limit_time,
-        }
+        ChallengeEnd { index, success, in_limit_time }
     }
 
     fn settle(
@@ -522,10 +518,9 @@ mod tests {
 
         let early = select(&mut harness, LATE_CHALLENGE, &[]);
         let unknown = select(&mut harness, 404, &[]);
-        harness.world.insert_resource(WorldOwner {
-            uid: UID,
-            kind: WorldKind::Home,
-        });
+        harness
+            .world
+            .insert_resource(WorldOwner { uid: UID, kind: WorldKind::Home });
         let home = select(&mut harness, CHALLENGE, &PICKS);
         let mut closed = Harness::new();
         let no_effigy = select(&mut closed, CHALLENGE, &PICKS);

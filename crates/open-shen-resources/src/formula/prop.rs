@@ -126,19 +126,13 @@ mod tests {
             level,
             curve_infos: infos
                 .iter()
-                .map(|&(grow_curve, value)| CurveInfo {
-                    grow_curve: grow_curve.to_owned(),
-                    value,
-                })
+                .map(|&(grow_curve, value)| CurveInfo { grow_curve: grow_curve.to_owned(), value })
                 .collect(),
         }
     }
 
     fn grow(prop_type: FightProp, grow_curve: &str) -> PropGrowCurve {
-        PropGrowCurve {
-            prop_type,
-            grow_curve: grow_curve.to_owned(),
-        }
+        PropGrowCurve { prop_type, grow_curve: grow_curve.to_owned() }
     }
 
     /// Kamisato Ayaka's 7.2 rows, cut to the fields the formula reads.
@@ -259,11 +253,7 @@ mod tests {
         let mut tables = hilichurl();
         tables.monsters = Table::from_rows("monsters", vec![dvalin]).unwrap();
 
-        let flat = Some(BaseProps {
-            hp: 200.0,
-            attack: 100.0,
-            defense: 0.0,
-        });
+        let flat = Some(BaseProps { hp: 200.0, attack: 100.0, defense: 0.0 });
         assert_eq!(monster_base_props(&tables, MonsterId(29010103), 90), flat);
         assert_eq!(monster_base_props(&tables, MonsterId(29010103), 10), flat);
     }

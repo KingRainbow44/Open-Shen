@@ -100,11 +100,7 @@ mod tests {
 
     #[test]
     fn an_activity_finds_its_spice_row() {
-        let spice = |id, activity_id| SpiceRow {
-            id,
-            activity_id,
-            spice_id: 141_115,
-        };
+        let spice = |id, activity_id| SpiceRow { id, activity_id, spice_id: 141_115 };
         let tables = SpiceTables {
             spices: Table::from_rows(SPICE_EXCEL, vec![spice(1, 5066), spice(2, 5125)]).unwrap(),
             ..SpiceTables::default()

@@ -83,11 +83,7 @@ pub(crate) fn move_player(
             let Some(uid) = uid(world, player) else {
                 return;
             };
-            let dest = TransferDest::Position {
-                scene_id,
-                pos: placed.pos,
-                rot: placed.rot,
-            };
+            let dest = TransferDest::Position { scene_id, pos: placed.pos, rot: placed.rot };
             let reason = TransferReason::Quest;
             request(world, TransferPlayer { uid, dest, reason });
         }
@@ -96,11 +92,7 @@ pub(crate) fn move_player(
                 debug!("quest {to}: a rewind move is already pending, kept");
                 return;
             }
-            let pending = PendingRewindMove {
-                scene_id,
-                pos: placed.pos,
-                rot: placed.rot,
-            };
+            let pending = PendingRewindMove { scene_id, pos: placed.pos, rot: placed.rot };
             world.entity_mut(player).insert(pending);
         }
     }

@@ -71,10 +71,7 @@ fn add_gadget_play_progress(
     (group_id, config_id, amount): (u32, u32, i32),
 ) -> Result<i64, ScriptError> {
     if amount == 0 {
-        return Err(ScriptError::BadArgument {
-            name: "add_progress",
-            message: "zero".to_owned(),
-        });
+        return Err(ScriptError::BadArgument { name: "add_progress", message: "zero".to_owned() });
     }
 
     let gadget = play_gadget(cx, group_id, config_id)?;
@@ -143,25 +140,16 @@ fn read_play(
 
 fn u32_list(name: &'static str, value: Value) -> Result<Vec<u32>, ScriptError> {
     let Value::Table(table) = value else {
-        return Err(ScriptError::BadArgument {
-            name,
-            message: "not a table".to_owned(),
-        });
+        return Err(ScriptError::BadArgument { name, message: "not a table".to_owned() });
     };
     table
         .sequence_values()
         .collect::<mlua::Result<_>>()
-        .map_err(|error| ScriptError::BadArgument {
-            name,
-            message: error.to_string(),
-        })
+        .map_err(|error| ScriptError::BadArgument { name, message: error.to_string() })
 }
 
 fn refused(error: PlayError) -> ScriptError {
-    ScriptError::BadArgument {
-        name: "config_id",
-        message: error.to_string(),
-    }
+    ScriptError::BadArgument { name: "config_id", message: error.to_string() }
 }
 
 /// Official `onStageChange`: the controller's `OnPlayStageChange(context, old, cur, final)`.

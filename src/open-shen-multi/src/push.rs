@@ -150,10 +150,7 @@ mod tests {
                     .filter(|player| request.message.uids.contains(&player.uid))
                     .cloned()
                     .collect();
-                let reply = LocatePlayersRsp {
-                    players,
-                    ..LocatePlayersRsp::default()
-                };
+                let reply = LocatePlayersRsp { players, ..LocatePlayersRsp::default() };
                 request.reply(&reply).await.unwrap();
             }
         });
@@ -166,11 +163,7 @@ mod tests {
     }
 
     fn notify(uid: u32) -> OfflineOpNotify {
-        OfflineOpNotify {
-            uid,
-            seq: 9,
-            ..OfflineOpNotify::default()
-        }
+        OfflineOpNotify { uid, seq: 9, ..OfflineOpNotify::default() }
     }
 
     #[tokio::test(start_paused = true)]

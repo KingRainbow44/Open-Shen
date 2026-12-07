@@ -65,10 +65,7 @@ const ORIGINAL_RESIN: ItemId = ItemId(106);
 
 const TAKE_REASON: ActionReasonType = ActionReasonType::MP_PLAY_TAKE_REWARD;
 
-const DIE: VisionContext = VisionContext {
-    kind: VisionType::DIE,
-    param: 0,
-};
+const DIE: VisionContext = VisionContext { kind: VisionType::DIE, param: 0 };
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(jump_by_intent);
@@ -392,10 +389,7 @@ fn battle_scored(
     let title = |(uid, watcher_id)| {
         let row = rows.iter().find(|row| row.id == watcher_id).copied();
         let trigger = row.map_or(TitleTrigger::Other, title_trigger);
-        let title = BattleTitle {
-            watcher_id,
-            trigger,
-        };
+        let title = BattleTitle { watcher_id, trigger };
         (uid, title)
     };
     titles.into_iter().map(title).collect()
@@ -560,10 +554,7 @@ pub(super) fn create_reward_gadget(
     if let Some(stale) = stale.flatten() {
         leave_dead_as(world, stale, DIE);
     }
-    let reward = MpPlayRewardPoint {
-        mp_play_id: play_id,
-        info,
-    };
+    let reward = MpPlayRewardPoint { mp_play_id: play_id, info };
     let gadget = spawn_reward_gadget(world, scene, GadgetId(gadget_id), at, reward)?;
     with_record(world, player, play_id, |record| {
         record.battle.reward_gadget = Some(gadget);
@@ -628,10 +619,8 @@ pub(super) fn take_reward(
         .and_then(|level| row.reward_for(level))
         .map(|reward| reward.drop_id);
     let reason = ActionReason::limited(TAKE_REASON, drop_limit_type(record.play_type));
-    let resin = (row.resin_cost != 0).then_some(ItemCount {
-        item: ORIGINAL_RESIN,
-        count: row.resin_cost,
-    });
+    let resin =
+        (row.resin_cost != 0).then_some(ItemCount { item: ORIGINAL_RESIN, count: row.resin_cost });
     let token = resin.map(|cost| check_cost(world, player, &Cost(vec![cost]), TAKE_REASON));
     let resin_short = token.as_ref().is_some_and(Result::is_err);
     record
@@ -708,10 +697,7 @@ fn raise_on_notify_groups(world: &mut World, row: &MpPlayGroupRow, kind: EventTy
         warn!("mp play {play_id}: no main world scene for {kind:?}");
         return;
     };
-    let evt = ScriptEvent {
-        param1: play_id.into(),
-        ..ScriptEvent::default()
-    };
+    let evt = ScriptEvent { param1: play_id.into(), ..ScriptEvent::default() };
 
     for group_id in row.notify_groups() {
         if let Some(group) = find_or_load_group(world, scene, group_id) {
@@ -751,11 +737,7 @@ fn point(world: &mut World, group: GroupId, config: ConfigId) -> Option<(Vec3, V
 }
 
 fn jump_to(world: &mut World, uid: Uid, player: Entity, pos: Vec3, rot: Vec3) {
-    let dest = TransferDest::Pos {
-        scene_id: MAIN_WORLD_SCENE,
-        pos,
-        rot: Some(rot),
-    };
+    let dest = TransferDest::Pos { scene_id: MAIN_WORLD_SCENE, pos, rot: Some(rot) };
     if let Err(retcode) = begin_transfer(world, player, dest, TransferReason::MpPlay) {
         warn!("{uid} not jumped to the mp play's born point: {retcode:?}");
     }
@@ -944,10 +926,7 @@ mod tests {
             remain_uid_list: vec![HOST.0],
             ..MpPlayRewardInfo::default()
         };
-        let reward = MpPlayRewardPoint {
-            mp_play_id: 1,
-            info: info.clone(),
-        };
+        let reward = MpPlayRewardPoint { mp_play_id: 1, info: info.clone() };
         testing::sent(&mut world);
 
         let at = (Vec3::default(), Vec3::default());

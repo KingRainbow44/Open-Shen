@@ -95,10 +95,7 @@ fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), R
     let cooldown_end = pace.record(now);
     world.entity_mut(ctx.player).insert(WorldChatPace(pace));
     if let Some(over_time) = cooldown_end {
-        let notify = PlayerChatCDNotify {
-            over_time,
-            ..PlayerChatCDNotify::default()
-        };
+        let notify = PlayerChatCDNotify { over_time, ..PlayerChatCDNotify::default() };
         send(world, Recipient::Player(ctx.uid), notify);
     }
 
@@ -160,10 +157,7 @@ mod tests {
     }
 
     fn request(content: Option<Content>, channel_id: u32) -> PlayerChatReq {
-        let chat_info = ChatInfo {
-            content,
-            ..ChatInfo::default()
-        };
+        let chat_info = ChatInfo { content, ..ChatInfo::default() };
         PlayerChatReq {
             chat_info: Some(chat_info),
             channel_id,
@@ -286,10 +280,7 @@ mod tests {
     #[test]
     fn a_home_world_counts_as_multiplayer_whatever_its_mode() {
         let mut world = host_and_guest(WorldMode::Single);
-        world.insert_resource(WorldOwner {
-            uid: HOST,
-            kind: WorldKind::Home,
-        });
+        world.insert_resource(WorldOwner { uid: HOST, kind: WorldKind::Home });
 
         let (retcode, sent) = chat_as(&mut world, HOST, text("hi"));
 
@@ -387,10 +378,7 @@ mod tests {
 
         assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
         let sent = testing::sent(&mut world);
-        let cooldown = PlayerChatCDNotify {
-            over_time: 1068,
-            ..PlayerChatCDNotify::default()
-        };
+        let cooldown = PlayerChatCDNotify { over_time: 1068, ..PlayerChatCDNotify::default() };
         assert_eq!(sent.len(), 2);
         assert_eq!(sent[1], (Recipient::Player(GUEST), cooldown.into()));
 

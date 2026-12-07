@@ -972,9 +972,7 @@ impl MySqlStore {
             if let Some(stored) = stored {
                 let stored = Columns::new(&stored, statements.table, &label).u32("data_version")?;
                 if DataVersion(stored) > version {
-                    return Ok(SaveOutcome::Stale {
-                        stored: DataVersion(stored),
-                    });
+                    return Ok(SaveOutcome::Stale { stored: DataVersion(stored) });
                 }
             }
         }

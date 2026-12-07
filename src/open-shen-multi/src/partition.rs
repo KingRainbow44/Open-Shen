@@ -91,10 +91,7 @@ mod tests {
         assert!(
             matches!(
                 checked,
-                Err(MultiError::PartitionCountMismatch {
-                    region: 3,
-                    configured: 2
-                })
+                Err(MultiError::PartitionCountMismatch { region: 3, configured: 2 })
             ),
             "{checked:?}"
         );

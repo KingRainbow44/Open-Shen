@@ -151,11 +151,7 @@ impl Event for PlayerLeftWorld {}
 
 /// The co-op handlers; after world-scene and player-core, before the seam.
 pub fn plugin() -> Plugin {
-    Plugin {
-        name: "game-coop",
-        api: PLUGIN_API,
-        build,
-    }
+    Plugin { name: "game-coop", api: PLUGIN_API, build }
 }
 
 fn build(r: &mut Registrar) {

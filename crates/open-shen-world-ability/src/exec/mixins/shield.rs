@@ -234,12 +234,7 @@ mod tests {
     const BASE: [(FightProp, f32); 1] = [(FightProp::BaseHp, 1000.0)];
 
     fn site(mixin: u8) -> LocalId {
-        LocalId::ModifierMixin {
-            modifier: 0,
-            mixin,
-            config: 0,
-            action: 0,
-        }
+        LocalId::ModifierMixin { modifier: 0, mixin, config: 0, action: 0 }
     }
 
     fn elite(ratio: f32, hp: f32, infinite: bool) -> open_shen_resources::Site {
@@ -266,13 +261,7 @@ mod tests {
         let states = stage.harness.world.get::<MixinStates>(monster).unwrap();
         let (slot, kind, state) = states.iter().next().unwrap();
         assert_eq!(kind, MixinKind::EliteShield);
-        assert_eq!(
-            state,
-            MixinState::Shield {
-                cur: 600.0,
-                max: 600.0
-            }
-        );
+        assert_eq!(state, MixinState::Shield { cur: 600.0, max: 600.0 });
         let infos = recover_infos(&stage.harness.world, monster);
         assert_eq!(infos[0].data_list, [10000]);
         assert_eq!(infos[0].local_id, slot.local_id as u32);
@@ -353,11 +342,7 @@ mod tests {
         kinds: &[MixinKind],
     ) -> InstancedAbilityId {
         let sites = kinds.iter().zip(0..).map(|(kind, index)| {
-            let local = LocalId::AbilityMixin {
-                mixin: index,
-                config: 0,
-                action: 0,
-            };
+            let local = LocalId::AbilityMixin { mixin: index, config: 0, action: 0 };
             (local, mixin(*kind, MixinParams::None))
         });
         let config = ConfigAbility {

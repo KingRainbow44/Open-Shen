@@ -118,10 +118,7 @@ pub fn update_share_cd(
     charges.retain(|charge| {
         cool_down_ms(row, charge.index).is_ok_and(|cd| charge.start_ms + cd > since)
     });
-    charges.push(ShareCharge {
-        index,
-        start_ms: now,
-    });
+    charges.push(ShareCharge { index, start_ms: now });
     let excess = charges.len().saturating_sub(max_charges(row));
     charges.drain(..excess);
 
@@ -269,10 +266,7 @@ mod tests {
 
         update(&mut scene, ONE, 0).unwrap();
 
-        let last = ShareCharge {
-            index: 0,
-            start_ms: 11_000,
-        };
+        let last = ShareCharge { index: 0, start_ms: 11_000 };
         assert_eq!(charges(&scene, ONE), [last]);
         pass(&mut scene, 20_999);
         assert_eq!(check(&scene, ONE), Err(ShareCdError::Cooling(ONE.0)));
@@ -304,10 +298,7 @@ mod tests {
         );
         assert_eq!(
             update(&mut scene, ONE, 2),
-            Err(ShareCdError::BadIndex {
-                id: ONE.0,
-                index: 2
-            })
+            Err(ShareCdError::BadIndex { id: ONE.0, index: 2 })
         );
         assert!(charges(&scene, ONE).is_empty());
     }

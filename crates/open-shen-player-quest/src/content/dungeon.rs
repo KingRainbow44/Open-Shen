@@ -99,10 +99,7 @@ pub(super) fn finish_tower_level(
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::FinishTowerLevel {
-        floor_index,
-        level_index,
-    }) = *event
+    let ContentEvent::World(QuestTrigger::FinishTowerLevel { floor_index, level_index }) = *event
     else {
         return None;
     };
@@ -179,10 +176,7 @@ mod tests {
         let mut harness = Harness::new();
         let player = harness.player;
         let entered = QuestTrigger::EnterDungeon { dungeon_id: TEMPLE };
-        let elsewhere = QuestTrigger::EnterScene {
-            scene_id: SceneId(3),
-            kind: Entered::MyWorld,
-        };
+        let elsewhere = QuestTrigger::EnterScene { scene_id: SceneId(3), kind: Entered::MyWorld };
         let finished = QuestTrigger::FinishDungeon { dungeon_id: TEMPLE };
         let mut after = |trigger| {
             crate::trigger(&mut harness.world, player, trigger);
@@ -213,9 +207,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.handlers(TestHandlers::Refuse);
         accept_by_gm(&mut harness, DUNGEON_QUEST);
-        harness.push(QuestOp::Finish {
-            quest: DUNGEON_QUEST,
-        });
+        harness.push(QuestOp::Finish { quest: DUNGEON_QUEST });
         harness.handlers(TestHandlers::Accept);
         settled(&mut harness, TEMPLE, DungeonSettle::Finished);
 
@@ -247,11 +239,7 @@ mod tests {
         let enter = content(QuestContentType::EnterDungeon, &[1001, 20]);
         let finish = content(QuestContentType::FinishDungeon, &[1001, 0]);
         let fail = content(QuestContentType::FailDungeon, &[1001, 0]);
-        let entered = |id| {
-            world(QuestTrigger::EnterDungeon {
-                dungeon_id: DungeonId(id),
-            })
-        };
+        let entered = |id| world(QuestTrigger::EnterDungeon { dungeon_id: DungeonId(id) });
         let finished = world(QuestTrigger::FinishDungeon { dungeon_id: TEMPLE });
         let failed = world(QuestTrigger::FailDungeon { dungeon_id: TEMPLE });
 
@@ -275,9 +263,7 @@ mod tests {
         let daily_naming_another = content(QuestContentType::FinishDailyDungeon, &[1001, 0]);
         let weekly = content(QuestContentType::FinishWeeklyDungeon, &[0, 0]);
         let finished = |dungeon_id| world(QuestTrigger::FinishDungeon { dungeon_id });
-        let failed = world(QuestTrigger::FailDungeon {
-            dungeon_id: DAILY_DUNGEON,
-        });
+        let failed = world(QuestTrigger::FailDungeon { dungeon_id: DAILY_DUNGEON });
 
         let cx = cx(&harness);
         let daily_step = |content, event| finish_daily_dungeon(&cx, content, &event);
@@ -316,11 +302,7 @@ mod tests {
     fn dungeon_open_statue_counts_the_claim_of_its_own_dungeon() {
         let harness = Harness::new();
         let statue = content(QuestContentType::DungeonOpenStatue, &[1001, 0]);
-        let claimed = |id| {
-            world(QuestTrigger::DungeonOpenStatue {
-                dungeon_id: DungeonId(id),
-            })
-        };
+        let claimed = |id| world(QuestTrigger::DungeonOpenStatue { dungeon_id: DungeonId(id) });
         let finished = world(QuestTrigger::FinishDungeon { dungeon_id: TEMPLE });
 
         let cx = cx(&harness);
@@ -336,10 +318,7 @@ mod tests {
         let floor_4_level_3 = content(QuestContentType::FinishTowerLevel, &[4, 3]);
         let floor_only = content(QuestContentType::FinishTowerLevel, &[4]);
         let passed = |floor_index, level_index| {
-            world(QuestTrigger::FinishTowerLevel {
-                floor_index,
-                level_index,
-            })
+            world(QuestTrigger::FinishTowerLevel { floor_index, level_index })
         };
 
         let cx = cx(&harness);

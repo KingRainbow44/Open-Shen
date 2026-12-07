@@ -56,11 +56,7 @@ pub(crate) fn group_var_writers(
             _ => continue,
         };
         let path = path.to_owned();
-        return Err(PackError::Invalid {
-            path,
-            row,
-            message: message.to_owned(),
-        });
+        return Err(PackError::Invalid { path, row, message: message.to_owned() });
     }
 
     Ok(MultiTable::from_rows(path, rows))

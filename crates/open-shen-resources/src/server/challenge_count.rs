@@ -59,11 +59,7 @@ pub(crate) fn challenge_counts(
             continue;
         };
         let path = path.to_owned();
-        return Err(PackError::Invalid {
-            path,
-            row,
-            message: message.to_owned(),
-        });
+        return Err(PackError::Invalid { path, row, message: message.to_owned() });
     }
 
     Table::from_rows(path, rows)

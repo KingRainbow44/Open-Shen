@@ -79,10 +79,7 @@ impl QuickHitLimits {
             return None;
         }
 
-        Some(Self {
-            capacity: capacity as usize,
-            drops_per_tree,
-        })
+        Some(Self { capacity: capacity as usize, drops_per_tree })
     }
 }
 
@@ -152,12 +149,7 @@ fn slot(trees: &mut HitTrees, capacity: usize, tree_type: u32, pos: Vec3) -> Opt
         return (trees.trees[index].tree_type == tree_type).then_some(index);
     }
 
-    let fresh = HitTree {
-        pos,
-        tree_type,
-        last_hit: UnixMillis(0),
-        drops: 0,
-    };
+    let fresh = HitTree { pos, tree_type, last_hit: UnixMillis(0), drops: 0 };
     if trees.trees.len() < capacity {
         trees.trees.push(fresh);
         return Some(trees.trees.len() - 1);
@@ -278,10 +270,7 @@ mod tests {
         assert_eq!(spots, [(1.0, BIRCH, 2), (3.0, MAPLE, 1)]);
     }
 
-    const QUICK: QuickHitLimits = QuickHitLimits {
-        capacity: 2,
-        drops_per_tree: 3,
-    };
+    const QUICK: QuickHitLimits = QuickHitLimits { capacity: 2, drops_per_tree: 3 };
 
     #[test]
     fn a_quick_hit_owes_each_new_tree_its_full_drops_past_the_cooldown() {

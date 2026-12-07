@@ -10,11 +10,7 @@ use open_shen_ecs::prelude::*;
 /// Official `PlayerUgcComp` is the 63rd component built, rank 6300 in 031; a test pins it.
 const RANK_UGC: LoginRank = LoginRank(6300);
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-ugc",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-ugc", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);

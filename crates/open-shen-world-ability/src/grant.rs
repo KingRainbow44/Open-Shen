@@ -36,11 +36,7 @@ impl Wanted {
         } else {
             key_hash(override_name)
         };
-        Self {
-            name: AbilityHash::of(name),
-            override_name,
-            origin,
-        }
+        Self { name: AbilityHash::of(name), override_name, origin }
     }
 }
 
@@ -462,10 +458,7 @@ fn talent_effects(data: &ResourcePack, granted: &GrantedTalents) -> TalentEffect
                     change.delta += param_delta.resolve(&talent.params);
                     change.ratio += param_ratio.resolve(&talent.params);
                 }
-                TalentMixin::UnlockTalentParam {
-                    ability_name,
-                    talent_param,
-                } => {
+                TalentMixin::UnlockTalentParam { ability_name, talent_param } => {
                     let param = (AbilityHash::of(ability_name), key_hash(talent_param));
                     effects.params.0.insert(param);
                 }
@@ -942,10 +935,7 @@ mod tests {
             authority: AuthorityRule::Owner(OWNER),
             id: SpawnId::Allocate,
         };
-        let vision = VisionContext {
-            kind: VisionType::MEET,
-            param: 0,
-        };
+        let vision = VisionContext { kind: VisionType::MEET, param: 0 };
         spawn_entities(&mut harness.world, vec![(Some(avatar), spec)], vision).unwrap();
 
         assert!(harness.world.get::<FeatureTags>(avatar).is_some());
@@ -1231,10 +1221,7 @@ mod tests {
     }
 
     fn move_to(harness: &mut Harness, avatar: Entity, scene: Entity) {
-        let vision = VisionContext {
-            kind: VisionType::MEET,
-            param: 0,
-        };
+        let vision = VisionContext { kind: VisionType::MEET, param: 0 };
         despawn_entities(&mut harness.world, &[avatar], vision);
         let spec = SpawnSpec {
             scene,
@@ -1574,10 +1561,7 @@ mod tests {
         harness.world.get_mut::<Abilities>(current).unwrap().init = InitState::Finished;
         let joiner = harness.avatar(OWNER);
         let player = harness.player(OWNER);
-        let team = ActiveTeam {
-            avatars: vec![current, joiner],
-            current,
-        };
+        let team = ActiveTeam { avatars: vec![current, joiner], current };
         harness.world.entity_mut(player).insert(team);
         let mut hooks = harness.world.resource_mut::<InfoHooks>();
         hooks.team_changed.push(grant_to_field);

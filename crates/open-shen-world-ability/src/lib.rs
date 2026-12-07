@@ -77,11 +77,7 @@ pub use values::{
     set_server_global_value,
 };
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "world-ability",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "world-ability", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_combat::PLUGIN);

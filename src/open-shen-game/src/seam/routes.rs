@@ -164,9 +164,7 @@ mod tests {
         let paused = PlayerEvent {
             uid: UID,
             player: parts.world.spawn_empty().id(),
-            kind: PlayerEventKind::PauseChanged {
-                state: ClockState::Paused,
-            },
+            kind: PlayerEventKind::PauseChanged { state: ClockState::Paused },
         };
         emit(&mut parts.world, paused);
         let limits = SettleLimits::default();

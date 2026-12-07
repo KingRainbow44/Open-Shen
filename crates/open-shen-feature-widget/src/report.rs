@@ -281,10 +281,7 @@ fn invalid_to_client(
     world: &World,
     cleared: &BTreeMap<ItemId, DetectorHint>,
 ) -> Vec<OneoffGatherPointDetectorData> {
-    let invalid = |data| OneoffGatherPointDetectorData {
-        is_hint_valid: false,
-        ..data
-    };
+    let invalid = |data| OneoffGatherPointDetectorData { is_hint_valid: false, ..data };
 
     detectors_to_client(world, cleared)
         .into_iter()
@@ -346,10 +343,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.give(COLLECTOR, 1);
         harness.slot(COLLECTOR);
-        let req = WidgetReportReq {
-            is_client_collect: true,
-            ..report_req(COLLECTOR)
-        };
+        let req = WidgetReportReq { is_client_collect: true, ..report_req(COLLECTOR) };
 
         let reported = report(&mut harness.world, harness.player, &req);
 
@@ -365,10 +359,7 @@ mod tests {
     #[test]
     fn a_collect_report_needs_the_collector_slotted_then_owned() {
         let mut harness = Harness::new();
-        let collect = WidgetReportReq {
-            is_client_collect: true,
-            ..report_req(COLLECTOR)
-        };
+        let collect = WidgetReportReq { is_client_collect: true, ..report_req(COLLECTOR) };
 
         let unslotted = report(&mut harness.world, harness.player, &collect);
         harness.slot(COLLECTOR);
@@ -397,10 +388,7 @@ mod tests {
         apply_use(&mut harness.world, harness.player, plan);
         let (world, player) = (&mut harness.world, harness.player);
         on_gather_hint(world, player, DETECTOR, Some(hint(9, 1)));
-        let clear = WidgetReportReq {
-            is_clear_hint: true,
-            ..report_req(DETECTOR)
-        };
+        let clear = WidgetReportReq { is_clear_hint: true, ..report_req(DETECTOR) };
 
         let cleared = report(&mut harness.world, harness.player, &clear);
 
@@ -430,10 +418,7 @@ mod tests {
     fn clearing_a_missing_hint_is_refused() {
         let mut harness = Harness::new();
         harness.give(DETECTOR, 1);
-        let clear = WidgetReportReq {
-            is_clear_hint: true,
-            ..report_req(DETECTOR)
-        };
+        let clear = WidgetReportReq { is_clear_hint: true, ..report_req(DETECTOR) };
         let clear_sky = WidgetReportReq {
             is_clear_sky_crystal_hint: true,
             ..report_req(LIGHT_STONE)
@@ -603,10 +588,7 @@ mod tests {
         let (world, player) = (&mut harness.world, harness.player);
         on_gather_hint(world, player, DETECTOR, Some(hint(9, 1)));
         harness.sent();
-        let clear = WidgetReportReq {
-            is_clear_hint: true,
-            ..report_req(DETECTOR)
-        };
+        let clear = WidgetReportReq { is_clear_hint: true, ..report_req(DETECTOR) };
 
         let cleared = report(&mut harness.world, harness.player, &clear);
 

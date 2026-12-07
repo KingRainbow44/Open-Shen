@@ -115,10 +115,7 @@ pub fn level_up(
     level: HomeLevel,
     add: u64,
 ) -> HomeLevel {
-    let mut next = HomeLevel {
-        level: level.level,
-        exp: level.exp + add,
-    };
+    let mut next = HomeLevel { level: level.level, exp: level.exp + add };
     while next.level < max_level {
         let Some(row) = levels.get(next.level) else {
             break;
@@ -159,10 +156,7 @@ pub fn set_level_by_gm(world: &mut World, level: u32) -> Option<LevelChange> {
     let data = world.resource::<GameData>().0.clone();
     data.home().levels.get(level)?;
     let before = world.get::<HomeLevel>(root).copied().unwrap_or_default();
-    let change = LevelChange {
-        before,
-        after: HomeLevel { level, ..before },
-    };
+    let change = LevelChange { before, after: HomeLevel { level, ..before } };
 
     apply_level(world, root, change);
     Some(change)
@@ -178,11 +172,7 @@ fn apply_level(world: &mut World, root: Entity, change: LevelChange) {
     let owner = owner_of_root(world);
     emit(
         world,
-        HomeLevelChanged {
-            owner,
-            level: after.level,
-            exp: after.exp,
-        },
+        HomeLevelChanged { owner, level: after.level, exp: after.exp },
     );
 }
 
@@ -240,22 +230,13 @@ fn on_level_change(world: &mut World, root: Entity, change: LevelChange) {
         module.unlock_blocks(outdoor);
         let after = module_comfort(tables, module, change.after.level).total;
         if after != before {
-            moved.push(ModuleComfort {
-                module_id: module.module_id,
-                comfort: after,
-            });
+            moved.push(ModuleComfort { module_id: module.module_id, comfort: after });
         }
     }
 
     if !moved.is_empty() {
         let owner = owner_of_root(world);
-        emit(
-            world,
-            HomeComfortChanged {
-                owner,
-                modules: moved,
-            },
-        );
+        emit(world, HomeComfortChanged { owner, modules: moved });
     }
     respawn_live(world);
 }
@@ -406,10 +387,7 @@ mod tests {
         add_home_exp(&mut world, 300, HomeExpReason::Gm);
 
         let changed = drain_events::<HomeComfortChanged>(&mut world);
-        let comfort = ModuleComfort {
-            module_id: 1,
-            comfort: 1_000 + 10 + 20 + 50 + 60,
-        };
+        let comfort = ModuleComfort { module_id: 1, comfort: 1_000 + 10 + 20 + 50 + 60 };
         assert_eq!(changed[0].modules, [comfort]);
     }
 

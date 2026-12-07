@@ -84,9 +84,7 @@ impl ScriptCache {
         match self.scripts.get(path) {
             Some(Ok(script)) => Ok(script.clone()),
             Some(Err(failure)) => Err(failure.error(path)),
-            None => Err(LuaError::NotFound {
-                path: path.to_owned(),
-            }),
+            None => Err(LuaError::NotFound { path: path.to_owned() }),
         }
     }
 
@@ -103,10 +101,7 @@ impl ScriptCache {
     }
 
     pub fn set_group(&self, path: &str, group: Arc<GroupScript>) {
-        let entry = GroupEntry {
-            group,
-            last_used: Instant::now(),
-        };
+        let entry = GroupEntry { group, last_used: Instant::now() };
         let mut groups = self.groups.lock().unwrap_or_else(PoisonError::into_inner);
         groups.insert(path.to_owned(), entry);
     }
@@ -153,14 +148,8 @@ impl CompileFailure {
     fn error(&self, path: &str) -> LuaError {
         let path = path.to_owned();
         match self {
-            Self::Syntax(message) => LuaError::Syntax {
-                path,
-                message: message.clone(),
-            },
-            Self::Require(message) => LuaError::Runtime {
-                path,
-                message: message.clone(),
-            },
+            Self::Syntax(message) => LuaError::Syntax { path, message: message.clone() },
+            Self::Require(message) => LuaError::Runtime { path, message: message.clone() },
         }
     }
 }

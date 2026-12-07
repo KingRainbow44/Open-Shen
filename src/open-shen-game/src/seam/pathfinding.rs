@@ -89,10 +89,7 @@ fn to_the_moon_add_obstacle(
 
 /// A straight line to the first destination; official walks the scene nav mesh, which we lack.
 fn straight_query_path(req: QueryPathReq) -> QueryPathRsp {
-    let mut rsp = QueryPathRsp {
-        query_id: req.query_id,
-        ..QueryPathRsp::default()
-    };
+    let mut rsp = QueryPathRsp { query_id: req.query_id, ..QueryPathRsp::default() };
 
     let destinations_accepted = match req.query_type {
         query_path_req::OptionType::NORMAL => req.destination_pos.len() == 1,
@@ -162,12 +159,7 @@ mod tests {
     use super::*;
 
     fn at(x: f32, y: f32, z: f32) -> Vector {
-        Vector {
-            x,
-            y,
-            z,
-            ..Vector::default()
-        }
+        Vector { x, y, z, ..Vector::default() }
     }
 
     #[test]

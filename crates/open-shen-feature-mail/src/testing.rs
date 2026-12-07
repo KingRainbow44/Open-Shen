@@ -53,10 +53,7 @@ fn test_pack() -> ResourcePack {
         stack_limit: 10,
         ..MaterialRow::default()
     };
-    let ore_key = ItemLimitKey {
-        item_type: ItemType::Material,
-        index: ORE.0,
-    };
+    let ore_key = ItemLimitKey { item_type: ItemType::Material, index: ORE.0 };
     let capped = OutputLimit {
         caps: [(ore_key, 1)].into(),
         forbiddable: [ore_key].into(),

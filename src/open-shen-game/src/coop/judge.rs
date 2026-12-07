@@ -189,10 +189,7 @@ fn dungeon_refusal(dungeon: &DungeonScene) -> Option<MpRefusal> {
         }
         _ => return None,
     };
-    Some(MpRefusal {
-        retcode,
-        params: vec![dungeon.def.id.0],
-    })
+    Some(MpRefusal { retcode, params: vec![dungeon.def.id.0] })
 }
 
 /// The host's side of an apply, the applicant's blacklist and world level read off its card.
@@ -420,12 +417,7 @@ mod tests {
         into_dungeon(&mut world, host, DungeonKind::Fight);
         assert_eq!(mp_mode_available(&world, host), Ok(()));
 
-        let refused = |retcode| {
-            Err(MpRefusal {
-                retcode,
-                params: vec![1],
-            })
-        };
+        let refused = |retcode| Err(MpRefusal { retcode, params: vec![1] });
         let plot = Retcode::MP_ENTER_MAIN_PLAYER_IN_PLOT;
         let banned = Retcode::MP_PLAYER_IN_DUNGEON;
         let cases = [
@@ -540,10 +532,7 @@ mod tests {
     #[test]
     fn a_second_apply_in_flight_is_refused() {
         let (_, mut world, host) = host_world();
-        let applying = Applying {
-            host: GUEST,
-            since: NOW,
-        };
+        let applying = Applying { host: GUEST, since: NOW };
         world.entity_mut(host).insert(applying);
         assert_eq!(apply(&world, host, GUEST), Err(Retcode::MP_OTHER_ENTERING));
         let ignored = guest_can_still_join(&world, host, GUEST);
@@ -630,10 +619,9 @@ mod tests {
     fn a_host_in_a_match_refuses_with_host_in_match_before_the_full_world_and_its_setting() {
         let (registry, mut world, host) = host_world();
         set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
-        world.entity_mut(host).insert(MatchState::Starting {
-            target: MatchTarget::MpPlay(1),
-            params: Vec::new(),
-        });
+        world
+            .entity_mut(host)
+            .insert(MatchState::Starting { target: MatchTarget::MpPlay(1), params: Vec::new() });
         assert_eq!(
             host_judges(&world, HOST, GUEST, &card(&[]), NOW),
             Judgement::Refuse(Reason::HOST_IN_MATCH)
@@ -658,14 +646,8 @@ mod tests {
         let (_, mut world, host) = host_world();
         set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
         set_prop(&mut world, host, PlayerProp::WorldLevel, 5);
-        let lower = OnlinePlayerInfo {
-            world_level: 4,
-            ..OnlinePlayerInfo::default()
-        };
-        let level = OnlinePlayerInfo {
-            world_level: 5,
-            ..OnlinePlayerInfo::default()
-        };
+        let lower = OnlinePlayerInfo { world_level: 4, ..OnlinePlayerInfo::default() };
+        let level = OnlinePlayerInfo { world_level: 5, ..OnlinePlayerInfo::default() };
         let world_level_lower = Judgement::Refuse(Reason::WORLD_LEVEL_LOWER_THAN_HOST);
         assert_eq!(
             host_judges(&world, HOST, GUEST, &lower, NOW),
@@ -676,10 +658,9 @@ mod tests {
             Judgement::Accept
         );
 
-        world.entity_mut(host).insert(MatchState::Starting {
-            target: MatchTarget::MpPlay(1),
-            params: Vec::new(),
-        });
+        world
+            .entity_mut(host)
+            .insert(MatchState::Starting { target: MatchTarget::MpPlay(1), params: Vec::new() });
         assert_eq!(
             host_judges(&world, HOST, GUEST, &lower, NOW),
             world_level_lower

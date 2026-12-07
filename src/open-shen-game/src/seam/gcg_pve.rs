@@ -15,15 +15,8 @@ use open_shen_resources::NewActivityType;
 pub(super) fn register(r: &mut Registrar) {
     r.on_notify(start_pve);
     r.init_world(|world, _| {
-        world.insert_resource(GcgPveReads {
-            level_data,
-            infinite_bests,
-            puzzles_won,
-        });
-        world.insert_resource(GcgPveHooks {
-            best_kept: gcg_pve::best_kept,
-            opening_schedule,
-        });
+        world.insert_resource(GcgPveReads { level_data, infinite_bests, puzzles_won });
+        world.insert_resource(GcgPveHooks { best_kept: gcg_pve::best_kept, opening_schedule });
     });
 }
 

@@ -26,11 +26,7 @@ pub use codex::record::record;
 pub use codex::types::{CodexInput, CodexType};
 pub use save::{ACHIEVEMENTS, CODEX};
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-achievement",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-achievement", api: 1, build };
 
 /// The game's burst ranks; a test pins them to its table.
 const RANK_ACHIEVEMENT: LoginRank = LoginRank(3400);

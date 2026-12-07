@@ -533,10 +533,7 @@ mod tests {
     }
 
     fn left(scene_id: SceneId) -> LeftScene {
-        LeftScene {
-            uid: OWNER,
-            scene_id,
-        }
+        LeftScene { uid: OWNER, scene_id }
     }
 
     #[test]
@@ -598,11 +595,9 @@ mod tests {
     fn place(module: &mut ModuleState, scene: SceneId, avatar_id: AvatarId, costume_id: u32) {
         let arrangement = module.scenes.get_mut(&scene).unwrap();
         let block = arrangement.blocks.values_mut().next().unwrap();
-        block.npcs.push(PlacedNpc {
-            avatar_id,
-            costume_id,
-            ..PlacedNpc::default()
-        });
+        block
+            .npcs
+            .push(PlacedNpc { avatar_id, costume_id, ..PlacedNpc::default() });
     }
 
     fn costumes(module: &ModuleState) -> Vec<(AvatarId, u32)> {

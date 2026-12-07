@@ -271,10 +271,7 @@ fn item_limits_from_bin(bins: BTreeMap<u32, ItemLimitRecordBin>) -> ItemLimitRec
                 );
                 continue;
             };
-            let key = ItemLimitKey {
-                item_type,
-                index: count.index_value,
-            };
+            let key = ItemLimitKey { item_type, index: count.index_value };
             counts.insert(key, count.count);
         }
         let record = ItemLimitRecord {
@@ -301,10 +298,7 @@ fn guarantees_to_bin(guarantees: &MainPropGuarantees) -> BTreeMap<u32, Guarantee
                 (main_prop, bin)
             })
             .collect();
-        let bin = GuaranteeDepotBin {
-            main_props,
-            ..Default::default()
-        };
+        let bin = GuaranteeDepotBin { main_props, ..Default::default() };
         depots.insert(depot, bin);
     }
     depots
@@ -447,10 +441,7 @@ fn stacks_from_bin(bins: Vec<StackBin>, seen: &mut BTreeSet<Guid>) -> ItemStacks
             error!("stack guid {guid} is saved twice; keeping the first");
             continue;
         }
-        let stack = Stack {
-            guid,
-            count: bin.count,
-        };
+        let stack = Stack { guid, count: bin.count };
         stacks.set(item_id, stack);
     }
     stacks
@@ -652,10 +643,7 @@ mod tests {
     fn artifacts_round_trip_with_their_stats_and_lock() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        let batch = [ItemCount {
-            item: RELIC,
-            count: 2,
-        }];
+        let batch = [ItemCount { item: RELIC, count: 2 }];
         grant(
             &mut harness.world,
             player,
@@ -751,14 +739,8 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let items = [
-            ItemCount {
-                item: MORA,
-                count: 75,
-            },
-            ItemCount {
-                item: DULL_BLADE,
-                count: 1,
-            },
+            ItemCount { item: MORA, count: 75 },
+            ItemCount { item: DULL_BLADE, count: 1 },
         ];
         grant(
             &mut harness.world,
@@ -831,10 +813,7 @@ mod tests {
     fn used_unlocks_survive_a_relog() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        let theme = [ItemCount {
-            item: BOOK_THEME,
-            count: 1,
-        }];
+        let theme = [ItemCount { item: BOOK_THEME, count: 1 }];
         grant(
             &mut harness.world,
             player,
@@ -851,18 +830,12 @@ mod tests {
 
     #[test]
     fn a_save_from_before_used_unlocks_loads_with_none_and_records_the_next() {
-        let bin = ItemCompBin {
-            history: vec![MORA.0],
-            ..Default::default()
-        };
+        let bin = ItemCompBin { history: vec![MORA.0], ..Default::default() };
         let mut harness = restored(&bin);
         let player = harness.player;
         assert_eq!(harness.world.get::<UsedUnlocks>(player), None);
 
-        let theme = [ItemCount {
-            item: BOOK_THEME,
-            count: 1,
-        }];
+        let theme = [ItemCount { item: BOOK_THEME, count: 1 }];
         grant(
             &mut harness.world,
             player,
@@ -879,10 +852,7 @@ mod tests {
     #[test]
     fn main_prop_guarantees_round_trip() {
         let mut harness = Harness::spawned();
-        let count = |miss_count, guarantee_count| GuaranteeCount {
-            miss_count,
-            guarantee_count,
-        };
+        let count = |miss_count, guarantee_count| GuaranteeCount { miss_count, guarantee_count };
         let depot_1 = [(10004, count(3, 21)), (10007, count(0, 55))];
         let guarantees = MainPropGuarantees([(1, depot_1.into()), (2, BTreeMap::new())].into());
         harness

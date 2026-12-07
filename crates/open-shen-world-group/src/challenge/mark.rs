@@ -123,11 +123,7 @@ mod tests {
             param_index: 1,
             params: vec![event.code(), 0, limit, 1, fired],
         };
-        let cx = InitCx {
-            now_ms: 0,
-            is_child: false,
-            guarded_hp: None,
-        };
+        let cx = InitCx { now_ms: 0, is_child: false, guarded_hp: None };
         Cond::new(&spec, cx).unwrap()
     }
 

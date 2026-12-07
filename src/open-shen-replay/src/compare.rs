@@ -43,10 +43,7 @@ impl IgnoreRule {
     pub fn parse(text: &str) -> Self {
         let mut segments = text.split('.').map(str::to_owned);
         let kind = segments.next().unwrap_or_default();
-        Self {
-            kind,
-            path: segments.collect(),
-        }
+        Self { kind, path: segments.collect() }
     }
 
     fn covers(&self, kind: &str, path: &[String]) -> bool {
@@ -228,11 +225,7 @@ mod tests {
     use super::*;
 
     fn reply(kind: &str, body: Json) -> Received {
-        Received {
-            at_ms: 0,
-            kind: kind.into(),
-            body,
-        }
+        Received { at_ms: 0, kind: kind.into(), body }
     }
 
     fn rules(watch: &[&str], ignore: &[&str]) -> Rules {

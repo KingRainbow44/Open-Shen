@@ -165,11 +165,7 @@ fn write_var(
 }
 
 fn set_var(cx: &mut ExecCx, index: u32, value: i32) -> Result<(), ExecError> {
-    let write = VarWrite {
-        index: index as usize,
-        value,
-        op: VarOp::Set,
-    };
+    let write = VarWrite { index: index as usize, value, op: VarOp::Set };
     write_quest_vars(cx.world, cx.player, cx.main, &[write]).map_err(ExecError::Refused)
 }
 
@@ -253,9 +249,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Skip,
         });
-        harness.push(QuestOp::Finish {
-            quest: COUNTER_GATE,
-        });
+        harness.push(QuestOp::Finish { quest: COUNTER_GATE });
         for quest in COUNTER_PRODUCERS {
             harness.push(QuestOp::Finish { quest });
         }
@@ -450,14 +444,8 @@ mod tests {
             name: "Q905Player".into(),
             placed: None,
         };
-        let avatar = AvatarScript {
-            point,
-            offline_dungeon_id: DungeonId(0),
-        };
-        let script = QuestScript {
-            avatar: Some(avatar),
-            ..QuestScript::default()
-        };
+        let avatar = AvatarScript { point, offline_dungeon_id: DungeonId(0) };
+        let script = QuestScript { avatar: Some(avatar), ..QuestScript::default() };
         harness.rewind_script(REWIND_MAIN, REWIND, script);
         harness.world.insert_resource(WorldReads {
             cur_avatar_dead: |_, _| true,

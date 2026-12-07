@@ -555,10 +555,7 @@ mod tests {
         );
         assert_eq!((row.min_player_count, row.scene_id), (2, SceneId(3)));
         assert_eq!((row.confirm_secs, row.twice_confirm_secs), (20, 15));
-        let position = DraftPosition {
-            group_id: GroupId(133003788),
-            config_id: 788171,
-        };
+        let position = DraftPosition { group_id: GroupId(133003788), config_id: 788171 };
         assert_eq!(row.transfer_config, [position]);
         assert!(row.need_twice_confirm);
     }

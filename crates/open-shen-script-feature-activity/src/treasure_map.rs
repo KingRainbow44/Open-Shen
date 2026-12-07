@@ -65,10 +65,7 @@ fn create_spot_reward_gadget(cx: &mut ScriptCx, config_id: u32) -> Result<i64, S
     let group_id = cx.frame.group_id;
     let reward = spot_reward(cx.world, owner, activity, group_id).unwrap_or_else(|| {
         debug!("treasure spot group {} holds no tokens", group_id.0);
-        SpotReward {
-            tokens: 0,
-            misc_drop: None,
-        }
+        SpotReward { tokens: 0, misc_drop: None }
     });
     let drop = RewardDrop {
         drop_id: row.unit_token_drop_id,
@@ -217,10 +214,7 @@ fn opening(cx: &ScriptCx) -> Result<(Entity, ActivityId), ScriptError> {
 }
 
 fn refused(message: &str) -> ScriptError {
-    ScriptError::BadArgument {
-        name: "context",
-        message: message.into(),
-    }
+    ScriptError::BadArgument { name: "context", message: message.into() }
 }
 
 #[cfg(test)]

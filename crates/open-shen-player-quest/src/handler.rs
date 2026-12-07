@@ -57,11 +57,7 @@ pub(crate) struct Handlers {
 }
 
 impl Handlers {
-    pub(crate) const BUILT: Self = Self {
-        conds: CONDS,
-        contents: CONTENTS,
-        execs: EXECS,
-    };
+    pub(crate) const BUILT: Self = Self { conds: CONDS, contents: CONTENTS, execs: EXECS };
 
     pub(crate) fn of(world: &World) -> Self {
         world.get_resource::<Self>().copied().unwrap_or(Self::BUILT)

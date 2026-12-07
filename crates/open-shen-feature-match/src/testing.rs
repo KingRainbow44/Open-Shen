@@ -118,10 +118,7 @@ fn draft(id: u32, exec: &str) -> DraftRow {
         min_player_count: 2,
         confirm_secs: 20,
         twice_confirm_secs: 15,
-        transfer_config: vec![DraftPosition {
-            group_id: GroupId(133003788),
-            config_id: 788171,
-        }],
+        transfer_config: vec![DraftPosition { group_id: GroupId(133003788), config_id: 788171 }],
     }
 }
 
@@ -355,10 +352,7 @@ impl Harness {
 
     /// Gives the pack a closed `OPEN_STATE_MULTIPLAYER` row; without one it reads open.
     pub fn close_multiplayer(&mut self) {
-        let closed = OpenStateRow {
-            id: 49,
-            ..OpenStateRow::default()
-        };
+        let closed = OpenStateRow { id: 49, ..OpenStateRow::default() };
         let avatars = AvatarTables {
             open_states: Table::from_rows("open states", vec![closed]).unwrap(),
             ..AvatarTables::default()
@@ -379,10 +373,7 @@ impl Harness {
 
     /// Bans `HOST` from `match_id` for `secs` from `NOW`.
     pub fn ban(&mut self, match_id: u32, secs: u64) {
-        let entry = PunishEntry {
-            times: 1,
-            end: UnixMillis(NOW.0 + secs * 1000),
-        };
+        let entry = PunishEntry { times: 1, end: UnixMillis(NOW.0 + secs * 1000) };
         let punishes = MatchPunish {
             entries: BTreeMap::from([(match_id, entry)]),
             last_refresh: NOW,

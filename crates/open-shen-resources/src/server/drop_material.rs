@@ -40,10 +40,7 @@ mod tests {
 
     fn materials() -> Vec<MaterialRow> {
         [101001, 221001]
-            .map(|id| MaterialRow {
-                id: ItemId(id),
-                ..MaterialRow::default()
-            })
+            .map(|id| MaterialRow { id: ItemId(id), ..MaterialRow::default() })
             .into()
     }
 

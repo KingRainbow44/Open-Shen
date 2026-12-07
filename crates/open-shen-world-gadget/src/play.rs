@@ -421,12 +421,7 @@ pub fn add_progress(world: &mut World, gadget: Entity, amount: i32) -> Result<()
 
     // Official runs `OnPlayStageChange` inline; the event runs it once this call returns.
     if cur_stage != old_stage {
-        let changed = GadgetPlayStageChanged {
-            gadget,
-            old_stage,
-            cur_stage,
-            final_stage,
-        };
+        let changed = GadgetPlayStageChanged { gadget, old_stage, cur_stage, final_stage };
         emit(world, changed);
     }
     let notify = |entity_id| GadgetPlayDataNotify {
@@ -973,12 +968,7 @@ mod tests {
             .map(|(_, notify)| notify.progress)
             .collect();
         assert_eq!(data, [299, 300]);
-        let changed = GadgetPlayStageChanged {
-            gadget,
-            old_stage: 0,
-            cur_stage: 1,
-            final_stage: 2,
-        };
+        let changed = GadgetPlayStageChanged { gadget, old_stage: 0, cur_stage: 1, final_stage: 2 };
         assert_eq!(harness.events::<GadgetPlayStageChanged>(), [changed]);
 
         add_progress(&mut harness.world, gadget, 10_000).unwrap();
@@ -1222,10 +1212,7 @@ mod tests {
             max_ball: Some((GUEST, 4)),
             ..BattleInfo::default()
         };
-        let title = |trigger| BattleTitle {
-            watcher_id: 1,
-            trigger,
-        };
+        let title = |trigger| BattleTitle { watcher_id: 1, trigger };
 
         assert_eq!(
             info.title_score(OWNER, Some(&title(TitleTrigger::MaxScore))),
@@ -1302,10 +1289,7 @@ mod tests {
         };
 
         notify_uid_op(&mut harness.world, gadget, op.clone()).unwrap();
-        let empty = UidOp {
-            uids: Vec::new(),
-            ..op
-        };
+        let empty = UidOp { uids: Vec::new(), ..op };
         let refused = notify_uid_op(&mut harness.world, gadget, empty);
 
         let sent = harness.sent::<GadgetPlayUidOpNotify>();

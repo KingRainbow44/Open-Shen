@@ -66,10 +66,7 @@ mod tests {
     const MIXED_ROW: u32 = 1002;
 
     fn tables() -> AvatarTables {
-        let prop = |prop_type, prop_value| ExtraProp {
-            prop_type,
-            prop_value,
-        };
+        let prop = |prop_type, prop_value| ExtraProp { prop_type, prop_value };
         let rows = vec![
             AvatarExtraPropRow {
                 id: ATTACK_ROW,

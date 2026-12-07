@@ -102,10 +102,7 @@ fn material(id: ItemId) -> MaterialRow {
 }
 
 fn unlock_item(id: ItemId, use_op: ItemUseOp, unlocked: u32) -> MaterialRow {
-    let item_use = ItemUse {
-        use_op,
-        use_param: vec![unlocked.to_string()],
-    };
+    let item_use = ItemUse { use_op, use_param: vec![unlocked.to_string()] };
     MaterialRow {
         item_use: vec![item_use],
         max_use_count: 1,
@@ -140,11 +137,8 @@ fn item_tables() -> ItemTables {
         unlock_item(SUITE_SCROLL, ItemUseOp::UnlockFurnitureSuite, SUITE),
         unlock_item(BGM_SCROLL, ItemUseOp::UnlockHomeBgm, BGM),
     ]);
-    let furniture = [CHAIR, TABLE].map(|id| FurnitureRow {
-        id,
-        stack_limit: 9999,
-        ..FurnitureRow::default()
-    });
+    let furniture =
+        [CHAIR, TABLE].map(|id| FurnitureRow { id, stack_limit: 9999, ..FurnitureRow::default() });
     ItemTables {
         const_values: ConstValues::from_rows("constants", constants).unwrap(),
         materials: Table::from_rows("materials", materials).unwrap(),
@@ -154,31 +148,22 @@ fn item_tables() -> ItemTables {
 }
 
 fn avatar_tables() -> AvatarTables {
-    let avatar = |id| AvatarRow {
-        id,
-        initial_weapon: BLADE,
-        ..AvatarRow::default()
-    };
+    let avatar = |id| AvatarRow { id, initial_weapon: BLADE, ..AvatarRow::default() };
     let returner = ProudSkillRow {
         proud_skill_id: RETURN_SKILL,
         life_effect_type: "PROUD_EFFECT_FURNITURE_MAKE_RETURN_MATERIAL".to_owned(),
         life_effect_params: ["10000", "1,4,9", "0.5", "", ""].map(str::to_owned).into(),
         ..ProudSkillRow::default()
     };
-    let closed = |id: OpenStateId| OpenStateRow {
-        id: id.0,
-        ..OpenStateRow::default()
-    };
+    let closed = |id: OpenStateId| OpenStateRow { id: id.0, ..OpenStateRow::default() };
     let open_states = [
         crate::OPEN_STATE,
         crate::OPEN_STATE_ENTER,
         crate::OPEN_STATE_AVATAR,
     ]
     .map(closed);
-    let fetter_levels = (1..=10).map(|fetter_level| FetterLevelRow {
-        fetter_level,
-        need_exp: 1000,
-    });
+    let fetter_levels =
+        (1..=10).map(|fetter_level| FetterLevelRow { fetter_level, need_exp: 1000 });
     AvatarTables {
         avatars: Table::from_rows("avatars", vec![avatar(COMPANION), avatar(RETURNER)]).unwrap(),
         proud_skills: Table::from_rows("proud skills", vec![returner]).unwrap(),
@@ -245,22 +230,12 @@ fn home_tables() -> HomeTables {
         special_furniture_type: kind.to_owned(),
         ..HomeFurnitureRow::default()
     };
-    let animal = HomeAnimalRow {
-        furniture_id: ANIMAL,
-        ..HomeAnimalRow::default()
-    };
+    let animal = HomeAnimalRow { furniture_id: ANIMAL, ..HomeAnimalRow::default() };
     let blueprint_slots = (1..=3).map(|slot_id| HomeBlueprintSlotRow { slot_id });
-    let furniture_type = HomeFurnitureTypeRow {
-        type_id: 9002,
-        type_category_id: 1,
-    };
+    let furniture_type = HomeFurnitureTypeRow { type_id: 9002, type_category_id: 1 };
     let wood = HomeWoodRow {
         wood_id: WOOD,
-        material_list: vec![WoodMaterial {
-            item: PINE,
-            cost: 3,
-            gain: 1,
-        }],
+        material_list: vec![WoodMaterial { item: PINE, cost: 3, gain: 1 }],
         exchange_limit: WOOD_LIMIT,
     };
     HomeTables {
@@ -333,11 +308,7 @@ fn home_tables() -> HomeTables {
 }
 
 fn bgm(bgm_id: u32, is_default_unlock: bool) -> HomeBgmRow {
-    HomeBgmRow {
-        bgm_id,
-        is_default_unlock,
-        ..HomeBgmRow::default()
-    }
+    HomeBgmRow { bgm_id, is_default_unlock, ..HomeBgmRow::default() }
 }
 
 fn drop_tables() -> DropTables {
@@ -354,10 +325,7 @@ fn drop_tables() -> DropTables {
 
 fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    let blade = WeaponRow {
-        id: BLADE,
-        ..WeaponRow::default()
-    };
+    let blade = WeaponRow { id: BLADE, ..WeaponRow::default() };
     pack.set_avatar(avatar_tables());
     pack.set_weapon(WeaponTables {
         weapons: Table::from_rows("weapons", vec![blade]).unwrap(),

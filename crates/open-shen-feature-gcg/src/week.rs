@@ -332,9 +332,7 @@ pub fn settle_kind(week: &WeekState, level_id: GameId, custom_params: &[u32]) ->
         return WeekSettle::Refused;
     };
     if refreshed != deck::secs(week.refreshed_at) {
-        return WeekSettle::Stale {
-            finished: finished != 0,
-        };
+        return WeekSettle::Stale { finished: finished != 0 };
     }
 
     let ready = |guest: &WeekGuest| {
@@ -757,10 +755,7 @@ mod tests {
     }
 
     fn guest(id: u32, npc_type: GcgWeekNpcType) -> GcgWeekLevelRow {
-        let cond = |gcg_level, level_id| GcgWeekLevelCond {
-            gcg_level,
-            level_id,
-        };
+        let cond = |gcg_level, level_id| GcgWeekLevelCond { gcg_level, level_id };
 
         GcgWeekLevelRow {
             id,
@@ -814,10 +809,7 @@ mod tests {
             ..guest(107, GcgWeekNpcType::None)
         });
         guests.push(GcgWeekLevelRow {
-            level_cond_list: vec![GcgWeekLevelCond {
-                gcg_level: 5,
-                level_id: 1085,
-            }],
+            level_cond_list: vec![GcgWeekLevelCond { gcg_level: 5, level_id: 1085 }],
             ..guest(NO_LEVEL_BELOW_5, GcgWeekNpcType::Normal)
         });
         let refreshes = vec![
@@ -980,10 +972,7 @@ mod tests {
             week_refreshes: Table::from_rows("week refreshes", vec![unweighted]).unwrap(),
             ..tables()
         };
-        let mut week = WeekState {
-            guests: locked(&[201]),
-            ..WeekState::default()
-        };
+        let mut week = WeekState { guests: locked(&[201]), ..WeekState::default() };
         let before = week.clone();
 
         let refreshed = refresh(
@@ -1361,10 +1350,8 @@ mod tests {
         let mut week = this_week();
         assert_eq!(delete_notify(&week), None);
 
-        week.guests.push(WeekGuest {
-            level_id: GameId(1011),
-            ..WeekGuest::new(102)
-        });
+        week.guests
+            .push(WeekGuest { level_id: GameId(1011), ..WeekGuest::new(102) });
         for guest in &mut week.guests {
             guest.finished_at = clock().now;
         }

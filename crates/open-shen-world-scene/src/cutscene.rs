@@ -60,10 +60,7 @@ pub fn play_cut_scene(
         extra_param_list: cutscene.extra_param_list,
         ..CutSceneBeginNotify::default()
     };
-    let to = Recipient::Scene {
-        scene,
-        except: None,
-    };
+    let to = Recipient::Scene { scene, except: None };
     send(world, to, notify);
 
     if !waits {
@@ -187,10 +184,7 @@ fn end(world: &mut World, scene: Entity, outcome: CutSceneOutcome) {
         retcode: retcode.0,
         ..CutSceneEndNotify::default()
     };
-    let to = Recipient::Scene {
-        scene,
-        except: None,
-    };
+    let to = Recipient::Scene { scene, except: None };
     send(world, to, notify);
     let ended = CutSceneEnded {
         scene,
@@ -238,10 +232,7 @@ mod tests {
 
     fn finish(harness: &mut Harness, uid: Uid, cutscene_id: u32) {
         let ctx = harness.ctx(uid);
-        let notify = CutSceneFinishNotify {
-            cutscene_id,
-            ..CutSceneFinishNotify::default()
-        };
+        let notify = CutSceneFinishNotify { cutscene_id, ..CutSceneFinishNotify::default() };
         on_cut_scene_finish(&mut harness.world, &ctx, notify);
     }
 
@@ -264,10 +255,7 @@ mod tests {
             retcode,
             ..CutSceneEndNotify::default()
         };
-        let to = Recipient::Scene {
-            scene,
-            except: None,
-        };
+        let to = Recipient::Scene { scene, except: None };
         assert_eq!(harness.sent::<CutSceneEndNotify>(), [(to, end)]);
         assert!(harness.world.get::<CutSceneWait>(scene).is_none());
         harness.settle();
@@ -292,10 +280,7 @@ mod tests {
             extra_param_list: cutscene(0).extra_param_list,
             ..CutSceneBeginNotify::default()
         };
-        let to = Recipient::Scene {
-            scene,
-            except: None,
-        };
+        let to = Recipient::Scene { scene, except: None };
         assert_eq!(harness.sent::<CutSceneBeginNotify>(), [(to, begin)]);
         assert!(harness.world.get::<CutSceneWait>(scene).is_none());
         play_cut_scene(&mut harness.world, scene, cutscene(0)).unwrap();
@@ -369,10 +354,7 @@ mod tests {
     }
 
     fn reload_terrain(harness: &mut Harness) {
-        let loading = SceneTagOp {
-            tag: testing::LOADING_TAG,
-            op: TagOp::Add,
-        };
+        let loading = SceneTagOp { tag: testing::LOADING_TAG, op: TagOp::Add };
         set_scene_tag(&mut harness.world, SceneId(3), loading).unwrap();
         harness.clear_sent();
     }
@@ -413,10 +395,7 @@ mod tests {
             is_wait_others: true,
             ..CutSceneBeginNotify::default()
         };
-        let to = Recipient::Scene {
-            scene,
-            except: None,
-        };
+        let to = Recipient::Scene { scene, except: None };
         assert_eq!(harness.sent::<CutSceneBeginNotify>(), [(to, begin)]);
         let wait = harness.world.get::<CutSceneWait>(scene).unwrap();
         assert_eq!(wait.waiting, [testing::OWNER].into());

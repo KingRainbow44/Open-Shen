@@ -78,10 +78,7 @@ pub fn unlock_trace_effect(world: &mut World, player: Entity, trace: TraceEffect
     }
 
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
-        let notify = AvatarGainTraceEffectNotify {
-            trace_effect_id: trace.0,
-            ..Default::default()
-        };
+        let notify = AvatarGainTraceEffectNotify { trace_effect_id: trace.0, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
     true
@@ -108,10 +105,7 @@ pub fn check_trace(
         return Err(Retcode::FAIL);
     }
 
-    Ok(TracePlan {
-        avatar,
-        trace: Some(trace),
-    })
+    Ok(TracePlan { avatar, trace: Some(trace) })
 }
 
 pub fn set_trace(world: &mut World, plan: TracePlan) {
@@ -183,11 +177,7 @@ pub fn check_wear_skin(
         entities.push(by_guid(world, player, guid).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?);
     }
     let Some(skin) = skin else {
-        return Ok(SkinPlan {
-            player,
-            avatars: entities,
-            skin,
-        });
+        return Ok(SkinPlan { player, avatars: entities, skin });
     };
 
     let owned = world
@@ -210,11 +200,7 @@ pub fn check_wear_skin(
         }
     }
 
-    Ok(SkinPlan {
-        player,
-        avatars: entities,
-        skin: Some(skin),
-    })
+    Ok(SkinPlan { player, avatars: entities, skin: Some(skin) })
 }
 
 pub fn wear_skin(world: &mut World, plan: SkinPlan) {

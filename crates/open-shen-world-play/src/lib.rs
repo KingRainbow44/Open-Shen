@@ -36,11 +36,7 @@ pub use gallery::{
 };
 pub use seal::{SealBattle, SealBattles, SealKind, SealParams};
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "world-play",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "world-play", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_dungeon::PLUGIN);

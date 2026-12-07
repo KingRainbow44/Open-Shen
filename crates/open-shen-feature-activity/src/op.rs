@@ -157,10 +157,7 @@ fn refresh_records(
 
     for record in records.0.values_mut() {
         if !same_day(record.last_refresh, now, rules) {
-            *record = OpActivityRecord {
-                last_refresh: now,
-                ..OpActivityRecord::default()
-            };
+            *record = OpActivityRecord { last_refresh: now, ..OpActivityRecord::default() };
             changed = true;
         }
     }
@@ -310,10 +307,7 @@ fn best_bonus(
                 }
             };
             if better {
-                let pick = OpBonus {
-                    schedule_id,
-                    drop_count: bonus.bonus_ratio,
-                };
+                let pick = OpBonus { schedule_id, drop_count: bonus.bonus_ratio };
                 best = Some((bonus.bonus_ratio, schedule.end_time, pick));
             }
         }
@@ -457,10 +451,7 @@ mod tests {
     use crate::testing::*;
 
     const FIGHT: DungeonId = DungeonId(4200);
-    const DOUBLE: OpBonus = OpBonus {
-        schedule_id: 201_001,
-        drop_count: 2,
-    };
+    const DOUBLE: OpBonus = OpBonus { schedule_id: 201_001, drop_count: 2 };
     const HOUR_MS: u64 = 3_600_000;
     const MINUTE_MS: u64 = 60_000;
     const GOLDEN: &[u8] = b"\x0a\x0d\x08\xa9\xa2\x0c\x10\x01\x18\x80\xe4\x9c\xf4\x9e\x34";
@@ -547,10 +538,7 @@ mod tests {
         assert_eq!((opened, same_day, next_day), (true, true, true));
         assert_eq!(spent, 2);
         assert_eq!(records.0.keys().copied().collect::<Vec<_>>(), [1]);
-        let fresh = OpActivityRecord {
-            last_refresh: reset,
-            ..OpActivityRecord::default()
-        };
+        let fresh = OpActivityRecord { last_refresh: reset, ..OpActivityRecord::default() };
         assert_eq!(records.0[&1], fresh);
         assert!(!refresh_records(&mut records, &tables, reset, rules));
     }
@@ -589,10 +577,7 @@ mod tests {
         let high = best_bonus(&tables, &both, OpBonusSource::Dungeon(FIGHT), 40);
         let low = best_bonus(&tables, &both, OpBonusSource::Dungeon(FIGHT), 39);
 
-        let pick = |schedule_id, drop_count| OpBonus {
-            schedule_id,
-            drop_count,
-        };
+        let pick = |schedule_id, drop_count| OpBonus { schedule_id, drop_count };
         assert_eq!(high, Ok(pick(2, 3)));
         assert_eq!(low, Ok(pick(1, 2)));
     }
@@ -722,10 +707,7 @@ mod tests {
     fn spending_a_bonus_counts_its_extra_rolls() {
         let mut harness = Harness::with_op(op_tables(Vec::new(), vec![week(201_001, 201)]));
         let player = harness.player;
-        let bonus = OpBonus {
-            schedule_id: 201_001,
-            drop_count: 3,
-        };
+        let bonus = OpBonus { schedule_id: 201_001, drop_count: 3 };
 
         use_op_bonus(&mut harness.world, player, bonus);
 
@@ -738,22 +720,13 @@ mod tests {
         let tables = bonus_tables(vec![week(1, 201), week(2, 202), week(4, 202)]).op;
         let drops = |entries: &[(u32, u32)]| {
             let entries = entries.iter().map(|&(id, bonus_drops)| {
-                let record = OpActivityRecord {
-                    bonus_drops,
-                    ..OpActivityRecord::default()
-                };
+                let record = OpActivityRecord { bonus_drops, ..OpActivityRecord::default() };
                 (id, record)
             });
             OpActivities(entries.collect())
         };
-        let triple = OpBonus {
-            schedule_id: 2,
-            drop_count: 3,
-        };
-        let single = OpBonus {
-            drop_count: 1,
-            ..triple
-        };
+        let triple = OpBonus { schedule_id: 2, drop_count: 3 };
+        let single = OpBonus { drop_count: 1, ..triple };
 
         let at_the_cap = double_limit_hit(&tables, &drops(&[(1, 6), (2, 2), (4, 2)]), triple);
         let past_it = double_limit_hit(&tables, &drops(&[(2, 3), (4, 2)]), triple);

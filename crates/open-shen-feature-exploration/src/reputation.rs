@@ -869,10 +869,7 @@ mod tests {
     #[test]
     fn granting_a_city_s_virtual_item_adds_that_city_s_exp() {
         let mut harness = Harness::new();
-        let exp = [ItemCount {
-            item: CITY_EXP_ITEM,
-            count: 150,
-        }];
+        let exp = [ItemCount { item: CITY_EXP_ITEM, count: 150 }];
         let reason = ActionReason::new(ActionReasonType::GM);
 
         assert_eq!(
@@ -946,10 +943,8 @@ mod tests {
     #[test]
     fn a_tribe_city_answers_its_info_with_every_page_closed() {
         let mut harness = Harness::new();
-        let req = |city_id| GetCityReputationInfoReq {
-            city_id,
-            ..GetCityReputationInfoReq::default()
-        };
+        let req =
+            |city_id| GetCityReputationInfoReq { city_id, ..GetCityReputationInfoReq::default() };
 
         let tribal = harness.call(on_get_info, req(TRIBE_CITY));
         let unknown = harness.call(on_get_info, req(99));

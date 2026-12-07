@@ -33,15 +33,9 @@ pub struct AoiStats {
 
 const SLOW_TICK: Duration = Duration::from_millis(5);
 
-const MEET: VisionContext = VisionContext {
-    kind: VisionType::MEET,
-    param: 0,
-};
+const MEET: VisionContext = VisionContext { kind: VisionType::MEET, param: 0 };
 
-const MISS: VisionContext = VisionContext {
-    kind: VisionType::MISS,
-    param: 0,
-};
+const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
 /// Active viewers of `entity`, in peer order.
 pub fn viewers_of(world: &World, entity: Entity) -> Vec<Uid> {
@@ -253,10 +247,7 @@ fn claim_before_appear(
 }
 
 const fn silent(vision: VisionContext) -> VisionContext {
-    VisionContext {
-        kind: VisionType::REPLACE_NO_NOTIFY,
-        ..vision
-    }
+    VisionContext { kind: VisionType::REPLACE_NO_NOTIFY, ..vision }
 }
 
 fn entity_diff(
@@ -815,10 +806,7 @@ mod tests {
             scene,
             category: EntityCategory::Npc,
             transform: Transform::default(),
-            visibility: Visibility::Quest {
-                quest: QuestId(3001),
-                level: VisionLevel::Normal,
-            },
+            visibility: Visibility::Quest { quest: QuestId(3001), level: VisionLevel::Normal },
             authority: AuthorityRule::Host,
             id: SpawnId::Allocate,
         };
@@ -968,10 +956,7 @@ mod tests {
             authority: AuthorityRule::Host,
             id: SpawnId::Allocate,
         };
-        let silent = VisionContext {
-            kind: VisionType::REPLACE_NO_NOTIFY,
-            param: 0,
-        };
+        let silent = VisionContext { kind: VisionType::REPLACE_NO_NOTIFY, param: 0 };
         let monster = spawn_entities(&mut harness.world, vec![(None, spec)], silent).unwrap()[0];
 
         assert!(harness.world.resource_mut::<Outbox>().take().is_empty());
@@ -989,10 +974,7 @@ mod tests {
         reset_view(&mut harness.world, owner);
         drain(&mut harness);
 
-        let transport = VisionContext {
-            kind: VisionType::TRANSPORT,
-            param: 0,
-        };
+        let transport = VisionContext { kind: VisionType::TRANSPORT, param: 0 };
         activate_view(&mut harness.world, owner, Some((avatar, transport)));
 
         let sent = harness.sent::<SceneEntityAppearNotify>();
@@ -1174,10 +1156,7 @@ mod tests {
         let spec = SpawnSpec {
             scene,
             category: EntityCategory::Gadget,
-            transform: Transform {
-                pos: at(0.0, 5.0),
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos: at(0.0, 5.0), rot: Vec3::ZERO },
             visibility: Visibility::Range(VisionLevel::Normal),
             authority: AuthorityRule::Host,
             id: SpawnId::Allocate,

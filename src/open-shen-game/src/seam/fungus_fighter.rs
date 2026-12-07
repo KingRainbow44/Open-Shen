@@ -195,10 +195,7 @@ mod tests {
             finish_cond: vec![content],
             ..SubQuestRow::default()
         };
-        let main = MainQuestRow {
-            id: MainQuestId(40_081),
-            ..MainQuestRow::default()
-        };
+        let main = MainQuestRow { id: MainQuestId(40_081), ..MainQuestRow::default() };
         pack.set_quest(QuestTables::new(
             Table::from_rows("mains", vec![main]).unwrap(),
             Table::from_rows("subs", vec![step]).unwrap(),

@@ -98,10 +98,10 @@ pub fn insert_loaded_blocks(
 ) {
     let mut store = world.resource_mut::<BlockStore>();
     for (block, groups) in blocks {
-        store.0.entry(block).or_insert(BlockState {
-            groups,
-            dirty: false,
-        });
+        store
+            .0
+            .entry(block)
+            .or_insert(BlockState { groups, dirty: false });
     }
 }
 
@@ -123,10 +123,7 @@ pub fn collect_dirty_blocks(world: &mut World) -> Result<Vec<DirtyBlock>, GroupE
     for (block, state) in &mut store.0 {
         if state.dirty {
             state.dirty = false;
-            dirty.push(DirtyBlock {
-                block: *block,
-                groups: state.groups.clone(),
-            });
+            dirty.push(DirtyBlock { block: *block, groups: state.groups.clone() });
         }
     }
     Ok(dirty)
@@ -360,7 +357,9 @@ pub(crate) fn respawn_saved_monsters(world: &mut World, group: Entity) {
 
     // Filter out dead one-off monsters.
     let dead_oneoff = |config: &ConfigId| {
-        records.oneoff_dead.contains_key(&(MemberKind::Monster, *config))
+        records
+            .oneoff_dead
+            .contains_key(&(MemberKind::Monster, *config))
     };
 
     let respawn: Vec<ConfigId> = saved
@@ -419,11 +418,7 @@ fn member_ref((kind, config): (MemberKind, ConfigId)) -> MemberRef {
         MemberKind::Npc => 3,
         MemberKind::Region => 0,
     };
-    MemberRef {
-        kind,
-        config_id: config.0,
-        ..MemberRef::default()
-    }
+    MemberRef { kind, config_id: config.0, ..MemberRef::default() }
 }
 
 pub(crate) fn member_key(member: &MemberRef) -> Option<(MemberKind, ConfigId)> {

@@ -42,13 +42,7 @@ impl GalleryProgress {
             return None;
         }
 
-        Some(Self {
-            key,
-            ui_form,
-            score_type,
-            value: 0,
-            stages,
-        })
+        Some(Self { key, ui_form, score_type, value: 0, stages })
     }
 
     pub fn stages(&self) -> &[u32] {

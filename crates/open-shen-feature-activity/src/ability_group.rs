@@ -39,11 +39,7 @@ fn change(world: &mut World, player: Entity, activity: ActivityId, change: Abili
         return;
     }
 
-    let intent = ChangeActivityAbilityGroups {
-        uid,
-        change,
-        groups,
-    };
+    let intent = ChangeActivityAbilityGroups { uid, change, groups };
     request(world, intent);
 }
 

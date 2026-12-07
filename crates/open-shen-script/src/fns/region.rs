@@ -73,10 +73,7 @@ fn is_in_region(
         })?;
 
     let config_id = ConfigId(region_config_id);
-    let no_region = || ScriptError::NoEntity {
-        group_id: cx.frame.group_id,
-        config_id,
-    };
+    let no_region = || ScriptError::NoEntity { group_id: cx.frame.group_id, config_id };
     let region = member(cx.world, group, MemberKind::Region, config_id).ok_or_else(no_region)?;
     let shape = cx.world.get::<ScriptRegion>(region).ok_or_else(no_region)?;
 

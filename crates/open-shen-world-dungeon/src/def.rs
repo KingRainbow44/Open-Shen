@@ -380,9 +380,7 @@ mod tests {
         assert_eq!(def.pass.logic, PassLogic::And);
         assert_eq!(
             def.pass.conds,
-            [PassCond::FinishQuest {
-                quest: open_shen_types::QuestId(99902)
-            }]
+            [PassCond::FinishQuest { quest: open_shen_types::QuestId(99902) }]
         );
         assert_eq!(def.settle_shows, [SettleShow::TimeCost]);
     }
@@ -486,10 +484,7 @@ mod tests {
 
     #[test]
     fn a_missing_pass_row_leaves_the_rule_empty() {
-        let scripted = DungeonRow {
-            pass_cond: 0,
-            ..row()
-        };
+        let scripted = DungeonRow { pass_cond: 0, ..row() };
 
         let def = DungeonDef::resolve(&data(scripted), DungeonId(6)).unwrap();
 

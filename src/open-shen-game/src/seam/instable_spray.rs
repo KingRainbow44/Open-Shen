@@ -289,10 +289,8 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
             .ok_or(Retcode::FAIL)?;
         let score = level.add_kill(&param, monster_id).ok_or(Retcode::FAIL)?;
 
-        let notify = InstableSprayGalleryInfoNotify {
-            score,
-            ..InstableSprayGalleryInfoNotify::default()
-        };
+        let notify =
+            InstableSprayGalleryInfoNotify { score, ..InstableSprayGalleryInfoNotify::default() };
         for uid in recipients(world, gallery) {
             send(world, Recipient::Player(uid), notify.clone());
         }

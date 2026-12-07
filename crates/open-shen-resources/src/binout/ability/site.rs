@@ -902,11 +902,9 @@ impl Sites {
             }
             match LocalId::decode(*id) {
                 Some(LocalId::AbilityMixin { mixin, .. }) => ability.push((mixin, *id)),
-                Some(LocalId::ModifierMixin {
-                    modifier: index,
-                    mixin,
-                    ..
-                }) => modifier.push((index, mixin, *id)),
+                Some(LocalId::ModifierMixin { modifier: index, mixin, .. }) => {
+                    modifier.push((index, mixin, *id))
+                }
                 _ => {}
             }
         }
@@ -1016,11 +1014,7 @@ pub(crate) fn number_sites<'a>(
         for (config, key) in (0u8..).zip(MODIFIER_LISTS) {
             let mut action = 0;
             numbering.actions(list_of(lists, key), &mut action, &|action| {
-                LocalId::ModifierAction {
-                    modifier,
-                    config,
-                    action,
-                }
+                LocalId::ModifierAction { modifier, config, action }
             });
         }
         for (value, object) in objects(list_of(lists, "modifierMixins")) {
@@ -1348,11 +1342,7 @@ mod tests {
                 ] }"#,
         );
 
-        let mixin = |mixin, config, action| LocalId::AbilityMixin {
-            mixin,
-            config,
-            action,
-        };
+        let mixin = |mixin, config, action| LocalId::AbilityMixin { mixin, config, action };
         assert_eq!(type_at(&sites, mixin(0, 0, 0)), "ElementShieldMixin");
         assert_eq!(type_at(&sites, mixin(0, 0, 1)), "A");
         assert_eq!(type_at(&sites, mixin(0, 1, 2)), "B");
@@ -1363,11 +1353,7 @@ mod tests {
     }
 
     fn mixin(config: u8, action: u32) -> LocalId {
-        LocalId::AbilityMixin {
-            mixin: 0,
-            config,
-            action,
-        }
+        LocalId::AbilityMixin { mixin: 0, config, action }
     }
 
     #[test]
@@ -1404,12 +1390,8 @@ mod tests {
                   "Claymore": {handler}, "Pole": {handler}, "Sword": {handler} }} }}"#
         ));
 
-        let sword = |config, action| LocalId::ModifierMixin {
-            modifier: 4,
-            mixin: 4,
-            config,
-            action,
-        };
+        let sword =
+            |config, action| LocalId::ModifierMixin { modifier: 4, mixin: 4, config, action };
         assert_eq!(type_at(&sites, sword(0, 1)), "ReviveElemEnergy");
         let effects: Vec<&str> = (2..=4).map(|id| type_at(&sites, sword(1, id))).collect();
         assert_eq!(effects, ["E", "F", "I"]);
@@ -1433,11 +1415,7 @@ mod tests {
                                                     "failActions": [{ "$type": "G" }] }] }
                 ] }"#,
         );
-        let at = |mixin, config, action| LocalId::AbilityMixin {
-            mixin,
-            config,
-            action,
-        };
+        let at = |mixin, config, action| LocalId::AbilityMixin { mixin, config, action };
         assert_eq!(type_at(&sites, at(0, 0, 1)), "A");
         assert_eq!(type_at(&sites, at(0, 1, 2)), "B");
         assert_eq!(type_at(&sites, at(0, 2, 3)), "C");
@@ -1742,19 +1720,12 @@ mod tests {
                 } }"#,
         );
 
-        let modifier_mixin = |modifier, mixin| LocalId::ModifierMixin {
-            modifier,
-            mixin,
-            config: 0,
-            action: 0,
-        };
+        let modifier_mixin =
+            |modifier, mixin| LocalId::ModifierMixin { modifier, mixin, config: 0, action: 0 };
         assert_eq!(type_at(&sites, modifier_mixin(0, 0)), "X");
         assert_eq!(type_at(&sites, modifier_mixin(1, 1)), "Y");
-        let modifier_action = |config, action| LocalId::ModifierAction {
-            modifier: 1,
-            config,
-            action,
-        };
+        let modifier_action =
+            |config, action| LocalId::ModifierAction { modifier: 1, config, action };
         assert_eq!(type_at(&sites, modifier_action(5, 1)), "Z");
         assert_eq!(type_at(&sites, modifier_action(17, 1)), "H");
     }

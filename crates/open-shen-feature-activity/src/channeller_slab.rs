@@ -481,11 +481,7 @@ mod tests {
     }
 
     fn days(day: u32) -> ScheduleDays {
-        ScheduleDays {
-            begin: BEGIN,
-            day,
-            rules: DailyRules::default(),
-        }
+        ScheduleDays { begin: BEGIN, day, rules: DailyRules::default() }
     }
 
     fn slab_detail(saved: &ChannellerSlabDetailBin, day: u32) -> ChannelerSlabActivityDetailInfo {

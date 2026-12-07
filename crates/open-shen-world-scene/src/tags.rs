@@ -168,10 +168,7 @@ pub fn set_scene_tag(
         .get(op.tag.0)
         .is_some_and(|row| row.scene_id == scene_id);
     if !belongs {
-        return Err(SceneError::ForeignTag {
-            scene: scene_id,
-            tag: op.tag,
-        });
+        return Err(SceneError::ForeignTag { scene: scene_id, tag: op.tag });
     }
     apply_scene_tag_ops(world, &[(scene_id, op)], None);
     Ok(())
@@ -228,10 +225,7 @@ pub fn change_level_tag_jumping(
 ) -> Result<(), SceneError> {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.scene();
-    let foreign = SceneError::ForeignLevelTag {
-        scene: scene_id,
-        tag,
-    };
+    let foreign = SceneError::ForeignLevelTag { scene: scene_id, tag };
     let row = tables
         .level_tags
         .get(tag.0)
@@ -303,10 +297,7 @@ pub fn change_level_tag_jumping(
 }
 
 fn scene_tag_op(tag: u32, op: TagOp) -> SceneTagOp {
-    SceneTagOp {
-        tag: SceneTagId(tag),
-        op,
-    }
+    SceneTagOp { tag: SceneTagId(tag), op }
 }
 
 /// Records the ops, then one `SceneDataNotify` per scene touched and one world scene list.
@@ -357,11 +348,7 @@ fn apply_scene_tag_ops(
         broadcast_world_scene_list(world, None);
     }
     for &(scene_id, op) in ops {
-        let changed = SceneTagChanged {
-            scene_id,
-            tag: op.tag,
-            op: op.op,
-        };
+        let changed = SceneTagChanged { scene_id, tag: op.tag, op: op.op };
         emit(world, changed);
     }
 }
@@ -397,11 +384,7 @@ pub fn reload_terrain(world: &mut World, scene: Entity, jump: Option<&TerrainJum
         index += 1;
         let pos = spot.unwrap_or(location.pos);
         let rot = jump.map_or(location.rot, |jump| jump.rot);
-        let dest = TransferDest::Pos {
-            scene_id: presence.scene_id,
-            pos,
-            rot: Some(rot),
-        };
+        let dest = TransferDest::Pos { scene_id: presence.scene_id, pos, rot: Some(rot) };
         if let Err(retcode) = begin_transfer(world, player, dest, TransferReason::ReloadTerrain) {
             debug!(
                 "{uid} keeps the old terrain of {}: {retcode:?}",
@@ -428,10 +411,7 @@ mod tests {
     use crate::world::OwnedScene;
 
     fn op(tag: u32, op: TagOp) -> SceneTagOp {
-        SceneTagOp {
-            tag: SceneTagId(tag),
-            op,
-        }
+        SceneTagOp { tag: SceneTagId(tag), op }
     }
 
     #[test]
@@ -592,10 +572,7 @@ mod tests {
         assert_eq!(lists[0].0, Recipient::World { except: None });
         assert_eq!(lists[0].1.info_list[0].scene_tag_id_list, all);
         harness.settle();
-        let handed = WorldSceneListSent {
-            owner: harness.owner,
-            list: lists[0].1.clone(),
-        };
+        let handed = WorldSceneListSent { owner: harness.owner, list: lists[0].1.clone() };
         assert_eq!(harness.events::<WorldSceneListSent>(), [handed]);
         assert_eq!(
             harness.events::<SceneTagChanged>(),
@@ -733,10 +710,8 @@ mod tests {
     fn a_player_already_entering_is_not_reloaded() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
-        let point = crate::enter::TransferDest::Point {
-            scene_id: SceneId(3),
-            point_id: testing::WAYPOINT,
-        };
+        let point =
+            crate::enter::TransferDest::Point { scene_id: SceneId(3), point_id: testing::WAYPOINT };
         crate::enter::begin_transfer(&mut harness.world, owner, point, TransferReason::TransPoint)
             .unwrap();
         harness.clear_sent();

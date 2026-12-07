@@ -299,10 +299,7 @@ pub fn notify_field(world: &mut World, field_guid: u32) {
     let field = crate::plant::field_list(world)
         .into_iter()
         .find(|field| field.field_guid == field_guid);
-    let notify = HomePlantFieldNotify {
-        field,
-        ..HomePlantFieldNotify::default()
-    };
+    let notify = HomePlantFieldNotify { field, ..HomePlantFieldNotify::default() };
     send(world, Recipient::World { except: None }, notify);
 }
 
@@ -358,10 +355,7 @@ mod tests {
 
     fn big_world() -> World {
         let mut world = World::new();
-        world.insert_resource(WorldOwner {
-            uid: OWNER,
-            kind: WorldKind::Big,
-        });
+        world.insert_resource(WorldOwner { uid: OWNER, kind: WorldKind::Big });
         world.init_resource::<PlayerIndex>();
         world.init_resource::<GuidIndex>();
         world.init_resource::<Outbox>();
@@ -391,14 +385,8 @@ mod tests {
     fn a_group_record_request_outside_a_home_world_is_refused() {
         let mut world = big_world();
         let ctx = ctx(&world, OWNER);
-        let get = HomeGetGroupRecordReq {
-            group_id: 7,
-            ..HomeGetGroupRecordReq::default()
-        };
-        let clear = HomeClearGroupRecordReq {
-            group_id: 7,
-            ..HomeClearGroupRecordReq::default()
-        };
+        let get = HomeGetGroupRecordReq { group_id: 7, ..HomeGetGroupRecordReq::default() };
+        let clear = HomeClearGroupRecordReq { group_id: 7, ..HomeClearGroupRecordReq::default() };
 
         let got = on_get_group_record(&mut world, &ctx, get);
         let cleared = on_clear_group_record(&mut world, &ctx, clear);
@@ -413,10 +401,7 @@ mod tests {
         let mut world = crate::testing::world();
         spawn_player(&mut world, GUEST).unwrap();
         let ctx = ctx(&world, GUEST);
-        let req = HomeGetGroupRecordReq {
-            group_id: 7,
-            ..HomeGetGroupRecordReq::default()
-        };
+        let req = HomeGetGroupRecordReq { group_id: 7, ..HomeGetGroupRecordReq::default() };
 
         let rsp = on_get_group_record(&mut world, &ctx, req);
 
@@ -430,10 +415,7 @@ mod tests {
         let root = home_root(&world).unwrap();
         let play = StakePlay {
             timestamp_s: 1_700_000_000,
-            players: vec![HomeGroupPlayerInfo {
-                uid: OWNER.0,
-                ..HomeGroupPlayerInfo::default()
-            }],
+            players: vec![HomeGroupPlayerInfo { uid: OWNER.0, ..HomeGroupPlayerInfo::default() }],
         };
         let records = [(STAKE_GROUP, GroupRecord::Stake([play].into()))];
         world
@@ -548,19 +530,13 @@ mod tests {
     #[test]
     fn a_kick_outside_a_home_world_is_refused() {
         let mut world = World::new();
-        world.insert_resource(WorldOwner {
-            uid: OWNER,
-            kind: WorldKind::Big,
-        });
+        world.insert_resource(WorldOwner { uid: OWNER, kind: WorldKind::Big });
         world.init_resource::<PlayerIndex>();
         world.init_resource::<GuidIndex>();
         world.init_resource::<Outbox>();
         world.init_resource::<SignalQueue>();
         spawn_player(&mut world, GUEST).unwrap();
-        let req = HomeKickPlayerReq {
-            is_kick_all: true,
-            ..HomeKickPlayerReq::default()
-        };
+        let req = HomeKickPlayerReq { is_kick_all: true, ..HomeKickPlayerReq::default() };
 
         assert_eq!(
             kick(&mut world, OWNER, &req),

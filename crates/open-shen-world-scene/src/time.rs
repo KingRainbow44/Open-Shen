@@ -99,10 +99,7 @@ pub fn skip_game_time(
     sim_speed: u32,
 ) -> Result<(), SceneError> {
     if minutes == 0 || minutes > MINUTES_PER_DAY {
-        return Err(SceneError::GameTimeOutOfRange {
-            game_time: minutes,
-            extra_days: 0,
-        });
+        return Err(SceneError::GameTimeOutOfRange { game_time: minutes, extra_days: 0 });
     }
     let uid = world
         .get::<PlayerUid>(player)

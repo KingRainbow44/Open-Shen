@@ -102,22 +102,10 @@ enum CliError {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let outcome = match cli.command {
-        Command::Record {
-            log,
-            session,
-            from,
-            until,
-            check,
-            test,
-            out,
-        } => record(&log, session, &from, &until, check, test, &out).map(|()| true),
-        Command::Replay {
-            dir,
-            sdk,
-            region,
-            account,
-            settle_ms,
-        } => run_replay(
+        Command::Record { log, session, from, until, check, test, out } => {
+            record(&log, session, &from, &until, check, test, &out).map(|()| true)
+        }
+        Command::Replay { dir, sdk, region, account, settle_ms } => run_replay(
             &dir,
             &sdk,
             &region,
@@ -234,12 +222,7 @@ fn run_replay(
         let http = reqwest::Client::new();
         let login = client::sdk_login(&http, sdk, account, &password).await?;
         let region = client::query_region(&http, sdk, region).await?;
-        let replay = replay::Replay {
-            sent: &sent,
-            golden: &golden,
-            recorded_at,
-            settle,
-        };
+        let replay = replay::Replay { sent: &sent, golden: &golden, recorded_at, settle };
         Ok::<_, CliError>(replay::run(replay, &login, region).await)
     })?;
 
@@ -296,8 +279,5 @@ fn write_file<T: serde::Serialize>(path: &Path, items: &[T]) -> Result<(), CliEr
 }
 
 fn file_error(path: &Path, source: io::Error) -> CliError {
-    CliError::File {
-        path: path.to_owned(),
-        source,
-    }
+    CliError::File { path: path.to_owned(), source }
 }

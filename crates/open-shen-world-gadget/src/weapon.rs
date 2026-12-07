@@ -80,11 +80,7 @@ fn wanted(world: &World, avatar: Entity) -> Option<Wanted> {
     let (_, uid) = owner_of(world, avatar)?;
 
     Some(Wanted {
-        weapon: WeaponGadget {
-            item,
-            gadget_id: row.gadget_id,
-            holder: avatar,
-        },
+        weapon: WeaponGadget { item, gadget_id: row.gadget_id, holder: avatar },
         scene: in_scene.scene,
         id: field.weapon_id,
         transform: world.get::<Transform>(avatar).copied().unwrap_or_default(),
@@ -256,11 +252,7 @@ mod tests {
             harness.world.get_mut::<OnField>(avatar).unwrap().weapon_id = weapon_id;
             harness.sent::<SceneEntityAppearNotify>();
 
-            Self {
-                harness,
-                scene,
-                avatar,
-            }
+            Self { harness, scene, avatar }
         }
 
         fn item(&mut self, item_id: ItemId) -> Entity {
@@ -279,10 +271,7 @@ mod tests {
             self.harness
                 .world
                 .entity_mut(self.avatar)
-                .insert(Equipment {
-                    weapon: Some(item),
-                    ..Equipment::default()
-                });
+                .insert(Equipment { weapon: Some(item), ..Equipment::default() });
             self.harness.settle();
             item
         }

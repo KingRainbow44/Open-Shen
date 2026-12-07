@@ -117,11 +117,7 @@ pub use view::{SceneryViewed, View};
 pub use weapon::WeaponGadget;
 pub use worktop::{del_option, set_options};
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "world-gadget",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "world-gadget", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_ability::PLUGIN);

@@ -154,10 +154,7 @@ mod tests {
     #[test]
     fn a_parent_quest_rewards_under_the_quest_type_or_the_repeatable_one() {
         let once = MainQuestRow::default();
-        let repeatable = MainQuestRow {
-            repeatable: true,
-            ..MainQuestRow::default()
-        };
+        let repeatable = MainQuestRow { repeatable: true, ..MainQuestRow::default() };
 
         assert_eq!(item_limit(None, &once), ItemLimitType::QUEST);
         assert_eq!(
@@ -190,11 +187,7 @@ mod tests {
     }
 
     fn of_activity(activity_id: u32, repeatable: bool) -> MainQuestRow {
-        MainQuestRow {
-            activity_id,
-            repeatable,
-            ..MainQuestRow::default()
-        }
+        MainQuestRow { activity_id, repeatable, ..MainQuestRow::default() }
     }
 
     #[test]

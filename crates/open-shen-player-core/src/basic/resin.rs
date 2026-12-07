@@ -202,10 +202,7 @@ fn recover(world: &mut World, player: Entity) {
         on_changed(world, player);
         return;
     }
-    let gained = [ItemCount {
-        item: RESIN,
-        count: regened - value,
-    }];
+    let gained = [ItemCount { item: RESIN, count: regened - value }];
     let report = grant(
         world,
         player,
@@ -249,10 +246,7 @@ fn on_opened(world: &mut World, player: Entity) {
         return;
     }
 
-    let gift = [ItemCount {
-        item: RESIN,
-        count: rules.regen_cap,
-    }];
+    let gift = [ItemCount { item: RESIN, count: rules.regen_cap }];
     grant(world, player, &gift, ActionReasonType::QUEST_REWARD.into());
 }
 
@@ -292,10 +286,7 @@ pub fn purchase_price(world: &World, player: Entity) -> Result<ItemCount, Retcod
         return Err(Retcode::RESIN_BOUGHT_COUNT_EXCEEDED);
     };
 
-    Ok(ItemCount {
-        item: Currency::Primogem.item_id(),
-        count: price,
-    })
+    Ok(ItemCount { item: Currency::Primogem.item_id(), count: price })
 }
 
 /// A 7.2 primogem claim spends today's next purchase, so the client's count moves on.
@@ -330,14 +321,8 @@ pub fn buy(world: &mut World, player: Entity) -> Result<u32, Retcode> {
 /// Official `onBuyResinReq`: the resin held goes back on success only.
 pub(crate) fn on_buy_resin(world: &mut World, ctx: &HandlerCtx, _: BuyResinReq) -> BuyResinRsp {
     match buy(world, ctx.player) {
-        Ok(cur_value) => BuyResinRsp {
-            cur_value,
-            ..Default::default()
-        },
-        Err(retcode) => BuyResinRsp {
-            retcode: retcode.0,
-            ..Default::default()
-        },
+        Ok(cur_value) => BuyResinRsp { cur_value, ..Default::default() },
+        Err(retcode) => BuyResinRsp { retcode: retcode.0, ..Default::default() },
     }
 }
 
@@ -596,10 +581,7 @@ mod tests {
 
         harness.set_now(after(3));
         let player = harness.player;
-        let cost = Cost(vec![ItemCount {
-            item: RESIN,
-            count: 40,
-        }]);
+        let cost = Cost(vec![ItemCount { item: RESIN, count: 40 }]);
         let token = check_cost(&harness.world, player, &cost, ActionReasonType::NONE).unwrap();
         pay(&mut harness.world, token);
         assert_eq!(record(&harness).next_add_at, Some(after(11)));
@@ -699,10 +681,7 @@ mod tests {
         assert_eq!(resin(&harness), 1_801);
 
         open_state::set(&mut harness.world, player, OPEN_STATE_RESIN, 0);
-        let cost = Cost(vec![ItemCount {
-            item: RESIN,
-            count: 1,
-        }]);
+        let cost = Cost(vec![ItemCount { item: RESIN, count: 1 }]);
         let token = check_cost(&harness.world, player, &cost, ActionReasonType::NONE).unwrap();
         pay(&mut harness.world, token);
         open_state::set(&mut harness.world, player, OPEN_STATE_RESIN, 1);
@@ -736,10 +715,7 @@ mod tests {
         let mut harness = funded(1_000);
         let ctx = harness.ctx();
         let rsp = on_buy_resin(&mut harness.world, &ctx, BuyResinReq::default());
-        let bought = BuyResinRsp {
-            cur_value: 60,
-            ..Default::default()
-        };
+        let bought = BuyResinRsp { cur_value: 60, ..Default::default() };
         assert_eq!(rsp, bought);
 
         for _ in 1..6 {
@@ -771,12 +747,7 @@ mod tests {
         let mut harness = funded(1_000);
         let player = harness.player;
         let price = |harness: &Harness| purchase_price(&harness.world, player);
-        let primogems = |count| {
-            Ok(ItemCount {
-                item: PRIMOGEM,
-                count,
-            })
-        };
+        let primogems = |count| Ok(ItemCount { item: PRIMOGEM, count });
         assert_eq!(price(&harness), primogems(50));
 
         count_purchase(&mut harness.world, player);

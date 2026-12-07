@@ -245,10 +245,7 @@ mod tests {
     use crate::basic::testing::{AETHER, OTHER_AVATAR, test_pack};
 
     fn skill_req(avatar_id: u32, skill_depot_id: u32) -> GetGameplayRecommendationReq {
-        let skill = GameplayRecommendationSkillRequest {
-            skill_depot_id,
-            ..Default::default()
-        };
+        let skill = GameplayRecommendationSkillRequest { skill_depot_id, ..Default::default() };
         GetGameplayRecommendationReq {
             avatar_id,
             r#type: 3,
@@ -276,11 +273,7 @@ mod tests {
     }
 
     fn weapon(use_weapon_id: u32, weapon_tier: WeaponTier) -> GameplayRecommendationWeaponData {
-        GameplayRecommendationWeaponData {
-            weapon_tier,
-            use_weapon_id,
-            ..Default::default()
-        }
+        GameplayRecommendationWeaponData { weapon_tier, use_weapon_id, ..Default::default() }
     }
 
     fn share(main_prop_id: u32, permillage: u32) -> GameplayRecommendationReliquaryMainPropData {
@@ -337,10 +330,8 @@ mod tests {
     fn a_depot_or_slot_without_config_answers_succ_with_nothing() {
         let rsp = recommendation(&test_pack(), &skill_req(OTHER_AVATAR.0, 9902));
 
-        let empty = GameplayRecommendationSkillResponse {
-            skill_depot_id: 9902,
-            ..Default::default()
-        };
+        let empty =
+            GameplayRecommendationSkillResponse { skill_depot_id: 9902, ..Default::default() };
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!(rsp.detail, Some(Response::SkillResponse(empty)));
     }
@@ -348,10 +339,7 @@ mod tests {
     #[test]
     fn a_slot_answers_its_main_props_plain_or_for_its_element() {
         let data = test_pack();
-        let plain = GameplayRecommendationReliquaryRequest {
-            equip_type: 4,
-            ..Default::default()
-        };
+        let plain = GameplayRecommendationReliquaryRequest { equip_type: 4, ..Default::default() };
         let element = GameplayRecommendationElementReliquaryRequest {
             equip_type: 4,
             element_type: 7,
@@ -385,10 +373,8 @@ mod tests {
     #[test]
     fn the_character_screen_gets_each_slots_main_props_plain_or_for_its_element() {
         let data = test_pack();
-        let plain = GetReliquaryRecommendationReq {
-            avatar_id: OTHER_AVATAR.0,
-            ..Default::default()
-        };
+        let plain =
+            GetReliquaryRecommendationReq { avatar_id: OTHER_AVATAR.0, ..Default::default() };
         let element = GetReliquaryRecommendationReq {
             avatar_id: OTHER_AVATAR.0,
             element_type: 7,
@@ -467,10 +453,8 @@ mod tests {
     #[test]
     fn the_weapon_variants_list_the_rows_weapons_plain_or_for_their_element() {
         let data = test_pack();
-        let element = GameplayRecommendationElementWeaponRequest {
-            element_type: 7,
-            ..Default::default()
-        };
+        let element =
+            GameplayRecommendationElementWeaponRequest { element_type: 7, ..Default::default() };
 
         let plain = recommendation(&data, &req(Request::WeaponRequest(Default::default())));
         let element = recommendation(&data, &req(Request::ElementWeaponRequest(element)));
@@ -496,10 +480,7 @@ mod tests {
 
     #[test]
     fn a_request_without_a_detail_is_refused_with_minus_one() {
-        let req = GetGameplayRecommendationReq {
-            avatar_id: OTHER_AVATAR.0,
-            ..Default::default()
-        };
+        let req = GetGameplayRecommendationReq { avatar_id: OTHER_AVATAR.0, ..Default::default() };
 
         assert_eq!(recommendation(&test_pack(), &req).retcode, -1);
     }

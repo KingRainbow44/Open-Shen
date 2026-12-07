@@ -242,10 +242,7 @@ impl NodeStore {
             for info in game.commands.iter().filter(|info| !info.stock) {
                 let Some(&index) = by_name.get(info.name.as_str()) else {
                     by_name.insert(&info.name, rows.len());
-                    rows.push(RegisteredCommand {
-                        info,
-                        servers: vec![id],
-                    });
+                    rows.push(RegisteredCommand { info, servers: vec![id] });
                     continue;
                 };
                 let row = &mut rows[index];

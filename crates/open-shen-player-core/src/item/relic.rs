@@ -163,12 +163,7 @@ mod tests {
     use super::*;
 
     fn main_prop(id: u32, prop_type: FightProp, weight: u32) -> ReliquaryMainPropRow {
-        ReliquaryMainPropRow {
-            id,
-            prop_depot_id: 1000,
-            prop_type,
-            weight,
-        }
+        ReliquaryMainPropRow { id, prop_depot_id: 1000, prop_type, weight }
     }
 
     fn affix(

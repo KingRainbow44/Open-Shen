@@ -122,12 +122,7 @@ impl TunnelListener {
             config.max_handshakes,
             shutdown,
         ));
-        Ok(Self {
-            accepted,
-            task,
-            shared,
-            endpoint: advertise,
-        })
+        Ok(Self { accepted, task, shared, endpoint: advertise })
     }
 
     pub async fn accept(&mut self) -> Option<Tunnel> {
@@ -226,10 +221,7 @@ fn listen_endpoint(
     let Scope::Region(region) = scope else {
         return Err(TunnelError::BadEndpoint(listen.to_owned()));
     };
-    Ok(TunnelEndpoint::Memory {
-        region: region.clone(),
-        game: own,
-    })
+    Ok(TunnelEndpoint::Memory { region: region.clone(), game: own })
 }
 
 /// A host name advertises an IP listen; any other kind only advertises its own.
@@ -347,10 +339,7 @@ async fn handshake(
         let Some(peer) = shared.redeem(&hello) else {
             return Ok(None);
         };
-        let ok = TunnelHelloOk {
-            max_frame: MAX_FRAME,
-            ..TunnelHelloOk::default()
-        };
+        let ok = TunnelHelloOk { max_frame: MAX_FRAME, ..TunnelHelloOk::default() };
         handshake.write(&Frame::HelloOk(ok)).await?;
         Ok::<_, TunnelError>(Some((handshake, peer)))
     })
@@ -412,10 +401,7 @@ mod tests {
 
     async fn open(gate: &Broker, protocol_version: u32) -> TunnelOpenRsp {
         let route = gate.route_to(&game::TUNNEL_OPEN, ServerId::new(1).unwrap());
-        let request = TunnelOpenReq {
-            protocol_version,
-            ..TunnelOpenReq::default()
-        };
+        let request = TunnelOpenReq { protocol_version, ..TunnelOpenReq::default() };
         gate.request(&route, &request, &Context::default())
             .await
             .unwrap()
@@ -691,10 +677,7 @@ mod tests {
         let refused = multi.request(&route, &request, &Context::default()).await;
         assert!(matches!(
             refused,
-            Err(BrokerError::Remote {
-                status: FailStatus::BadRequest,
-                ..
-            })
+            Err(BrokerError::Remote { status: FailStatus::BadRequest, .. })
         ));
         let idle = timeout(Duration::from_secs(1), tunnel.rx.recv()).await;
         assert!(idle.is_err());

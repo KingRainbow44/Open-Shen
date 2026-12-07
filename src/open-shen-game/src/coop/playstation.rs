@@ -66,10 +66,7 @@ mod tests {
 
     #[test]
     fn the_playstation_only_switch_is_refused_with_its_flag_echoed() {
-        let req = PlayerSetOnlyMPWithPSPlayerReq {
-            is_only: true,
-            ..Default::default()
-        };
+        let req = PlayerSetOnlyMPWithPSPlayerReq { is_only: true, ..Default::default() };
 
         let rsp = set_only_answer(req);
 

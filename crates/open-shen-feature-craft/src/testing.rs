@@ -111,10 +111,7 @@ fn material(id: ItemId) -> MaterialRow {
 }
 
 fn unlock_item(id: ItemId, use_op: ItemUseOp, unlocked: u32) -> MaterialRow {
-    let item_use = ItemUse {
-        use_op,
-        use_param: vec![unlocked.to_string()],
-    };
+    let item_use = ItemUse { use_op, use_param: vec![unlocked.to_string()] };
     MaterialRow {
         item_use: vec![item_use],
         max_use_count: 1,
@@ -132,11 +129,7 @@ fn proud(id: u32, kind: &str, params: &[&str]) -> ProudSkillRow {
 }
 
 fn avatar_tables() -> AvatarTables {
-    let avatar = |id| AvatarRow {
-        id,
-        initial_weapon: BLADE,
-        ..AvatarRow::default()
-    };
+    let avatar = |id| AvatarRow { id, initial_weapon: BLADE, ..AvatarRow::default() };
     let proud_skills = vec![
         proud(1, "PROUD_EFFECT_COOK_CAN_NOT_COOK", &["", "", "", "", ""]),
         proud(
@@ -171,10 +164,7 @@ fn avatar_tables() -> AvatarTables {
             &["1", "", "", "EFFECT_TARGET_SOLO"],
         ),
     ];
-    let closed = |id: OpenStateId| OpenStateRow {
-        id: id.0,
-        ..OpenStateRow::default()
-    };
+    let closed = |id: OpenStateId| OpenStateRow { id: id.0, ..OpenStateRow::default() };
     let open_states = vec![
         closed(crate::cook::OPEN_STATE),
         closed(OPEN_STATE_COMBINE),
@@ -318,19 +308,10 @@ fn craft_tables() -> CraftTables {
         param_vec: vec![SPECIALTY.0],
         complex_param_vec: vec![100, 100, 100],
     };
-    let boost = CompoundBoostRow {
-        id: BOOST_MATERIAL,
-        boost_time_secs: BOOST_SECS,
-    };
+    let boost = CompoundBoostRow { id: BOOST_MATERIAL, boost_time_secs: BOOST_SECS };
     let updates = vec![
-        ForgeUpdateRow {
-            player_level: 1,
-            forge_queue_num: 1,
-        },
-        ForgeUpdateRow {
-            player_level: 5,
-            forge_queue_num: 2,
-        },
+        ForgeUpdateRow { player_level: 1, forge_queue_num: 1 },
+        ForgeUpdateRow { player_level: 5, forge_queue_num: 2 },
     ];
     let recipes = vec![
         recipe(RECIPE, true),
@@ -340,10 +321,7 @@ fn craft_tables() -> CraftTables {
     let compounds = vec![
         compound(COMPOUND, true),
         compound(OTHER_COMPOUND, true),
-        CompoundRow {
-            group_id: 2,
-            ..compound(LOCKED_COMPOUND, false)
-        },
+        CompoundRow { group_id: 2, ..compound(LOCKED_COMPOUND, false) },
         CompoundRow {
             compound_type: CompoundType::RandomCook,
             group_id: 3,
@@ -419,10 +397,7 @@ fn drop_tables() -> DropTables {
 
 fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    let blade = WeaponRow {
-        id: BLADE,
-        ..WeaponRow::default()
-    };
+    let blade = WeaponRow { id: BLADE, ..WeaponRow::default() };
     pack.set_avatar(avatar_tables());
     pack.set_weapon(WeaponTables {
         weapons: Table::from_rows("weapons", vec![blade]).unwrap(),

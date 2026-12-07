@@ -203,10 +203,7 @@ mod tests {
     fn light_stone_level_groups_fall_back_to_the_last() {
         let mut harness = Harness::new();
         let config = stone(&harness);
-        let bare = WidgetConfig {
-            level_groups: Vec::new(),
-            ..config.clone()
-        };
+        let bare = WidgetConfig { level_groups: Vec::new(), ..config.clone() };
 
         let unrecorded = level(&harness.world, harness.player, &config);
         chain_at(&mut harness, 2);
@@ -262,10 +259,7 @@ mod tests {
     fn the_light_stone_group_is_on_only_while_slotted_with_its_play_enabled() {
         let mut harness = Harness::new();
         let config = stone(&harness);
-        let bare = WidgetConfig {
-            ability_group: None,
-            ..config.clone()
-        };
+        let bare = WidgetConfig { ability_group: None, ..config.clone() };
         let attach = WidgetEffect::AttachAbility {
             group: LIGHT_STONE_ABILITY.to_owned(),
             scope: AbilityScope::Team,
@@ -327,10 +321,7 @@ mod tests {
     fn a_charge_leaves_the_truncated_energy_less_the_cost() {
         let harness = Harness::new();
         let config = stone(&harness);
-        let dearer = WidgetConfig {
-            quick_use_cost: 2,
-            ..config.clone()
-        };
+        let dearer = WidgetConfig { quick_use_cost: 2, ..config.clone() };
 
         assert_eq!(check_charge(&config, 1, true, 2.7), Ok(1.0));
         assert_eq!(check_charge(&dearer, 2, true, 2.0), Ok(0.0));

@@ -88,10 +88,7 @@ pub fn check_can_match(world: &World, player: Entity, match_id: u32) -> Result<M
             .deck
     };
 
-    Ok(MatchSeat {
-        game_id,
-        ..MatchSeat::of(world, player, deck)
-    })
+    Ok(MatchSeat { game_id, ..MatchSeat::of(world, player, deck) })
 }
 
 /// Agent pick: the arena value row's `matchId` queues the running run's arena duels.
@@ -175,10 +172,7 @@ mod tests {
     fn match_harness() -> Harness {
         let mut harness = Harness::new();
         let mut pack = test_pack();
-        let matches = vec![GcgMatchRow {
-            id: MATCH,
-            ..GcgMatchRow::default()
-        }];
+        let matches = vec![GcgMatchRow { id: MATCH, ..GcgMatchRow::default() }];
         pack.set_gcg(GcgTables {
             matches: Table::from_rows("matches", matches).unwrap(),
             ..gcg_tables()
@@ -252,10 +246,7 @@ mod tests {
             mode_type: GcgFestivalMode::Paimon,
             ..GcgGameRow::default()
         };
-        let matches = vec![GcgMatchRow {
-            id: MATCH,
-            ..GcgMatchRow::default()
-        }];
+        let matches = vec![GcgMatchRow { id: MATCH, ..GcgMatchRow::default() }];
         pack.set_gcg(GcgTables {
             matches: Table::from_rows("matches", matches).unwrap(),
             festivals: Table::from_rows("festivals", vec![festival]).unwrap(),
@@ -267,9 +258,9 @@ mod tests {
             .insert_resource(GameData(std::sync::Arc::new(pack)));
 
         let closed = check(&harness, MATCH);
-        harness.world.insert_resource(GcgFestivalReads {
-            open_schedules: |_, _| vec![GUIDE_SCHEDULE],
-        });
+        harness
+            .world
+            .insert_resource(GcgFestivalReads { open_schedules: |_, _| vec![GUIDE_SCHEDULE] });
         let open = check(&harness, MATCH);
 
         assert_eq!(closed, Err(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN));
@@ -281,10 +272,7 @@ mod tests {
         const ARENA_MATCH: u32 = 201;
         let mut harness = Harness::new();
         let mut pack = test_pack();
-        let matches = [MATCH, ARENA_MATCH].map(|id| GcgMatchRow {
-            id,
-            ..GcgMatchRow::default()
-        });
+        let matches = [MATCH, ARENA_MATCH].map(|id| GcgMatchRow { id, ..GcgMatchRow::default() });
         let value = GcgArenaValueRow {
             id: 1,
             match_id: ARENA_MATCH,
@@ -306,10 +294,7 @@ mod tests {
             characters: ids(&[3, 4, 5]),
             cards: ids(&[201, 202]),
         };
-        let arena = GcgArena {
-            deck: Some(deck),
-            ..GcgArena::default()
-        };
+        let arena = GcgArena { deck: Some(deck), ..GcgArena::default() };
         harness.world.entity_mut(harness.player).insert(arena);
 
         let idle = check(&harness, ARENA_MATCH);
@@ -325,10 +310,7 @@ mod tests {
         assert_eq!(seat.deck.characters, ids(&[3, 4, 5]));
         assert_eq!(seat.deck.cards, ids(&[201, 202]));
         assert_eq!(plain, Err(Retcode::GCG_CUR_DECK_INVALID));
-        let co_op = WorldFacts {
-            players: 2,
-            ..WorldFacts::default()
-        };
+        let co_op = WorldFacts { players: 2, ..WorldFacts::default() };
         harness.world.entity_mut(harness.player).insert(co_op);
         assert_eq!(
             check(&harness, ARENA_MATCH),
@@ -355,10 +337,7 @@ mod tests {
 
     #[test]
     fn a_ban_or_a_punishment_refusal_names_its_end() {
-        let mut progress = GcgProgress {
-            ban_match_until: LATER,
-            ..GcgProgress::default()
-        };
+        let mut progress = GcgProgress { ban_match_until: LATER, ..GcgProgress::default() };
         progress.matches.entry(MATCH).or_default().punish_end = NOW;
 
         let end = |retcode| refusal_end(&progress, MATCH, retcode);
@@ -427,9 +406,7 @@ mod tests {
     #[test]
     fn refusing_a_match_without_a_row_records_nothing() {
         let mut harness = match_harness();
-        let rules = MatchRules {
-            punish: vec![Duration::from_secs(60)],
-        };
+        let rules = MatchRules { punish: vec![Duration::from_secs(60)] };
         harness.world.insert_resource(rules);
 
         refuse_match(&mut harness.world, UID, MATCH + 1);

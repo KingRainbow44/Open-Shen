@@ -26,10 +26,7 @@ pub(crate) fn apply_env(
     // By lowercased key, so `OPEN_SHEN__game` still sorts before `OPEN_SHEN__GAME__B`.
     overrides.sort();
     if let Some(pair) = overrides.windows(2).find(|pair| pair[0].0 == pair[1].0) {
-        return Err(EnvError::DuplicateKey {
-            var: pair[0].1.clone(),
-            other: pair[1].1.clone(),
-        });
+        return Err(EnvError::DuplicateKey { var: pair[0].1.clone(), other: pair[1].1.clone() });
     }
     let mut keys = Vec::with_capacity(overrides.len());
     for (segments, var, raw) in overrides {

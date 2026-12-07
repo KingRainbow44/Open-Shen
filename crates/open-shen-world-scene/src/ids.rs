@@ -22,11 +22,7 @@ pub struct EntityIdAlloc {
 impl EntityIdAlloc {
     /// `max_index` is `open_shen_proto::ENTITY_MAX_INDEX` outside tests.
     pub fn new(max_index: u32) -> Self {
-        Self {
-            next: 1,
-            max_index,
-            reserved: HashSet::new(),
-        }
+        Self { next: 1, max_index, reserved: HashSet::new() }
     }
 
     /// Next index free in `scene` in every category, held until spawned as `SpawnId::Reserved`.
@@ -220,16 +216,10 @@ mod tests {
         let scene = world.spawn_empty().id();
         let unplaced = world.spawn_empty().id();
         let high = world
-            .spawn(InScene {
-                scene,
-                id: id(EntityCategory::Monster, 9),
-            })
+            .spawn(InScene { scene, id: id(EntityCategory::Monster, 9) })
             .id();
         let low = world
-            .spawn(InScene {
-                scene,
-                id: id(EntityCategory::Monster, 2),
-            })
+            .spawn(InScene { scene, id: id(EntityCategory::Monster, 2) })
             .id();
 
         let mut entities = vec![unplaced, high, low];
@@ -292,14 +282,8 @@ mod tests {
     fn a_wrapped_counter_skips_indexes_still_in_use() {
         let mut world = world();
         let scene = world.spawn_empty().id();
-        world.spawn(InScene {
-            scene,
-            id: id(EntityCategory::Monster, 1),
-        });
-        world.spawn(InScene {
-            scene,
-            id: id(EntityCategory::Gadget, 2),
-        });
+        world.spawn(InScene { scene, id: id(EntityCategory::Monster, 1) });
+        world.spawn(InScene { scene, id: id(EntityCategory::Gadget, 2) });
         let mut alloc = EntityIdAlloc::new(3);
         alloc.next = 3;
         let index = world.resource::<EntityIndex>();
@@ -345,17 +329,11 @@ mod tests {
         let (old_scene, new_scene) = (world.spawn_empty().id(), world.spawn_empty().id());
         let old_id = id(EntityCategory::Avatar, 4);
         let new_id = id(EntityCategory::Avatar, 9);
-        let avatar = world
-            .spawn(InScene {
-                scene: old_scene,
-                id: old_id,
-            })
-            .id();
+        let avatar = world.spawn(InScene { scene: old_scene, id: old_id }).id();
 
-        world.entity_mut(avatar).insert(InScene {
-            scene: new_scene,
-            id: new_id,
-        });
+        world
+            .entity_mut(avatar)
+            .insert(InScene { scene: new_scene, id: new_id });
         let index = world.resource::<EntityIndex>();
         assert_eq!(index.get(old_scene, old_id), None);
         assert_eq!(index.get(new_scene, new_id), Some(avatar));
@@ -395,12 +373,7 @@ mod tests {
         let mut world = world();
         let (here, there) = (world.spawn_empty().id(), world.spawn_empty().id());
         let monster = id(EntityCategory::Monster, 5);
-        let entity = world
-            .spawn(InScene {
-                scene: there,
-                id: monster,
-            })
-            .id();
+        let entity = world.spawn(InScene { scene: there, id: monster }).id();
         assert_eq!(entity_by_id(&world, here, monster), None);
         assert_eq!(entity_by_id(&world, there, monster), Some(entity));
     }

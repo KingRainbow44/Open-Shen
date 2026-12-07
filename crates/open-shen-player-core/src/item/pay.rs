@@ -82,12 +82,7 @@ pub fn check_equipment_cost(
         equipment.push(entity);
     }
 
-    Ok(CostToken {
-        player,
-        lines: Vec::new(),
-        equipment,
-        reason,
-    })
+    Ok(CostToken { player, lines: Vec::new(), equipment, reason })
 }
 
 /// A weapon or artifact of `player` the pack knows, so one it still shows.
@@ -159,22 +154,12 @@ pub fn check_cost(
             _ => return Err(Retcode::FAIL),
         }
     }
-    Ok(CostToken {
-        player,
-        lines,
-        equipment: Vec::new(),
-        reason,
-    })
+    Ok(CostToken { player, lines, equipment: Vec::new(), reason })
 }
 
 /// Nothing may take the items after the check, so a shortfall is a bug: it saturates and logs.
 pub fn pay(world: &mut World, token: CostToken) {
-    let CostToken {
-        player,
-        lines,
-        equipment,
-        reason,
-    } = token;
+    let CostToken { player, lines, equipment, reason } = token;
     let data = world.resource::<GameData>().0.clone();
     let mut taken = Vec::new();
     for line in &lines {
@@ -239,10 +224,7 @@ pub fn pay(world: &mut World, token: CostToken) {
             );
         }
         let count = stack.count.min(line.count);
-        let left = Stack {
-            count: stack.count - count,
-            ..stack
-        };
+        let left = Stack { count: stack.count - count, ..stack };
         let mut entity = world.entity_mut(player);
         let mut stacks = entity.entry::<ItemStacks>().or_default().into_mut();
         stacks.set(line.item, left);
@@ -263,10 +245,7 @@ pub fn pay(world: &mut World, token: CostToken) {
             }
             _ => {}
         }
-        taken.push(ItemCount {
-            item: line.item,
-            count,
-        });
+        taken.push(ItemCount { item: line.item, count });
     }
     for entity in equipment {
         let item_id = world
@@ -288,10 +267,7 @@ pub fn pay(world: &mut World, token: CostToken) {
     emit_player(
         world,
         player,
-        PlayerEventKind::ItemsLost {
-            items: taken,
-            reason,
-        },
+        PlayerEventKind::ItemsLost { items: taken, reason },
     );
 }
 
@@ -323,10 +299,7 @@ mod tests {
     fn cost(list: &[(ItemId, u32)]) -> Cost {
         Cost(
             list.iter()
-                .map(|(item, count)| ItemCount {
-                    item: *item,
-                    count: *count,
-                })
+                .map(|(item, count)| ItemCount { item: *item, count: *count })
                 .collect(),
         )
     }

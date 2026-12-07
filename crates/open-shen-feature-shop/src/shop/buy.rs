@@ -230,10 +230,7 @@ pub fn check_buy(
     let cost = check_cost(world, player, &cost, SHOP).map_err(|code| Retcode(code.0))?;
     let amount = row.item_count.checked_mul(count);
     let amount = amount.ok_or(Retcode::GOODS_BUY_NUM_ERROR)?;
-    let grant = vec![ItemCount {
-        item,
-        count: amount,
-    }];
+    let grant = vec![ItemCount { item, count: amount }];
     item::check_grant(world, player, &grant, ActionReason::new(SHOP))
         .map_err(|code| Retcode(code.0))?;
 
@@ -297,14 +294,10 @@ fn cost_of(row: &ShopGoodsRow, scoin: u32, count: u32) -> Option<Cost> {
         (Currency::Genesis, row.cost_mcoin),
     ];
     let coins = coins.into_iter().filter(|&(_, price)| price > 0);
-    let lines = row
-        .cost_items
-        .iter()
-        .copied()
-        .chain(coins.map(|(currency, price)| ItemCount {
-            item: currency.item_id(),
-            count: price,
-        }));
+    let lines =
+        row.cost_items.iter().copied().chain(
+            coins.map(|(currency, price)| ItemCount { item: currency.item_id(), count: price }),
+        );
 
     let mut cost = Vec::new();
     for line in lines {
@@ -334,13 +327,7 @@ pub fn is_sold_out(world: &World, player: Entity, shop_type: u32) -> Option<bool
 
 /// Pays, grants, counts the purchase and reports it; returns the goods id.
 pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan) -> u32 {
-    let BuyPlan {
-        bought,
-        bought_before,
-        cost,
-        grant,
-        now,
-    } = plan;
+    let BuyPlan { bought, bought_before, cost, grant, now } = plan;
     item::pay(world, cost);
     item::grant(world, player, &grant, ActionReason::new(SHOP));
 
@@ -485,11 +472,7 @@ mod tests {
         harness.give(MORA, 1000);
         harness.give(GEM, 10);
         let mut goods = client(LIMITED, &harness);
-        goods.cost_item_list[0] = ItemParam {
-            item_id: GEM.0,
-            count: 1,
-            ..ItemParam::default()
-        };
+        goods.cost_item_list[0] = ItemParam { item_id: GEM.0, count: 1, ..ItemParam::default() };
 
         let refused = check_buy(&mut harness.world, harness.player, PAIMON, &goods, 1);
 
@@ -529,10 +512,7 @@ mod tests {
         let mut harness = Harness::new();
         let player = harness.player;
         let mut refused = |shop_type, goods_id| {
-            let goods = ShopGoods {
-                goods_id,
-                ..ShopGoods::default()
-            };
+            let goods = ShopGoods { goods_id, ..ShopGoods::default() };
             check_buy(&mut harness.world, player, shop_type, &goods, 1).unwrap_err()
         };
 
@@ -552,11 +532,7 @@ mod tests {
         harness.give(GEM, 10);
         let player = harness.player;
         let check = |harness: &mut Harness, goods_id| {
-            let gem = ItemParam {
-                item_id: GEM.0,
-                count: 1,
-                ..ItemParam::default()
-            };
+            let gem = ItemParam { item_id: GEM.0, count: 1, ..ItemParam::default() };
             let goods = ShopGoods {
                 goods_id,
                 cost_item_list: vec![gem],
@@ -687,10 +663,7 @@ mod tests {
     #[test]
     fn a_failed_precondition_answers_before_a_price_mismatch() {
         let mut harness = Harness::new();
-        let goods = ShopGoods {
-            goods_id: DEPOT_GOODS,
-            ..ShopGoods::default()
-        };
+        let goods = ShopGoods { goods_id: DEPOT_GOODS, ..ShopGoods::default() };
 
         let refused = check_buy(&mut harness.world, harness.player, DEPOT, &goods, 1);
 
@@ -702,11 +675,7 @@ mod tests {
         let mut harness = Harness::new();
         let goods = ShopGoods {
             goods_id: EXPIRED,
-            goods_item: Some(ItemParam {
-                item_id: GEM.0,
-                count: 1,
-                ..ItemParam::default()
-            }),
+            goods_item: Some(ItemParam { item_id: GEM.0, count: 1, ..ItemParam::default() }),
             ..ShopGoods::default()
         };
 

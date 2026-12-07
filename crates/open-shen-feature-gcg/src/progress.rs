@@ -284,11 +284,7 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
     };
 
     let passed = |main| parent_finished(world, player, main);
-    let growth = Growth {
-        levels: &data.gcg().levels,
-        locks,
-        passed: &passed,
-    };
+    let growth = Growth { levels: &data.gcg().levels, locks, passed: &passed };
     let gain = try_level_up(&mut progress, &growth);
 
     let notify = growth_notify(&progress);
@@ -440,11 +436,7 @@ mod tests {
     const LOCK_QUEST: MainQuestId = MainQuestId(70666);
 
     fn levels() -> Table<GcgLevelRow> {
-        let row = |level, exp| GcgLevelRow {
-            level,
-            exp,
-            reward_id: RewardId(0),
-        };
+        let row = |level, exp| GcgLevelRow { level, exp, reward_id: RewardId(0) };
         Table::from_rows("levels", vec![row(1, 300), row(2, 750), row(3, 0)]).unwrap()
     }
 
@@ -454,11 +446,7 @@ mod tests {
     }
 
     fn at(level: u32, exp: u32) -> GcgProgress {
-        GcgProgress {
-            level,
-            exp,
-            ..GcgProgress::default()
-        }
+        GcgProgress { level, exp, ..GcgProgress::default() }
     }
 
     fn add(
@@ -467,11 +455,7 @@ mod tests {
         exp: u32,
     ) -> Option<ExpGain> {
         let levels = levels();
-        let growth = Growth {
-            levels: &levels,
-            locks,
-            passed: &|_| false,
-        };
+        let growth = Growth { levels: &levels, locks, passed: &|_| false };
         add_exp(progress, &growth, exp)
     }
 
@@ -539,11 +523,7 @@ mod tests {
         let mut progress = at(2, 750);
         let (levels, locks) = (levels(), lock_at_2());
         let passed = |main| main == LOCK_QUEST;
-        let growth = Growth {
-            levels: &levels,
-            locks: &locks,
-            passed: &passed,
-        };
+        let growth = Growth { levels: &levels, locks: &locks, passed: &passed };
 
         let gain = try_level_up(&mut progress, &growth);
 
@@ -575,10 +555,7 @@ mod tests {
 
     #[test]
     fn a_lock_holds_only_when_its_quests_first_step_has_accept_data() {
-        let lock = GcgLevelLockRow {
-            unlock_level: 2,
-            unlock_main_quest_id: LOCK_QUEST,
-        };
+        let lock = GcgLevelLockRow { unlock_level: 2, unlock_main_quest_id: LOCK_QUEST };
         let rows = Table::from_rows("locks", vec![lock]).unwrap();
 
         for (accepts, level) in [(true, 2), (false, 3)] {
@@ -592,10 +569,7 @@ mod tests {
     /// The harness at level 2 with its bar full, held by `LOCK_QUEST`'s lock.
     fn held_at_lock() -> crate::testing::Harness {
         let mut harness = crate::testing::Harness::new();
-        let lock = GcgLevelLockRow {
-            unlock_level: 2,
-            unlock_main_quest_id: LOCK_QUEST,
-        };
+        let lock = GcgLevelLockRow { unlock_level: 2, unlock_main_quest_id: LOCK_QUEST };
         let mut pack = crate::testing::test_pack();
         pack.set_gcg(open_shen_resources::GcgTables {
             level_locks: Table::from_rows("locks", vec![lock]).unwrap(),
@@ -724,10 +698,7 @@ mod tests {
     fn the_gcg_level_cond_reads_the_progress_level() {
         let mut world = World::new();
         let player = world
-            .spawn(GcgProgress {
-                level: 3,
-                ..GcgProgress::default()
-            })
+            .spawn(GcgProgress { level: 3, ..GcgProgress::default() })
             .id();
         let bare = world.spawn_empty().id();
 
@@ -738,11 +709,8 @@ mod tests {
 
     /// Level 1 pays reward 500, level 2 nothing, level 3 has no row.
     fn reward_levels() -> Table<GcgLevelRow> {
-        let row = |level, reward_id| GcgLevelRow {
-            level,
-            exp: 300,
-            reward_id: RewardId(reward_id),
-        };
+        let row =
+            |level, reward_id| GcgLevelRow { level, exp: 300, reward_id: RewardId(reward_id) };
         Table::from_rows("levels", vec![row(1, 500), row(2, 0)]).unwrap()
     }
 
@@ -791,10 +759,7 @@ mod tests {
         pack.set_weapon(open_shen_resources::WeaponTables::default());
         let reward = open_shen_resources::RewardRow {
             reward_id: RewardId(500),
-            reward_item_list: vec![open_shen_types::ItemCount {
-                item: MORA,
-                count: 20_000,
-            }],
+            reward_item_list: vec![open_shen_types::ItemCount { item: MORA, count: 20_000 }],
         };
         pack.set_drops(open_shen_resources::DropTables {
             rewards: Table::from_rows("rewards", vec![reward]).unwrap(),
@@ -815,10 +780,8 @@ mod tests {
         with_level_one_reward(&mut harness);
         harness.open(LEVEL_OPEN_STATE);
         harness.sent();
-        let req = GCGGrowthLevelTakeRewardReq {
-            level: 1,
-            ..GCGGrowthLevelTakeRewardReq::default()
-        };
+        let req =
+            GCGGrowthLevelTakeRewardReq { level: 1, ..GCGGrowthLevelTakeRewardReq::default() };
 
         let ctx = harness.ctx(7);
         let taken = on_take_level_reward(&mut harness.world, &ctx, req.clone());

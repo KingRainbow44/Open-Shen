@@ -93,10 +93,7 @@ pub fn destroy(world: &mut World, plan: DestroyPlan) -> Vec<ItemCount> {
         }
 
         let lost: u32 = report.lost.iter().map(|lost| lost.count).sum();
-        returned.push(ItemCount {
-            item,
-            count: count.saturating_sub(lost),
-        });
+        returned.push(ItemCount { item, count: count.saturating_sub(lost) });
     }
 
     returned
@@ -143,20 +140,12 @@ fn held(world: &World, player: Entity, guid: Guid) -> Option<Held> {
             .get::<Weapon>(entity)
             .map(|weapon| weapon.item_id)
             .or_else(|| world.get::<Reliquary>(entity).map(|relic| relic.item_id))?;
-        return Some(Held {
-            item,
-            count: 1,
-            equipment: true,
-        });
+        return Some(Held { item, count: 1, equipment: true });
     }
 
     let stacks = world.get::<ItemStacks>(player)?;
     let item = stacks.item_by_guid(guid)?;
-    Some(Held {
-        item,
-        count: stacks.count(item),
-        equipment: false,
-    })
+    Some(Held { item, count: stacks.count(item), equipment: false })
 }
 
 /// Official `getDestroyReturnMaterial`: only a row with `DESTROY_RETURN_MATERIAL` has lists.
@@ -222,11 +211,7 @@ mod tests {
     use crate::item::{Currency, EquipInit, EquipLock, count, grant_equipment};
 
     fn weapon(harness: &mut Harness, item: ItemId, lock: EquipLock) -> Guid {
-        let init = EquipInit::Weapon {
-            level: 1,
-            promote_level: 0,
-            refinement: 0,
-        };
+        let init = EquipInit::Weapon { level: 1, promote_level: 0, refinement: 0 };
         equipment(harness, item, init, lock)
     }
 
@@ -254,16 +239,9 @@ mod tests {
     fn request(harness: &mut Harness, entries: &[(Guid, u32)]) -> DestroyMaterialRsp {
         let material_list = entries
             .iter()
-            .map(|&(guid, count)| MaterialInfo {
-                guid: guid.0,
-                count,
-                ..MaterialInfo::default()
-            })
+            .map(|&(guid, count)| MaterialInfo { guid: guid.0, count, ..MaterialInfo::default() })
             .collect();
-        let req = DestroyMaterialReq {
-            material_list,
-            ..DestroyMaterialReq::default()
-        };
+        let req = DestroyMaterialReq { material_list, ..DestroyMaterialReq::default() };
         let ctx = harness.ctx();
         on_destroy_material(&mut harness.world, &ctx, req)
     }
@@ -276,11 +254,7 @@ mod tests {
     fn dropping_an_item_answers_success_and_keeps_it() {
         let mut harness = Harness::spawned();
         let guid = material(&mut harness, ORE, 3);
-        let req = DropItemReq {
-            guid: guid.0,
-            count: 2,
-            ..DropItemReq::default()
-        };
+        let req = DropItemReq { guid: guid.0, count: 2, ..DropItemReq::default() };
         let ctx = harness.ctx();
 
         let rsp = on_drop_item(&mut harness.world, &ctx, req);

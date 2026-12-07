@@ -34,10 +34,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
 
 fn start_gallery(cx: &mut ScriptCx, gallery_id: u32) -> Result<i64, ScriptError> {
     gallery::start(cx.world, cx.frame.scene, GalleryId(gallery_id)).map_err(|error| {
-        ScriptError::BadArgument {
-            name: "gallery_id",
-            message: error.to_string(),
-        }
+        ScriptError::BadArgument { name: "gallery_id", message: error.to_string() }
     })?;
     Ok(0)
 }
@@ -58,10 +55,7 @@ fn set_player_start_gallery(
     let players = uids.into_iter().map(Uid).collect();
     let id = GalleryId(gallery_id);
     gallery::start_for(cx.world, cx.frame.scene, id, players).map_err(|error| {
-        ScriptError::BadArgument {
-            name: "gallery_id",
-            message: error.to_string(),
-        }
+        ScriptError::BadArgument { name: "gallery_id", message: error.to_string() }
     })?;
     Ok(0)
 }

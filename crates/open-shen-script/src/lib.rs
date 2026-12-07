@@ -27,11 +27,7 @@ pub use gadget::{GadgetCall, MonsterCall, call_gadget, call_gadget_in_call, call
 
 const SCRIPT_LIB: &str = "ScriptLib";
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "script",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "script", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_group::PLUGIN);

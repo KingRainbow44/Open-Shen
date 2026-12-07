@@ -216,17 +216,12 @@ mod tests {
     fn add_ability_and_modify_skill_point_read_their_fields() {
         let table = OpenConfigTable::from_files(vec![file(VALERIY)]);
 
-        let add = TalentMixin::AddAbility {
-            ability_name: "Valeriy_Constellation_1".to_owned(),
-        };
+        let add = TalentMixin::AddAbility { ability_name: "Valeriy_Constellation_1".to_owned() };
         assert_eq!(
             table.get("Valeriy_Constellation_1"),
             [TalentMixin::Other, add]
         );
-        let point = TalentMixin::ModifySkillPoint {
-            skill_id: SkillId(10372),
-            point_delta: 1,
-        };
+        let point = TalentMixin::ModifySkillPoint { skill_id: SkillId(10372), point_delta: 1 };
         assert_eq!(table.get("Ganyu_Constellation_2"), [point]);
     }
 

@@ -321,10 +321,7 @@ pub fn create_player_vehicle(
     let spec = SpawnSpec {
         scene: spawn.scene,
         category: EntityCategory::Gadget,
-        transform: Transform {
-            pos: spawn.pos,
-            rot: spawn.rot,
-        },
+        transform: Transform { pos: spawn.pos, rot: spawn.rot },
         visibility: Visibility::Range(vision_level(world, &row.vision_level)),
         authority: AuthorityRule::Viewer,
         id: SpawnId::Allocate,
@@ -495,10 +492,7 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
     {
         debug!("{uid} stays seated in {previous} while boarding {vehicle}: {retcode:?}");
     }
-    let rider = Rider {
-        uid,
-        entered_s: now_s(world),
-    };
+    let rider = Rider { uid, entered_s: now_s(world) };
     if let Some(mut held) = world.get_mut::<Vehicle>(vehicle) {
         held.seats.insert(slot, rider);
     }
@@ -511,17 +505,10 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
     drive(world, vehicle, uid, in_scene.id);
 
     let rsp = interact_rsp(world, in_scene.id, VehicleInteractType::IN, uid, slot);
-    let to = Recipient::Scene {
-        scene: in_scene.scene,
-        except: None,
-    };
+    let to = Recipient::Scene { scene: in_scene.scene, except: None };
     send(world, to, rsp);
 
-    let entered = VehicleEntered {
-        uid,
-        gadget_id,
-        vehicle_type: config.vehicle_type,
-    };
+    let entered = VehicleEntered { uid, gadget_id, vehicle_type: config.vehicle_type };
     emit(world, entered);
     Ok(())
 }
@@ -667,14 +654,12 @@ impl PhlogistonVehicles {
 
 fn spends_vehicle_phlogiston(site: &Site) -> bool {
     let target = match site {
-        Site::Action(ConfigAction {
-            params: ActionParams::ChangePhlogiston(params),
-            ..
-        }) => params.target_type,
-        Site::Mixin(ConfigMixin {
-            params: MixinParams::ChangePhlogiston(params),
-            ..
-        }) => params.target_type,
+        Site::Action(ConfigAction { params: ActionParams::ChangePhlogiston(params), .. }) => {
+            params.target_type
+        }
+        Site::Mixin(ConfigMixin { params: MixinParams::ChangePhlogiston(params), .. }) => {
+            params.target_type
+        }
         _ => return false,
     };
 
@@ -802,11 +787,7 @@ pub(crate) fn on_vehicle_move(
     if let Some((uid, dash_s)) = dashed
         && let Some((_, config)) = vehicle_config(world, vehicle)
     {
-        let ended = VehicleDashEnded {
-            uid,
-            vehicle_type: config.vehicle_type,
-            dash_s,
-        };
+        let ended = VehicleDashEnded { uid, vehicle_type: config.vehicle_type, dash_s };
         emit(world, ended);
     }
 
@@ -936,11 +917,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
         .and_then(|top| world.get::<EntityKind>(top))
         .map(|kind| kind.0);
 
-    let killed = VehicleKilled {
-        owner,
-        vehicle_type: config.vehicle_type,
-        attacker,
-    };
+    let killed = VehicleKilled { owner, vehicle_type: config.vehicle_type, attacker };
     emit(world, killed);
 }
 
@@ -1030,10 +1007,7 @@ fn exit_for(
         interact_reason: reason,
         ..interact_rsp(world, in_scene.id, VehicleInteractType::OUT, uid, slot)
     };
-    let to = Recipient::Scene {
-        scene: in_scene.scene,
-        except: None,
-    };
+    let to = Recipient::Scene { scene: in_scene.scene, except: None };
     send(world, to, rsp);
 
     if let Some((gadget_id, config)) = vehicle_config(world, vehicle) {
@@ -1348,13 +1322,7 @@ mod tests {
         owner: Uid,
         gadget_id: GadgetId,
     ) -> Result<Entity, VehicleError> {
-        let spawn = VehicleSpawn {
-            scene,
-            owner,
-            gadget_id,
-            pos: AT,
-            rot: Vec3::ZERO,
-        };
+        let spawn = VehicleSpawn { scene, owner, gadget_id, pos: AT, rot: Vec3::ZERO };
         create_player_vehicle(&mut harness.world, spawn)
     }
 
@@ -1434,10 +1402,7 @@ mod tests {
     fn vehicle_move(harness: &Harness, vehicle: Entity, state: MotionState) -> CombatInvokeEntry {
         let info = EntityMoveInfo {
             entity_id: harness.entity_id(vehicle).raw(),
-            motion_info: Some(MotionInfo {
-                state,
-                ..MotionInfo::default()
-            }),
+            motion_info: Some(MotionInfo { state, ..MotionInfo::default() }),
             ..EntityMoveInfo::default()
         };
         CombatInvokeEntry {
@@ -1461,18 +1426,13 @@ mod tests {
 
     /// The harness avatar is no `Avatar`, which `leave_world` would despawn as a gadget.
     fn log_out(harness: &mut Harness, uid: Uid, avatar: Entity) {
-        let real = Avatar {
-            avatar_id: AvatarId(10_000_007),
-        };
+        let real = Avatar { avatar_id: AvatarId(10_000_007) };
         harness.world.entity_mut(avatar).insert(real);
         harness.run_leaving_hooks(uid);
     }
 
     fn left(harness: &mut Harness, uid: Uid) {
-        let left = LeftScene {
-            uid,
-            scene_id: BIG_WORLD,
-        };
+        let left = LeftScene { uid, scene_id: BIG_WORLD };
         emit(&mut harness.world, left);
         harness.settle();
     }
@@ -1502,10 +1462,7 @@ mod tests {
 
     #[test]
     fn vehicle_phlogiston_stays_between_zero_and_its_limit_and_a_set_takes_the_value() {
-        let mut vehicle = Vehicle {
-            cur_phlogiston: Some(10.0),
-            ..Vehicle::default()
-        };
+        let mut vehicle = Vehicle { cur_phlogiston: Some(10.0), ..Vehicle::default() };
 
         vehicle.change_phlogiston(PhlogistonChange::By(-2.5), VEHICLE_PHLOGISTON);
         assert_eq!(vehicle.cur_phlogiston, Some(7.5));
@@ -1519,10 +1476,7 @@ mod tests {
 
     #[test]
     fn a_phlogiston_change_that_is_not_finite_leaves_the_vehicles_value() {
-        let mut vehicle = Vehicle {
-            cur_phlogiston: Some(10.0),
-            ..Vehicle::default()
-        };
+        let mut vehicle = Vehicle { cur_phlogiston: Some(10.0), ..Vehicle::default() };
 
         vehicle.change_phlogiston(PhlogistonChange::By(f32::NAN), VEHICLE_PHLOGISTON);
         vehicle.change_phlogiston(PhlogistonChange::To(f32::INFINITY), VEHICLE_PHLOGISTON);
@@ -1543,10 +1497,8 @@ mod tests {
     #[test]
     fn only_a_vehicle_target_phlogiston_site_marks_its_vehicle() {
         let mixin = |target_type| {
-            let params = ChangePhlogistonParams {
-                target_type,
-                ..ChangePhlogistonParams::default()
-            };
+            let params =
+                ChangePhlogistonParams { target_type, ..ChangePhlogistonParams::default() };
             Site::Mixin(ConfigMixin {
                 kind: MixinKind::ChangePhlogiston,
                 type_name: ConfigTypeName("ChangePhlogistonMixin".into()),
@@ -1613,10 +1565,8 @@ mod tests {
         let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
         let vacuum = spawn(&mut harness, scene, OWNER, ROBOT_VACUUM).unwrap();
 
-        let spent = |vehicle| VehiclePhlogistonChanged {
-            vehicle,
-            change: PhlogistonChange::By(-12.5),
-        };
+        let spent =
+            |vehicle| VehiclePhlogistonChanged { vehicle, change: PhlogistonChange::By(-12.5) };
         emit(&mut harness.world, spent(skiff));
         emit(&mut harness.world, spent(vacuum));
         emit(&mut harness.world, spent(avatar));
@@ -1643,10 +1593,7 @@ mod tests {
         harness.enter(OWNER, scene, AT);
         harness.enter(GUEST, scene, AT);
         let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
-        let change = |change| VehiclePhlogistonChanged {
-            vehicle: skiff,
-            change,
-        };
+        let change = |change| VehiclePhlogistonChanged { vehicle: skiff, change };
 
         emit(&mut harness.world, change(PhlogistonChange::By(-10.0)));
         harness.settle();
@@ -1674,10 +1621,8 @@ mod tests {
         harness.enter(OWNER, scene, AT);
         harness.enter(GUEST, scene, AT);
         let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
-        let change = VehiclePhlogistonChanged {
-            vehicle: skiff,
-            change: PhlogistonChange::By(-2.5),
-        };
+        let change =
+            VehiclePhlogistonChanged { vehicle: skiff, change: PhlogistonChange::By(-2.5) };
 
         set_operator(&mut harness.world, skiff, operated_by(GUEST));
         harness.sent_kinds();
@@ -1898,10 +1843,7 @@ mod tests {
             member: Some(member),
             ..VehicleInteractRsp::default()
         };
-        let to = Recipient::Scene {
-            scene,
-            except: None,
-        };
+        let to = Recipient::Scene { scene, except: None };
         assert_eq!(harness.sent::<VehicleInteractRsp>(), [(to, entered)]);
     }
 
@@ -2234,9 +2176,7 @@ mod tests {
             scene,
             peer: PeerId(1),
         };
-        let real_avatar = Avatar {
-            avatar_id: AvatarId(10000007),
-        };
+        let real_avatar = Avatar { avatar_id: AvatarId(10000007) };
         harness.world.entity_mut(avatar).insert(real_avatar);
         let landing = |harness: &Harness, pos| in_state(rider_move(harness, avatar, pos), state);
 
@@ -2306,11 +2246,7 @@ mod tests {
 
     fn teleporting(harness: &mut Harness, player: Entity, pos: Vec3) {
         harness.world.entity_mut(player).remove::<Entering>();
-        let dest = TransferDest::Pos {
-            scene_id: BIG_WORLD,
-            pos,
-            rot: None,
-        };
+        let dest = TransferDest::Pos { scene_id: BIG_WORLD, pos, rot: None };
         begin_transfer(&mut harness.world, player, dest, TransferReason::TransPoint).unwrap();
     }
 
@@ -2491,10 +2427,7 @@ mod tests {
         log_out(&mut harness, GUEST, avatar);
 
         assert!(seats(&harness, skiff).is_empty());
-        let to = Recipient::Scene {
-            scene,
-            except: None,
-        };
+        let to = Recipient::Scene { scene, except: None };
         assert_eq!(harness.sent::<VehicleInteractRsp>(), [(to, off)]);
     }
 
@@ -2508,10 +2441,7 @@ mod tests {
         harness.notify(OWNER, req);
         harness.sent_kinds();
 
-        let remove = VisionContext {
-            kind: VisionType::REMOVE,
-            param: 0,
-        };
+        let remove = VisionContext { kind: VisionType::REMOVE, param: 0 };
         despawn_entities(&mut harness.world, &[skiff], remove);
 
         let told: Vec<VehicleInteractType> = harness
@@ -2628,10 +2558,7 @@ mod tests {
 
     #[test]
     fn a_cost_stamps_its_scene_time_and_a_gain_stops_at_the_limit() {
-        let mut vehicle = Vehicle {
-            cur_stamina: 100.0,
-            ..Vehicle::default()
-        };
+        let mut vehicle = Vehicle { cur_stamina: 100.0, ..Vehicle::default() };
 
         assert!(vehicle.change_stamina(-30.0, SKIFF_STAMINA, Some(5_000)));
         assert_eq!((vehicle.cur_stamina, vehicle.last_cost_ms), (70.0, 5_000));
@@ -2794,10 +2721,7 @@ mod tests {
         let spec = SpawnSpec {
             scene,
             category: EntityCategory::Monster,
-            transform: Transform {
-                pos: AT,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos: AT, rot: Vec3::ZERO },
             visibility: Visibility::Always,
             authority: AuthorityRule::Viewer,
             id: SpawnId::Allocate,

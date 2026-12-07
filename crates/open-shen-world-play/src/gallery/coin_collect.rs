@@ -328,10 +328,7 @@ mod tests {
     fn a_score_needs_both_keys_and_tells_the_players_either_way() {
         let mut harness = Harness::new();
         let gallery = started(&mut harness, COIN_COLLECT);
-        let coins_only = ScoreUpdate {
-            floats: BTreeMap::new(),
-            ..picked(9, 0.0)
-        };
+        let coins_only = ScoreUpdate { floats: BTreeMap::new(), ..picked(9, 0.0) };
 
         update_player_score(&mut harness.world, gallery, &picked(3, 12.5)).unwrap();
         update_player_score(&mut harness.world, gallery, &coins_only).unwrap();
@@ -354,12 +351,8 @@ mod tests {
         let success = settle(StopReason::LuaSuccess);
         let time_up = settle(StopReason::TimeUp);
 
-        let result = |time_ms| CoinCollectResult {
-            level_id: 1,
-            coin_num: 25,
-            time_ms,
-            coin_total: 40,
-        };
+        let result =
+            |time_ms| CoinCollectResult { level_id: 1, coin_num: 25, time_ms, coin_total: 40 };
         assert_eq!(success, SettleDetail::CoinCollect(result(47_500)));
         assert_eq!(time_up, SettleDetail::CoinCollect(result(120_000)));
     }
@@ -486,10 +479,7 @@ mod tests {
         let guest = harness.player(GUEST);
 
         harness.world.entity_mut(guest).remove::<ScenePresence>();
-        let left = LeftScene {
-            uid: GUEST,
-            scene_id: BIG_WORLD,
-        };
+        let left = LeftScene { uid: GUEST, scene_id: BIG_WORLD };
         emit(&mut harness.world, left);
         stop(&mut harness.world, gallery, StopReason::TimeUp, false);
         harness.settle();

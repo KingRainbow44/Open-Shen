@@ -40,10 +40,7 @@ fn seal_params(params: &Table) -> Result<SealParams, ScriptError> {
     let field = |name: &'static str| {
         params
             .get::<u32>(name)
-            .map_err(|error| ScriptError::BadArgument {
-                name,
-                message: error.to_string(),
-            })
+            .map_err(|error| ScriptError::BadArgument { name, message: error.to_string() })
     };
     let battle_type = params.get::<i64>("battle_type").unwrap_or(0);
 

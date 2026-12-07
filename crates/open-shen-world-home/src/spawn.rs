@@ -63,10 +63,7 @@ fn despawn_home_spawned(world: &mut World, scene_id: SceneId) {
         .map(|(entity, _)| entity)
         .collect();
     sort_by_entity_id(world, &mut entities);
-    let vision = VisionContext {
-        kind: VisionType::MISS,
-        param: 0,
-    };
+    let vision = VisionContext { kind: VisionType::MISS, param: 0 };
     despawn_entities(world, &entities, vision);
 }
 
@@ -135,10 +132,7 @@ fn spawn_djinn(world: &mut World, scene: Entity, arrangement: &SceneArrangement)
     let Some(row) = data.home().levels.get(level) else {
         return;
     };
-    let pose = Pose {
-        pos: arrangement.djinn_pos,
-        rot: Vec3::default(),
-    };
+    let pose = Pose { pos: arrangement.djinn_pos, rot: Vec3::default() };
     spawn_one_gadget(
         world,
         scene,

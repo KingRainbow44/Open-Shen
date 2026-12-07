@@ -107,24 +107,12 @@ pub fn check_wear(
         return Err(Retcode::FAIL);
     }
 
-    Ok(WearPlan {
-        avatar,
-        item,
-        slot,
-        previous,
-        other_avatar,
-    })
+    Ok(WearPlan { avatar, item, slot, previous, other_avatar })
 }
 
 /// Swaps with the item's wearer; returns the avatars whose slot changed, the wearer first.
 pub fn wear(world: &mut World, plan: WearPlan) -> Vec<Entity> {
-    let WearPlan {
-        avatar,
-        item,
-        slot,
-        previous,
-        other_avatar,
-    } = plan;
+    let WearPlan { avatar, item, slot, previous, other_avatar } = plan;
     set_slot(world, avatar, slot, Some(item));
     world.entity_mut(item).insert(EquippedBy(avatar));
     if let Some(other) = other_avatar {
@@ -229,12 +217,7 @@ fn emit_change(
     ) else {
         return;
     };
-    let kind = PlayerEventKind::EquipChanged {
-        avatar: guid,
-        slot,
-        item: summary.item_id,
-        change,
-    };
+    let kind = PlayerEventKind::EquipChanged { avatar: guid, slot, item: summary.item_id, change };
     emit_player(world, player, kind);
 }
 
@@ -336,11 +319,7 @@ mod tests {
             let second = by_id(&harness.world, player, AETHER).unwrap();
             harness.settle();
             harness.sent();
-            Self {
-                harness,
-                first,
-                second,
-            }
+            Self { harness, first, second }
         }
 
         fn grant(&mut self, item_id: ItemId) -> (Entity, Guid) {

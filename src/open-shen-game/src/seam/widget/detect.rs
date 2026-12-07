@@ -431,15 +431,8 @@ mod tests {
             in_own_world: false,
             has_avatar: false,
         };
-        let away = TreasureCheck {
-            in_own_world: false,
-            has_avatar: false,
-            ..open
-        };
-        let no_avatar = TreasureCheck {
-            has_avatar: false,
-            ..open
-        };
+        let away = TreasureCheck { in_own_world: false, has_avatar: false, ..open };
+        let no_avatar = TreasureCheck { has_avatar: false, ..open };
 
         assert_eq!(treasure_refusal(nowhere), Err(Retcode::AVATAR_NOT_ON_SCENE));
         assert_eq!(treasure_refusal(away), Err(Retcode::NOT_IN_SELF_SCENE));

@@ -313,9 +313,7 @@ pub fn modify_climate_area(
     store_weather_areas(world, scene, areas);
 
     if world.resource::<WorldSceneConfig>().climate_meter {
-        let cause = ClimateCause::AreaChanged {
-            meter_inherit_ratio,
-        };
+        let cause = ClimateCause::AreaChanged { meter_inherit_ratio };
         for player in players_in(world, scene) {
             update_climate(world, player, cause);
         }
@@ -426,9 +424,7 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
     let old_type = meter.climate_type;
     let inherit = match cause {
         ClimateCause::Tick => None,
-        ClimateCause::AreaChanged {
-            meter_inherit_ratio,
-        } => Some(meter_inherit_ratio),
+        ClimateCause::AreaChanged { meter_inherit_ratio } => Some(meter_inherit_ratio),
     };
     let moved = next_check(meter.check, pos);
     let mut changed = false;
@@ -516,12 +512,7 @@ fn store_meter(
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0)?;
 
     emit(world, ClimateChanged { uid });
-    full.then_some(ClimateMeterFull {
-        uid,
-        scene_id: scene,
-        area_id,
-        reason,
-    })
+    full.then_some(ClimateMeterFull { uid, scene_id: scene, area_id, reason })
 }
 
 #[cfg(test)]
@@ -955,10 +946,7 @@ mod tests {
         harness.settle();
 
         let changes = harness.events::<ClimateAreaChanged>();
-        let change = ClimateAreaChanged {
-            uid: harness.owner,
-            area_type: COLD,
-        };
+        let change = ClimateAreaChanged { uid: harness.owner, area_type: COLD };
         assert_eq!(changes, [change]);
     }
 
@@ -972,10 +960,7 @@ mod tests {
         update_climate(&mut harness.world, owner, ClimateCause::Tick);
         harness.settle();
 
-        let change = ClimateTypeChanged {
-            uid: harness.owner,
-            climate_type: COLD,
-        };
+        let change = ClimateTypeChanged { uid: harness.owner, climate_type: COLD };
         assert_eq!(harness.events::<ClimateTypeChanged>(), [change]);
     }
 
@@ -992,10 +977,7 @@ mod tests {
         reset_climate_meter(&mut harness.world, owner);
         harness.settle();
 
-        let change = ClimateTypeChanged {
-            uid: harness.owner,
-            climate_type: 0,
-        };
+        let change = ClimateTypeChanged { uid: harness.owner, climate_type: 0 };
         assert_eq!(harness.events::<ClimateTypeChanged>(), [change]);
     }
 
@@ -1009,10 +991,7 @@ mod tests {
         update_climate(&mut harness.world, owner, ClimateCause::Tick);
         harness.settle();
 
-        let entered = ClimateAreaEntered {
-            uid: harness.owner,
-            climate_type: COLD,
-        };
+        let entered = ClimateAreaEntered { uid: harness.owner, climate_type: COLD };
         assert_eq!(harness.events::<ClimateAreaEntered>(), [entered]);
     }
 

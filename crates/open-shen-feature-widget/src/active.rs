@@ -239,18 +239,9 @@ mod tests {
             started_galleries: BTreeSet::from([1, GALLERY]),
             ..elsewhere()
         };
-        let in_region = WidgetPlace {
-            regions: BTreeSet::from([REGION]),
-            ..elsewhere()
-        };
-        let in_scene = WidgetPlace {
-            scene: SCENE,
-            ..elsewhere()
-        };
-        let in_city = WidgetPlace {
-            city: CITY,
-            ..elsewhere()
-        };
+        let in_region = WidgetPlace { regions: BTreeSet::from([REGION]), ..elsewhere() };
+        let in_scene = WidgetPlace { scene: SCENE, ..elsewhere() };
+        let in_city = WidgetPlace { city: CITY, ..elsewhere() };
 
         for place in [started, in_region, in_scene, in_city] {
             assert!(place_matches(&active, &place), "{place:?}");
@@ -260,15 +251,8 @@ mod tests {
 
     #[test]
     fn a_guest_matches_only_when_the_row_lets_guests_activate() {
-        let guest = WidgetPlace {
-            own_scene: false,
-            scene: SCENE,
-            ..elsewhere()
-        };
-        let open = WidgetActive {
-            guest_can_activate: true,
-            ..active()
-        };
+        let guest = WidgetPlace { own_scene: false, scene: SCENE, ..elsewhere() };
+        let open = WidgetActive { guest_can_activate: true, ..active() };
 
         assert!(!place_matches(&active(), &guest));
         assert!(place_matches(&open, &guest));
@@ -276,11 +260,7 @@ mod tests {
 
     #[test]
     fn an_empty_row_matches_nowhere() {
-        let anywhere = WidgetPlace {
-            scene: SCENE,
-            city: CITY,
-            ..elsewhere()
-        };
+        let anywhere = WidgetPlace { scene: SCENE, city: CITY, ..elsewhere() };
 
         assert!(!place_matches(&WidgetActive::default(), &anywhere));
     }
@@ -303,11 +283,7 @@ mod tests {
 
     fn at_current_scene(world: &World, _: Entity) -> Option<WidgetPlace> {
         let scene = world.get_resource::<CurrentScene>()?.0;
-        Some(WidgetPlace {
-            own_scene: true,
-            scene,
-            ..WidgetPlace::default()
-        })
+        Some(WidgetPlace { own_scene: true, scene, ..WidgetPlace::default() })
     }
 
     fn move_to(harness: &mut Harness, scene: SceneId) {

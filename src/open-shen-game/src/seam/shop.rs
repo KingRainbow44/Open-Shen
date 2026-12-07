@@ -57,10 +57,7 @@ mod activity {
     fn window(world: &World, schedule: u32) -> Option<ScheduleWindow> {
         let calendar = world.get_resource::<ActivityCalendar>()?;
         let entry = calendar.schedule(ActivityScheduleId(schedule))?;
-        Some(ScheduleWindow {
-            begin: entry.begin,
-            end: entry.end,
-        })
+        Some(ScheduleWindow { begin: entry.begin, end: entry.end })
     }
 }
 

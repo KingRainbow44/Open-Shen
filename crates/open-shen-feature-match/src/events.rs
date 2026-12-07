@@ -72,15 +72,7 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
     }
 
     match (state, event) {
-        (
-            MatchState::Queued {
-                target,
-                begin,
-                estimate,
-                ..
-            },
-            MatchEvent::Host,
-        ) => {
+        (MatchState::Queued { target, begin, estimate, .. }, MatchEvent::Host) => {
             let hosting = MatchState::Hosting {
                 target,
                 begin,
@@ -92,12 +84,7 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
             join::on_host(world, uid, target);
         }
         (
-            MatchState::Queued {
-                target,
-                params,
-                estimate,
-                ..
-            },
+            MatchState::Queued { target, params, estimate, .. },
             MatchEvent::GuestOffered { host, deadline },
         ) => {
             let confirming = Confirming {
@@ -125,18 +112,8 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
             }
         }
         (
-            MatchState::Queued {
-                target,
-                params,
-                estimate,
-                ..
-            },
-            MatchEvent::TeamConfirm {
-                deadline,
-                members,
-                param,
-                ai_seat,
-            },
+            MatchState::Queued { target, params, estimate, .. },
+            MatchEvent::TeamConfirm { deadline, members, param, ai_seat },
         ) if is_team(target) => {
             let confirming = Confirming {
                 target: drawn(target, param),
@@ -156,14 +133,9 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
         {
             relay_agrees(world, player, uid, confirming, &agreed);
         }
-        (
-            MatchState::Confirming(confirming),
-            MatchEvent::Dismissed {
-                reason,
-                uids,
-                requeued,
-            },
-        ) if is_team(confirming.target) => {
+        (MatchState::Confirming(confirming), MatchEvent::Dismissed { reason, uids, requeued })
+            if is_team(confirming.target) =>
+        {
             dismiss(world, player, uid, confirming, reason, &uids, requeued);
         }
         (MatchState::Confirming(confirming), MatchEvent::TeamFormed { members })
@@ -189,12 +161,7 @@ fn queue_early(
     params: Vec<u32>,
 ) -> MatchState {
     let begin = world.resource::<WallClock>().now();
-    let queued = MatchState::Queued {
-        target,
-        params,
-        begin,
-        estimate: Duration::ZERO,
-    };
+    let queued = MatchState::Queued { target, params, begin, estimate: Duration::ZERO };
     world.entity_mut(player).insert(queued.clone());
     join::start_sync(world, player);
 
@@ -233,11 +200,7 @@ fn succ_notify(target: MatchTarget, deadline: UnixMillis) -> PlayerMatchSuccNoti
 /// The guest agreed and its host took it: 033 checks the guest, then answers and moves it.
 fn leave_for_host(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, host: Uid) {
     match_state::finish_matched(world, player);
-    let join = JoinHostWorld {
-        uid,
-        host,
-        match_type: target.match_type(),
-    };
+    let join = JoinHostWorld { uid, host, match_type: target.match_type() };
     request(world, join);
 }
 
@@ -256,12 +219,7 @@ fn team_confirm(
     confirming: Confirming,
     ai: Option<MatchPlayerInfo>,
 ) {
-    let Confirming {
-        target,
-        deadline,
-        ref members,
-        ..
-    } = confirming;
+    let Confirming { target, deadline, ref members, .. } = confirming;
     let mut player_list: Vec<_> = members
         .iter()
         .map(|member| MatchPlayerInfo {
@@ -285,10 +243,7 @@ fn team_confirm(
             });
         }
         _ => {
-            succ.gcg_match_info = Some(GCGMatchInfo {
-                player_list,
-                ..GCGMatchInfo::default()
-            });
+            succ.gcg_match_info = Some(GCGMatchInfo { player_list, ..GCGMatchInfo::default() });
         }
     }
     let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
@@ -319,10 +274,7 @@ fn ai_seat_info(world: &mut World, target: MatchTarget) -> MatchPlayerInfo {
     let nickname = pick(&mut rng, &names).map_or_else(String::new, |name| (*name).to_owned());
     let avatar_id = pick(&mut rng, pictures).map_or(FALLBACK_AI_PICTURE, |id| *id);
 
-    let picture = ProfilePicture {
-        avatar_id,
-        ..ProfilePicture::default()
-    };
+    let picture = ProfilePicture { avatar_id, ..ProfilePicture::default() };
     let info = OnlinePlayerInfo {
         nickname,
         profile_picture: Some(picture),
@@ -517,10 +469,7 @@ mod tests {
     const DEADLINE: UnixMillis = UnixMillis(NOW.0 + 30_000);
 
     fn general() -> MatchTarget {
-        MatchTarget::General {
-            match_id: GENERAL,
-            param: 0,
-        }
+        MatchTarget::General { match_id: GENERAL, param: 0 }
     }
 
     fn gcg() -> MatchTarget {
@@ -549,10 +498,7 @@ mod tests {
     #[test]
     fn a_guest_offer_outside_queued_is_ignored() {
         let mut harness = Harness::alone();
-        let offer = MatchEvent::GuestOffered {
-            host: OTHER,
-            deadline: DEADLINE,
-        };
+        let offer = MatchEvent::GuestOffered { host: OTHER, deadline: DEADLINE };
 
         on_match_event(&mut harness.world, HOST, offer);
         harness.settle();
@@ -565,10 +511,7 @@ mod tests {
     fn a_guest_offer_opens_the_confirm_prompt() {
         let mut harness = Harness::alone();
         harness.set_state(queued(DUNGEON));
-        let offer = MatchEvent::GuestOffered {
-            host: OTHER,
-            deadline: DEADLINE,
-        };
+        let offer = MatchEvent::GuestOffered { host: OTHER, deadline: DEADLINE };
 
         on_match_event(&mut harness.world, HOST, offer);
         harness.settle();
@@ -644,10 +587,7 @@ mod tests {
     fn a_host_push_before_the_add_reply_hosts_and_takes_the_late_estimate() {
         let mut harness = Harness::alone();
         let target = MatchTarget::Dungeon(DUNGEON);
-        harness.set_state(MatchState::Starting {
-            target,
-            params: Vec::new(),
-        });
+        harness.set_state(MatchState::Starting { target, params: Vec::new() });
 
         on_match_event(&mut harness.world, HOST, MatchEvent::Host);
         harness.settle();
@@ -675,14 +615,8 @@ mod tests {
     fn a_guest_offer_before_the_add_reply_opens_the_prompt_and_takes_the_late_estimate() {
         let mut harness = Harness::alone();
         let target = MatchTarget::Dungeon(DUNGEON);
-        harness.set_state(MatchState::Starting {
-            target,
-            params: Vec::new(),
-        });
-        let offer = MatchEvent::GuestOffered {
-            host: OTHER,
-            deadline: DEADLINE,
-        };
+        harness.set_state(MatchState::Starting { target, params: Vec::new() });
+        let offer = MatchEvent::GuestOffered { host: OTHER, deadline: DEADLINE };
 
         on_match_event(&mut harness.world, HOST, offer);
         let estimate = Duration::from_secs(90);
@@ -743,10 +677,7 @@ mod tests {
     fn a_guest_pushes_a_join_for_its_host() {
         let mut harness = Harness::alone();
         harness.set_state(offered(DUNGEON, OTHER));
-        let agreed = MatchEvent::GuestAgreed {
-            host: OTHER,
-            guest: HOST,
-        };
+        let agreed = MatchEvent::GuestAgreed { host: OTHER, guest: HOST };
 
         on_match_event(&mut harness.world, HOST, agreed);
         harness.settle();
@@ -775,14 +706,9 @@ mod tests {
             match_state::set_enter_setting(&mut harness.world, host, MpSettingType::ENTER_FREELY);
         }
 
-        let agreed = MatchEvent::GuestAgreed {
-            host: OTHER,
-            guest: HOST,
-        };
+        let agreed = MatchEvent::GuestAgreed { host: OTHER, guest: HOST };
         on_match_event(&mut guest.world, HOST, agreed);
-        let formed = MatchEvent::TeamFormed {
-            members: vec![HOST, OTHER],
-        };
+        let formed = MatchEvent::TeamFormed { members: vec![HOST, OTHER] };
         on_match_event(&mut team.world, HOST, formed);
 
         assert_eq!(guest.enter_setting(), MpSettingType::ENTER_AFTER_APPLY);
@@ -794,9 +720,7 @@ mod tests {
         let mut harness = Harness::alone();
         harness.set_state(hosting(DUNGEON));
 
-        let removed = MatchEvent::Removed {
-            reason: RemoveReason::Finished,
-        };
+        let removed = MatchEvent::Removed { reason: RemoveReason::Finished };
         on_match_event(&mut harness.world, HOST, removed);
         harness.settle();
 
@@ -911,9 +835,7 @@ mod tests {
         harness.settle();
         harness.sent();
 
-        let agreed = |uids: &[Uid]| MatchEvent::Agreed {
-            agreed: uids.to_vec(),
-        };
+        let agreed = |uids: &[Uid]| MatchEvent::Agreed { agreed: uids.to_vec() };
         on_match_event(&mut harness.world, HOST, agreed(&[OTHER]));
         on_match_event(&mut harness.world, HOST, agreed(&[OTHER, HOST]));
         harness.settle();
@@ -1093,9 +1015,7 @@ mod tests {
         harness.settle();
         harness.sent();
 
-        let formed = MatchEvent::TeamFormed {
-            members: vec![HOST, OTHER],
-        };
+        let formed = MatchEvent::TeamFormed { members: vec![HOST, OTHER] };
         on_match_event(&mut harness.world, HOST, formed);
         harness.settle();
 
@@ -1131,19 +1051,14 @@ mod tests {
         };
 
         on_match_event(&mut harness.world, HOST, confirm);
-        let formed = MatchEvent::TeamFormed {
-            members: vec![HOST, OTHER],
-        };
+        let formed = MatchEvent::TeamFormed { members: vec![HOST, OTHER] };
         on_match_event(&mut harness.world, HOST, formed);
         harness.settle();
 
         let succ = harness.sent_of::<PlayerMatchSuccNotify>();
         let info = succ[0].general_match_info.clone().unwrap();
         assert_eq!(info.match_param, 1_001_039);
-        let drawn = MatchTarget::General {
-            match_id: GENERAL,
-            param: 1_001_039,
-        };
+        let drawn = MatchTarget::General { match_id: GENERAL, param: 1_001_039 };
         let plays = harness.captured().plays;
         assert_eq!(
             (plays[0].target, plays[0].players.clone()),
@@ -1159,9 +1074,7 @@ mod tests {
         harness.settle();
         harness.sent();
 
-        let formed = MatchEvent::TeamFormed {
-            members: vec![OTHER, HOST],
-        };
+        let formed = MatchEvent::TeamFormed { members: vec![OTHER, HOST] };
         on_match_event(&mut harness.world, HOST, formed);
         harness.settle();
 
@@ -1183,9 +1096,7 @@ mod tests {
         harness.settle();
         harness.sent();
 
-        let formed = MatchEvent::TeamFormed {
-            members: vec![HOST, OTHER],
-        };
+        let formed = MatchEvent::TeamFormed { members: vec![HOST, OTHER] };
         on_match_event(&mut harness.world, HOST, formed);
         harness.settle();
 

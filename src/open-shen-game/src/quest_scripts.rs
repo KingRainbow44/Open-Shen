@@ -48,10 +48,7 @@ pub(crate) fn load_quest_scripts<'a>(
     let read = parents.len();
     let (scripts, unplaced) = QuestScripts::resolve(parents, |scene_id, name| {
         let point = points.0.get(&scene_id)?.get(name)?;
-        Some(Placement {
-            pos: point.pos,
-            rot: point.rot,
-        })
+        Some(Placement { pos: point.pos, rot: point.rot })
     });
     if unplaced > 0 {
         warn!("{unplaced} quest share config points name no dummy point of their scene");
@@ -114,10 +111,7 @@ fn server_execs(root: &TableReader, table: &str) -> Result<Vec<QuestExec>, LuaEr
             .map_or_else(|| TypeName::Unknown(name.as_str().into()), TypeName::Known);
         for params in server.array::<Vec<String>>(&name)? {
             let params = params.into_iter().map(Into::into).collect();
-            execs.push(QuestExec {
-                kind: kind.clone(),
-                params,
-            });
+            execs.push(QuestExec { kind: kind.clone(), params });
         }
     }
     Ok(execs)
@@ -200,11 +194,7 @@ fn point(row: &TableReader) -> Result<ScriptPoint, LuaError> {
     let scene_id = row.opt("scene_id")?.map_or(DEFAULT_SCENE, SceneId);
     let name: String = row.req("pos")?;
 
-    Ok(ScriptPoint {
-        scene_id,
-        name: name.into(),
-        placed: None,
-    })
+    Ok(ScriptPoint { scene_id, name: name.into(), placed: None })
 }
 
 #[cfg(test)]
@@ -276,10 +266,7 @@ mod tests {
 
     fn placed(x: f32) -> Option<Placement> {
         let point = dummy(x);
-        Some(Placement {
-            pos: point.pos,
-            rot: point.rot,
-        })
+        Some(Placement { pos: point.pos, rot: point.rot })
     }
 
     #[test]
@@ -323,23 +310,14 @@ mod tests {
         assert_eq!(quest.monsters, [MonsterId(20010801)]);
         assert_eq!(quest.items, [ItemId(100004)]);
         let gadgets = [
-            GadgetScript {
-                id: GadgetId(70300004),
-                chest_drop_id: 0,
-            },
-            GadgetScript {
-                id: GadgetId(70210101),
-                chest_drop_id: 4001,
-            },
+            GadgetScript { id: GadgetId(70300004), chest_drop_id: 0 },
+            GadgetScript { id: GadgetId(70210101), chest_drop_id: 4001 },
         ];
         assert_eq!(quest.gadgets, gadgets);
         let transmit = &quest.transmit_points[0];
         assert_eq!(transmit.point_id, PointId(1));
         assert_eq!(transmit.point.scene_id, SceneId(3));
-        let inline = Placement {
-            pos: Vec3::new(1.5, 2.5, 3.5),
-            rot: Vec3::ZERO,
-        };
+        let inline = Placement { pos: Vec3::new(1.5, 2.5, 3.5), rot: Vec3::ZERO };
         assert_eq!(transmit.point.placed, Some(inline));
         let enter = |point_id, dungeon_id, pos: &str| EnterDungeonPointScript {
             point_id: PointId(point_id),
@@ -393,10 +371,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
-        let pack = PackDir::open(&ResourcesConfig {
-            path: PathBuf::from(path),
-        })
-        .unwrap();
+        let pack = PackDir::open(&ResourcesConfig { path: PathBuf::from(path) }).unwrap();
         let scripts = pack.read_scripts().unwrap();
         let paths: Vec<String> = scripts.iter().map(|(path, _)| path.clone()).collect();
         let shares: Vec<MainQuestId> = paths.iter().filter_map(|path| share_main(path)).collect();
@@ -413,10 +388,7 @@ mod tests {
         for scene in scenes {
             let found = vm.load_dummy_points(scene).unwrap();
             let named = found.into_iter().map(|point| {
-                let pose = DummyPoint {
-                    pos: point.pos,
-                    rot: point.rot,
-                };
+                let pose = DummyPoint { pos: point.pos, rot: point.rot };
                 (Arc::from(point.name.as_str()), pose)
             });
             points.insert(scene, named.collect());

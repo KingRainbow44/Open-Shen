@@ -257,11 +257,8 @@ fn payload_target(payload: &PayloadDescriptor, argument: i32) -> Option<u32> {
 /// The base numbering keeps a raw payload's origin, so it survives a trip through base.
 fn encode_raw_origin(fields: &[FieldDescriptor], m: &DynamicMessage, out: &mut Vec<u8>) {
     for (index, field) in fields.iter().enumerate() {
-        let Some(Value::Payload {
-            origin,
-            body: PayloadBody::Raw(bytes),
-            ..
-        }) = slot(m, index).filter(|_| field.payload.is_some())
+        let Some(Value::Payload { origin, body: PayloadBody::Raw(bytes), .. }) =
+            slot(m, index).filter(|_| field.payload.is_some())
         else {
             continue;
         };
@@ -279,11 +276,8 @@ fn deliverable(n: &Numbering<'_>, message: u32, m: &DynamicMessage) -> bool {
     }
     let fields = fields_of(n.set, message);
     fields.iter().enumerate().all(|(index, field)| {
-        let Some(Value::Payload {
-            origin,
-            body: PayloadBody::Raw(bytes),
-            ..
-        }) = slot(m, index).filter(|_| field.payload.is_some())
+        let Some(Value::Payload { origin, body: PayloadBody::Raw(bytes), .. }) =
+            slot(m, index).filter(|_| field.payload.is_some())
         else {
             return true;
         };
@@ -401,11 +395,7 @@ fn fold_payloads(
                     (false, 0) => pending.origin.unwrap_or(0),
                     (false, origin) => origin,
                 };
-                Value::Payload {
-                    argument,
-                    origin,
-                    body: PayloadBody::Raw(bytes),
-                }
+                Value::Payload { argument, origin, body: PayloadBody::Raw(bytes) }
             }
         };
         slots[index] = Some(value);
@@ -432,23 +422,14 @@ struct Transform {
 }
 
 impl Transform {
-    const NONE: Self = Self {
-        entity_id: false,
-        mask: None,
-    };
+    const NONE: Self = Self { entity_id: false, mask: None };
 
     fn of(field: &FieldDescriptor) -> Self {
-        Self {
-            entity_id: field.entity_id,
-            mask: field.mask,
-        }
+        Self { entity_id: field.entity_id, mask: field.mask }
     }
 
     fn key_of(field: &FieldDescriptor) -> Self {
-        Self {
-            entity_id: field.entity_id,
-            mask: None,
-        }
+        Self { entity_id: field.entity_id, mask: None }
     }
 
     /// None when an entity id does not fit the layout; it is left out, never truncated.
@@ -602,11 +583,9 @@ pub(crate) fn is_default(value: &Value) -> bool {
         Value::Bytes(bytes) => bytes.is_empty(),
         Value::List(items) => items.is_empty(),
         Value::Map(entries) => entries.is_empty(),
-        Value::Payload {
-            argument,
-            body: PayloadBody::Raw(bytes),
-            ..
-        } => *argument == 0 && bytes.is_empty(),
+        Value::Payload { argument, body: PayloadBody::Raw(bytes), .. } => {
+            *argument == 0 && bytes.is_empty()
+        }
         Value::Message(_) | Value::Payload { .. } => false,
     }
 }
@@ -707,7 +686,15 @@ fn encode_repeated(
     let transform = Transform::of(field);
     if wire_type_of_kind(field.kind) == WireType::LengthDelimited {
         for item in items {
-            encode_value(numbering, field.number, field.kind, transform, item, out, drops);
+            encode_value(
+                numbering,
+                field.number,
+                field.kind,
+                transform,
+                item,
+                out,
+                drops,
+            );
         }
         return;
     }
@@ -1183,11 +1170,7 @@ mod tests {
     }
 
     fn base(set: &DescriptorSet) -> Numbering<'_> {
-        Numbering {
-            set,
-            entity_id_shift: None,
-            origin: 0,
-        }
+        Numbering { set, entity_id_shift: None, origin: 0 }
     }
 
     fn inner(value: i32, flag: bool) -> Value {
@@ -1196,10 +1179,7 @@ mod tests {
             None,
             flag.then_some(Value::Bool(true)),
         ];
-        Value::Message(Box::new(DynamicMessage {
-            fields,
-            ..Default::default()
-        }))
+        Value::Message(Box::new(DynamicMessage { fields, ..Default::default() }))
     }
 
     fn outer() -> DynamicMessage {
@@ -1215,10 +1195,7 @@ mod tests {
         fields[9] = Some(Value::I32(0));
         fields[10] = Some(Value::List(vec![inner(1, false)]));
         fields[11] = Some(Value::I64(-2));
-        DynamicMessage {
-            fields,
-            unknown_fields: UnknownFields::default(),
-        }
+        DynamicMessage { fields, unknown_fields: UnknownFields::default() }
     }
 
     // One row per field of `outer()` in field order; `token` is 1000 masked to 13966.
@@ -1320,11 +1297,7 @@ mod tests {
     }
 
     fn v21(set: &DescriptorSet) -> Numbering<'_> {
-        Numbering {
-            set,
-            entity_id_shift: Some(21),
-            origin: 21,
-        }
+        Numbering { set, entity_id_shift: Some(21), origin: 21 }
     }
 
     fn target(id: u32) -> DynamicMessage {
@@ -1361,10 +1334,7 @@ mod tests {
         let set = set();
         let (wire, drops) = encode_counting(&v21(&set), TARGET, &target(1 << 27 | 1 << 21));
         assert_eq!(wire, []);
-        let expected = EncodeDrops {
-            raw_entries: 0,
-            entity_ids: 1,
-        };
+        let expected = EncodeDrops { raw_entries: 0, entity_ids: 1 };
         assert_eq!(drops, expected);
         let (_, drops) = encode_counting(&v21(&set), TARGET, &target(0x0800_0001));
         assert_eq!(drops, EncodeDrops::default());
@@ -1378,11 +1348,7 @@ mod tests {
     }
 
     fn entry(argument: i32, origin: u16, body: PayloadBody) -> DynamicMessage {
-        let payload = Value::Payload {
-            argument,
-            origin,
-            body,
-        };
+        let payload = Value::Payload { argument, origin, body };
         DynamicMessage {
             fields: vec![Some(payload), None, None],
             ..Default::default()
@@ -1490,10 +1456,7 @@ mod tests {
         ]
         .concat();
         assert_eq!(wire, golden);
-        let expected = EncodeDrops {
-            raw_entries: 3,
-            entity_ids: 0,
-        };
+        let expected = EncodeDrops { raw_entries: 3, entity_ids: 0 };
         assert_eq!(drops, expected);
         let (_, drops) = encode_counting(&base(&set), HOLDER, &m);
         assert_eq!(drops, EncodeDrops::default(), "base keeps every entry");
@@ -1574,10 +1537,7 @@ mod tests {
         static REMAP: RemapState = RemapState::new(&GATES);
         assert!(REMAP.current().is_none());
 
-        let schema = Arc::new(LoadedSchema {
-            set: set(),
-            cmd_ids: vec![(OUTER, 2401)],
-        });
+        let schema = Arc::new(LoadedSchema { set: set(), cmd_ids: vec![(OUTER, 2401)] });
         REMAP.publish(schema.clone(), &[INNER]);
         assert!(!REMAP.is_remapped(OUTER));
         assert!(REMAP.is_remapped(INNER));
@@ -1591,10 +1551,7 @@ mod tests {
         static GATES: [AtomicBool; 3] = [const { AtomicBool::new(false) }; 3];
         static REMAP: RemapState = RemapState::new(&GATES);
 
-        let schema = Arc::new(LoadedSchema {
-            set: set(),
-            cmd_ids: vec![(TARGET, 2402)],
-        });
+        let schema = Arc::new(LoadedSchema { set: set(), cmd_ids: vec![(TARGET, 2402)] });
         REMAP.publish(schema.clone(), &[]);
         assert!((0..3).all(|message| !REMAP.is_remapped(message)));
         assert_eq!(REMAP.current(), Some(schema));
@@ -1605,10 +1562,7 @@ mod tests {
         static GATES: [AtomicBool; 3] = [const { AtomicBool::new(false) }; 3];
         static REMAP: RemapState = RemapState::new(&GATES);
 
-        let schema = Arc::new(LoadedSchema {
-            set: set(),
-            cmd_ids: Vec::new(),
-        });
+        let schema = Arc::new(LoadedSchema { set: set(), cmd_ids: Vec::new() });
         REMAP.publish(schema, &[OUTER, TARGET]);
         REMAP.clear();
         assert!((0..3).all(|message| !REMAP.is_remapped(message)));

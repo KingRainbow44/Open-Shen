@@ -443,10 +443,7 @@ mod tests {
         assert_eq!(unlock.first_module, Some(free));
         assert_eq!(
             harness.recorded::<HomeCreated>(),
-            [HomeCreated {
-                uid: UID,
-                module: free
-            }]
+            [HomeCreated { uid: UID, module: free }]
         );
     }
 
@@ -516,10 +513,7 @@ mod tests {
         assert_eq!(unlock.modules, BTreeSet::from([free, paid]));
         assert_eq!(
             harness.recorded::<HomeCreated>(),
-            [HomeCreated {
-                uid: UID,
-                module: paid
-            }]
+            [HomeCreated { uid: UID, module: paid }]
         );
         let sent = harness.sent();
         let infos: Vec<PlayerHomeCompInfoNotify> = sent
@@ -599,10 +593,7 @@ mod tests {
         assert_eq!(bad, Err(Retcode::FAIL));
         assert_eq!(
             harness.recorded::<FriendEnterHomeOptionChanged>(),
-            [FriendEnterHomeOptionChanged {
-                owner: UID,
-                option: direct
-            }]
+            [FriendEnterHomeOptionChanged { owner: UID, option: direct }]
         );
     }
 }

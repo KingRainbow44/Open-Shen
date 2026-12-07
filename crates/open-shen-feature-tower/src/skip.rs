@@ -257,10 +257,7 @@ mod tests {
     use crate::testing::*;
 
     fn skip_row(prev_level_index: u32, cur_level_index: u32) -> TowerSkipFloorRow {
-        TowerSkipFloorRow {
-            prev_level_index,
-            cur_level_index,
-        }
+        TowerSkipFloorRow { prev_level_index, cur_level_index }
     }
 
     fn skip_rows() -> Table<TowerSkipFloorRow> {
@@ -271,10 +268,7 @@ mod tests {
     fn skipping_tables() -> TowerTables {
         let tables = tower_tables();
         let previous = tables.schedules.get(PREVIOUS_SCHEDULE).unwrap().clone();
-        let current = TowerScheduleRow {
-            floor_skip: 1,
-            ..schedule_row(SCHEDULE)
-        };
+        let current = TowerScheduleRow { floor_skip: 1, ..schedule_row(SCHEDULE) };
         TowerTables {
             schedules: Table::from_rows("schedules", vec![previous, current]).unwrap(),
             skip_floors: skip_rows(),
@@ -284,10 +278,7 @@ mod tests {
 
     /// A period that reached floor 4 and held every star up to `full_star_floor_index`.
     fn full_stars(full_star_floor_index: u32) -> MonthlySummary {
-        MonthlySummary {
-            full_star_floor_index,
-            ..summary(4, 3)
-        }
+        MonthlySummary { full_star_floor_index, ..summary(4, 3) }
     }
 
     fn summary(best_floor_index: u32, best_level_index: u32) -> MonthlySummary {
@@ -317,10 +308,7 @@ mod tests {
     }
 
     fn visit(harness: &mut Harness) -> TowerAllDataRsp {
-        let req = TowerAllDataReq {
-            is_interact: true,
-            ..TowerAllDataReq::default()
-        };
+        let req = TowerAllDataReq { is_interact: true, ..TowerAllDataReq::default() };
         harness.request(req)
     }
 
@@ -474,10 +462,7 @@ mod tests {
     fn the_answer_reads_the_running_periods_skip_not_the_last_ones() {
         let mut harness = Harness::new();
         harness.set_tower(skipping_tables());
-        let skipped_last_period = MonthlySummary {
-            skip_to_floor_index: 3,
-            ..summary(4, 3)
-        };
+        let skipped_last_period = MonthlySummary { skip_to_floor_index: 3, ..summary(4, 3) };
         set_summary(&mut harness, PREVIOUS_SCHEDULE, skipped_last_period);
         visit(&mut harness);
 
@@ -549,10 +534,7 @@ mod tests {
     #[test]
     fn a_schedule_without_the_floor_skip_switch_skips_nothing() {
         let mut harness = Harness::new();
-        harness.set_tower(TowerTables {
-            skip_floors: skip_rows(),
-            ..tower_tables()
-        });
+        harness.set_tower(TowerTables { skip_floors: skip_rows(), ..tower_tables() });
         set_summary(&mut harness, PREVIOUS_SCHEDULE, full_stars(4));
 
         let rsp = visit(&mut harness);

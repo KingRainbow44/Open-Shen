@@ -239,18 +239,12 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
                     .push(format!("{group} {tag}"));
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Record", Value::Function(record))
 }
 
 fn vision_table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -291,9 +285,7 @@ fn scene_tables(dungeon_subtype: &str) -> SceneTables {
         },
     ];
     let entrance = point(ScenePointKind::DungeonEntry, ENTRANCE_TRAN_POS);
-    let world_points = ScenePoints {
-        points: [(ENTRANCE, entrance)].into(),
-    };
+    let world_points = ScenePoints { points: [(ENTRANCE, entrance)].into() };
     let refreshing = |kind, tran_pos| ScenePoint {
         group_ids: vec![REFRESH_GROUP_ID],
         ..point(kind, tran_pos)
@@ -439,10 +431,8 @@ fn dungeon_tables() -> DungeonTables {
             ..dungeon(LEVELLED, "DUNGEON_FIGHT", "INVOLVE_ONLY_SINGLE")
         },
     ];
-    let level = |id: u32, name: &str| DungeonLevelEntityRow {
-        id,
-        level_config_name: name.to_owned(),
-    };
+    let level =
+        |id: u32, name: &str| DungeonLevelEntityRow { id, level_config_name: name.to_owned() };
     let levels = vec![
         level(LEVEL_SET, FIRE_LEVEL),
         level(MONTHLY_SET, MONTHLY_LEVEL),
@@ -490,11 +480,8 @@ fn avatar_tables() -> AvatarTables {
         energy_skill,
         ..AvatarSkillDepotRow::default()
     };
-    let skill = |id, cost_elem_type| AvatarSkillRow {
-        id,
-        cost_elem_type,
-        ..AvatarSkillRow::default()
-    };
+    let skill =
+        |id, cost_elem_type| AvatarSkillRow { id, cost_elem_type, ..AvatarSkillRow::default() };
     let depots = vec![
         depot(FIRE_DEPOT, SkillId(10301)),
         depot(ICE_DEPOT, SkillId(10302)),
@@ -639,10 +626,7 @@ impl Harness {
             &vision_table(),
             &config,
         );
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -676,9 +660,7 @@ impl Harness {
         harness.restore(OWNER, WorldRole::Owner);
         harness.give_team(OWNER);
         let player = harness.player(OWNER);
-        let login = LoginEnter {
-            kind: LoginEnterKind::Fresh,
-        };
+        let login = LoginEnter { kind: LoginEnterKind::Fresh };
         begin_login_enter(&mut harness.world, player, login).unwrap();
         harness.arrive(OWNER);
         harness
@@ -716,9 +698,7 @@ impl Harness {
         self.give_team(uid);
         let player = self.player(uid);
         let arrival = Arrival {
-            dest: TransferDest::Born {
-                scene_id: BIG_WORLD,
-            },
+            dest: TransferDest::Born { scene_id: BIG_WORLD },
             reason: TransferReason::TeamJoin,
             from: ArrivalFrom::Elsewhere,
         };
@@ -734,10 +714,7 @@ impl Harness {
             .into_iter()
             .map(|(n, depot)| self.avatar(uid, n, depot))
             .collect();
-        let team = ActiveTeam {
-            current: avatars[0],
-            avatars,
-        };
+        let team = ActiveTeam { current: avatars[0], avatars };
         let clock = PausableClock::new(0, START);
         self.world.entity_mut(player).insert((team, clock));
     }
@@ -762,9 +739,7 @@ impl Harness {
             refresh(&mut props, &sources);
         }
         entry.insert((
-            Avatar {
-                avatar_id: AvatarId(10000000 + n),
-            },
+            Avatar { avatar_id: AvatarId(10000000 + n) },
             AvatarSceneInfo(info),
             props,
             Life::ALIVE,

@@ -108,10 +108,7 @@ impl From<StoreError> for Fail {
             StoreError::Broker(_) => FailStatus::Unavailable,
             _ => FailStatus::Internal,
         };
-        Self {
-            status,
-            reason: error.to_string(),
-        }
+        Self { status, reason: error.to_string() }
     }
 }
 
@@ -393,10 +390,7 @@ mod tests {
 
         let route = game.topic_part(&MATCH_UNIT_MEMBER, 0);
         for uid in [1, 2] {
-            let notify = MatchMemberNotify {
-                uid,
-                ..MatchMemberNotify::default()
-            };
+            let notify = MatchMemberNotify { uid, ..MatchMemberNotify::default() };
             game.publish(&route, &notify, &Context::default())
                 .await
                 .unwrap();

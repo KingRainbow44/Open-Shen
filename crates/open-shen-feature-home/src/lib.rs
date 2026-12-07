@@ -39,11 +39,7 @@ pub const OPEN_STATE_AVATAR: OpenStateId = OpenStateId(1503);
 const RANK_HOME: LoginRank = LoginRank(5300);
 const RANK_HOME_DATA: LoginRank = LoginRank(5350);
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-home",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-home", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);

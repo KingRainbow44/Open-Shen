@@ -383,10 +383,7 @@ pub fn apply_banner_windows(
 
     let now = world.resource::<WallClock>().now();
     let set = world.resource::<BannerSet>();
-    let mut windows = BannerWindows {
-        revision,
-        ..BannerWindows::default()
-    };
+    let mut windows = BannerWindows { revision, ..BannerWindows::default() };
     for raw in entries {
         windows.raw.push(raw.clone());
         let id = raw.id;
@@ -1280,11 +1277,7 @@ mod tests {
     }
 
     fn weight(rarity: Rarity, item_types: &[GachaItemType]) -> GachaRuleWeight {
-        GachaRuleWeight {
-            rarity,
-            weight: 1,
-            item_types: item_types.to_vec(),
-        }
+        GachaRuleWeight { rarity, weight: 1, item_types: item_types.to_vec() }
     }
 
     #[test]

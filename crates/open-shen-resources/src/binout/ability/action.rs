@@ -1624,9 +1624,7 @@ mod tests {
 
         let parsed = MixinParams::parse(MixinKind::ElementShield, &object(json));
 
-        let expected = ElementShieldParams {
-            shield_angle: DynamicFloat::Const(360.0),
-        };
+        let expected = ElementShieldParams { shield_angle: DynamicFloat::Const(360.0) };
         assert_eq!(parsed, MixinParams::ElementShield(expected));
     }
 
@@ -1666,10 +1664,7 @@ mod tests {
     fn execute_gadget_lua_reads_its_two_params_and_defaults_the_absent_ones() {
         let kind = ActionKind::from_type("ExecuteGadgetLua");
         let full = r#"{ "$type": "ExecuteGadgetLua", "param1": 201, "param2": -3, "param3": 9 }"#;
-        let expected = GadgetLuaParams {
-            param1: 201,
-            param2: -3,
-        };
+        let expected = GadgetLuaParams { param1: 201, param2: -3 };
         assert_eq!(
             ActionParams::parse(kind, &object(full)),
             ActionParams::GadgetLua(expected)
@@ -1687,9 +1682,7 @@ mod tests {
                      "subfieldName": "ElementBall", "target": "Self" }"#,
             ),
         );
-        let expected = SubfieldParams {
-            subfield_name: "ElementBall".into(),
-        };
+        let expected = SubfieldParams { subfield_name: "ElementBall".into() };
         assert_eq!(params, ActionParams::Subfield(expected));
     }
 
@@ -1920,9 +1913,7 @@ mod tests {
             ActionParams::parse(kind, &object(json))
         };
         let params = |trigger| {
-            ActionParams::OvergrowDamage(OvergrowDamageParams {
-                reaction_trigger_type: trigger,
-            })
+            ActionParams::OvergrowDamage(OvergrowDamageParams { reaction_trigger_type: trigger })
         };
 
         assert_eq!(parse("{}"), params(OvergrowTrigger::None));
@@ -1975,10 +1966,7 @@ mod tests {
             "SetGlobalValueByTargetDistance",
             r#"{ "PHKMBDIIDLF": "", "key": "_Rush", "isXZ": true }"#,
         );
-        let expected = TargetDistanceParams {
-            key: "_Rush".to_owned(),
-            is_xz: true,
-        };
+        let expected = TargetDistanceParams { key: "_Rush".to_owned(), is_xz: true };
         assert_eq!(distance, ActionParams::TargetDistance(expected));
         let energy = parse(
             "GetTeamTotalMaxEnergyToOverridemap",
@@ -2010,9 +1998,7 @@ mod tests {
         };
         assert_eq!(reset, ActionParams::ResetAbilitySpecial(expected));
         let crash = parse("SetCrashDamage", r#"{ "key": "CrashDamageParam" }"#);
-        let expected = CrashDamageParams {
-            key: "CrashDamageParam".to_owned(),
-        };
+        let expected = CrashDamageParams { key: "CrashDamageParam".to_owned() };
         assert_eq!(crash, ActionParams::CrashDamage(expected));
         let fight = parse(
             "GetFightProperty",
@@ -2077,12 +2063,8 @@ mod tests {
     #[test]
     fn equip_affix_start_reads_its_affix_and_cd() {
         let parse = |json| ActionParams::parse(ActionKind::EquipAffixStart, &object(json));
-        let expected = |cd| {
-            ActionParams::AffixStart(AffixStartParams {
-                equip_affix_data_id: 115401,
-                cd,
-            })
-        };
+        let expected =
+            |cd| ActionParams::AffixStart(AffixStartParams { equip_affix_data_id: 115401, cd });
 
         let keyed = parse(r#"{ "cd": "CDTime", "equipAffixDataID": 115401 }"#);
         let official = parse(r#"{ "CD": 10.0, "equipAffixDataID": 115401 }"#);
@@ -2138,9 +2120,7 @@ mod tests {
         let steer = parse(r#"{ "$type": "AvatarSteerByCameraMixin", "canReviveStamina": true }"#);
         assert_eq!(
             steer,
-            MixinParams::Steer(SteerParams {
-                can_revive_stamina: true
-            })
+            MixinParams::Steer(SteerParams { can_revive_stamina: true })
         );
         let limit = parse(
             r#"{ "$type": "LimitHpDebtsByTagMixin", "GLMIOJMEJMA": ["Mark"],
@@ -2162,9 +2142,7 @@ mod tests {
             r#"{ "$type": "SwitchHealToHPDebtsMixin", "CNJHPKGJDFF": 2.0,
                                 "ratio": "Final" }"#,
         );
-        let expected = SwitchHealParams {
-            ratio: DynamicFloat::Key(key_hash("Final")),
-        };
+        let expected = SwitchHealParams { ratio: DynamicFloat::Key(key_hash("Final")) };
         assert_eq!(switch, MixinParams::SwitchHeal(expected));
         for name in ["AvatarCombatMixin", "DebugMixin", "ShieldBarMixin"] {
             assert_eq!(
@@ -2238,29 +2216,14 @@ mod tests {
         );
         let untag = parse("ChangeTag", r#"{ "tag": "DarkNode" }"#);
 
-        let expected = ServerBuffParams {
-            buff_id: 500101,
-            time_s: 1.5,
-            is_team_buff: false,
-        };
+        let expected = ServerBuffParams { buff_id: 500101, time_s: 1.5, is_team_buff: false };
         assert_eq!(add, ActionParams::ServerBuff(expected));
-        let expected = ServerBuffParams {
-            buff_id: 500101,
-            time_s: 0.0,
-            is_team_buff: true,
-        };
+        let expected = ServerBuffParams { buff_id: 500101, time_s: 0.0, is_team_buff: true };
         assert_eq!(remove, ActionParams::ServerBuff(expected));
-        let expected = ShareCdSkillStartParams {
-            skill_id: 20046,
-            share_cd_type: 1,
-        };
+        let expected = ShareCdSkillStartParams { skill_id: 20046, share_cd_type: 1 };
         assert_eq!(share, ActionParams::ShareCdSkillStart(expected));
-        let expected = |is_add| {
-            ActionParams::Tag(ChangeTagParams {
-                tag: "DarkNode".to_owned(),
-                is_add,
-            })
-        };
+        let expected =
+            |is_add| ActionParams::Tag(ChangeTagParams { tag: "DarkNode".to_owned(), is_add });
         assert_eq!(tag, expected(true));
         assert_eq!(untag, expected(false));
     }
@@ -2331,10 +2294,7 @@ mod tests {
         let use_item = parse(r#"{ "$type": "UseItem", "itemId": 100084, "itemNum": 1 }"#);
         let cook = parse(r#"{ "$type": "RequestEscoffierFood" }"#);
 
-        let expected = UseItemParams {
-            item_id: ItemId(100084),
-            item_num: 1,
-        };
+        let expected = UseItemParams { item_id: ItemId(100084), item_num: 1 };
         assert_eq!(
             use_item,
             (ActionKind::UseItem, ActionParams::UseItem(expected))
@@ -2676,9 +2636,7 @@ mod tests {
             ..SummonParams::default()
         };
         assert_eq!(summon, ActionParams::Summon(Box::new(expected)));
-        let expected = KillServerGadgetParams {
-            gadget_id: GadgetId(73141009),
-        };
+        let expected = KillServerGadgetParams { gadget_id: GadgetId(73141009) };
         assert_eq!(kill, ActionParams::KillServerGadget(expected));
         let expected = DropEquipPartsParams {
             drop_all: true,
@@ -2755,9 +2713,7 @@ mod tests {
         );
         let unnamed = parse(r#"{ "$type": "HumanDragonCollabPickPhlogistonBallMixin" }"#);
 
-        let expected = PickPhlogistonBallParams {
-            ball_gadget: GadgetId(70331081),
-        };
+        let expected = PickPhlogistonBallParams { ball_gadget: GadgetId(70331081) };
         let kind = MixinKind::HumanDragonCollabPickPhlogistonBall;
         assert_eq!(ball, (kind, MixinParams::PickPhlogistonBall(expected)));
         assert_eq!(unnamed, (kind, MixinParams::Invalid));
@@ -2805,9 +2761,7 @@ mod tests {
             panic!("{unranked:?}");
         };
         assert_eq!(unranked.priority, FrigidPriority::Level0);
-        let resist_params = ResistFrigidParams {
-            ratio: DynamicFloat::Const(-999.0),
-        };
+        let resist_params = ResistFrigidParams { ratio: DynamicFloat::Const(-999.0) };
         assert_eq!(
             resist,
             (
@@ -2914,10 +2868,8 @@ mod tests {
             MixinParams::parse(kind, &object),
             MixinParams::AreaLevelOverride(listed)
         );
-        let unlisted_params = AreaLevelOverrideParams {
-            level: 7,
-            ..AreaLevelOverrideParams::default()
-        };
+        let unlisted_params =
+            AreaLevelOverrideParams { level: 7, ..AreaLevelOverrideParams::default() };
         assert_eq!(
             MixinParams::parse(kind, &unlisted),
             MixinParams::AreaLevelOverride(unlisted_params)

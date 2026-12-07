@@ -73,10 +73,9 @@ pub(crate) fn restore_saved(world: &mut World, entity: Entity) {
     apply_saved(&mut props, saved, debts);
 
     if saved.life == LifeState::Dead {
-        world.entity_mut(entity).insert(Life {
-            state: LifeState::Dead,
-            ..Life::ALIVE
-        });
+        world
+            .entity_mut(entity)
+            .insert(Life { state: LifeState::Dead, ..Life::ALIVE });
     }
 }
 
@@ -304,11 +303,7 @@ mod tests {
 
     /// Hilichurl's stats under an mp row in 101-109, only in `EntityMultiPlayerExcelConfigData`.
     fn centaur() -> MonsterRow {
-        MonsterRow {
-            id: CENTAUR,
-            mp_prop_id: CENTAUR_MP,
-            ..hili()
-        }
+        MonsterRow { id: CENTAUR, mp_prop_id: CENTAUR_MP, ..hili() }
     }
 
     fn hili() -> MonsterRow {
@@ -329,17 +324,11 @@ mod tests {
     }
 
     fn grow(prop_type: FightProp, grow_curve: &str) -> PropGrowCurve {
-        PropGrowCurve {
-            prop_type,
-            grow_curve: grow_curve.to_owned(),
-        }
+        PropGrowCurve { prop_type, grow_curve: grow_curve.to_owned() }
     }
 
     fn curve(level: u32, hp: f32, attack: f32) -> AvatarCurveRow {
-        let info = |grow_curve: &str, value| CurveInfo {
-            grow_curve: grow_curve.to_owned(),
-            value,
-        };
+        let info = |grow_curve: &str, value| CurveInfo { grow_curve: grow_curve.to_owned(), value };
         AvatarCurveRow {
             level,
             curve_infos: vec![
@@ -375,11 +364,7 @@ mod tests {
     /// Hilichurl's 7.2 row and curves at 1 and 90, mp rows 1 (3.4) and 106, world levels 1 and 8.
     fn pack(formula: [&str; 3]) -> ResourcePack {
         let mut pack = ResourcePack::for_tests("7.2.0");
-        let rowless = MonsterRow {
-            id: ROWLESS,
-            mp_prop_id: 0,
-            ..hili()
-        };
+        let rowless = MonsterRow { id: ROWLESS, mp_prop_id: 0, ..hili() };
         let mp_rows = vec![
             mp_row(1, [0.5, 1.0, 1.5], [0.1, 0.25, 0.4]),
             mp_row(CENTAUR_MP, [0.7, 1.35, 1.95], [0.15, 0.3, 0.45]),
@@ -395,10 +380,7 @@ mod tests {
             multi_players: Table::from_rows("multi", mp_rows).unwrap(),
             ..MonsterTables::default()
         });
-        let level = |level, monster_level| WorldLevelRow {
-            level,
-            monster_level,
-        };
+        let level = |level, monster_level| WorldLevelRow { level, monster_level };
         pack.set_scene(SceneTables {
             world_levels: Table::from_rows("levels", vec![level(1, 26), level(8, 90)]).unwrap(),
             ..SceneTables::default()
@@ -407,20 +389,11 @@ mod tests {
             const_values: consts(formula),
             ..ItemTables::default()
         });
-        let path = PathHashRow {
-            hash: PathHash(9),
-            path: LOCKED_CONFIG.to_owned(),
-        };
+        let path = PathHashRow { hash: PathHash(9), path: LOCKED_CONFIG.to_owned() };
         pack.set_path_hashes(PathHashIndex::from_rows(vec![path]).unwrap());
-        let property = CombatProperty {
-            is_lock_hp: true,
-            is_invincible: true,
-        };
+        let property = CombatProperty { is_lock_hp: true, is_invincible: true };
         let config = ConfigEntity {
-            combat: ConfigCombat {
-                property,
-                ..ConfigCombat::default()
-            },
+            combat: ConfigCombat { property, ..ConfigCombat::default() },
             ..ConfigEntity::default()
         };
         pack.set_ability(AbilityTables {
@@ -503,10 +476,7 @@ mod tests {
     fn an_unknown_monster_fails_init() {
         let mut scene = scene_with_pack();
         let monster = scene.world.spawn_empty().id();
-        let row = MonsterRow {
-            id: MonsterId(1),
-            ..hili()
-        };
+        let row = MonsterRow { id: MonsterId(1), ..hili() };
 
         let result =
             init_monster_props(&mut scene.world, monster, &row, 90, MpScale { players: 1 });
@@ -612,11 +582,7 @@ mod tests {
         let mut scene = scene_with_pack();
         let monster = scene.monster(FightProps::default());
         scene.show(monster);
-        let row = MonsterRow {
-            id: ROWLESS,
-            mp_prop_id: 0,
-            ..hili()
-        };
+        let row = MonsterRow { id: ROWLESS, mp_prop_id: 0, ..hili() };
         init_monster_props(&mut scene.world, monster, &row, 1, MpScale { players: 1 }).unwrap();
         let before = scene.world.get::<FightProps>(monster).cloned();
 
@@ -783,11 +749,7 @@ mod tests {
     #[test]
     fn a_saved_hp_debt_is_restored_by_the_first_recalc() {
         let (mut scene, avatar, mut schedule) = avatar_world();
-        let saved = SavedCombat {
-            cur_hp: 321.0,
-            energy: 0.0,
-            life: LifeState::Alive,
-        };
+        let saved = SavedCombat { cur_hp: 321.0, energy: 0.0, life: LifeState::Alive };
         let mut entity = scene.world.entity_mut(avatar);
         entity.insert((saved, SavedHpDebts(750.0)));
 
@@ -801,11 +763,7 @@ mod tests {
     fn the_saved_view_shows_what_the_first_recalc_restores() {
         for life in [LifeState::Alive, LifeState::Dead] {
             let (mut scene, avatar, mut schedule) = avatar_world();
-            let saved = SavedCombat {
-                cur_hp: 321.0,
-                energy: 12.0,
-                life,
-            };
+            let saved = SavedCombat { cur_hp: 321.0, energy: 12.0, life };
             scene.world.entity_mut(avatar).insert(saved);
 
             let (view, state) = saved_view(&scene.world, avatar).unwrap();

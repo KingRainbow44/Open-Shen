@@ -116,14 +116,7 @@ pub(crate) fn decode(bytes: &[u8], form: HeaderForm) -> Result<(Decoded<'_>, &[u
         HeaderForm::Plain => 0,
         HeaderForm::Checked => word(PLAIN_HEADER_LEN),
     };
-    Ok((
-        Decoded {
-            header,
-            check,
-            data,
-        },
-        rest,
-    ))
+    Ok((Decoded { header, check, data }, rest))
 }
 
 pub(crate) fn conv_of(datagram: &[u8]) -> Option<u32> {

@@ -152,10 +152,7 @@ fn main_70067_waits_on_group_lua_for_global_var_7006702_not_on_a_never_set_var()
 
     let written = Touchpoint {
         quest: QuestId(7006731),
-        touch: Touch::GroupVar {
-            var: 7006702,
-            groups: [610301006].into(),
-        },
+        touch: Touch::GroupVar { var: 7006702, groups: [610301006].into() },
     };
     assert!(
         report.server_data.contains(&written),
@@ -265,20 +262,14 @@ fn a_shipped_step_of_each_recovered_post_3_4_content_moves() {
         force_accept(&mut world, player, quest, Gate::Skip).unwrap();
     }
     settled(&mut world, &registry, &mut react);
-    let left = QuestTrigger::LeaveVehicle {
-        gadget_id: DRILLHEAD,
-    };
+    let left = QuestTrigger::LeaveVehicle { gadget_id: DRILLHEAD };
     trigger(&mut world, player, left);
     world.insert_resource(WorldReads {
         activity_schedule_ended: |_, schedule| schedule == 5328001,
         ..WorldReads::default()
     });
     trigger(&mut world, player, QuestTrigger::ActivityEnded);
-    let two = VarWrite {
-        index: 0,
-        value: 2,
-        op: VarOp::Set,
-    };
+    let two = VarWrite { index: 0, value: 2, op: VarOp::Set };
     write_quest_vars(&mut world, player, MainQuestId(800), &[two]).unwrap();
     settled(&mut world, &registry, &mut react);
 
@@ -366,9 +357,7 @@ fn getting_off_the_hookwalker_fails_7508307() {
 
     force_accept(&mut world, player, LEAVE_DRILLHEAD, Gate::Skip).unwrap();
     settled(&mut world, &registry, &mut react);
-    let left = QuestTrigger::LeaveVehicle {
-        gadget_id: HOOKWALKER,
-    };
+    let left = QuestTrigger::LeaveVehicle { gadget_id: HOOKWALKER };
     trigger(&mut world, player, left);
     settled(&mut world, &registry, &mut react);
 
@@ -443,9 +432,7 @@ fn getting_off_the_staff_saurian_alone_fails_7526703() {
 
     force_accept(&mut world, player, STAFF_RIDE, Gate::Skip).unwrap();
     settled(&mut world, &registry, &mut react);
-    let left = QuestTrigger::LeaveVehicle {
-        gadget_id: STAFF_SAURIAN,
-    };
+    let left = QuestTrigger::LeaveVehicle { gadget_id: STAFF_SAURIAN };
     trigger(&mut world, player, left);
     settled(&mut world, &registry, &mut react);
 
@@ -1043,10 +1030,7 @@ fn main_1014_ends_on_its_seeded_rows_and_101301_waits_on_its_end() {
         return;
     };
     let main = MainQuestId(1014);
-    let shared = [SharedTalk {
-        plot_step: QuestId(101404),
-        talk: TalkId(101404),
-    }];
+    let shared = [SharedTalk { plot_step: QuestId(101404), talk: TalkId(101404) }];
     let (end, next) = (QuestId(101407), QuestId(101301));
     assert!(data.quest().post_quests(end).contains(&next));
     let steps = data.quest().subs_of(main).to_vec();
@@ -1077,14 +1061,8 @@ fn main_1015_ends_on_its_seeded_rows_and_accepts_101604() {
     };
     let main = MainQuestId(1015);
     let shared = [
-        SharedTalk {
-            plot_step: QuestId(101506),
-            talk: TalkId(101506),
-        },
-        SharedTalk {
-            plot_step: QuestId(101511),
-            talk: TalkId(101511),
-        },
+        SharedTalk { plot_step: QuestId(101506), talk: TalkId(101506) },
+        SharedTalk { plot_step: QuestId(101511), talk: TalkId(101511) },
     ];
     let steps = data.quest().subs_of(main).to_vec();
     let (registry, mut world, mut react) = server(data);
@@ -1115,10 +1093,7 @@ fn main_2009_s_parent_finishes_on_its_seeded_rows() {
         return;
     };
     let main = MainQuestId(2009);
-    let shared = [SharedTalk {
-        plot_step: QuestId(200904),
-        talk: TalkId(200935),
-    }];
+    let shared = [SharedTalk { plot_step: QuestId(200904), talk: TalkId(200935) }];
     let steps = data.quest().subs_of(main).to_vec();
     let (registry, mut world, mut react) = server(data);
     let player = registry
@@ -1289,17 +1264,11 @@ fn past_first_statue() -> SaveEnvelope {
         total_finish_count: 1,
         ..ParentQuestBin::default()
     };
-    let bin = QuestCompBin {
-        parents: vec![act_one],
-        ..QuestCompBin::default()
-    };
+    let bin = QuestCompBin { parents: vec![act_one], ..QuestCompBin::default() };
     let mut bytes = Vec::new();
     bin.encode(&mut bytes);
 
-    let blob = StoredBlob {
-        schema: QUEST_BOOK.schema,
-        data: bytes.into(),
-    };
+    let blob = StoredBlob { schema: QUEST_BOOK.schema, data: bytes.into() };
 
     SaveEnvelope {
         components: [(QUEST_BOOK.tag.to_owned(), blob)].into(),
@@ -1387,10 +1356,7 @@ fn unlocking_albedo_s_story_spends_a_key_and_accepts_its_first_step() {
     set_prop(&mut world, player, PlayerProp::PlayerLevel, 45);
     open_state::set(&mut world, player, PERSONAL_LINES, 1);
 
-    let key = [ItemCount {
-        item: STORY_KEY,
-        count: 1,
-    }];
+    let key = [ItemCount { item: STORY_KEY, count: 1 }];
     let reason = ActionReason::new(ActionReasonType::NONE);
     grant(&mut world, player, &key, reason);
 

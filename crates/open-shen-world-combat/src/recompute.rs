@@ -801,21 +801,13 @@ mod tests {
 
     #[test]
     fn the_critical_roll_matches_the_official_hash() {
-        let point = Vector {
-            x: 1.5,
-            y: 0.0,
-            z: -2.25,
-            ..Vector::default()
-        };
+        let point = Vector { x: 1.5, y: 0.0, z: -2.25, ..Vector::default() };
         let attack = AttackResult {
             attacker_id: 0x0100_0001,
             defense_id: 0x0200_0002,
             attack_timestamp_ms: 123_456,
             attack_count: 3,
-            hit_collision: Some(HitCollision {
-                hit_point: Some(point),
-                ..HitCollision::default()
-            }),
+            hit_collision: Some(HitCollision { hit_point: Some(point), ..HitCollision::default() }),
             ..AttackResult::default()
         };
 
@@ -832,40 +824,24 @@ mod tests {
         close(plain.damage, 731.17);
         assert!(!plain.critical);
 
-        let critical = Inputs {
-            critical_rand: 100,
-            ..inputs
-        };
+        let critical = Inputs { critical_rand: 100, ..inputs };
         let hit = formula(&attack, &critical, &CONSTS);
         close(hit.damage, 1827.93);
         assert!(hit.critical);
 
-        let rock = Inputs {
-            attack_rock: 0.1,
-            defense_rock: 0.05,
-            ..inputs
-        };
+        let rock = Inputs { attack_rock: 0.1, defense_rock: 0.05, ..inputs };
         close(formula(&attack, &rock, &CONSTS).damage, 731.17 * 0.85);
 
-        let muted = Inputs {
-            mute: 1.0,
-            ..inputs
-        };
+        let muted = Inputs { mute: 1.0, ..inputs };
         assert_eq!(formula(&attack, &muted, &CONSTS).damage, 0.0);
 
-        let ignore = AttackConfig {
-            ignore_attacker_property: true,
-            ..attack
-        };
+        let ignore = AttackConfig { ignore_attacker_property: true, ..attack };
         close(formula(&ignore, &inputs, &CONSTS).damage, 45.0);
     }
 
     /// A Lv1 avatar with a Lv1 starter weapon on a hilichurl (res 10%), no crit roll.
     fn lv1_hit(base_attack: f32, damage_percentage: f32, defense: f32) -> (AttackConfig, Inputs) {
-        let attack = AttackConfig {
-            damage_percentage,
-            ..AttackConfig::default()
-        };
+        let attack = AttackConfig { damage_percentage, ..AttackConfig::default() };
         let inputs = Inputs {
             attack: base_attack,
             critical: 0.05,
@@ -890,10 +866,7 @@ mod tests {
         for ((attack, inputs), server, client) in
             [(kaeya, 36.0881, 45.110126), (zhongli, 8.108691, 10.135864)]
         {
-            let resonance = Inputs {
-                attack: inputs.attack * 1.25,
-                ..inputs
-            };
+            let resonance = Inputs { attack: inputs.attack * 1.25, ..inputs };
             let without = formula(&attack, &inputs, &CONSTS).damage;
             let with = formula(&attack, &resonance, &CONSTS).damage;
             assert!((without - server).abs() < 1e-4, "{without} != {server}");
@@ -904,53 +877,30 @@ mod tests {
     #[test]
     fn a_bullet_wane_scales_the_normal_hit_before_defense() {
         let (attack, inputs) = physical();
-        let waned = AttackConfig {
-            bullet_wane: Some(0.6),
-            ..attack.clone()
-        };
-        let critical = Inputs {
-            critical_rand: 100,
-            ..inputs
-        };
+        let waned = AttackConfig { bullet_wane: Some(0.6), ..attack.clone() };
+        let critical = Inputs { critical_rand: 100, ..inputs };
 
         close(formula(&waned, &inputs, &CONSTS).damage, 438.70);
         close(formula(&waned, &critical, &CONSTS).damage, 1096.76);
 
-        let ignore = AttackConfig {
-            ignore_attacker_property: true,
-            ..waned.clone()
-        };
+        let ignore = AttackConfig { ignore_attacker_property: true, ..waned.clone() };
         close(formula(&ignore, &inputs, &CONSTS).damage, 45.0);
-        let true_damage = AttackConfig {
-            true_damage: true,
-            damage_extra: 250.0,
-            ..waned
-        };
+        let true_damage = AttackConfig { true_damage: true, damage_extra: 250.0, ..waned };
         assert_eq!(formula(&true_damage, &inputs, &CONSTS).damage, 250.0);
     }
 
     #[test]
     fn a_true_damage_hit_is_its_damage_extra() {
         let (attack, inputs) = physical();
-        let true_damage = AttackConfig {
-            true_damage: true,
-            damage_extra: 250.0,
-            ..attack
-        };
+        let true_damage = AttackConfig { true_damage: true, damage_extra: 250.0, ..attack };
 
         let hit = formula(&true_damage, &inputs, &CONSTS);
         assert_eq!(hit.damage, 250.0);
         assert!(!hit.critical);
 
-        let tiny = AttackConfig {
-            damage_extra: 0.001,
-            ..true_damage.clone()
-        };
+        let tiny = AttackConfig { damage_extra: 0.001, ..true_damage.clone() };
         assert_eq!(formula(&tiny, &inputs, &CONSTS).damage, 0.01);
-        let muted = Inputs {
-            mute: 1.0,
-            ..inputs
-        };
+        let muted = Inputs { mute: 1.0, ..inputs };
         assert_eq!(formula(&true_damage, &muted, &CONSTS).damage, 0.0);
     }
 
@@ -1127,13 +1077,7 @@ mod tests {
 
     #[test]
     fn a_clamp_received_caps_at_its_hp_ratio() {
-        let clamp = |kind| {
-            Some(DamageClamp {
-                kind,
-                min: 0.0,
-                max: 0.2,
-            })
-        };
+        let clamp = |kind| Some(DamageClamp { kind, min: 0.0, max: 0.2 });
 
         assert_eq!(
             clamp_received(500.0, clamp(DamageClampType::HpMaxPercent), 300.0, 1000.0),

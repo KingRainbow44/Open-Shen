@@ -144,10 +144,7 @@ mod tests {
         let ctx = ctx(&scene);
         let mut entry = anchor_entry(scene.entity_id(avatar));
         if let CombatData::SkillAnchorPositionNtf(info) = &mut entry.combat_data {
-            info.skill_anchor_position = Some(Vector {
-                y: f32::NAN,
-                ..Vector::default()
-            });
+            info.skill_anchor_position = Some(Vector { y: f32::NAN, ..Vector::default() });
         }
 
         let verdict = on_skill_anchor(&mut scene.world, &ctx, &mut entry);

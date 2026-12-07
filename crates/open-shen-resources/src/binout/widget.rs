@@ -369,10 +369,7 @@ impl WidgetTables {
 impl FromIterator<WidgetRow> for WidgetTables {
     fn from_iter<I: IntoIterator<Item = WidgetRow>>(rows: I) -> Self {
         let widgets = rows.into_iter().map(|row| (row.material, row)).collect();
-        Self {
-            widgets,
-            ..Self::default()
-        }
+        Self { widgets, ..Self::default() }
     }
 }
 

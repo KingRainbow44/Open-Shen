@@ -126,10 +126,7 @@ pub(super) fn park(
     name: String,
     now: UnixMillis,
 ) {
-    let audit = RenameAudit {
-        name: name.clone(),
-        submitted: now,
-    };
+    let audit = RenameAudit { name: name.clone(), submitted: now };
     let mut player_entity = world.entity_mut(player);
     let mut renames = player_entity
         .entry::<AvatarRenames>()
@@ -139,13 +136,7 @@ pub(super) fn park(
 
     let auto_fail_at = now.saturating_add(auto_fail_after(world));
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
-        let callout = SubmitRenameAudit {
-            uid,
-            rename_id,
-            avatar,
-            name,
-            auto_fail_at,
-        };
+        let callout = SubmitRenameAudit { uid, rename_id, avatar, name, auto_fail_at };
         request(world, callout);
     }
 
@@ -381,17 +372,9 @@ fn mail(
 fn template_mail(config_id: u32, item: Option<ItemId>, reason: ActionReason) -> OutgoingMail {
     let items = item
         .into_iter()
-        .map(|item| MailAttachment {
-            item,
-            count: 1,
-            level: 0,
-            promote_level: 0,
-        })
+        .map(|item| MailAttachment { item, count: 1, level: 0, promote_level: 0 })
         .collect();
-    let content = MailContent::Template {
-        config_id,
-        arguments: Vec::new(),
-    };
+    let content = MailContent::Template { config_id, arguments: Vec::new() };
 
     OutgoingMail {
         content,
@@ -441,10 +424,7 @@ mod tests {
 
     fn hold_ore(harness: &mut Harness) {
         let player = harness.player;
-        let line = ItemCount {
-            item: ORE,
-            count: 1,
-        };
+        let line = ItemCount { item: ORE, count: 1 };
         let reason = ActionReason::new(ActionReasonType::GM);
         grant(&mut harness.world, player, &[line], reason);
         harness.settle();
@@ -470,10 +450,7 @@ mod tests {
     }
 
     fn mail(config_id: u32, items: Vec<MailAttachment>, reason: ActionReason) -> SendMail {
-        let content = MailContent::Template {
-            config_id,
-            arguments: Vec::new(),
-        };
+        let content = MailContent::Template { config_id, arguments: Vec::new() };
         SendMail {
             to: UID,
             mail: crate::intent::OutgoingMail {
@@ -516,12 +493,7 @@ mod tests {
     }
 
     fn one_ore() -> Vec<MailAttachment> {
-        vec![MailAttachment {
-            item: ORE,
-            count: 1,
-            level: 0,
-            promote_level: 0,
-        }]
+        vec![MailAttachment { item: ORE, count: 1, level: 0, promote_level: 0 }]
     }
 
     fn renames_notified(harness: &mut Harness) -> bool {
@@ -546,14 +518,8 @@ mod tests {
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!(count(&harness.world, player, ORE), 0);
-        let audit = RenameAudit {
-            name: "Scara".to_owned(),
-            submitted: NOW,
-        };
-        let expected = AvatarRename {
-            audit: Some(audit),
-            ..AvatarRename::default()
-        };
+        let audit = RenameAudit { name: "Scara".to_owned(), submitted: NOW };
+        let expected = AvatarRename { audit: Some(audit), ..AvatarRename::default() };
         assert_eq!(rename(&harness, OTHER_AVATAR), expected);
         assert!(!renames_notified(&mut harness));
         let callout = SubmitRenameAudit {
@@ -716,14 +682,8 @@ mod tests {
     fn a_fail_whose_mail_id_is_gone_grants_the_rename_item_back() {
         let mut harness = audited();
         let player = harness.player;
-        let audit = RenameAudit {
-            name: "Scara".to_owned(),
-            submitted: NOW,
-        };
-        let parked = AvatarRename {
-            audit: Some(audit),
-            ..AvatarRename::default()
-        };
+        let audit = RenameAudit { name: "Scara".to_owned(), submitted: NOW };
+        let parked = AvatarRename { audit: Some(audit), ..AvatarRename::default() };
         let renames = AvatarRenames(BTreeMap::from([(UNARMED_AVATAR, parked)]));
         harness.world.entity_mut(player).insert(renames);
 

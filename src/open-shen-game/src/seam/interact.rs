@@ -335,10 +335,7 @@ fn take_boss_chest(
     let token = match cost.resin {
         0 => None,
         resin => {
-            let line = ItemCount {
-                item: ORIGINAL_RESIN,
-                count: resin,
-            };
+            let line = ItemCount { item: ORIGINAL_RESIN, count: resin };
             let token = check_cost(world, player, &Cost(vec![line]), BOSS_CHEST_REASON)
                 .map_err(|_| Retcode::RESIN_NOT_ENOUGH)?;
             Some(token)
@@ -400,10 +397,7 @@ fn boss_chest_cost(
     }
     let rules = WeeklyBossRules::from_pack(&world.resource::<GameData>().0);
     if !is_weekly_boss_chest(&rules, claim.dungeon, scene, group) {
-        return Ok(WeeklyBossCost {
-            resin: claim.resin,
-            discounted: false,
-        });
+        return Ok(WeeklyBossCost { resin: claim.resin, discounted: false });
     }
 
     Ok(weekly_boss_cost(world, player, &rules, claim.resin))
@@ -598,10 +592,7 @@ pub(super) fn drop_at_gadget(
     }
     let origin = drop_origin(world, gadget, uid, reason.reason_type);
     if let Some(origin) = origin {
-        let origin = DropOrigin {
-            item_limit: reason.item_limit,
-            ..origin
-        };
+        let origin = DropOrigin { item_limit: reason.item_limit, ..origin };
         trifle::spawn_world_drops(world, &origin, &drops);
     }
 
@@ -681,10 +672,7 @@ struct Rolls {
 
 impl Rolls {
     fn plain(count: u32) -> Self {
-        Self {
-            count,
-            op_schedule: None,
-        }
+        Self { count, op_schedule: None }
     }
 }
 
@@ -756,10 +744,7 @@ fn interact_echo_shell(_: &mut World, _: Entity, _: InteractPlan) -> Result<(), 
 fn spend_op_bonus(world: &mut World, player: Entity, rolls: Rolls) {
     use open_shen_feature_activity::{OpBonus, use_op_bonus};
     if let Some(schedule_id) = rolls.op_schedule {
-        let bonus = OpBonus {
-            schedule_id,
-            drop_count: rolls.count,
-        };
+        let bonus = OpBonus { schedule_id, drop_count: rolls.count };
         use_op_bonus(world, player, bonus);
     }
 }
@@ -887,10 +872,7 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     if plan.kind == InteractKind::OpenChest
         && let Some(origin) = drop_origin(world, plan.gadget, plan.uid, reason_type)
     {
-        let origin = DropOrigin {
-            item_limit: reason.item_limit,
-            ..origin
-        };
+        let origin = DropOrigin { item_limit: reason.item_limit, ..origin };
         trifle::spawn_world_drops(world, &origin, &drops);
     }
     interact::apply(world, plan);
@@ -956,10 +938,7 @@ fn land(
     if kind == InteractKind::OpenChest {
         return split_drops(data, items, config.max_split_count);
     }
-    let bag = |item: &ItemCount| Landed {
-        item: *item,
-        landing: Landing::Bag,
-    };
+    let bag = |item: &ItemCount| Landed { item: *item, landing: Landing::Bag };
     items.iter().map(bag).collect()
 }
 
@@ -1295,10 +1274,7 @@ mod tests {
             weight,
         };
         let main_props = vec![main_prop(90001, 9000, 1), main_prop(90011, 9001, 0)];
-        let chair = FurnitureRow {
-            id: CHAIR,
-            ..FurnitureRow::default()
-        };
+        let chair = FurnitureRow { id: CHAIR, ..FurnitureRow::default() };
         pack.set_item(ItemTables {
             materials: Table::from_rows(
                 "materials",
@@ -1404,11 +1380,7 @@ mod tests {
                     count: CountRange::Fixed(1),
                     weight: 9_999,
                 },
-                DropEntry {
-                    id: item,
-                    count: CountRange::Fixed(1),
-                    weight: 1,
-                },
+                DropEntry { id: item, count: CountRange::Fixed(1), weight: 1 },
             ],
             random_type: 0,
             ..DropRow::default()
@@ -1421,10 +1393,7 @@ mod tests {
                 count: CountRange::Fixed(1),
                 weight: 10_000,
             }],
-            count_limits: DropCountLimits {
-                everyday: Some(1),
-                ..DropCountLimits::default()
-            },
+            count_limits: DropCountLimits { everyday: Some(1), ..DropCountLimits::default() },
             ..DropRow::default()
         };
         let take_reward = RewardRow {
@@ -1518,13 +1487,7 @@ mod tests {
     fn a_drop_reward_rolls_its_count_at_the_interacting_players_level() {
         let (mut world, player) = world_at(30);
         let rolled = reward_items(&mut world, player, &drop_reward(3)).unwrap();
-        assert_eq!(
-            rolled,
-            [ItemCount {
-                item: ORE,
-                count: 6
-            }]
-        );
+        assert_eq!(rolled, [ItemCount { item: ORE, count: 6 }]);
 
         let (mut world, player) = world_at(29);
         let below_level = reward_items(&mut world, player, &drop_reward(1));
@@ -1546,11 +1509,7 @@ mod tests {
     }
 
     fn rare_drop(drop: DropId) -> InteractReward {
-        InteractReward::Drop {
-            drop,
-            count: 1,
-            owner_items: ItemLimit::None,
-        }
+        InteractReward::Drop { drop, count: 1, owner_items: ItemLimit::None }
     }
 
     #[test]
@@ -1582,10 +1541,7 @@ mod tests {
     }
 
     fn landed(item: ItemId, count: u32, landing: Landing) -> Landed {
-        Landed {
-            item: line(item, count),
-            landing,
-        }
+        Landed { item: line(item, count), landing }
     }
 
     #[test]
@@ -1679,10 +1635,7 @@ mod tests {
 
         assert_eq!(act(&mut world, player, plan), Ok(()));
 
-        let used = PlayerEventKind::ItemUsed {
-            item: LIGHT_STONE_ENERGY,
-            count: 3,
-        };
+        let used = PlayerEventKind::ItemUsed { item: LIGHT_STONE_ENERGY, count: 3 };
         assert_eq!(items_used(&mut world), [used]);
         assert_eq!(held(&world, player, LIGHT_STONE_ENERGY), 0);
     }
@@ -1804,10 +1757,7 @@ mod tests {
 
     #[test]
     fn gathering_or_catching_past_a_stack_limit_refuses_where_a_chest_takes_it() {
-        let items = [ItemCount {
-            item: ONE_PER_STACK,
-            count: 2,
-        }];
+        let items = [ItemCount { item: ONE_PER_STACK, count: 2 }];
         let (mut world, player) = world_at(1);
         for (kind, checked) in [
             (InteractKind::Gather, Err(Retcode::ITEM_EXCEED_LIMIT)),
@@ -1890,10 +1840,7 @@ mod tests {
             op: InteractOp::Finish,
             cost: None,
             reward: InteractReward::Items {
-                items: vec![ItemCount {
-                    item: ORE,
-                    count: 1,
-                }],
+                items: vec![ItemCount { item: ORE, count: 1 }],
                 limit: ItemLimit::Gather,
             },
             effect: InteractEffect::Gather,
@@ -2050,11 +1997,7 @@ mod tests {
             serial_id: 1003,
             ..DungeonRow::default()
         };
-        let serial = DungeonSerialRow {
-            id: 1003,
-            max_take_num: 1,
-            take_cost: 60,
-        };
+        let serial = DungeonSerialRow { id: 1003, max_take_num: 1, take_cost: 60 };
         let trial = DungeonEntryRow {
             id: 1,
             entry_type: DungeonEntryRow::TRIAL.to_owned(),
@@ -2265,10 +2208,7 @@ mod tests {
     /// The statue world's player, owning the world, with a blossom chest of that row qualifying it.
     fn blossom_world(blossom_chest_id: u32) -> (World, Entity, Entity) {
         let (mut world, player, _) = statue_world();
-        world.insert_resource(WorldOwner {
-            uid: STATUE_UID,
-            kind: WorldKind::Big,
-        });
+        world.insert_resource(WorldOwner { uid: STATUE_UID, kind: WorldKind::Big });
         world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
         world.init_resource::<ResinRules>();
         let gadget = Gadget {
@@ -2408,10 +2348,7 @@ mod tests {
     #[test]
     fn a_primogem_claim_past_the_days_purchases_is_refused_and_charges_nothing() {
         let (mut world, player, chest) = blossom_world(RESIN_BLOSSOM_CHEST);
-        let spent = ResinRecord {
-            bought_today: 6,
-            ..ResinRecord::default()
-        };
+        let spent = ResinRecord { bought_today: 6, ..ResinRecord::default() };
         world.entity_mut(player).insert(spent);
         let reason = ActionReason::new(ActionReasonType::GM);
         grant(&mut world, player, &[line(PRIMOGEM, 1_000)], reason);
@@ -2452,14 +2389,8 @@ mod tests {
     #[test]
     fn an_item_reward_is_granted_as_planned_and_none_grants_nothing() {
         let (mut world, player) = world_at(1);
-        let items = vec![ItemCount {
-            item: ORE,
-            count: 1,
-        }];
-        let reward = InteractReward::Items {
-            items: items.clone(),
-            limit: ItemLimit::Gather,
-        };
+        let items = vec![ItemCount { item: ORE, count: 1 }];
+        let reward = InteractReward::Items { items: items.clone(), limit: ItemLimit::Gather };
         assert_eq!(reward_items(&mut world, player, &reward), Ok(items));
         let none = reward_items(&mut world, player, &InteractReward::None);
         assert_eq!(none, Ok(Vec::new()));
@@ -2602,20 +2533,10 @@ mod tests {
         world.entity_mut(player).insert(records);
 
         let refused = boss_chest_cost(&world, player, &claim);
-        let more = boss_chest_cost(
-            &world,
-            player,
-            &BossChestClaim {
-                take_num: 2,
-                ..claim
-            },
-        );
+        let more = boss_chest_cost(&world, player, &BossChestClaim { take_num: 2, ..claim });
 
         assert_eq!(refused, Err(Retcode::BOSS_CHEST_WEEK_NUM_LIMIT));
-        let full = WeeklyBossCost {
-            resin: 60,
-            discounted: false,
-        };
+        let full = WeeklyBossCost { resin: 60, discounted: false };
         assert_eq!(more, Ok(full));
     }
 

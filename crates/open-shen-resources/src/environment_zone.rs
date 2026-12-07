@@ -119,9 +119,7 @@ pub(crate) struct PlanePoint {
 impl PlanePoint {
     pub(crate) fn polygon(points: &[Self]) -> AreaPolygon {
         let road_points = points.iter().map(|point| Vec3::new(point.x, 0.0, point.y));
-        AreaPolygon {
-            road_points: road_points.collect(),
-        }
+        AreaPolygon { road_points: road_points.collect() }
     }
 }
 
@@ -245,9 +243,7 @@ mod tests {
     #[test]
     fn animal_zones_take_the_level_one_area_around_their_vertex_mean() {
         let mut zones = zones();
-        let shapes = WorldAreaShapes {
-            level1: [(9, square(-100.0, 100.0))].into(),
-        };
+        let shapes = WorldAreaShapes { level1: [(9, square(-100.0, 100.0))].into() };
 
         zones.retag_animal_areas(&shapes);
 
@@ -258,9 +254,7 @@ mod tests {
     #[test]
     fn an_animal_zone_outside_every_level_one_polygon_keeps_its_file_area() {
         let mut zones = zones();
-        let shapes = WorldAreaShapes {
-            level1: [(9, square(6.0, 100.0))].into(),
-        };
+        let shapes = WorldAreaShapes { level1: [(9, square(6.0, 100.0))].into() };
 
         zones.retag_animal_areas(&shapes);
 

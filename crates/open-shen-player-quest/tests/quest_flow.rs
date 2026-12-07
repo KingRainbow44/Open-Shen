@@ -54,10 +54,7 @@ fn pack() -> ResourcePack {
     };
     let mut last = sub(LAST, 2, vec![after_first]);
     last.finish_parent = true;
-    let main = MainQuestRow {
-        id: MAIN,
-        ..MainQuestRow::default()
-    };
+    let main = MainQuestRow { id: MAIN, ..MainQuestRow::default() };
     let quests = QuestTables::new(
         Table::from_rows("mains", vec![main]).unwrap(),
         Table::from_rows("subs", vec![sub(FIRST, 1, Vec::new()), last]).unwrap(),
@@ -91,11 +88,7 @@ impl Server {
             now: UnixMillis(1_795_003_200_000),
         };
         let parts = registry.new_world(&init, &|_| {});
-        Self {
-            registry,
-            world: parts.world,
-            react: parts.react,
-        }
+        Self { registry, world: parts.world, react: parts.react }
     }
 
     fn restore(&mut self, envelope: &SaveEnvelope) -> Entity {
@@ -169,9 +162,7 @@ fn a_main_quest_walks_to_its_end_and_the_save_keeps_it() {
 
 #[test]
 fn an_accept_row_s_finish_exec_runs_after_the_step_s_own_as_it_finishes() {
-    let config = ResourcesConfig {
-        path: FIXTURE_PACK.into(),
-    };
+    let config = ResourcesConfig { path: FIXTURE_PACK.into() };
     let data = Arc::new(ResourcePack::load(&config, &Area::ALL).unwrap());
     let mut server = Server::new(data);
     let player = server.restore(&SaveEnvelope::default());

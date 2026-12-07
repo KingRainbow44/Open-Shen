@@ -54,10 +54,7 @@ fn on_pre_start(world: &mut World, player: Entity, activity: ActivityId) {
         stages: tables
             .stages
             .iter()
-            .map(|row| GachaStageBin {
-                stage_id: row.stage_id,
-                ..GachaStageBin::default()
-            })
+            .map(|row| GachaStageBin { stage_id: row.stage_id, ..GachaStageBin::default() })
             .collect(),
         item_stage: FIRST_STAGE,
         ..GachaActivityDetailBin::default()
@@ -248,10 +245,7 @@ pub fn take_reward(
         if count > held {
             return Err(Retcode::FAIL);
         }
-        furniture.push(ItemCount {
-            item: row.furniture_id,
-            count,
-        });
+        furniture.push(ItemCount { item: row.furniture_id, count });
     }
     let reason = ActionReason::limited(
         ActionReasonType::GACHA_ACTIVITY_ROBOT_REWARD,
@@ -715,10 +709,7 @@ fn stage_or_insert(detail: &mut GachaActivityDetailBin, stage_id: u32) -> &mut G
     let at = match stages.binary_search_by_key(&stage_id, |stage| stage.stage_id) {
         Ok(at) => at,
         Err(at) => {
-            let fresh = GachaStageBin {
-                stage_id,
-                ..GachaStageBin::default()
-            };
+            let fresh = GachaStageBin { stage_id, ..GachaStageBin::default() };
             stages.insert(at, fresh);
             at
         }

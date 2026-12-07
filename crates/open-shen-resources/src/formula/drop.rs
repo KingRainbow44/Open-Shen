@@ -60,10 +60,7 @@ pub fn reachable_items(pack: &ResourcePack, drop: DropId) -> BTreeSet<ItemId> {
 /// Official `checkGrantDropItems`' lines: an item once, else the drop's `max_drop_item_map`.
 pub fn max_items(pack: &ResourcePack, drop: DropId) -> Vec<ItemCount> {
     if is_item(pack, drop.0) {
-        return vec![ItemCount {
-            item: ItemId(drop.0),
-            count: 1,
-        }];
+        return vec![ItemCount { item: ItemId(drop.0), count: 1 }];
     }
 
     let most = max_of(pack, drop.0, &mut BTreeMap::new());
@@ -222,11 +219,7 @@ pub fn roll(
                 .filter(|entry| below(EACH_WEIGHT_TOTAL) < entry.weight)
                 .collect(),
             random_type => {
-                return Err(DropError::RandomType {
-                    drop,
-                    id,
-                    random_type,
-                });
+                return Err(DropError::RandomType { drop, id, random_type });
             }
         };
         for entry in kept {
@@ -361,18 +354,12 @@ mod tests {
             .unwrap(),
             reliquaries: Table::from_rows(
                 "ReliquaryExcelConfigData.json",
-                vec![ReliquaryRow {
-                    id: ItemId(RELIC),
-                    ..ReliquaryRow::default()
-                }],
+                vec![ReliquaryRow { id: ItemId(RELIC), ..ReliquaryRow::default() }],
             )
             .unwrap(),
             furniture: Table::from_rows(
                 "HomeWorldFurnitureExcelConfigData.json",
-                vec![FurnitureRow {
-                    id: ItemId(CHAIR),
-                    ..FurnitureRow::default()
-                }],
+                vec![FurnitureRow { id: ItemId(CHAIR), ..FurnitureRow::default() }],
             )
             .unwrap(),
             ..ItemTables::default()
@@ -380,10 +367,7 @@ mod tests {
         pack.set_weapon(WeaponTables {
             weapons: Table::from_rows(
                 "WeaponExcelConfigData.json",
-                vec![WeaponRow {
-                    id: ItemId(BLADE),
-                    ..WeaponRow::default()
-                }],
+                vec![WeaponRow { id: ItemId(BLADE), ..WeaponRow::default() }],
             )
             .unwrap(),
             ..WeaponTables::default()
@@ -429,10 +413,7 @@ mod tests {
     fn items(list: &[(u32, u32)]) -> Result<Vec<ItemCount>, DropError> {
         Ok(list
             .iter()
-            .map(|&(item, count)| ItemCount {
-                item: ItemId(item),
-                count,
-            })
+            .map(|&(item, count)| ItemCount { item: ItemId(item), count })
             .collect())
     }
 
@@ -562,15 +543,9 @@ mod tests {
             RANDOM_EACH,
             vec![fixed(MORA, 1, 10_000), fixed(9, 1, 10_000)],
         )]);
-        let missing = DropError::Unknown {
-            drop: DropId(404),
-            id: 404,
-        };
+        let missing = DropError::Unknown { drop: DropId(404), id: 404 };
         assert_eq!(Script::new(&[]).roll(&pack, 404, 1, 1), Err(missing));
-        let dangling = DropError::Unknown {
-            drop: DropId(1),
-            id: 9,
-        };
+        let dangling = DropError::Unknown { drop: DropId(1), id: 9 };
         assert_eq!(Script::new(&[0, 0]).roll(&pack, 1, 1, 1), Err(dangling));
     }
 
@@ -578,10 +553,7 @@ mod tests {
     fn a_count_outside_one_to_one_hundred_ends_the_roll_with_an_error() {
         let pack = pack(vec![row(1, RANDOM_EACH, vec![fixed(MORA, 1, 10_000)])]);
         for count in [0, 101] {
-            let error = DropError::RootCount {
-                drop: DropId(1),
-                count,
-            };
+            let error = DropError::RootCount { drop: DropId(1), count };
             assert_eq!(Script::new(&[]).roll(&pack, 1, count, 1), Err(error));
         }
     }
@@ -592,11 +564,7 @@ mod tests {
             row(1, RANDOM_EACH, vec![fixed(2, 100, 10_000)]),
             row(2, RANDOM_EACH, vec![fixed(ORE, 1, 10_000)]),
         ]);
-        let error = DropError::NodeCount {
-            drop: DropId(1),
-            id: 2,
-            count: 100,
-        };
+        let error = DropError::NodeCount { drop: DropId(1), id: 2, count: 100 };
         assert_eq!(Script::new(&[0]).roll(&pack, 1, 1, 1), Err(error));
     }
 
@@ -610,20 +578,13 @@ mod tests {
             ),
             row(2, 7, vec![fixed(ORE, 1, 10_000)]),
         ]);
-        let error = DropError::RandomType {
-            drop: DropId(1),
-            id: 2,
-            random_type: 7,
-        };
+        let error = DropError::RandomType { drop: DropId(1), id: 2, random_type: 7 };
         assert_eq!(Script::new(&[0, 0]).roll(&pack, 1, 1, 1), Err(error));
     }
 
     #[test]
     fn a_fractional_count_range_rounds_up_with_its_fraction_out_of_ten_thousand() {
-        let range = CountRange::Fractional {
-            floor: 1,
-            up_weight: 4000,
-        };
+        let range = CountRange::Fractional { floor: 1, up_weight: 4000 };
         let pack = pack(vec![row(1, RANDOM_EACH, vec![entry(ORE, range, 10_000)])]);
 
         let mut up = Script::new(&[0, 3999]);
@@ -713,14 +674,7 @@ mod tests {
                 vec![
                     fixed(ORE, 3, 1),
                     entry(ORE, CountRange::Uniform(1, 4), 1),
-                    entry(
-                        MORA,
-                        CountRange::Fractional {
-                            floor: 1,
-                            up_weight: 1,
-                        },
-                        1,
-                    ),
+                    entry(MORA, CountRange::Fractional { floor: 1, up_weight: 1 }, 1),
                 ],
             ),
             row(
@@ -800,16 +754,7 @@ mod tests {
 
     #[test]
     fn only_entries_that_can_roll_close_a_cycle() {
-        let decimal = |id, up_weight| {
-            entry(
-                id,
-                CountRange::Fractional {
-                    floor: 0,
-                    up_weight,
-                },
-                1,
-            )
-        };
+        let decimal = |id, up_weight| entry(id, CountRange::Fractional { floor: 0, up_weight }, 1);
         let drops = vec![
             row(1, RANDOM_EACH, vec![fixed(MORA, 1, 1), fixed(1, 1, 0)]),
             row(2, RANDOM_EACH, vec![fixed(2, 0, 1)]),
@@ -838,10 +783,7 @@ mod tests {
             row(1, RANDOM_EACH, vec![fixed(2, 1, 1)]),
             row(2, RANDOM_EACH, vec![fixed(1, 1, 1)]),
         ];
-        let materials = vec![MaterialRow {
-            id: ItemId(2),
-            ..MaterialRow::default()
-        }];
+        let materials = vec![MaterialRow { id: ItemId(2), ..MaterialRow::default() }];
 
         assert!(cycles_with(drops, materials).is_empty());
     }

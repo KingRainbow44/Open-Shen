@@ -268,11 +268,7 @@ pub(crate) fn state_event(
         None => 0,
     };
 
-    Some(CellStateEvent {
-        group_id,
-        state,
-        pool,
-    })
+    Some(CellStateEvent { group_id, state, pool })
 }
 
 /// Official `afterChangeCellState` once its event ran; an elite start keeps its difficulty.
@@ -691,11 +687,7 @@ pub fn heal_spring(
 
     stage.is_used_spring = true;
     write_detail(world, player, activity, &detail);
-    Ok(SpringHeal {
-        copies,
-        ratio: percent as f32 / 100.0,
-        state,
-    })
+    Ok(SpringHeal { copies, ratio: percent as f32 / 100.0, state })
 }
 
 /// Official `afterChangeCellState`'s and the spring ban's gadget changes, left to the seam.
@@ -823,10 +815,8 @@ mod tests {
             cell(BOSS, &[NORMAL], RogueCellType::Boss, 1),
             cell(SECOND_NORMAL, &[NORMAL], RogueCellType::None, 1),
         ];
-        let picks = |cell_type, range: [u32; 2]| RogueSequenceCell {
-            cell_type,
-            range: range.to_vec(),
-        };
+        let picks =
+            |cell_type, range: [u32; 2]| RogueSequenceCell { cell_type, range: range.to_vec() };
         let sequence = |id, cell_list: Vec<u32>, cells| RogueSequenceRow {
             id,
             dungeon_id: DUNGEON,
@@ -846,16 +836,8 @@ mod tests {
             ),
         ];
         let cell_weights = vec![
-            RogueCellWeightRow {
-                id: 1,
-                ..RogueCellWeightRow::default()
-            },
-            RogueCellWeightRow {
-                id: 2,
-                spring: 10,
-                store: 10,
-                elite: 10,
-            },
+            RogueCellWeightRow { id: 1, ..RogueCellWeightRow::default() },
+            RogueCellWeightRow { id: 2, spring: 10, store: 10, elite: 10 },
         ];
         let pool = |id, difficulty, pool_list: Vec<u32>| RogueMonsterPoolRow {
             id,
@@ -1081,11 +1063,7 @@ mod tests {
         assert_eq!(cell_state(&harness.world, player, group(CHEST)), Some(NONE));
         let battle = script_state_event(&harness.world, player, group(NORMAL), BATTLE);
         let pool = stage(&harness).cells[3].normal_pool;
-        let expected = CellStateEvent {
-            group_id: group(NORMAL),
-            state: BATTLE,
-            pool,
-        };
+        let expected = CellStateEvent { group_id: group(NORMAL), state: BATTLE, pool };
         assert_eq!(battle, Ok(Some(expected)));
 
         set_state(&mut harness, CHEST, TAKEN_CHEST).unwrap();
@@ -1305,10 +1283,7 @@ mod tests {
             dungeon_id: DUNGEON,
             sequence_id: 1,
             cell_list: vec![ELITE, ELITE],
-            cells: vec![RogueSequenceCell {
-                cell_type: RogueCellType::Elite,
-                range: vec![2, 2],
-            }],
+            cells: vec![RogueSequenceCell { cell_type: RogueCellType::Elite, range: vec![2, 2] }],
         };
         let tables = RoguelikeTables {
             weights: Table::from_rows("weights", vec![weight]).unwrap(),
@@ -1423,11 +1398,7 @@ mod tests {
 
         assert_eq!(heal.copies, copies);
         assert_eq!(heal.ratio, 1.0);
-        let finish = CellStateEvent {
-            group_id: group(SPRING),
-            state: FINISH,
-            pool: 0,
-        };
+        let finish = CellStateEvent { group_id: group(SPRING), state: FINISH, pool: 0 };
         assert_eq!(heal.state, finish);
         assert!(stage(&harness).is_used_spring);
         change_cell_state(&mut harness.world, player, heal.state, None).unwrap();

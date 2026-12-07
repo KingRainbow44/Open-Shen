@@ -25,17 +25,11 @@ pub struct ReunionReads {
 
 impl Default for ReunionReads {
     fn default() -> Self {
-        Self {
-            is_relogin: |_, _| false,
-        }
+        Self { is_relogin: |_, _| false }
     }
 }
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-reunion",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-reunion", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);

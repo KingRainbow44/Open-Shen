@@ -161,10 +161,7 @@ mod tests {
     fn a_grant_or_a_payment_of_an_owned_coin_notifies_the_owner() {
         let mut harness = held(&[(LANTERN_TOKEN, 4)]);
         let granted: Vec<ActivityCoinInfoNotify> = harness.sent_of();
-        let lines = vec![ItemCount {
-            item: LANTERN_TOKEN,
-            count: 3,
-        }];
+        let lines = vec![ItemCount { item: LANTERN_TOKEN, count: 3 }];
         let player = harness.player;
         let reason = ActionReasonType::GM;
         let token = item::check_cost(&harness.world, player, &Cost(lines), reason).unwrap();

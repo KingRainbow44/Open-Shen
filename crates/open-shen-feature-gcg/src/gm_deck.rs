@@ -80,12 +80,7 @@ pub fn set_deck(
     world.entity_mut(player).insert(sys);
     notify(world, player, uid, slot, &given, valid, switched);
 
-    Ok(DeckSet {
-        slot,
-        cards,
-        given: given.len(),
-        valid,
-    })
+    Ok(DeckSet { slot, cards, given: given.len(), valid })
 }
 
 /// The action cards: `named` as given, then fillers (owned ones first) up to the deck size.
@@ -209,16 +204,11 @@ pub fn write(
         }
     }
 
-    let old = sys.decks.remove(&slot).unwrap_or(Deck {
-        created_at: now,
-        ..Deck::default()
-    });
-    let deck = Deck {
-        characters,
-        cards,
-        saved_at: now,
-        ..old
-    };
+    let old = sys
+        .decks
+        .remove(&slot)
+        .unwrap_or(Deck { created_at: now, ..Deck::default() });
+    let deck = Deck { characters, cards, saved_at: now, ..old };
     sys.decks.insert(slot, deck);
     sys.current = Some(slot);
 
@@ -278,11 +268,8 @@ mod tests {
             106 => GcgCardType::Assist,
             _ => GcgCardType::Modify,
         };
-        let cards = (101..=110).map(|id| GcgCardRow {
-            id,
-            card_type: kind(id),
-            ..GcgCardRow::default()
-        });
+        let cards =
+            (101..=110).map(|id| GcgCardRow { id, card_type: kind(id), ..GcgCardRow::default() });
         let deck_cards = (101..=110)
             .filter(|id| *id != 103)
             .map(|id| GcgDeckCardRow {
@@ -360,10 +347,7 @@ mod tests {
     #[test]
     fn too_few_legal_fillers_refuse_the_deck() {
         let mut tables = deck_tables();
-        let only = vec![GcgDeckCardRow {
-            id: 104,
-            related_character_id: 0,
-        }];
+        let only = vec![GcgDeckCardRow { id: 104, related_character_id: 0 }];
         tables.deck_cards = Table::from_rows("deck cards", only).unwrap();
 
         let cards = build(

@@ -95,39 +95,23 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
         .into_iter()
         .find(|node| !input.permissions.allows(node));
     if let Some(node) = refused {
-        return LineResult::Denied {
-            command: command.to_owned(),
-            target,
-            node,
-        };
+        return LineResult::Denied { command: command.to_owned(), target, node };
     }
 
     let op = match found {
-        Found::Local(CommandSpec {
-            kind: SpecKind::Op(parser),
-            ..
-        }) => match parse(*parser, &line.args, &input.names) {
-            Ok(op) => op,
-            Err(error) => return invalid(error, usage),
-        },
-        Found::Local(CommandSpec {
-            name,
-            kind: SpecKind::Local { check, exec },
-            ..
-        }) => {
+        Found::Local(CommandSpec { kind: SpecKind::Op(parser), .. }) => {
+            match parse(*parser, &line.args, &input.names) {
+                Ok(op) => op,
+                Err(error) => return invalid(error, usage),
+            }
+        }
+        Found::Local(CommandSpec { name, kind: SpecKind::Local { check, exec }, .. }) => {
             return match read_all(&line.args, *check) {
-                Ok(()) => LineResult::Local {
-                    command: name,
-                    exec: *exec,
-                    args: line.args,
-                },
+                Ok(()) => LineResult::Local { command: name, exec: *exec, args: line.args },
                 Err(error) => invalid(error, usage),
             };
         }
-        Found::Local(CommandSpec {
-            kind: SpecKind::Account(parser),
-            ..
-        }) => {
+        Found::Local(CommandSpec { kind: SpecKind::Account(parser), .. }) => {
             return match read_all(&line.args, *parser) {
                 Ok(call) => LineResult::Account(call),
                 Err(error) => invalid(error, usage),
@@ -136,11 +120,7 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
         _ => custom(command, line.args),
     };
     if let Some(node) = refused_flag(&op, input.permissions) {
-        return LineResult::Denied {
-            command: command.to_owned(),
-            target,
-            node,
-        };
+        return LineResult::Denied { command: command.to_owned(), target, node };
     }
 
     LineResult::Route(AdminRequest {
@@ -288,11 +268,7 @@ fn read_all<T>(
 
 /// The canonical name, never the typed token: node and the target game match names only.
 fn custom(name: &str, args: Vec<String>) -> AdminOp {
-    let op = CustomOp {
-        name: name.to_owned(),
-        args,
-        ..CustomOp::default()
-    };
+    let op = CustomOp { name: name.to_owned(), args, ..CustomOp::default() };
     AdminOp {
         op: Some(admin_op::Op::Custom(op)),
         ..AdminOp::default()
@@ -300,10 +276,7 @@ fn custom(name: &str, args: Vec<String>) -> AdminOp {
 }
 
 fn invalid(error: ArgError, usage: Option<&'static str>) -> LineResult {
-    LineResult::Invalid {
-        error: error.to_string(),
-        usage,
-    }
+    LineResult::Invalid { error: error.to_string(), usage }
 }
 
 fn target(spec: &CommandSpec, args: &[String]) -> LineResult {
@@ -322,10 +295,7 @@ fn target(spec: &CommandSpec, args: &[String]) -> LineResult {
 }
 
 fn not_a_uid(word: &str) -> ArgError {
-    ArgError::NotANumber {
-        what: "uid",
-        got: word.to_owned(),
-    }
+    ArgError::NotANumber { what: "uid", got: word.to_owned() }
 }
 
 /// Nodes another plan's code checks, not a command's; `help` lists the ones the caller holds.
@@ -438,9 +408,7 @@ mod tests {
     }
 
     fn console() -> Caller {
-        Caller::Console {
-            server: ServerId::new(1).unwrap(),
-        }
+        Caller::Console { server: ServerId::new(1).unwrap() }
     }
 
     /// Runs `line` for `caller` holding `held`, with `remembered` as the remembered target.
@@ -451,11 +419,7 @@ mod tests {
             caller,
             permissions: &permissions,
             remembered,
-            names: Names {
-                index: &index,
-                lang: Lang::En,
-                quests: &quests,
-            },
+            names: Names { index: &index, lang: Lang::En, quests: &quests },
             remote: &remote,
             line,
         };
@@ -676,13 +640,7 @@ mod tests {
 
         let local = as_console("gacha RELOAD");
 
-        assert!(matches!(
-            local,
-            LineResult::Local {
-                command: "gacha",
-                ..
-            }
-        ));
+        assert!(matches!(local, LineResult::Local { command: "gacha", .. }));
         for (line, error) in [
             ("gacha", "missing action"),
             ("gacha reset", "unknown choice reset"),
@@ -787,10 +745,7 @@ mod tests {
         );
         assert_eq!(
             as_console(r#"give "202"#),
-            LineResult::Invalid {
-                error: "unclosed quote".to_owned(),
-                usage: None,
-            }
+            LineResult::Invalid { error: "unclosed quote".to_owned(), usage: None }
         );
     }
 

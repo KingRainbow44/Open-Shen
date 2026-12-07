@@ -233,10 +233,6 @@ pub(crate) fn done(reply: Result<SocialReply, Retcode>) -> Result<(), Retcode> {
 /// Pushes `request` for the player whose request `ctx` waits on, after any record retry.
 pub(crate) fn call(world: &mut World, ctx: &HandlerCtx, request: SocialRequest) {
     cache::retry(world, ctx.player);
-    let call = SocialCall {
-        uid: ctx.uid,
-        ctx: Some(*ctx),
-        request,
-    };
+    let call = SocialCall { uid: ctx.uid, ctx: Some(*ctx), request };
     open_shen_ecs::prelude::request(world, call);
 }

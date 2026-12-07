@@ -165,12 +165,7 @@ pub(super) fn group(
 
 /// No official twin: a loaded common chest's tag, for a tag with no `Server/ChestDrop` row.
 fn drop_tag(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let DropTagArgs {
-        group: group_id,
-        config,
-        tag,
-        level,
-    } = drop_tag_args(args)?;
+    let DropTagArgs { group: group_id, config, tag, level } = drop_tag_args(args)?;
     let scene = world
         .get::<ScenePresence>(player)
         .ok_or("the player is in no scene")?
@@ -193,11 +188,7 @@ fn drop_tag(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<St
 
 /// Official GM `GROUP SETVAR`: a declared variable, raising its `VARIABLE_CHANGE`.
 fn set_var(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let SetVarArgs {
-        group: group_id,
-        name,
-        value,
-    } = set_var_args(args)?;
+    let SetVarArgs { group: group_id, name, value } = set_var_args(args)?;
     let scene = world
         .get::<ScenePresence>(player)
         .ok_or("the player is in no scene")?
@@ -437,12 +428,7 @@ fn group_event_args(args: &[String]) -> Result<GroupEventArgs, String> {
     }
     let source = rest.get(3).cloned().unwrap_or_default();
 
-    Ok(GroupEventArgs {
-        group,
-        kind,
-        params,
-        source,
-    })
+    Ok(GroupEventArgs { group, kind, params, source })
 }
 
 fn drop_tag_args(args: &[String]) -> Result<DropTagArgs, String> {
@@ -461,12 +447,7 @@ fn drop_tag_args(args: &[String]) -> Result<DropTagArgs, String> {
         None => None,
     };
 
-    Ok(DropTagArgs {
-        group,
-        config,
-        tag: tag.clone(),
-        level,
-    })
+    Ok(DropTagArgs { group, config, tag: tag.clone(), level })
 }
 
 fn set_var_args(args: &[String]) -> Result<SetVarArgs, String> {

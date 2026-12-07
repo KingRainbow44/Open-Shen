@@ -73,24 +73,15 @@ pub(super) async fn host(
 async fn claim(env: &RuntimeEnv, owner: Uid) -> Result<u64, HomeError> {
     const WHAT: &str = "node's home claim";
     let route = env.broker.route(&node::HOME_CLAIM);
-    let request = ClaimHomeReq {
-        owner_uid: owner.0,
-        ..ClaimHomeReq::default()
-    };
+    let request = ClaimHomeReq { owner_uid: owner.0, ..ClaimHomeReq::default() };
     let context = Context::for_player(owner);
     let rsp = env.broker.request(&route, &request, &context).await?;
     if rsp.retcode != Retcode::SUCC.0 {
         let retcode = rsp.retcode;
-        return Err(HomeError::Refused {
-            what: WHAT,
-            retcode,
-        });
+        return Err(HomeError::Refused { what: WHAT, retcode });
     }
 
-    let refused = HomeError::Refused {
-        what: WHAT,
-        retcode: Retcode::FAIL.0,
-    };
+    let refused = HomeError::Refused { what: WHAT, retcode: Retcode::FAIL.0 };
     match rsp.outcome {
         HomeClaimOutcome::GRANTED => Ok(rsp.home_epoch),
         HomeClaimOutcome::HOSTED_ELSEWHERE => match ServerId::new(rsp.game_id) {
@@ -114,11 +105,7 @@ async fn load_and_restore(
     };
 
     let home = env.directory.get_or_start(home_key(owner), env);
-    let claim = HomeClaim {
-        owner,
-        epoch,
-        version,
-    };
+    let claim = HomeClaim { owner, epoch, version };
     let restored = match home.run(move |cx| restore(cx, claim, &envelope)).await {
         Ok(restored) => restored.map_err(HomeError::from),
         Err(error) => Err(error.into()),
@@ -139,18 +126,12 @@ async fn load(env: &RuntimeEnv, owner: Uid) -> Result<Option<SavedHome>, HomeErr
     }
 
     let route = env.broker.route(&dbgate::HOME_LOAD);
-    let request = LoadHomeReq {
-        owner_uid: owner.0,
-        ..LoadHomeReq::default()
-    };
+    let request = LoadHomeReq { owner_uid: owner.0, ..LoadHomeReq::default() };
     let context = Context::for_player(owner);
     let rsp = env.broker.request(&route, &request, &context).await?;
     if rsp.retcode != Retcode::SUCC.0 {
         let what = "dbgate's home load";
-        return Err(HomeError::Refused {
-            what,
-            retcode: rsp.retcode,
-        });
+        return Err(HomeError::Refused { what, retcode: rsp.retcode });
     }
     if !rsp.exists {
         return Ok(None);
@@ -699,10 +680,7 @@ mod tests {
     async fn a_home_drop_naming_another_epoch_leaves_the_home_running() {
         let (env, _homes) = hosting().await;
         let home = visited_home(&env).await;
-        let stale = DropHomeNotify {
-            home_epoch: HOME_EPOCH + 1,
-            ..dropped()
-        };
+        let stale = DropHomeNotify { home_epoch: HOME_EPOCH + 1, ..dropped() };
 
         on_drop(&env, stale).await;
 
@@ -723,10 +701,7 @@ mod tests {
         });
         entered.await.unwrap();
 
-        let route = Route::InWorld {
-            uid,
-            world: home.clone(),
-        };
+        let route = Route::InWorld { uid, world: home.clone() };
         assert!(env.sessions.set_route(&tunnel, route));
         let online = OnlineEntry {
             world: home.clone(),
@@ -748,11 +723,7 @@ mod tests {
         }
 
         for &(session, uid, from) in players {
-            let back = Target::Own(Return {
-                uid,
-                reason: TransferReason::TeamBack,
-                from,
-            });
+            let back = Target::Own(Return { uid, reason: TransferReason::TeamBack, from });
             if let Some(pending) = env.login.take_transfer(uid) {
                 let route = env.sessions.route(gate.key(session));
                 assert!(matches!(route, Some(Route::Transferring { .. })));
@@ -773,12 +744,7 @@ mod tests {
         moved: &mut BTreeMap<u32, Target>,
     ) {
         match gate.next().await {
-            TunnelEvent::Frame {
-                session,
-                kind,
-                body,
-                ..
-            } => {
+            TunnelEvent::Frame { session, kind, body, .. } => {
                 let packet = Packet::decode_base(kind, &body);
                 if matches!(packet, Ok(Packet::PlayerQuitFromHomeNotify(_))) {
                     quit.insert(session.get());

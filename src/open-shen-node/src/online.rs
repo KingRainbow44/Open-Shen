@@ -341,11 +341,7 @@ mod tests {
         state: ReportedState,
         epoch: LoginEpoch,
     ) {
-        let update = StatusUpdate {
-            uid: Uid(uid),
-            state,
-            epoch,
-        };
+        let update = StatusUpdate { uid: Uid(uid), state, epoch };
         store.player_status(game, &[update]);
     }
 

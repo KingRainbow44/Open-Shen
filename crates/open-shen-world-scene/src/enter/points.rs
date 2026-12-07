@@ -60,14 +60,7 @@ pub fn announce_point_unlock(
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    emit(
-        world,
-        TransPointUnlocked {
-            uid,
-            scene_id,
-            point_id,
-        },
-    );
+    emit(world, TransPointUnlocked { uid, scene_id, point_id });
 }
 
 /// On a scene entity, set by a higher crate (dungeon, play).
@@ -126,11 +119,7 @@ pub fn revive_destination(
         world
             .get::<ReviveOverride>(presence.scene)
             .filter(|over| over.slot == slot)
-            .map(|over| TransferDest::Pos {
-                scene_id,
-                pos: over.pos,
-                rot: Some(over.rot),
-            })
+            .map(|over| TransferDest::Pos { scene_id, pos: over.pos, rot: Some(over.rot) })
     };
     if let Some(dest) = overridden(ReviveSlot::BeforeLastValid) {
         return Ok(dest);
@@ -154,11 +143,7 @@ pub fn revive_destination(
         });
     }
     if let Some((pos, rot)) = nearest_reborn(world, presence.scene, location.pos) {
-        return Ok(TransferDest::Pos {
-            scene_id,
-            pos,
-            rot: Some(rot),
-        });
+        return Ok(TransferDest::Pos { scene_id, pos, rot: Some(rot) });
     }
     if let Some(dest) = overridden(ReviveSlot::AfterLastValid) {
         return Ok(dest);
@@ -293,11 +278,7 @@ mod tests {
 
     fn overriding(harness: &mut testing::Harness, owner: Entity, slot: ReviveSlot, x: f32) {
         let scene = harness.world.get::<ScenePresence>(owner).unwrap().scene;
-        let over = ReviveOverride {
-            pos: Vec3::new(x, 0.0, 0.0),
-            rot: Vec3::ZERO,
-            slot,
-        };
+        let over = ReviveOverride { pos: Vec3::new(x, 0.0, 0.0), rot: Vec3::ZERO, slot };
         harness.world.entity_mut(scene).insert(over);
     }
 
@@ -352,10 +333,7 @@ mod tests {
         let unlocked = |point| point == testing::WAYPOINT;
         let dest = revive_destination(&harness.world, owner, hurt(), &unlocked);
 
-        let waypoint = TransferDest::Point {
-            scene_id: SceneId(3),
-            point_id: testing::WAYPOINT,
-        };
+        let waypoint = TransferDest::Point { scene_id: SceneId(3), point_id: testing::WAYPOINT };
         assert_eq!(dest, Ok(waypoint));
     }
 
@@ -380,12 +358,7 @@ mod tests {
 
         let dest = revive_destination(&harness.world, owner, hurt(), &|_| false);
 
-        assert_eq!(
-            dest,
-            Ok(TransferDest::Born {
-                scene_id: SceneId(3)
-            })
-        );
+        assert_eq!(dest, Ok(TransferDest::Born { scene_id: SceneId(3) }));
     }
 
     #[test]
@@ -425,10 +398,7 @@ mod tests {
             rot: Some(location.last_valid_rot),
         };
         assert_eq!(dest, Ok(last_valid));
-        let unrevivable = TeamDeath {
-            revivable_after_all_dead: false,
-            ..drowned()
-        };
+        let unrevivable = TeamDeath { revivable_after_all_dead: false, ..drowned() };
         let dest = revive_destination(&harness.world, owner, unrevivable, &|_| false);
         assert!(matches!(dest, Ok(TransferDest::Born { .. })));
     }

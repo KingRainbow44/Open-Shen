@@ -74,9 +74,7 @@ impl TokenAuth {
             });
         }
 
-        Ok(Self {
-            tokens: entries.into(),
-        })
+        Ok(Self { tokens: entries.into() })
     }
 }
 
@@ -214,10 +212,7 @@ mod tests {
 
     #[test]
     fn a_token_needs_exactly_one_source_and_unique_names_and_secrets() {
-        let neither = TokenConfig {
-            token: None,
-            ..token("ops", OPS, "*")
-        };
+        let neither = TokenConfig { token: None, ..token("ops", OPS, "*") };
         let both = TokenConfig {
             token_env: Some("ADMIN_TOKEN".to_owned()),
             ..token("ops", OPS, "*")

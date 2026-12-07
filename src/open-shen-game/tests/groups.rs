@@ -78,10 +78,7 @@ end
 "#;
 
 fn vision_table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -189,10 +186,7 @@ impl OwnerWorld {
     fn new(kind: SceneKind) -> Self {
         let cache = script_cache();
         let scripts = scene_scripts(&cache);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
 
         let mut registrar = Registrar::new();
         registrar.add(open_shen_script_world_gadget::PLUGIN);
@@ -230,13 +224,7 @@ impl OwnerWorld {
             .unwrap();
         let scene = get_or_spawn_scene_of_kind(&mut world, BIG_WORLD, kind).unwrap();
 
-        Self {
-            world,
-            registry,
-            react: parts.react,
-            scene,
-            kind,
-        }
+        Self { world, registry, react: parts.react, scene, kind }
     }
 
     fn respawn_scene(&mut self) {

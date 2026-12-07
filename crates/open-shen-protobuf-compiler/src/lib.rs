@@ -93,10 +93,7 @@ fn write(path: PathBuf, text: &str) -> Result<(), CompileError> {
 }
 
 fn read(path: &Path) -> Result<String, CompileError> {
-    fs::read_to_string(path).map_err(|source| CompileError::Io {
-        path: path.to_owned(),
-        source,
-    })
+    fs::read_to_string(path).map_err(|source| CompileError::Io { path: path.to_owned(), source })
 }
 
 impl ProtocolBuild {
@@ -122,12 +119,7 @@ impl ProtocolBuild {
         part: Part,
         enabled_versions: Vec<String>,
     ) -> Self {
-        Self {
-            manifest_path,
-            out_dir,
-            part,
-            enabled_versions,
-        }
+        Self { manifest_path, out_dir, part, enabled_versions }
     }
 
     /// Writes this part's files into OUT_DIR, or nothing when any diagnostic is an error.
@@ -393,11 +385,7 @@ impl InternalBuild {
     }
 
     pub fn new(proto_dir: PathBuf, out_dir: PathBuf, common_dir: Option<PathBuf>) -> Self {
-        Self {
-            proto_dir,
-            out_dir,
-            common_dir,
-        }
+        Self { proto_dir, out_dir, common_dir }
     }
 
     /// Writes `<package>.rs` into OUT_DIR, or nothing when any diagnostic is an error.
@@ -805,10 +793,7 @@ mod tests {
             location: "A.b".to_owned(),
             message: String::new(),
         };
-        let mut report = Report {
-            diagnostics: vec![warning.clone()],
-            inputs: vec![],
-        };
+        let mut report = Report { diagnostics: vec![warning.clone()], inputs: vec![] };
         assert_eq!(
             warning_summary(&report, Path::new("out")).as_deref(),
             Some("v1: 1 base fields, 0 commands missing; see out/v1.report.txt")

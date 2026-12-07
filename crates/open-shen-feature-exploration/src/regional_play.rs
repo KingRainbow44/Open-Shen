@@ -759,12 +759,7 @@ mod tests {
     }
 
     fn status(play_type: RegionalPlayType, enabled: bool, in_region: bool) -> PlayStatus {
-        PlayStatus {
-            play_type,
-            enabled,
-            in_region,
-            is_last: true,
-        }
+        PlayStatus { play_type, enabled, in_region, is_last: true }
     }
 
     #[test]
@@ -858,11 +853,7 @@ mod tests {
         enter(&mut harness, LIGHT_STONE_SCENE);
         harness.take_team_values();
 
-        let levelup = OfferingLevelChanged {
-            uid: UID,
-            offering_id: MICHIAE_OFFERING,
-            level: 1,
-        };
+        let levelup = OfferingLevelChanged { uid: UID, offering_id: MICHIAE_OFFERING, level: 1 };
         on_offering_level_changed(&mut harness.world, &levelup);
 
         assert_eq!(
@@ -962,10 +953,7 @@ mod tests {
             sgvs: Default::default(),
         };
         let holder = |is_team| play_groups(&play(is_team)).map(|groups| groups.holder);
-        let none = RegionalPlayConfig {
-            ability_group_name_list: Vec::new(),
-            ..play(true)
-        };
+        let none = RegionalPlayConfig { ability_group_name_list: Vec::new(), ..play(true) };
 
         assert_eq!(holder(true), Some(GroupHolder::Team));
         assert_eq!(holder(false), Some(GroupHolder::Avatars));
@@ -1062,10 +1050,7 @@ mod tests {
         let mut harness = Harness::new();
         let (world, player) = (&mut harness.world, harness.player);
         let held = [("DirtyWater".to_owned(), 0), ("MoonFatigue".to_owned(), 0)];
-        let plays = RegionalPlays {
-            plays: held.into(),
-            ..RegionalPlays::default()
-        };
+        let plays = RegionalPlays { plays: held.into(), ..RegionalPlays::default() };
         world.entity_mut(player).insert(plays);
 
         add_var(world, player, DIRTY_WATER, 3.0).unwrap();

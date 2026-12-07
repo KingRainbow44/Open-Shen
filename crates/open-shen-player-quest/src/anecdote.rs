@@ -117,10 +117,7 @@ pub(crate) fn on_get_data(
     wire::AnecdoteGetDataRsp {
         retcode: Retcode::SUCC.0,
         anecdote_info_list,
-        anecdote_area_info: Some(wire::AnecdoteAreaInfo {
-            unlock_area_list,
-            ..Default::default()
-        }),
+        anecdote_area_info: Some(wire::AnecdoteAreaInfo { unlock_area_list, ..Default::default() }),
         anecdote_wish_info: Some(wire::AnecdoteWishInfo::default()),
         anecdote_reward_info: Some(wire::AnecdoteRewardInfo::default()),
         ..Default::default()
@@ -204,11 +201,7 @@ mod tests {
     }
 
     fn row(id: u32, area_id: u32, places: &[u32]) -> AnecdoteRow {
-        AnecdoteRow {
-            id,
-            area_id,
-            places: places.to_vec(),
-        }
+        AnecdoteRow { id, area_id, places: places.to_vec() }
     }
 
     fn ids(rows: &[&AnecdoteRow]) -> Vec<u32> {
@@ -233,10 +226,7 @@ mod tests {
 
     fn finish_req(harness: &mut Harness, anecdote_id: u32) -> wire::AnecdoteFinishRsp {
         let ctx = harness.ctx();
-        let req = wire::AnecdoteFinishReq {
-            anecdote_id,
-            ..Default::default()
-        };
+        let req = wire::AnecdoteFinishReq { anecdote_id, ..Default::default() };
         on_finish(&mut harness.world, &ctx, req)
     }
 

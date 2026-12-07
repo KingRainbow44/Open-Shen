@@ -139,10 +139,7 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
         ..Default::default()
     };
     let to = match info::scene_of(world, avatar) {
-        Some(scene) => Recipient::Scene {
-            scene,
-            except: None,
-        },
+        Some(scene) => Recipient::Scene { scene, except: None },
         None => Recipient::Player(owner),
     };
     send(world, to, notify);
@@ -239,10 +236,7 @@ mod tests {
             .get::<PausableClock>(harness.player)
             .unwrap()
             .now_ms();
-        let cooling = SkillCooldown {
-            start_ms: now,
-            full_cd_ms: [6_000].into(),
-        };
+        let cooling = SkillCooldown { start_ms: now, full_cd_ms: [6_000].into() };
         let cooldowns = SkillCooldowns([(SkillId(90011), cooling)].into());
         harness.world.entity_mut(avatar).insert(cooldowns);
     }
@@ -278,10 +272,7 @@ mod tests {
     /// Aether stands in Teyvat, whose area 1 holds the Wind statue.
     fn at_the_wind_statue() -> (Harness, Entity) {
         let (mut harness, avatar) = born();
-        let facts = WorldFacts {
-            scene_id: TEYVAT,
-            ..WorldFacts::default()
-        };
+        let facts = WorldFacts { scene_id: TEYVAT, ..WorldFacts::default() };
         harness.world.entity_mut(harness.player).insert(facts);
         (harness, avatar)
     }
@@ -314,10 +305,7 @@ mod tests {
         assert_eq!(check(&harness, OTHER_WORLD, 1), Err(Retcode::FAIL));
         assert_eq!(check(&harness, TEYVAT, 42), Err(Retcode::AREA_LOCKED));
 
-        let in_dungeon = WorldFacts {
-            scene_id: DUNGEON,
-            ..WorldFacts::default()
-        };
+        let in_dungeon = WorldFacts { scene_id: DUNGEON, ..WorldFacts::default() };
         harness.world.entity_mut(harness.player).insert(in_dungeon);
         assert_eq!(check(&harness, DUNGEON, 1), Err(Retcode::FAIL));
     }
@@ -361,10 +349,7 @@ mod tests {
             AddNotify::Skip,
         );
         let avatar = by_id(&harness.world, harness.player, CAND_DEPOT_AVATAR).unwrap();
-        let team = ActiveTeam {
-            avatars: vec![avatar],
-            current: avatar,
-        };
+        let team = ActiveTeam { avatars: vec![avatar], current: avatar };
         harness.world.entity_mut(harness.player).insert(team);
 
         let refused = check_change_element(&harness.world, harness.player, TEYVAT, 1);
@@ -478,10 +463,7 @@ mod tests {
         let plan = check_change_element_to(&harness.world, harness.player, ElementType::Wind);
         change_element(&mut harness.world, plan.unwrap());
 
-        let scene = Recipient::Scene {
-            scene: Entity::PLACEHOLDER,
-            except: None,
-        };
+        let scene = Recipient::Scene { scene: Entity::PLACEHOLDER, except: None };
         let recipients: Vec<Recipient> = depot_notifies(&mut harness)
             .into_iter()
             .map(|(to, _)| to)

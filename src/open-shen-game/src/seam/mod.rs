@@ -160,11 +160,7 @@ pub(crate) use team::set_up_current_team;
 pub(crate) use widget::{capture_by_console, settle_avatar_catch};
 
 /// Registered last, so its subscribers run after every same-side subscriber.
-pub const PLUGIN: Plugin = Plugin {
-    name: "game-seam",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "game-seam", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_scene::PLUGIN);

@@ -164,10 +164,7 @@ impl<'a> ArgReader<'a> {
         let main = lookup(what, NameKind::Quest, names, word, shown)?;
         let subs = names.quests.subs_of(MainQuestId(main));
         let Some(first) = subs.first() else {
-            return Err(ArgError::UnknownName {
-                what,
-                name: word.to_owned(),
-            });
+            return Err(ArgError::UnknownName { what, name: word.to_owned() });
         };
         if action == QuestAction::FINISH {
             return Err(ArgError::MainQuestName {
@@ -254,10 +251,7 @@ fn lookup(
                 .map(|(id, name)| format!("{name} ({})", shown(*id)))
                 .collect(),
         }),
-        NameMatch::None => Err(ArgError::UnknownName {
-            what,
-            name: word.to_owned(),
-        }),
+        NameMatch::None => Err(ArgError::UnknownName { what, name: word.to_owned() }),
     }
 }
 
@@ -266,10 +260,7 @@ fn number(what: &'static str, word: &str) -> Result<u32, ArgError> {
 }
 
 fn not_a_number(what: &'static str, word: &str) -> ArgError {
-    ArgError::NotANumber {
-        what,
-        got: word.to_owned(),
-    }
+    ArgError::NotANumber { what, got: word.to_owned() }
 }
 
 #[cfg(test)]
@@ -286,11 +277,7 @@ mod tests {
     }
 
     fn index() -> NameIndex {
-        let row = |kind, id, name: &str| NameRow {
-            kind,
-            id,
-            name: name.to_owned(),
-        };
+        let row = |kind, id, name: &str| NameRow { kind, id, name: name.to_owned() };
         let english = vec![
             row(NameKind::Item, 104013, "Mystic Enhancement Ore"),
             row(NameKind::Item, 104012, "Fine Enhancement Ore"),
@@ -319,10 +306,7 @@ mod tests {
             order,
             ..SubQuestRow::default()
         };
-        let main = |id| MainQuestRow {
-            id: MainQuestId(id),
-            ..MainQuestRow::default()
-        };
+        let main = |id| MainQuestRow { id: MainQuestId(id), ..MainQuestRow::default() };
         let mains = vec![main(351), main(352), main(353), main(354)];
         let subs = vec![sub(35102, 351, 2), sub(35101, 351, 1), sub(35301, 353, 1)];
         QuestTables::new(
@@ -335,11 +319,7 @@ mod tests {
 
     fn quest(line: &str, action: QuestAction) -> Result<u32, ArgError> {
         let (index, quests) = (index(), quests());
-        let names = Names {
-            index: &index,
-            lang: Lang::En,
-            quests: &quests,
-        };
+        let names = Names { index: &index, lang: Lang::En, quests: &quests };
         let args = words(line);
         ArgReader::new(&args).quest(action, &names)
     }
@@ -347,11 +327,7 @@ mod tests {
     fn resolve(arg: &str, kind: NameKind) -> Result<u32, ArgError> {
         let index = index();
         let quests = quests();
-        let names = Names {
-            index: &index,
-            lang: Lang::En,
-            quests: &quests,
-        };
+        let names = Names { index: &index, lang: Lang::En, quests: &quests };
         let args = [arg.to_owned()];
         ArgReader::new(&args).id("item", kind, &names)
     }
@@ -416,20 +392,13 @@ mod tests {
     fn a_count_over_the_limit_is_out_of_range() {
         let args = words("1000001 0 ten");
         let mut reader = ArgReader::new(&args);
-        let out_of_range = Err(ArgError::OutOfRange {
-            what: "count",
-            min: 1,
-            max: 1_000_000,
-        });
+        let out_of_range = Err(ArgError::OutOfRange { what: "count", min: 1, max: 1_000_000 });
 
         assert_eq!(reader.opt_u32("count", 1, 1..=1_000_000), out_of_range);
         assert_eq!(reader.opt_u32("count", 1, 1..=1_000_000), out_of_range);
         assert_eq!(
             reader.opt_u32("count", 1, 1..=1_000_000),
-            Err(ArgError::NotANumber {
-                what: "count",
-                got: "ten".to_owned()
-            })
+            Err(ArgError::NotANumber { what: "count", got: "ten".to_owned() })
         );
     }
 
@@ -441,10 +410,7 @@ mod tests {
         assert_eq!(reader.f32("x"), Ok(1.5));
         assert_eq!(reader.f32("y"), Ok(-20.0));
         for got in ["inf", "NaN"] {
-            let refused = Err(ArgError::NotANumber {
-                what: "z",
-                got: got.to_owned(),
-            });
+            let refused = Err(ArgError::NotANumber { what: "z", got: got.to_owned() });
             assert_eq!(reader.f32("z"), refused);
         }
     }
@@ -526,10 +492,7 @@ mod tests {
         assert_eq!(resolve("hilichurl", NameKind::Monster), Ok(21010101));
         assert_eq!(
             resolve("hilichurl", NameKind::Item),
-            Err(ArgError::UnknownName {
-                what: "item",
-                name: "hilichurl".to_owned()
-            })
+            Err(ArgError::UnknownName { what: "item", name: "hilichurl".to_owned() })
         );
     }
 
@@ -563,10 +526,7 @@ mod tests {
         assert_eq!(resolve("999999", NameKind::Item), Ok(999999));
         assert_eq!(
             resolve("99999999999", NameKind::Item),
-            Err(ArgError::NotANumber {
-                what: "item",
-                got: "99999999999".to_owned()
-            })
+            Err(ArgError::NotANumber { what: "item", got: "99999999999".to_owned() })
         );
     }
 
@@ -575,11 +535,7 @@ mod tests {
         let args = words(r#""mystic  enhancement ore" 10"#);
         let index = index();
         let quests = quests();
-        let names = Names {
-            index: &index,
-            lang: Lang::En,
-            quests: &quests,
-        };
+        let names = Names { index: &index, lang: Lang::En, quests: &quests };
         let mut reader = ArgReader::new(&args);
 
         assert_eq!(reader.id("item", NameKind::Item, &names), Ok(104013));
@@ -590,19 +546,12 @@ mod tests {
     fn a_name_in_a_language_the_pack_lacks_is_unknown() {
         let index = index();
         let quests = quests();
-        let names = Names {
-            index: &index,
-            lang: Lang::Fr,
-            quests: &quests,
-        };
+        let names = Names { index: &index, lang: Lang::Fr, quests: &quests };
         let args = words("hilichurl");
 
         assert_eq!(
             ArgReader::new(&args).id("monster", NameKind::Monster, &names),
-            Err(ArgError::UnknownName {
-                what: "monster",
-                name: "hilichurl".to_owned()
-            })
+            Err(ArgError::UnknownName { what: "monster", name: "hilichurl".to_owned() })
         );
     }
 
@@ -612,10 +561,7 @@ mod tests {
         assert_eq!(quest("35102", QuestAction::ACCEPT), Ok(35102));
         assert_eq!(
             quest("hilichurl", QuestAction::ACCEPT),
-            Err(ArgError::UnknownName {
-                what: "quest_id",
-                name: "hilichurl".to_owned()
-            })
+            Err(ArgError::UnknownName { what: "quest_id", name: "hilichurl".to_owned() })
         );
         assert_eq!(
             quest("\"twin roads\"", QuestAction::ACCEPT),

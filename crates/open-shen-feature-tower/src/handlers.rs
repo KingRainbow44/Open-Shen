@@ -359,10 +359,7 @@ fn floor_to_client(
 /// Official `TowerCurLevelRecord::toClient`.
 fn cur_level_to_client(run: &TowerProgress) -> TowerCurLevelRecord {
     let Some(floor) = run.floor else {
-        return TowerCurLevelRecord {
-            is_empty: true,
-            ..TowerCurLevelRecord::default()
-        };
+        return TowerCurLevelRecord { is_empty: true, ..TowerCurLevelRecord::default() };
     };
     let tower_team_list = run
         .teams
@@ -409,10 +406,7 @@ mod tests {
 
     fn all_data(harness: &mut Harness, is_interact: bool) -> TowerAllDataRsp {
         let ctx = ctx(harness);
-        let req = TowerAllDataReq {
-            is_interact,
-            ..TowerAllDataReq::default()
-        };
+        let req = TowerAllDataReq { is_interact, ..TowerAllDataReq::default() };
         on_all_data(&mut harness.world, &ctx, req)
     }
 
@@ -533,10 +527,7 @@ mod tests {
             best_level_index,
             total_stars: 7,
             combat: record::FightSummary {
-                most_kills: FightPair {
-                    avatar: KEQING,
-                    value: 30,
-                },
+                most_kills: FightPair { avatar: KEQING, value: 30 },
                 ..record::FightSummary::default()
             },
             ..MonthlySummary::default()

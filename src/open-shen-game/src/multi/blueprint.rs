@@ -45,11 +45,7 @@ async fn send(
     request: &BlueprintRequest,
 ) -> Result<BlueprintReply, Retcode> {
     match request {
-        BlueprintRequest::Publish {
-            placement,
-            arrangement,
-            ..
-        } => {
+        BlueprintRequest::Publish { placement, arrangement, .. } => {
             let request = PublishBlueprintReq {
                 uid: uid.0,
                 module_id: placement.module.0,
@@ -62,9 +58,7 @@ async fn send(
                 .request_region(uid, &multi::BLUEPRINT_PUBLISH, &request)
                 .await;
             let rsp = answered(published, |rsp| rsp.retcode)?;
-            Ok(BlueprintReply::Published {
-                share_code: rsp.share_code,
-            })
+            Ok(BlueprintReply::Published { share_code: rsp.share_code })
         }
         BlueprintRequest::Lookup { share_code, .. } => {
             let request = LookupBlueprintReq {
@@ -91,9 +85,7 @@ async fn send(
                 arrangement: record.arrangement,
             }))
         }
-        BlueprintRequest::SetCopy {
-            share_code, copy, ..
-        } => {
+        BlueprintRequest::SetCopy { share_code, copy, .. } => {
             let request = UpdateBlueprintReq {
                 uid: uid.0,
                 share_code: share_code.clone(),

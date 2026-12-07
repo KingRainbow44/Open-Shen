@@ -416,10 +416,8 @@ fn activity_trigger_updated(world: &mut World, event: &ActivityTriggerUpdated) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
-    let updated = QuestTrigger::ActivityTriggerUpdate {
-        activity_id: event.activity_id.0,
-        key: event.key,
-    };
+    let updated =
+        QuestTrigger::ActivityTriggerUpdate { activity_id: event.activity_id.0, key: event.key };
     trigger(world, player, updated);
 }
 
@@ -427,9 +425,7 @@ fn activity_trigger_failed(world: &mut World, event: &ActivityTriggerFailed) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
-    let failed = QuestTrigger::ActivityTriggerFailed {
-        activity_id: event.activity_id.0,
-    };
+    let failed = QuestTrigger::ActivityTriggerFailed { activity_id: event.activity_id.0 };
     trigger(world, player, failed);
 }
 

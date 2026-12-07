@@ -75,13 +75,7 @@ pub(super) fn refresh_group_suite_random(
 pub(super) fn refresh_group_monster(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let group_id = GroupId(ExecParams::of(exec).u32(0)?);
 
-    request(
-        cx.world,
-        RefreshGroupMonster {
-            uid: cx.uid,
-            group_id,
-        },
-    );
+    request(cx.world, RefreshGroupMonster { uid: cx.uid, group_id });
     Ok(())
 }
 
@@ -330,13 +324,7 @@ pub(super) fn del_scene_tag(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exe
 pub(super) fn change_scene_level_tag(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let level_tag = ExecParams::of(exec).u32(0)?;
 
-    request(
-        cx.world,
-        ChangeLevelTag {
-            uid: cx.uid,
-            level_tag,
-        },
-    );
+    request(cx.world, ChangeLevelTag { uid: cx.uid, level_tag });
     Ok(())
 }
 
@@ -346,11 +334,7 @@ pub(super) fn set_weather_gadget(cx: &mut ExecCx, exec: &QuestExec) -> Result<()
     let area_id = params.u32(0)?;
     let state = area_state(params.u32(1)?);
 
-    let area = SetWeatherArea {
-        uid: cx.uid,
-        area_id,
-        state,
-    };
+    let area = SetWeatherArea { uid: cx.uid, area_id, state };
     request(cx.world, area);
 
     Ok(())
@@ -358,11 +342,7 @@ pub(super) fn set_weather_gadget(cx: &mut ExecCx, exec: &QuestExec) -> Result<()
 
 pub(super) fn modify_weather_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     for (area_id, state) in weather_areas(exec)? {
-        let area = SetWeatherArea {
-            uid: cx.uid,
-            area_id,
-            state,
-        };
+        let area = SetWeatherArea { uid: cx.uid, area_id, state };
         request(cx.world, area);
     }
     Ok(())
@@ -394,12 +374,7 @@ pub(super) fn modify_climate_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(
 
     request(
         cx.world,
-        SetClimateArea {
-            uid: cx.uid,
-            scene_id,
-            area_id,
-            climate_type,
-        },
+        SetClimateArea { uid: cx.uid, scene_id, area_id, climate_type },
     );
     Ok(())
 }
@@ -421,13 +396,7 @@ pub(super) fn optional_revival_team(cx: &mut ExecCx, exec: &QuestExec) -> Result
         }
     };
 
-    request(
-        cx.world,
-        ReviveTeam {
-            uid: cx.uid,
-            refill,
-        },
-    );
+    request(cx.world, ReviveTeam { uid: cx.uid, refill });
     Ok(())
 }
 
@@ -472,13 +441,7 @@ pub(super) fn reload_scene_tag(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), 
         return Err(ExecError::Refused(Retcode::FAIL));
     }
 
-    request(
-        cx.world,
-        ReloadTerrain {
-            uid: cx.uid,
-            scene_id,
-        },
-    );
+    request(cx.world, ReloadTerrain { uid: cx.uid, scene_id });
     Ok(())
 }
 
@@ -487,15 +450,7 @@ fn scene_tag(cx: &mut ExecCx, exec: &QuestExec, op: TagOp) -> Result<(), ExecErr
     let scene_id = SceneId(params.u32(0)?);
     let tag = params.u32(1)?;
 
-    request(
-        cx.world,
-        SetSceneTag {
-            uid: cx.uid,
-            scene_id,
-            tag,
-            op,
-        },
-    );
+    request(cx.world, SetSceneTag { uid: cx.uid, scene_id, tag, op });
     Ok(())
 }
 
@@ -759,10 +714,7 @@ mod tests {
         let bad = run_exec(&mut harness, QUEST, MAIN, reload, &["x"]);
         let missing = run_exec(&mut harness, QUEST, MAIN, reload, &[]);
 
-        let reloaded = ReloadTerrain {
-            uid: UID,
-            scene_id: SceneId(3),
-        };
+        let reloaded = ReloadTerrain { uid: UID, scene_id: SceneId(3) };
         assert_eq!(harness.intents(), [format!("{reloaded:?}")]);
         assert!(matches!(unknown, Err(ExecError::Refused(Retcode::FAIL))));
         assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
@@ -877,10 +829,7 @@ mod tests {
         );
         let missing = run_exec(&mut harness, QUEST, MAIN, refresh_group_monster, &[]);
 
-        let refresh = RefreshGroupMonster {
-            uid: UID,
-            group_id: GroupId(133004015),
-        };
+        let refresh = RefreshGroupMonster { uid: UID, group_id: GroupId(133004015) };
         assert_eq!(harness.intents(), [format!("{refresh:?}")]);
         assert!(matches!(padded, Err(ExecError::BadParam { index: 0, .. })));
         assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
@@ -1080,11 +1029,7 @@ mod tests {
     }
 
     fn weather(area_id: u32, state: AreaState) -> String {
-        let weather = SetWeatherArea {
-            uid: UID,
-            area_id,
-            state,
-        };
+        let weather = SetWeatherArea { uid: UID, area_id, state };
         format!("{weather:?}")
     }
 
@@ -1167,10 +1112,7 @@ mod tests {
 
         run_exec(&mut harness, QUEST, MAIN, set_game_time, &["14.5"]).unwrap();
 
-        let time = SetGameTime {
-            uid: UID,
-            minute_of_day: 870,
-        };
+        let time = SetGameTime { uid: UID, minute_of_day: 870 };
         assert_eq!(harness.intents(), [format!("{time:?}")]);
     }
 
@@ -1181,10 +1123,7 @@ mod tests {
         run_exec(&mut harness, QUEST, MAIN, set_game_time, &["x"]).unwrap();
         let missing = run_exec(&mut harness, QUEST, MAIN, set_game_time, &[]);
 
-        let midnight = SetGameTime {
-            uid: UID,
-            minute_of_day: 0,
-        };
+        let midnight = SetGameTime { uid: UID, minute_of_day: 0 };
         assert_eq!(harness.intents(), [format!("{midnight:?}")]);
         assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
     }

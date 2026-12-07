@@ -158,11 +158,7 @@ mod tests {
     use super::*;
 
     fn word(word_id: u32, page_id: u32) -> InferenceWordRow {
-        InferenceWordRow {
-            word_id,
-            page_id,
-            ..InferenceWordRow::default()
-        }
+        InferenceWordRow { word_id, page_id, ..InferenceWordRow::default() }
     }
 
     #[test]
@@ -189,20 +185,12 @@ mod tests {
     #[test]
     fn the_lookups_follow_pages_words_and_conclusions() {
         let pages = vec![
-            InferencePageRow {
-                page_id: 1002,
-                parent_quest_id: MainQuestId(3009),
-            },
-            InferencePageRow {
-                page_id: 1001,
-                parent_quest_id: MainQuestId(3009),
-            },
+            InferencePageRow { page_id: 1002, parent_quest_id: MainQuestId(3009) },
+            InferencePageRow { page_id: 1001, parent_quest_id: MainQuestId(3009) },
         ];
         let words = vec![word(100102, 1001), word(100101, 1001), word(100201, 1002)];
-        let conclusions = vec![InferenceConclusionRow {
-            conclusion_id: 100101,
-            word_list: vec![100102],
-        }];
+        let conclusions =
+            vec![InferenceConclusionRow { conclusion_id: 100101, word_list: vec![100102] }];
 
         let tables = InferenceTables::new(
             Table::from_rows("pages", pages).unwrap(),

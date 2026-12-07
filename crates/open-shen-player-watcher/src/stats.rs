@@ -182,13 +182,7 @@ pub fn element_reaction(
     }
 
     let now = game_ms(world, player);
-    let entry = ReactionEntry {
-        at_ms: now,
-        reaction,
-        target,
-        drop_hp,
-        is_kill,
-    };
+    let entry = ReactionEntry { at_ms: now, reaction, target, drop_hp, is_kill };
     let mut entity = world.entity_mut(player);
     if !entity
         .entry::<ReactionStats>()
@@ -449,10 +443,7 @@ pub fn ability_state_passed(
     feed(
         world,
         player,
-        &WatcherEvent::AbilityStatePassed {
-            state,
-            pass_time_ms,
-        },
+        &WatcherEvent::AbilityStatePassed { state, pass_time_ms },
     );
 }
 
@@ -827,9 +818,7 @@ mod tests {
             [
                 WatcherEvent::Interval(Activity::Fly),
                 WatcherEvent::Interval(Activity::Hurt),
-                WatcherEvent::IntervalAbilityStates {
-                    codes: vec![0x1_0000]
-                },
+                WatcherEvent::IntervalAbilityStates { codes: vec![0x1_0000] },
             ]
         );
         interval.marks.insert(Activity::Climb);
@@ -1012,10 +1001,7 @@ mod tests {
         assert_eq!(times.step(&take_off), [MotionEffect::Mark(Activity::Fly)]);
         assert_eq!(
             times.step(&land),
-            [MotionEffect::Fly {
-                ms: 1_500,
-                distance: 50.0
-            }]
+            [MotionEffect::Fly { ms: 1_500, distance: 50.0 }]
         );
     }
 
@@ -1051,10 +1037,7 @@ mod tests {
         assert!(times.step(&speed_up).is_empty());
         assert_eq!(
             times.step(&land),
-            [MotionEffect::Fly {
-                ms: 1_500,
-                distance: 50.0
-            }]
+            [MotionEffect::Fly { ms: 1_500, distance: 50.0 }]
         );
     }
 

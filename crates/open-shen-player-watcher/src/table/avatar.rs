@@ -144,12 +144,7 @@ pub(crate) fn avatar_filter_param(
 
 /// Official `ObtainAvatarWatcher`: p0 the filter type, p1 the value; p0 first is an assumption.
 pub(super) fn obtain_avatar(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
-    let WatcherEvent::AvatarObtained {
-        avatar_id,
-        weapon_type,
-        element,
-    } = *event
-    else {
+    let WatcherEvent::AvatarObtained { avatar_id, weapon_type, element } = *event else {
         return None;
     };
     // Official `getAvatarFilterParam` reads 0 for a filter type it does not know.
@@ -308,11 +303,7 @@ mod tests {
         harness.add(ID, &watcher);
 
         for (guid, old_level, new_level) in [(bowman, 1, 5), (swordsman, 10, 12), (bowman, 5, 5)] {
-            harness.emit(PlayerEventKind::AvatarLevelUp {
-                guid,
-                old_level,
-                new_level,
-            });
+            harness.emit(PlayerEventKind::AvatarLevelUp { guid, old_level, new_level });
         }
 
         assert_eq!(harness.progress(ID).unwrap().cur, 6);
@@ -350,10 +341,7 @@ mod tests {
     }
 
     fn promote(harness: &mut Harness, guid: Guid, promote_level: u32) {
-        harness.emit(PlayerEventKind::AvatarPromoted {
-            guid,
-            promote_level,
-        });
+        harness.emit(PlayerEventKind::AvatarPromoted { guid, promote_level });
     }
 
     fn excluding_player(promote_level: &str, element: &str) -> crate::WatcherConfig {
@@ -526,10 +514,7 @@ mod tests {
                 3,
             ),
         );
-        let started = PlayerEventKind::ExpeditionStarted {
-            guid: Guid(1),
-            expedition_id: 1001,
-        };
+        let started = PlayerEventKind::ExpeditionStarted { guid: Guid(1), expedition_id: 1001 };
 
         harness.emit(started.clone());
         harness.emit(started);

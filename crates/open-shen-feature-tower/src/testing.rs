@@ -211,11 +211,7 @@ fn drop_tables(reward_controls: Vec<RewardControlRow>) -> DropTables {
 }
 
 fn avatar_tables() -> AvatarTables {
-    let avatar = |id| AvatarRow {
-        id,
-        initial_weapon: BLADE,
-        ..AvatarRow::default()
-    };
+    let avatar = |id| AvatarRow { id, initial_weapon: BLADE, ..AvatarRow::default() };
     let avatars = vec![avatar(KEQING), avatar(BENNETT), avatar(XIANGLING)];
     AvatarTables {
         avatars: Table::from_rows("avatars", avatars).unwrap(),
@@ -226,10 +222,7 @@ fn avatar_tables() -> AvatarTables {
 fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(avatar_tables());
-    let blade = WeaponRow {
-        id: BLADE,
-        ..WeaponRow::default()
-    };
+    let blade = WeaponRow { id: BLADE, ..WeaponRow::default() };
     pack.set_weapon(WeaponTables {
         weapons: Table::from_rows("weapons", vec![blade]).unwrap(),
         ..WeaponTables::default()
@@ -318,10 +311,7 @@ impl Harness {
 
     /// Gives the pack a closed `OPEN_STATE` row; 7.2 has none, which reads as open.
     pub fn close_tower(&mut self) {
-        let closed = OpenStateRow {
-            id: crate::OPEN_STATE.0,
-            ..OpenStateRow::default()
-        };
+        let closed = OpenStateRow { id: crate::OPEN_STATE.0, ..OpenStateRow::default() };
         let mut pack = test_pack();
         let mut avatars = avatar_tables();
         avatars.open_states = Table::from_rows("open states", vec![closed]).unwrap();
@@ -340,10 +330,7 @@ impl Harness {
     pub fn set_tower_capping(&mut self, tables: TowerTables, capped: RewardId) {
         let once = RewardControlRow {
             reward_id: capped,
-            count_limits: DropCountLimits {
-                history: Some(1),
-                ..DropCountLimits::default()
-            },
+            count_limits: DropCountLimits { history: Some(1), ..DropCountLimits::default() },
             ..RewardControlRow::default()
         };
         let switch = ConstValueRow {

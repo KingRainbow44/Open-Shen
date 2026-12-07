@@ -37,11 +37,7 @@ pub struct SatiationParams {
 
 impl Default for SatiationParams {
     fn default() -> Self {
-        Self {
-            bound: 100.0,
-            recover_per_s: 0.3,
-            penalty_s: 30.0,
-        }
+        Self { bound: 100.0, recover_per_s: 0.3, penalty_s: 30.0 }
     }
 }
 
@@ -172,10 +168,7 @@ pub fn reset_satiation(world: &mut World, avatar: Entity) {
         return;
     }
     let now_s = player_now_s(world, avatar);
-    let reset = Satiation {
-        last_refresh_s: now_s,
-        ..Satiation::default()
-    };
+    let reset = Satiation { last_refresh_s: now_s, ..Satiation::default() };
     world.entity_mut(avatar).insert(reset);
 
     notify_props(world, avatar, &reset);
@@ -336,11 +329,8 @@ mod tests {
     use crate::props::testing::with_base;
     use crate::testing::{GUID, START, Scene};
 
-    const PARAMS: SatiationParams = SatiationParams {
-        bound: 100.0,
-        recover_per_s: 0.3,
-        penalty_s: 30.0,
-    };
+    const PARAMS: SatiationParams =
+        SatiationParams { bound: 100.0, recover_per_s: 0.3, penalty_s: 30.0 };
 
     fn at(value: f32, penalty_s: f32, last_refresh_s: f64) -> Satiation {
         Satiation {
@@ -386,10 +376,7 @@ mod tests {
         refresh(&mut penalised, 104.0, &PARAMS);
         assert_eq!(penalised, at(50.0, 6.0, 104.0));
 
-        let mut fresh = Satiation {
-            value: 50.0,
-            ..Satiation::default()
-        };
+        let mut fresh = Satiation { value: 50.0, ..Satiation::default() };
         refresh(&mut fresh, 900.0, &PARAMS);
         assert_eq!(fresh, at(50.0, 0.0, 900.0));
     }
@@ -491,11 +478,7 @@ mod tests {
             (500.0, 500.0)
         );
 
-        let loaded = Satiation {
-            value: 33.0,
-            penalty_s: 10.0,
-            last_refresh_s: None,
-        };
+        let loaded = Satiation { value: 33.0, penalty_s: 10.0, last_refresh_s: None };
         scene.world.entity_mut(avatar).insert(loaded);
         let full = avatar_satiation_data(&scene.world, avatar).unwrap();
         assert_eq!((full.finish_time, full.penalty_finish_time), (620.0, 510.0));
@@ -515,10 +498,7 @@ mod tests {
     #[test]
     fn a_zero_decay_rate_still_gives_the_avatar_a_blank_entry() {
         let (mut scene, avatar) = fed_scene();
-        let stalled = SatiationParams {
-            recover_per_s: 0.0,
-            ..PARAMS
-        };
+        let stalled = SatiationParams { recover_per_s: 0.0, ..PARAMS };
         scene.world.insert_resource(stalled);
         scene.world.entity_mut(avatar).insert(at(33.0, 10.0, 500.0));
 

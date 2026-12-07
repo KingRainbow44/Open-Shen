@@ -168,11 +168,7 @@ pub async fn start(
     ));
     let mut background = JoinSet::new();
     background.spawn(join_all(tasks, stopping));
-    Ok(HttpService {
-        listen,
-        router: http::router(shared),
-        background,
-    })
+    Ok(HttpService { listen, router: http::router(shared), background })
 }
 
 pub async fn run(

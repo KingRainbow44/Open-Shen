@@ -194,10 +194,7 @@ fn place(
         return dummy_point(point.scene_id, &point.name);
     };
     let (pos, rot) = placed_point(placed)?;
-    Some(Placement {
-        pos,
-        rot: rot.unwrap_or(Vec3::ZERO),
-    })
+    Some(Placement { pos, rot: rot.unwrap_or(Vec3::ZERO) })
 }
 
 #[cfg(test)]
@@ -306,10 +303,7 @@ mod tests {
 
     #[test]
     fn rewind_lookups_read_rewind_data_only() {
-        let rewind = QuestScript {
-            quest_var: vec![2, -1],
-            ..QuestScript::default()
-        };
+        let rewind = QuestScript { quest_var: vec![2, -1], ..QuestScript::default() };
         let quest = QuestScript {
             avatar: Some(avatar("Q381Player")),
             quest_var: vec![7],

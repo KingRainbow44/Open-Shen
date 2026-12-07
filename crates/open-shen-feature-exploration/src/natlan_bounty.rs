@@ -583,10 +583,7 @@ mod tests {
         let rsp = board(&mut harness);
         let elsewhere = harness.call(
             on_get_offer,
-            GetHuntingV2OfferReq {
-                city_id: CITY,
-                ..GetHuntingV2OfferReq::default()
-            },
+            GetHuntingV2OfferReq { city_id: CITY, ..GetHuntingV2OfferReq::default() },
         );
 
         assert_eq!(rsp.retcode, 0);

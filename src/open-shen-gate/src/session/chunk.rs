@@ -100,11 +100,7 @@ mod tests {
         let bytes = reader.read_bytes().unwrap().to_vec();
         assert!(reader.is_empty(), "the chunk class has one field");
 
-        Part {
-            cmd_id: frame.cmd_id,
-            head,
-            bytes,
-        }
+        Part { cmd_id: frame.cmd_id, head, bytes }
     }
 
     #[test]

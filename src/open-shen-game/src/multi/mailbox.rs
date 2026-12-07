@@ -36,11 +36,7 @@ fn fetch_mailbox(world: &mut World, intent: FetchMailbox) {
     let Some((player, created_ms)) = caller(world, uid) else {
         return;
     };
-    let request = GetMailsReq {
-        uid: uid.0,
-        created_ms,
-        ..GetMailsReq::default()
-    };
+    let request = GetMailsReq { uid: uid.0, created_ms, ..GetMailsReq::default() };
 
     calls(world).call(&multi::MAIL_LIST, uid, request, move |cx, listed| {
         if !still_here(cx, uid, player) {
@@ -115,14 +111,7 @@ fn claim_mails(world: &mut World, intent: ClaimMails) {
             Ok(rsp) if rsp.seq != 0 => rsp.op.clone().map(|op| (OfflineOpSeq(rsp.seq), op)),
             _ => None,
         };
-        let claim = ClaimAnswer {
-            uid,
-            player,
-            ids,
-            ctx,
-            lost,
-            claimed,
-        };
+        let claim = ClaimAnswer { uid, player, ids, ctx, lost, claimed };
 
         let Some((seq, op)) = grant else {
             return claim.finish(cx);
@@ -272,10 +261,7 @@ fn mail_item(attachment: &MailAttachment) -> MailItem {
         promote_level: attachment.promote_level,
         ..EquipParam::default()
     };
-    MailItem {
-        equip_param: Some(param),
-        ..MailItem::default()
-    }
+    MailItem { equip_param: Some(param), ..MailItem::default() }
 }
 
 fn attachments(pack: &ResourcePack, bin: &MailBin) -> Vec<MailAttachment> {
@@ -324,11 +310,7 @@ mod tests {
     use crate::runtime::testing::{Harness, Multi, fixture_pack, test_pack, until, within};
     use crate::save::offline::tests::{UID, grant_op, grant_table, row, state};
 
-    const MAILBOX_GLUE: Plugin = Plugin {
-        name: "test-mailbox-glue",
-        api: 1,
-        build: register,
-    };
+    const MAILBOX_GLUE: Plugin = Plugin { name: "test-mailbox-glue", api: 1, build: register };
 
     fn mailbox_registry() -> Registry {
         let mut registrar = Registrar::new();
@@ -398,11 +380,7 @@ mod tests {
             sender: "Paimon".to_owned(),
             ..MailText::default()
         };
-        let item = CountBin {
-            item: 104_001,
-            count: 3,
-            ..CountBin::default()
-        };
+        let item = CountBin { item: 104_001, count: 3, ..CountBin::default() };
         let attachment_bin = AttachmentBin {
             item: Some(item),
             level: 2,
@@ -521,10 +499,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_fetch_sends_the_creation_time_and_fills_the_cache() {
         let (harness, mut multi) = logged_in().await;
-        let fetch = FetchMailbox {
-            uid: Uid(UID),
-            generation: 0,
-        };
+        let fetch = FetchMailbox { uid: Uid(UID), generation: 0 };
 
         push(&harness, fetch).await;
 
@@ -543,10 +518,7 @@ mod tests {
     async fn a_fetch_multi_does_not_answer_fails_the_cache() {
         let (harness, multi) = logged_in().await;
         drop(multi);
-        let fetch = FetchMailbox {
-            uid: Uid(UID),
-            generation: 0,
-        };
+        let fetch = FetchMailbox { uid: Uid(UID), generation: 0 };
 
         push(&harness, fetch).await;
 

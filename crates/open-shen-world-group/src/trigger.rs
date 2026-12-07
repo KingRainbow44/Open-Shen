@@ -164,10 +164,7 @@ pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Resu
         .iter()
         .find(|trigger| trigger.name == name)
     else {
-        return Err(GroupError::NoSuchTrigger {
-            group: group_id,
-            name: name.to_owned(),
-        });
+        return Err(GroupError::NoSuchTrigger { group: group_id, name: name.to_owned() });
     };
 
     let script = script.clone();
@@ -175,10 +172,7 @@ pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Resu
         .get_mut::<TriggerTable>(group)
         .ok_or(GroupError::NotAGroup(group))?;
     if table.slot(name).is_some() {
-        return Err(GroupError::TriggerExists {
-            group: group_id,
-            name: name.to_owned(),
-        });
+        return Err(GroupError::TriggerExists { group: group_id, name: name.to_owned() });
     }
     table.add(&script, NO_SUITE, 0);
 
@@ -213,10 +207,7 @@ pub fn evaluate(world: &mut World, group: Entity, event: &GroupEvent) -> Result<
         }
         let mut returned = None;
         if let Some(action) = &script.action {
-            let target = TriggerCall {
-                trigger: &script.name,
-                function: action,
-            };
+            let target = TriggerCall { trigger: &script.name, function: action };
             match call_action(world, group, target, &event.evt) {
                 Ok(result) => returned = Some(result),
                 Err(error) => {
@@ -285,10 +276,7 @@ fn collect(
             continue;
         }
         if let Some(condition) = &script.condition {
-            let target = TriggerCall {
-                trigger: &script.name,
-                function: condition,
-            };
+            let target = TriggerCall { trigger: &script.name, function: condition };
             match call_condition(world, group, target, &event.evt) {
                 Ok(true) => {}
                 Ok(false) => continue,
@@ -398,10 +386,7 @@ function action_unknown(context, evt) Record(context, "unknown") end
     }
 
     fn region_event(param2: i64) -> ScriptEvent {
-        ScriptEvent {
-            param2,
-            ..ScriptEvent::default()
-        }
+        ScriptEvent { param2, ..ScriptEvent::default() }
     }
 
     #[test]

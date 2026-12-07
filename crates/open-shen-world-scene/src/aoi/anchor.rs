@@ -16,11 +16,7 @@ pub fn set_anchor(world: &mut World, player: Entity, scene: Entity, pos: Vec3) {
     let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
         return;
     };
-    let anchor = LoadAnchor {
-        scene,
-        scene_id,
-        pos,
-    };
+    let anchor = LoadAnchor { scene, scene_id, pos };
     match world.get_mut::<LoadAnchor>(player) {
         Some(mut held) => {
             held.set_if_neq(anchor);

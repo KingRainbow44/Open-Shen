@@ -25,11 +25,7 @@ pub(super) fn take_dungeon_first_pass_reward(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::DungeonFinished {
-        dungeon_id,
-        first_pass: FirstPass::Yes,
-        ..
-    } = *event
+    let WatcherEvent::DungeonFinished { dungeon_id, first_pass: FirstPass::Yes, .. } = *event
     else {
         return None;
     };
@@ -59,12 +55,7 @@ pub(super) fn mp_dungeon_times(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::DungeonFinished {
-        dungeon_id,
-        mode: RunMode::Multi,
-        ..
-    } = *event
-    else {
+    let WatcherEvent::DungeonFinished { dungeon_id, mode: RunMode::Multi, .. } = *event else {
         return None;
     };
     let dungeon = config.param(0).unwrap_or(0);
@@ -81,11 +72,7 @@ pub(super) fn weekly_boss_kill(
     let WatcherEvent::WeeklyBossKilled(boss) = *event else {
         return None;
     };
-    let WeeklyBoss::World {
-        group_id,
-        config_id,
-    } = boss
-    else {
+    let WeeklyBoss::World { group_id, config_id } = boss else {
         return Some(Step::Add(1));
     };
 
@@ -119,10 +106,7 @@ pub(super) fn done_dungeon_with_same_element_avatars(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::DungeonTeamDone {
-        most_of_one_element,
-    } = *event
-    else {
+    let WatcherEvent::DungeonTeamDone { most_of_one_element } = *event else {
         return None;
     };
     (most_of_one_element >= config.param(0)?).then_some(Step::Add(1))
@@ -195,11 +179,7 @@ mod tests {
         first_pass: FirstPass,
         mode: RunMode,
     ) {
-        harness.feed(WatcherEvent::DungeonFinished {
-            dungeon_id,
-            first_pass,
-            mode,
-        });
+        harness.feed(WatcherEvent::DungeonFinished { dungeon_id, first_pass, mode });
     }
 
     fn pass(harness: &mut Harness, dungeon: DungeonId) {
@@ -478,9 +458,7 @@ mod tests {
         harness.add(ID, &watcher);
 
         for point_id in [131, 50] {
-            harness.feed(WatcherEvent::DungeonEntryToBeExplored {
-                point_id: PointId(point_id),
-            });
+            harness.feed(WatcherEvent::DungeonEntryToBeExplored { point_id: PointId(point_id) });
         }
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);

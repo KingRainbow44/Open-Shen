@@ -267,10 +267,7 @@ pub fn plan(
         plan.effect = InteractEffect::OpenChest;
     } else if let Some(gather) = world.get::<Gather>(gadget) {
         gather::check(world, uid, gadget)?;
-        plan.reward = InteractReward::Items {
-            items: gather.items(),
-            limit: ItemLimit::Gather,
-        };
+        plan.reward = InteractReward::Items { items: gather.items(), limit: ItemLimit::Gather };
         plan.effect = InteractEffect::Gather;
     } else if world.get::<EnvAnimal>(gadget).is_some() {
         if op == InteractOp::Finish {
@@ -459,10 +456,7 @@ fn caught(world: &World, plan: &InteractPlan) -> Option<EnvAnimalCaught> {
         InteractKind::EnvAnimal => world.get::<Monster>(plan.gadget)?.monster_id.0,
         _ => return None,
     };
-    Some(EnvAnimalCaught {
-        uid: plan.uid,
-        animal_id,
-    })
+    Some(EnvAnimalCaught { uid: plan.uid, animal_id })
 }
 
 pub(crate) fn kind_of(world: &World, gadget: Entity) -> InteractKind {
@@ -538,11 +532,7 @@ mod tests {
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
-        Fixture {
-            harness,
-            group,
-            avatar,
-        }
+        Fixture { harness, group, avatar }
     }
 
     impl Fixture {
@@ -698,9 +688,7 @@ mod tests {
         let fixture = fixture();
         let started = fixture.plan(7, InteractOp::Start).unwrap();
         let opened = fixture.plan(7, InteractOp::Finish).unwrap();
-        let key = Some(InteractCost {
-            items: vec![SHRINE_KEY],
-        });
+        let key = Some(InteractCost { items: vec![SHRINE_KEY] });
         assert_eq!(started.cost, key);
         assert_eq!(started.effect, InteractEffect::None);
         assert_eq!(opened.cost, key);

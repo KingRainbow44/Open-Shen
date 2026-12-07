@@ -128,10 +128,8 @@ pub fn refresh(
         SuiteRef::Random => {
             let all: Vec<u32> = (1..=suite_count(&script)).collect();
             let mut rng = world.resource_mut::<WorldRng>();
-            pick_weighted(&script, &all, 0, &mut rng).ok_or(GroupError::NoSuchSuite {
-                group: group_id,
-                suite: 0,
-            })?
+            pick_weighted(&script, &all, 0, &mut rng)
+                .ok_or(GroupError::NoSuchSuite { group: group_id, suite: 0 })?
         }
         SuiteRef::RandomOf(list) => {
             let known: Vec<u32> = list
@@ -140,10 +138,8 @@ pub fn refresh(
                 .filter(|suite| suite_script(&script, *suite).is_some())
                 .collect();
             let mut rng = world.resource_mut::<WorldRng>();
-            pick_weighted(&script, &known, 0, &mut rng).ok_or(GroupError::NoSuchSuite {
-                group: group_id,
-                suite: 0,
-            })?
+            pick_weighted(&script, &known, 0, &mut rng)
+                .ok_or(GroupError::NoSuchSuite { group: group_id, suite: 0 })?
         }
     };
 
@@ -212,10 +208,7 @@ fn finish_refresh(world: &mut World, group: Entity, suite: u32, chest: ChestReco
         records.last_refresh = now;
     }
     // Official `setSuite` and `setFlowSuite` both put the new suite in `param1`.
-    let evt = ScriptEvent {
-        param1: suite.into(),
-        ..ScriptEvent::default()
-    };
+    let evt = ScriptEvent { param1: suite.into(), ..ScriptEvent::default() };
     let refreshed = GroupEvent::new(EventType::GroupRefresh, GroupTarget::Group(group), evt);
     raise(world, refreshed);
     notify_suite(world, group);
@@ -548,10 +541,7 @@ pub fn go_to_flow_suite(world: &mut World, group: Entity, suite: u32) -> Result<
     let (script, state) = script_and_state(world, group)?;
     flow_disk(&script, suite)?;
     if suite == state.main {
-        return Err(GroupError::SameFlowSuite {
-            group: script.id,
-            suite,
-        });
+        return Err(GroupError::SameFlowSuite { group: script.id, suite });
     }
     enter_flow_suite(world, group, suite)
 }
@@ -975,11 +965,7 @@ pub(crate) mod tests {
     #[test]
     fn refresh_suite_index_returns_the_target_once() {
         let script = script(init(1, 0, false), &[1, 1, 1]);
-        let mut state = SuiteState {
-            main: 1,
-            target: 3,
-            ..SuiteState::default()
-        };
+        let mut state = SuiteState { main: 1, target: 3, ..SuiteState::default() };
         let mut rng = WorldRng::from_seed(1);
         assert_eq!(refresh_suite_index(&script, &mut state, 0, &mut rng), 3);
         assert_eq!(state.target, 0);
@@ -989,10 +975,7 @@ pub(crate) mod tests {
     #[test]
     fn refresh_suite_index_stays_on_the_end_suite() {
         let script = script(init(1, 2, false), &[1, 1]);
-        let mut state = SuiteState {
-            main: 2,
-            ..SuiteState::default()
-        };
+        let mut state = SuiteState { main: 2, ..SuiteState::default() };
         let mut rng = WorldRng::from_seed(1);
         assert_eq!(refresh_suite_index(&script, &mut state, 0, &mut rng), 2);
     }
@@ -1000,10 +983,7 @@ pub(crate) mod tests {
     #[test]
     fn refresh_suite_index_falls_back_to_the_init_suite() {
         let script = script(init(2, 3, false), &[1, 1, 1]);
-        let mut state = SuiteState {
-            main: 1,
-            ..SuiteState::default()
-        };
+        let mut state = SuiteState { main: 1, ..SuiteState::default() };
         let mut rng = WorldRng::from_seed(1);
         assert_eq!(refresh_suite_index(&script, &mut state, 0, &mut rng), 2);
         state.main = 0;
@@ -1020,10 +1000,7 @@ pub(crate) mod tests {
         let script = script(init(1, 0, true), &[5, 5, 0]);
         let mut rng = WorldRng::from_seed(9);
         for _ in 0..200 {
-            let mut state = SuiteState {
-                main: 1,
-                ..SuiteState::default()
-            };
+            let mut state = SuiteState { main: 1, ..SuiteState::default() };
             assert_eq!(refresh_suite_index(&script, &mut state, 1, &mut rng), 2);
         }
         let single = self::script(init(1, 0, true), &[5]);

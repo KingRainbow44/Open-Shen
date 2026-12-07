@@ -57,13 +57,8 @@ impl HomeApplies {
     /// Official `onBeApplied`: a repeat apply replaces the earlier one; run out ones are dropped.
     fn record(&mut self, applicant: Uid, reply_game: ServerId, now: UnixMillis) {
         self.0.retain(|_, pending| pending.answerable(now));
-        self.0.insert(
-            applicant,
-            OwnerPending {
-                reply_game,
-                since: now,
-            },
-        );
+        self.0
+            .insert(applicant, OwnerPending { reply_game, since: now });
     }
 
     /// Official `getApplyPlayerAppId` then `removeApplyPlayer`: gone either way, `None` when late.
@@ -234,13 +229,7 @@ pub(super) async fn ask_owner(
     home: &WorldHandle,
     ask: HomeAsk,
 ) -> Result<Entry, Retcode> {
-    let HomeAsk {
-        uid,
-        owner,
-        target,
-        visitor_game,
-        notify,
-    } = ask;
+    let HomeAsk { uid, owner, target, visitor_game, notify } = ask;
     let (Some(notify), Some(visitor_game)) = (notify, visitor_game) else {
         debug!("{uid} asked for the home of {owner} without a card or a game, refused");
         return Err(Retcode::FAIL);
@@ -726,11 +715,7 @@ mod tests {
 
     #[test]
     fn the_owners_checks_refuse_in_official_order() {
-        let closed = OwnerState {
-            home_open: false,
-            friend: false,
-            ..open_owner()
-        };
+        let closed = OwnerState { home_open: false, friend: false, ..open_owner() };
         let stranger = OwnerState {
             friend: false,
             option: FriendEnterHomeOption::DIRECT,
@@ -741,15 +726,8 @@ mod tests {
             in_match: true,
             ..open_owner()
         };
-        let matching = OwnerState {
-            in_match: true,
-            editing: true,
-            ..open_owner()
-        };
-        let editing = OwnerState {
-            editing: true,
-            ..open_owner()
-        };
+        let matching = OwnerState { in_match: true, editing: true, ..open_owner() };
+        let editing = OwnerState { editing: true, ..open_owner() };
 
         let refuse = OwnerVerdict::Refuse;
         assert_eq!(owner_judges(closed), refuse(Reason::OPEN_STATE_NOT_OPEN));

@@ -646,10 +646,7 @@ mod tests {
     fn a_death_carries_the_dead_creatures_last_move_seq_plus_fifty() {
         let mut scene = Scene::new();
         let (avatar, monster) = creature(&mut scene);
-        let moved = |seq| Motion {
-            last_reliable_seq: seq,
-            ..Motion::default()
-        };
+        let moved = |seq| Motion { last_reliable_seq: seq, ..Motion::default() };
         scene.world.entity_mut(avatar).insert(moved(7));
         scene.world.entity_mut(monster).insert(moved(u32::MAX - 9));
 

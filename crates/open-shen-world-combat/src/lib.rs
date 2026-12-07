@@ -122,11 +122,7 @@ pub use statistic::DungeonFightStatistic;
 /// The game's `RANK_COMBAT`; a test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(550);
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "world-combat",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "world-combat", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_scene::PLUGIN);

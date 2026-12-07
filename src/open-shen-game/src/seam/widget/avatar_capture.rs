@@ -83,10 +83,8 @@ pub(crate) fn settle(
     item::grant(world, player, &items, reason);
     lay_trifles(world, uid, event.target, &loot);
 
-    let trigger = QuestTrigger::AvatarCaptureAnimal {
-        avatar_id: event.avatar,
-        monster_id: monster,
-    };
+    let trigger =
+        QuestTrigger::AvatarCaptureAnimal { avatar_id: event.avatar, monster_id: monster };
     super::super::quest::raise(world, player, trigger);
 
     let from = world.get::<FromGroup>(event.target).copied();
@@ -106,10 +104,7 @@ pub(crate) fn settle(
         EventType::AnyMonsterCapture,
         script_event.clone(),
     );
-    let vision = VisionContext {
-        kind: VisionType::CAPTURE_DISAPPEAR,
-        param: uid.0,
-    };
+    let vision = VisionContext { kind: VisionType::CAPTURE_DISAPPEAR, param: uid.0 };
     despawn_entities(world, &[event.target], vision);
     raise(
         world,

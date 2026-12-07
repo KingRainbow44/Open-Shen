@@ -266,12 +266,7 @@ mod tests {
     use super::*;
     use crate::exec::testing::{Stage, action, mixin, on_added};
 
-    const MIXIN: LocalId = LocalId::ModifierMixin {
-        modifier: 0,
-        mixin: 0,
-        config: 0,
-        action: 0,
-    };
+    const MIXIN: LocalId = LocalId::ModifierMixin { modifier: 0, mixin: 0, config: 0, action: 0 };
 
     fn debt(stage: &Stage) -> f32 {
         let props = stage.harness.world.get::<FightProps>(stage.avatar).unwrap();
@@ -279,9 +274,7 @@ mod tests {
     }
 
     fn switch(predicates: Vec<ConfigPredicate>) -> Site {
-        let params = SwitchHealParams {
-            ratio: DynamicFloat::Const(2.0),
-        };
+        let params = SwitchHealParams { ratio: DynamicFloat::Const(2.0) };
         let Site::Mixin(mut switch) = mixin(
             MixinKind::SwitchHealToHpDebts,
             MixinParams::SwitchHeal(params),

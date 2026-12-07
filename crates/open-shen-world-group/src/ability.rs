@@ -381,9 +381,7 @@ end
         let (mut harness, one, _) = stage();
         let scene = harness.world.get::<InScene>(one).unwrap().scene;
         let avatar = harness.avatar(OWNER, scene, NEAR);
-        let held = Avatar {
-            avatar_id: AvatarId(1),
-        };
+        let held = Avatar { avatar_id: AvatarId(1) };
         harness
             .world
             .entity_mut(avatar)

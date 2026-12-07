@@ -93,10 +93,7 @@ impl ConfigDoc {
             {
                 Self::parse("", path, ConfigSource::DefaultFileMissing, env)
             }
-            Err(source) => Err(ConfigError::Read {
-                path: path.into(),
-                source,
-            }),
+            Err(source) => Err(ConfigError::Read { path: path.into(), source }),
         }
     }
 
@@ -106,16 +103,10 @@ impl ConfigDoc {
         source: ConfigSource,
         env: impl IntoIterator<Item = (String, String)>,
     ) -> Result<Self, ConfigError> {
-        let mut root: Table = toml::from_str(text).map_err(|source| ConfigError::Parse {
-            path: path.into(),
-            source,
-        })?;
+        let mut root: Table = toml::from_str(text)
+            .map_err(|source| ConfigError::Parse { path: path.into(), source })?;
         let overridden = apply_env(&mut root, env)?;
-        Ok(Self {
-            root,
-            source,
-            overridden,
-        })
+        Ok(Self { root, source, overridden })
     }
 
     pub(crate) fn source(&self) -> &ConfigSource {
@@ -153,10 +144,7 @@ impl ConfigDoc {
             if self.overrides_any_of(path) {
                 ConfigError::SectionFromEnv { path: path.into() }
             } else {
-                ConfigError::Section {
-                    path: path.into(),
-                    source,
-                }
+                ConfigError::Section { path: path.into(), source }
             }
         })
     }

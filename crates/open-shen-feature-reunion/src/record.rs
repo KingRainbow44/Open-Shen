@@ -546,11 +546,7 @@ mod tests {
     const HOUR: Duration = Duration::from_secs(3600);
 
     fn rules() -> Rules {
-        Rules {
-            cd_days: 45,
-            lost_days: 14,
-            last_days: 14,
-        }
+        Rules { cd_days: 45, lost_days: 14, last_days: 14 }
     }
 
     fn schedule() -> ReunionScheduleRow {
@@ -661,14 +657,8 @@ mod tests {
     #[test]
     fn a_new_player_or_one_under_the_level_is_not_eligible() {
         let daily = DailyRules::default();
-        let new = Absence {
-            last_login: UnixMillis(0),
-            ..away(30)
-        };
-        let low = Absence {
-            level: 9,
-            ..away(30)
-        };
+        let new = Absence { last_login: UnixMillis(0), ..away(30) };
+        let low = Absence { level: 9, ..away(30) };
 
         assert!(!eligible(
             &Reunion::default(),
@@ -710,24 +700,14 @@ mod tests {
     }
 
     fn gift_rules() -> GiftRules {
-        GiftRules {
-            level: 30,
-            lost_days: 45,
-            cd_days: 60,
-        }
+        GiftRules { level: 30, lost_days: 45, cd_days: 60 }
     }
 
     #[test]
     fn the_gifts_unlock_at_their_level_after_their_absence() {
         let daily = DailyRules::default();
-        let low = Absence {
-            level: 29,
-            ..away(45)
-        };
-        let new = Absence {
-            last_login: UnixMillis(0),
-            ..away(45)
-        };
+        let low = Absence { level: 29, ..away(45) };
+        let new = Absence { last_login: UnixMillis(0), ..away(45) };
         let record = Reunion::default();
 
         assert!(gifts_eligible(&record, away(45), gift_rules(), daily));
@@ -773,10 +753,7 @@ mod tests {
             area_ids: vec![15],
             ..ReunionV2ScheduleRow::default()
         };
-        let area = ReunionV2PageRow {
-            id: 15,
-            watcher_list: vec![53047],
-        };
+        let area = ReunionV2PageRow { id: 15, watcher_list: vec![53047] };
 
         ReunionTables {
             v2_schedules: Table::from_rows("v2 schedules", vec![schedule]).unwrap(),

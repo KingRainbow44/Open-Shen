@@ -40,10 +40,7 @@ pub struct RegionSearchFinishReads {
 
 impl Default for RegionSearchFinishReads {
     fn default() -> Self {
-        Self {
-            play: |_, _, _| false,
-            search: |_, _, _, _| false,
-        }
+        Self { play: |_, _, _| false, search: |_, _, _, _| false }
     }
 }
 
@@ -114,10 +111,7 @@ mod tests {
             replaces: None,
         };
         assert_eq!(harness.caught().region_opens, [opened]);
-        let closed = CloseRegionSearch {
-            uid: UID,
-            play_id: 1001,
-        };
+        let closed = CloseRegionSearch { uid: UID, play_id: 1001 };
         assert_eq!(harness.caught().region_closes, [closed]);
     }
 

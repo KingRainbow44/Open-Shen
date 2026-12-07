@@ -570,13 +570,7 @@ pub(crate) fn run_execs(
             continue;
         };
 
-        let mut cx = ExecCx {
-            world,
-            player,
-            uid,
-            quest,
-            main,
-        };
+        let mut cx = ExecCx { world, player, uid, quest, main };
         if let Err(error) = (handler.run)(&mut cx, exec) {
             warn!(
                 "quest {quest}: exec {index} {:?} failed: {error}",
@@ -608,11 +602,7 @@ mod tests {
     fn record(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
         let param = exec.params[0].clone();
         if &*param == "bad" {
-            return Err(ExecError::BadParam {
-                index: 0,
-                raw: param,
-                want: "a number",
-            });
+            return Err(ExecError::BadParam { index: 0, raw: param, want: "a number" });
         }
         cx.world.resource_mut::<Ran>().0.push(param);
         Ok(())
@@ -626,10 +616,7 @@ mod tests {
     }];
 
     fn exec(kind: TypeName<QuestExecType>, param: &str) -> QuestExec {
-        QuestExec {
-            kind,
-            params: vec![param.into()],
-        }
+        QuestExec { kind, params: vec![param.into()] }
     }
 
     fn params(raw: &[&str]) -> QuestExec {
@@ -771,10 +758,7 @@ mod tests {
             exec(set, "2"),
         ];
 
-        world.insert_resource(Handlers {
-            execs: TEST_EXECS,
-            ..Handlers::BUILT
-        });
+        world.insert_resource(Handlers { execs: TEST_EXECS, ..Handlers::BUILT });
         run_execs(&mut world, player, QuestId(35100), MainQuestId(351), &execs);
 
         let ran: Vec<&str> = world.resource::<Ran>().0.iter().map(|p| &**p).collect();
@@ -793,10 +777,7 @@ mod tests {
             exec(set.clone(), "1"),
             exec(set, "bad"),
         ];
-        world.insert_resource(Handlers {
-            execs: TEST_EXECS,
-            ..Handlers::BUILT
-        });
+        world.insert_resource(Handlers { execs: TEST_EXECS, ..Handlers::BUILT });
 
         run_execs(&mut world, player, QuestId(35100), MainQuestId(351), &execs);
         run_execs(

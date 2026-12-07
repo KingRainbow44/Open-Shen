@@ -245,10 +245,7 @@ pub fn set_temporary_stamina(world: &mut World, player: Entity, value: StaminaVa
     let Some(old) = world.get::<Stamina>(player).copied() else {
         return;
     };
-    let new = Stamina {
-        cur_temporary: value,
-        ..old
-    };
+    let new = Stamina { cur_temporary: value, ..old };
     write(world, player, old, new);
 }
 
@@ -261,10 +258,7 @@ pub fn set_limit(world: &mut World, player: Entity, limit: StaminaValue) {
     recovery.get_mut().limit = limit;
     let old = *entity
         .entry::<Stamina>()
-        .or_insert(Stamina {
-            cur_persist: limit,
-            cur_temporary: StaminaValue(0),
-        })
+        .or_insert(Stamina { cur_persist: limit, cur_temporary: StaminaValue(0) })
         .get();
 
     let mut clamped = old;
@@ -295,10 +289,7 @@ fn write(world: &mut World, player: Entity, old: Stamina, new: Stamina) {
             prop(PROP_CUR_TEMPORARY_STAMINA, new.cur_temporary),
         );
     }
-    let notify = PlayerPropNotify {
-        prop_map,
-        ..PlayerPropNotify::default()
-    };
+    let notify = PlayerPropNotify { prop_map, ..PlayerPropNotify::default() };
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -578,10 +569,7 @@ pub(crate) fn on_entity_move(
         .get::<StaminaMotion>(avatar)
         .copied()
         .unwrap_or_default();
-    let mut next = StaminaMotion {
-        in_dash: is_in_dash(prev.in_dash, motion),
-        ..prev
-    };
+    let mut next = StaminaMotion { in_dash: is_in_dash(prev.in_dash, motion), ..prev };
     let costs = world
         .get_resource::<StaminaCosts>()
         .copied()
@@ -760,10 +748,7 @@ mod tests {
     fn player(scene: &mut Scene, start: Stamina, limit: u32) -> Entity {
         let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 100.0)]));
         let player = scene.player;
-        let team = ActiveTeam {
-            avatars: vec![avatar],
-            current: avatar,
-        };
+        let team = ActiveTeam { avatars: vec![avatar], current: avatar };
         let recovery = StaminaRecovery {
             last_cost: UnixMillis(0),
             limit: StaminaValue(limit),
@@ -1032,10 +1017,9 @@ mod tests {
             max: |_, _| None,
             change: |_, _, _| {},
         };
-        scene.world.insert_resource(StaminaHooks {
-            in_monster_alert: None,
-            vehicles: Some(hooks),
-        });
+        scene
+            .world
+            .insert_resource(StaminaHooks { in_monster_alert: None, vehicles: Some(hooks) });
 
         tick(&mut scene);
         scene
@@ -1098,10 +1082,7 @@ mod tests {
         let mut entry = CombatInvokeEntry {
             combat_data: CombatData::EntityMove(EntityMoveInfo {
                 entity_id: scene.entity_id(avatar),
-                motion_info: Some(MotionInfo {
-                    state,
-                    ..MotionInfo::default()
-                }),
+                motion_info: Some(MotionInfo { state, ..MotionInfo::default() }),
                 scene_time,
                 ..EntityMoveInfo::default()
             }),
@@ -1219,12 +1200,7 @@ mod tests {
             sent_ms: None,
         };
         let req = SceneAvatarStaminaStepReq {
-            rot: Some(Vector {
-                x: -40.0,
-                y: 0.0,
-                z: 0.0,
-                ..Vector::default()
-            }),
+            rot: Some(Vector { x: -40.0, y: 0.0, z: 0.0, ..Vector::default() }),
             use_client_rot: true,
             ..SceneAvatarStaminaStepReq::default()
         };
@@ -1244,10 +1220,7 @@ mod tests {
         scene.field(current, 0);
         scene.field(other, 1);
 
-        let kept = StaminaMotion {
-            state,
-            ..StaminaMotion::default()
-        };
+        let kept = StaminaMotion { state, ..StaminaMotion::default() };
         scene
             .world
             .entity_mut(current)
@@ -1372,10 +1345,7 @@ mod tests {
         let info = |state, param: Option<f32>| MotionInfo {
             state,
             params: param
-                .map(|x| Vector {
-                    x,
-                    ..Vector::default()
-                })
+                .map(|x| Vector { x, ..Vector::default() })
                 .into_iter()
                 .collect(),
             ..MotionInfo::default()
@@ -1395,10 +1365,7 @@ mod tests {
     #[test]
     fn motion_changes_cost_as_official_set_motion_state() {
         let costs = StaminaCosts::default();
-        let from = |state| StaminaMotion {
-            state,
-            ..StaminaMotion::default()
-        };
+        let from = |state| StaminaMotion { state, ..StaminaMotion::default() };
 
         let roll = motion_cost(
             &from(MotionState::RUN),

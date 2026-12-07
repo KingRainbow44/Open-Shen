@@ -151,11 +151,7 @@ pub async fn player_uid(
     };
     if let Some(until) = row.banned_until.filter(|until| *until > now) {
         let reason = row.ban_reason.unwrap_or_default();
-        return Ok(UidOutcome::Banned {
-            uid: row.uid,
-            until,
-            reason,
-        });
+        return Ok(UidOutcome::Banned { uid: row.uid, until, reason });
     }
     if row.deleted_at.is_some() {
         return Ok(UidOutcome::Deleted);

@@ -202,10 +202,7 @@ mod tests {
     fn a_count_without_its_key_is_refused() {
         let mut harness = Harness::new();
         let gallery = started(&mut harness, BULLET);
-        let stranger = ScoreUpdate {
-            uid: Some(GUEST),
-            ..adding("add_hit_count", 1)
-        };
+        let stranger = ScoreUpdate { uid: Some(GUEST), ..adding("add_hit_count", 1) };
         let below_zero = adding("add_hit_count", -1);
 
         let missing = update_player_score(&mut harness.world, gallery, &adding("hits", 1));

@@ -127,11 +127,7 @@ pub const OFFLINE_OP_CURSOR: PersistEntry = PersistEntry {
             .get::<OfflineOpCursor>()
             .copied()
             .unwrap_or_default();
-        OfflineOpCursorBin {
-            seq: cursor.0.0,
-            ..OfflineOpCursorBin::default()
-        }
-        .encode(out);
+        OfflineOpCursorBin { seq: cursor.0.0, ..OfflineOpCursorBin::default() }.encode(out);
         Ok(())
     },
     load: |cx, bytes| {
@@ -805,9 +801,7 @@ pub(crate) mod tests {
     }
 
     fn rejected(reason: &str) -> OpOutcome {
-        OpOutcome::Rejected {
-            reason: reason.to_owned(),
-        }
+        OpOutcome::Rejected { reason: reason.to_owned() }
     }
 
     pub(crate) fn grant_op(count: u32, reason: u32) -> OfflineOp {
@@ -816,11 +810,7 @@ pub(crate) mod tests {
 
     pub(crate) fn grant_of(item: ItemId, count: u32, reason: u32) -> OfflineOp {
         let items = vec![ItemCount { item, count }.into()];
-        let grant = GrantItems {
-            items,
-            reason,
-            ..GrantItems::default()
-        };
+        let grant = GrantItems { items, reason, ..GrantItems::default() };
         OfflineOp {
             op: Some(offline_op::Op::GrantItems(grant)),
             ..OfflineOp::default()
@@ -891,13 +881,7 @@ pub(crate) mod tests {
         });
         assert_eq!(cursor, OfflineOpSeq(1));
         let reason = "bag full".to_owned();
-        assert_eq!(
-            stop,
-            RunStop::Park {
-                op: &rows[1],
-                reason
-            }
-        );
+        assert_eq!(stop, RunStop::Park { op: &rows[1], reason });
     }
 
     #[test]
@@ -987,10 +971,7 @@ pub(crate) mod tests {
         ];
         for variant in ops {
             let kind = OfflineOpKind::of(&variant);
-            let op = OfflineOp {
-                op: Some(variant),
-                ..OfflineOp::default()
-            };
+            let op = OfflineOp { op: Some(variant), ..OfflineOp::default() };
             let field = op.encode_to_vec()[0] >> 3;
             assert_eq!(u32::from(field), kind as u32, "{kind:?}");
             assert_eq!(OfflineOpKind::from_raw(kind as u32), Some(kind));
@@ -1067,10 +1048,7 @@ pub(crate) mod tests {
             stack_limit: 100,
             ..MaterialRow::default()
         };
-        let key = ItemLimitKey {
-            item_type: ItemType::Material,
-            index: ore.0,
-        };
+        let key = ItemLimitKey { item_type: ItemType::Material, index: ore.0 };
         let capped = OutputLimit {
             caps: [(key, 1)].into(),
             forbiddable: [key].into(),
@@ -1130,10 +1108,7 @@ pub(crate) mod tests {
 
         assert_eq!(count(&world, player, ore), 5);
         let records = world.get::<ItemLimitRecords>(player).unwrap();
-        let key = ItemLimitKey {
-            item_type: ItemType::Material,
-            index: ore.0,
-        };
+        let key = ItemLimitKey { item_type: ItemType::Material, index: ore.0 };
         assert_eq!(
             records.0[&ItemLimitType::BLOSSOM_CHEST_DROP].counts[&key],
             5
@@ -1168,11 +1143,7 @@ pub(crate) mod tests {
     }
 
     fn charge_back_of(currency: u32, amount: u32) -> OfflineOp {
-        let charge = ChargeBack {
-            currency,
-            amount,
-            ..ChargeBack::default()
-        };
+        let charge = ChargeBack { currency, amount, ..ChargeBack::default() };
         OfflineOp {
             op: Some(offline_op::Op::ChargeBack(charge)),
             ..OfflineOp::default()
@@ -1230,10 +1201,7 @@ pub(crate) mod tests {
         let route = dbgate_broker.route(&dbgate::OFFLINE_OP_LIST);
         let group = Delivery::Queue(QueueGroup::service(ServiceKind::Dbgate));
         let mut lists = dbgate_broker.serve(&route, group).await.unwrap();
-        let login = Context {
-            trace: TraceId::new(0x0A0B),
-            uid: Some(Uid(UID)),
-        };
+        let login = Context { trace: TraceId::new(0x0A0B), uid: Some(Uid(UID)) };
 
         let listing =
             tokio::spawn(async move { list(&game, Uid(UID), OfflineOpSeq(0), &login).await });
@@ -1250,11 +1218,7 @@ pub(crate) mod tests {
     #[test]
     fn the_cursor_part_encodes_to_the_envelope_golden_bytes() {
         let mut out = Vec::new();
-        OfflineOpCursorBin {
-            seq: 7,
-            ..OfflineOpCursorBin::default()
-        }
-        .encode(&mut out);
+        OfflineOpCursorBin { seq: 7, ..OfflineOpCursorBin::default() }.encode(&mut out);
         assert_eq!(out, [0x08, 0x07]);
         let mut envelope = SaveEnvelope::default();
         let blob = open_shen_ecs::prelude::StoredBlob {
@@ -1364,10 +1328,7 @@ pub(crate) mod tests {
         retcode: Retcode,
     ) -> ParkOfflineOpReq {
         let park = request.message.clone();
-        let reply = ParkOfflineOpRsp {
-            retcode: retcode.0,
-            ..ParkOfflineOpRsp::default()
-        };
+        let reply = ParkOfflineOpRsp { retcode: retcode.0, ..ParkOfflineOpRsp::default() };
         request.reply(&reply).await.unwrap();
         park
     }

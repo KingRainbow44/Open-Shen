@@ -345,12 +345,7 @@ pub(crate) fn unregister(
     }
 
     for (scene_id, groups) in by_scene {
-        let unregister = UnregisterDynamicGroup {
-            uid,
-            scene_id,
-            groups,
-            unload,
-        };
+        let unregister = UnregisterDynamicGroup { uid, scene_id, groups, unload };
         request(world, unregister);
     }
 }

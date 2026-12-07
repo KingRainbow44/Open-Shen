@@ -40,11 +40,7 @@ pub(crate) fn set_state(
     entry.state = state;
 
     if changed && let Some(uid) = uid(world, player) {
-        let changed = ChapterStateChanged {
-            uid,
-            chapter_id: chapter,
-            state,
-        };
+        let changed = ChapterStateChanged { uid, chapter_id: chapter, state };
         emit(world, changed);
     }
     send_chapter(world, player, chapter);

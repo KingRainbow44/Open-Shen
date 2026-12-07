@@ -280,10 +280,7 @@ fn field_one(world: &mut World, player: Entity, slot: CastSource) -> Option<Guid
 
 /// A guest already lent for this act is reused.
 fn lend(world: &mut World, player: Entity, trial_id: TrialId) -> Option<Guid> {
-    let lent = TrialAvatar {
-        trial_id,
-        grant: GRANT,
-    };
+    let lent = TrialAvatar { trial_id, grant: GRANT };
     let held = trial::trial_avatars(world, player)
         .into_iter()
         .find(|(_, avatar)| world.get::<TrialAvatar>(*avatar) == Some(&lent));
@@ -487,10 +484,7 @@ mod tests {
             difficulty_ids: vec![DIFFICULTY],
             avatar_config_id: 1,
         };
-        let config = RoleCombatAvatarConfigRow {
-            avatar_config_id: 1,
-            trial_ids: vec![GUEST.0],
-        };
+        let config = RoleCombatAvatarConfigRow { avatar_config_id: 1, trial_ids: vec![GUEST.0] };
         pack.set_role_combat(RoleCombatTables {
             schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
             avatar_configs: Table::from_rows("avatar configs", vec![config]).unwrap(),
@@ -519,11 +513,7 @@ mod tests {
             ..DungeonTables::default()
         });
 
-        let scene = |id, scene_type| SceneRow {
-            id,
-            scene_type,
-            ..SceneRow::default()
-        };
+        let scene = |id, scene_type| SceneRow { id, scene_type, ..SceneRow::default() };
         let scenes = vec![
             scene(SceneId(3), SceneType::World),
             scene(ACT_SCENE, SceneType::Dungeon),
@@ -589,11 +579,7 @@ mod tests {
         first_team(&mut world, player);
         stand_in_scene_three(&mut world, player);
 
-        Fixture {
-            registry,
-            world,
-            player,
-        }
+        Fixture { registry, world, player }
     }
 
     fn fixture() -> Fixture {
@@ -802,11 +788,7 @@ mod tests {
             .unwrap();
         let scene_id = entering.dest.scene_id;
         let scene = scene_entity(&fixture.world, scene_id).unwrap();
-        let presence = ScenePresence {
-            scene,
-            scene_id,
-            kind: SceneKind::Dungeon,
-        };
+        let presence = ScenePresence { scene, scene_id, kind: SceneKind::Dungeon };
 
         let mut player = fixture.world.entity_mut(fixture.player);
         player.remove::<Entering>();
@@ -1296,10 +1278,7 @@ mod tests {
 
     /// Item 206 is prop 10053; the run's own coin must never move it.
     fn grant_pose_coins(fixture: &mut Fixture) {
-        let poses = [ItemCount {
-            item: ItemId(206),
-            count: POSE_COINS,
-        }];
+        let poses = [ItemCount { item: ItemId(206), count: POSE_COINS }];
         item::grant(
             &mut fixture.world,
             fixture.player,
@@ -1658,15 +1637,9 @@ mod tests {
             level: 85,
             affix_ids: Vec::new(),
         };
-        let wave = RoleCombatActWave {
-            wave: 1,
-            monsters: vec![monster],
-        };
+        let wave = RoleCombatActWave { wave: 1, monsters: vec![monster] };
 
-        RoleCombatActRow {
-            waves: vec![wave],
-            ..act(SCHEDULE, Some(ACT))
-        }
+        RoleCombatActRow { waves: vec![wave], ..act(SCHEDULE, Some(ACT)) }
     }
 
     /// A run arrived in act 1 from scene 3, and the act scene.
@@ -1684,11 +1657,7 @@ mod tests {
         let mut waves = act_waves(&fixture.world, fixture.player).unwrap();
         waves.next_wave(|_| true);
 
-        let stage = ActStage {
-            player: fixture.player,
-            wave: 1,
-            waves,
-        };
+        let stage = ActStage { player: fixture.player, wave: 1, waves };
         fixture.world.entity_mut(scene).insert(stage);
     }
 
@@ -1710,10 +1679,7 @@ mod tests {
             authority: AuthorityRule::Host,
             id: SpawnId::Allocate,
         };
-        let meet = VisionContext {
-            kind: VisionType::MEET,
-            param: 0,
-        };
+        let meet = VisionContext { kind: VisionType::MEET, param: 0 };
         let monster = spawn_entities(&mut fixture.world, vec![(None, spec)], meet).unwrap()[0];
 
         let from = FromGroup {
@@ -1758,10 +1724,7 @@ mod tests {
         let (mut fixture, scene) = in_an_act_with_a_wave();
         stage_by_hand(&mut fixture, scene);
         let monster = wave_monster(&mut fixture, scene);
-        let miss = VisionContext {
-            kind: VisionType::MISS,
-            param: 0,
-        };
+        let miss = VisionContext { kind: VisionType::MISS, param: 0 };
 
         despawn_entities(&mut fixture.world, &[monster], miss);
         settle_signals(&mut fixture);

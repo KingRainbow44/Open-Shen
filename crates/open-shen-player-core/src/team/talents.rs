@@ -175,15 +175,8 @@ mod tests {
             current: DEPOT,
             depots: BTreeMap::from([(DEPOT, state)]),
         };
-        let core = AvatarCore {
-            level: 1,
-            exp: 0,
-            promote_level: 0,
-            born: NOW,
-        };
-        let avatar = Avatar {
-            avatar_id: OTHER_AVATAR,
-        };
+        let core = AvatarCore { level: 1, exp: 0, promote_level: 0, born: NOW };
+        let avatar = Avatar { avatar_id: OTHER_AVATAR };
         let guid = ObjectGuid(Guid::new(uid, seq));
         harness
             .world

@@ -46,10 +46,7 @@ pub(crate) fn on_restart(
     _: DungeonRestartReq,
 ) -> DungeonRestartRsp {
     let retcode = retcode(restart::request(world, ctx.player));
-    DungeonRestartRsp {
-        retcode: retcode.0,
-        ..DungeonRestartRsp::default()
-    }
+    DungeonRestartRsp { retcode: retcode.0, ..DungeonRestartRsp::default() }
 }
 
 pub(crate) fn on_restart_invite_reply(

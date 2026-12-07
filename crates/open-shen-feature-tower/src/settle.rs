@@ -338,20 +338,14 @@ mod tests {
         outcome: LevelOutcome,
         stars: u8,
     ) -> TowerLevelEndNotify {
-        let settle = TowerSettle {
-            stars: StarMask(stars),
-            ..passed(attempt, outcome)
-        };
+        let settle = TowerSettle { stars: StarMask(stars), ..passed(attempt, outcome) };
         let player = harness.player;
         let notify = on_dungeon_settled(&mut harness.world, player, &settle);
         harness.settle();
         notify
     }
 
-    const HURT: AvatarState = AvatarState {
-        hp: 0.25,
-        energy: 0.5,
-    };
+    const HURT: AvatarState = AvatarState { hp: 0.25, energy: 0.5 };
 
     /// Settles with Keqing at `state` and the rest of the team absent.
     fn settle_keqing(
@@ -394,10 +388,7 @@ mod tests {
         let attempt = in_level(&mut harness, FLOOR_1);
         settle_keqing(&mut harness, attempt, LevelOutcome::Success, HURT);
         let (attempt, first) = enter_with_values(&mut harness);
-        let dead = AvatarState {
-            hp: 0.0,
-            energy: 0.0,
-        };
+        let dead = AvatarState { hp: 0.0, energy: 0.0 };
         settle_keqing(&mut harness, attempt, LevelOutcome::Fail, dead);
 
         let (_, retry) = enter_with_values(&mut harness);
@@ -494,11 +485,7 @@ mod tests {
 
         let second = settle(&mut harness, attempt, LevelOutcome::Success, 0b001);
 
-        let gems = ItemParam {
-            item_id: GEM.0,
-            count: 5,
-            ..ItemParam::default()
-        };
+        let gems = ItemParam { item_id: GEM.0, count: 5, ..ItemParam::default() };
         assert_eq!(first.reward_item_list, [gems]);
         assert!(second.reward_item_list.is_empty());
         assert_eq!(harness.count(GEM), 5);
@@ -725,10 +712,7 @@ mod tests {
         let mut harness = Harness::new();
         open_through(&mut harness, FLOOR_2);
         let attempt = in_level(&mut harness, FLOOR_3);
-        let hit = FightPair {
-            avatar: BENNETT,
-            value: 7_500,
-        };
+        let hit = FightPair { avatar: BENNETT, value: 7_500 };
         let settle = TowerSettle {
             fight: FightStatistic {
                 kills: BTreeMap::from([(KEQING, 6)]),
@@ -744,10 +728,7 @@ mod tests {
         let records = records(&harness);
         assert_eq!(records.fight.kills, BTreeMap::from([(KEQING, 6)]));
         let combat = &records.summaries[&TowerScheduleId(SCHEDULE)].combat;
-        let kills = FightPair {
-            avatar: KEQING,
-            value: 6,
-        };
+        let kills = FightPair { avatar: KEQING, value: 6 };
         assert_eq!((combat.most_kills, combat.highest_hit), (kills, hit));
     }
 

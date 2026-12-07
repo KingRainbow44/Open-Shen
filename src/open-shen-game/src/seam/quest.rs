@@ -261,10 +261,7 @@ fn enter_trigger(event: &EnteredScene) -> QuestTrigger {
         SceneKind::HomeWorld if own => Entered::MyHomeWorld,
         _ => Entered::Other,
     };
-    QuestTrigger::EnterScene {
-        scene_id: event.scene_id,
-        kind,
-    }
+    QuestTrigger::EnterScene { scene_id: event.scene_id, kind }
 }
 
 fn entered_scene(world: &mut World, event: &EnteredScene) {
@@ -389,25 +386,18 @@ fn fired_trigger(scene: &SceneTables, event: &GroupTriggerFired) -> Option<Quest
 
 /// Official `onClearGroupMonster`: the group's id, then the main world's pattern group holding it.
 fn group_monsters_cleared(world: &mut World, event: &GroupMonstersCleared) {
-    let cleared = QuestTrigger::GroupCleared {
-        group_id: event.group_id,
-    };
+    let cleared = QuestTrigger::GroupCleared { group_id: event.group_id };
     to_owner(world, cleared);
 
-    let Some(GroupOrigin::Pattern {
-        pattern_id,
-        parent_quest,
-    }) = main_world_pattern(world, event.group_id)
+    let Some(GroupOrigin::Pattern { pattern_id, parent_quest }) =
+        main_world_pattern(world, event.group_id)
     else {
         return;
     };
     let parent_quest = MainQuestId(parent_quest);
     to_owner(
         world,
-        QuestTrigger::PatternGroupCleared {
-            pattern_id,
-            parent_quest,
-        },
+        QuestTrigger::PatternGroupCleared { pattern_id, parent_quest },
     );
 }
 
@@ -677,10 +667,7 @@ mod tests {
     #[test]
     fn only_an_enter_dungeon_entry_into_a_dungeon_raises_the_dungeon_content() {
         let raises = |kind, enter_type| {
-            let event = EnteredScene {
-                enter_type,
-                ..entered(kind, 10001)
-            };
+            let event = EnteredScene { enter_type, ..entered(kind, 10001) };
             enters_dungeon(&event)
         };
 
@@ -722,10 +709,7 @@ mod tests {
         assert!(saved.resume_at_prev);
         assert!(world.get::<PendingRewindMove>(host).is_none());
 
-        let dungeon = PendingRewindMove {
-            scene_id: SceneId(1001),
-            ..rewind
-        };
+        let dungeon = PendingRewindMove { scene_id: SceneId(1001), ..rewind };
         world
             .entity_mut(host)
             .insert((dungeon, SavedPresence::default()));
@@ -745,11 +729,7 @@ mod tests {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
-        let row = |id, scene_type| SceneRow {
-            id: SceneId(id),
-            scene_type,
-            ..SceneRow::default()
-        };
+        let row = |id, scene_type| SceneRow { id: SceneId(id), scene_type, ..SceneRow::default() };
         let rows = vec![row(3, SceneType::World), row(1005, SceneType::Room)];
         let scenes = SceneTables {
             scenes: Table::from_rows("scenes", rows).unwrap(),
@@ -834,11 +814,7 @@ mod tests {
         registrar.persist(LEVEL);
         let registry: Arc<Registry> = Arc::new(registrar.finish().unwrap());
 
-        let row = |id, scene_type| SceneRow {
-            id: SceneId(id),
-            scene_type,
-            ..SceneRow::default()
-        };
+        let row = |id, scene_type| SceneRow { id: SceneId(id), scene_type, ..SceneRow::default() };
         let scenes = vec![row(3, SceneType::World), row(1005, SceneType::Room)];
         let subs = rewinds.iter().map(|rewind| SubQuestRow {
             id: rewind.step,
@@ -846,10 +822,9 @@ mod tests {
             is_rewind: true,
             ..SubQuestRow::default()
         });
-        let mains = rewinds.iter().map(|rewind| MainQuestRow {
-            id: rewind.main,
-            ..MainQuestRow::default()
-        });
+        let mains = rewinds
+            .iter()
+            .map(|rewind| MainQuestRow { id: rewind.main, ..MainQuestRow::default() });
         let mut pack = fixture_pack();
         pack.set_scene(SceneTables {
             scenes: Table::from_rows("scenes", scenes).unwrap(),
@@ -868,14 +843,8 @@ mod tests {
                 name: rewind.step.to_string().into(),
                 placed: None,
             };
-            let avatar = AvatarScript {
-                point,
-                offline_dungeon_id: DungeonId(0),
-            };
-            let script = QuestScript {
-                avatar: Some(avatar),
-                ..QuestScript::default()
-            };
+            let avatar = AvatarScript { point, offline_dungeon_id: DungeonId(0) };
+            let script = QuestScript { avatar: Some(avatar), ..QuestScript::default() };
             let parent = ParentQuestScript {
                 rewind: [(rewind.step, script)].into(),
                 ..ParentQuestScript::default()
@@ -886,10 +855,7 @@ mod tests {
             let rewind = rewinds
                 .iter()
                 .find(|rewind| rewind.scene_id == scene_id && rewind.step.to_string() == name)?;
-            Some(Placement {
-                pos: rewind.pos,
-                rot: Vec3::ZERO,
-            })
+            Some(Placement { pos: rewind.pos, rot: Vec3::ZERO })
         });
 
         let mut world = testing::world(&registry, HOST);
@@ -919,9 +885,7 @@ mod tests {
         owned.scenes.entry(SceneId(3)).or_default().owner_location = Some(location);
 
         registry.run_player_hooks(&mut world, PlayerPhase::Login, host);
-        let login = LoginEnter {
-            kind: LoginEnterKind::Fresh,
-        };
+        let login = LoginEnter { kind: LoginEnterKind::Fresh };
         begin_login_enter(&mut world, host, login).unwrap();
 
         let dest = world.get::<Entering>(host).unwrap().dest;

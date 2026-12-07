@@ -275,11 +275,7 @@ mod tests {
             assert_eq!(refused, Some(Retcode::ACCOUNT_VEIRFY_ERROR), "{error}");
         }
         let local = [
-            BrokerError::PayloadTooLarge {
-                subject: subject(),
-                size: 2,
-                limit: 1,
-            },
+            BrokerError::PayloadTooLarge { subject: subject(), size: 2, limit: 1 },
             BrokerError::InProcessNeedsBus,
         ];
         for error in local {

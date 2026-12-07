@@ -362,12 +362,10 @@ pub(super) fn pick(
 fn take(chess: &mut ChessPlay, uid: Uid, card_id: u32, env: &mut CardEnv) {
     chess.cards.last_pick_index += 1;
     let pick_index = chess.cards.last_pick_index;
-    chess.cards.selected.push(SelectedCard {
-        card_id,
-        round: chess.round,
-        pick_index,
-        uid,
-    });
+    chess
+        .cards
+        .selected
+        .push(SelectedCard { card_id, round: chess.round, pick_index, uid });
 
     chess_effect::take_card(chess, uid, card_id, pick_index, env);
     if let Some(row) = env.tables.cards.get(card_id) {

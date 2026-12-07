@@ -114,12 +114,7 @@ impl Duel {
         self.fields[who.index()].dice = dice;
 
         self.open_pack(ActionKind::SendMessage, None);
-        self.emit(Msg::AddDice {
-            controller: who,
-            before,
-            after,
-            reason: Reason::Gm,
-        });
+        self.emit(Msg::AddDice { controller: who, before, after, reason: Reason::Gm });
         self.notify_cost_in_turn(catalog);
 
         Ok(())
@@ -229,23 +224,15 @@ mod tests {
             .apply(&catalog, Controller::A, set_hp_op(victim, 0), T0)
             .unwrap();
 
-        assert!(msgs(&packs).contains(&&Msg::CharDie {
-            controller: Controller::B,
-            card: victim
-        }));
+        assert!(msgs(&packs).contains(&&Msg::CharDie { controller: Controller::B, card: victim }));
         assert_eq!(duel.character(victim).unwrap().life, Life::Defeated);
         assert_eq!(duel.phase(), Phase::Die);
         assert_eq!(
             duel.awaiting(),
-            &Awaiting::DieSelect {
-                who: BTreeSet::from([Controller::B])
-            }
+            &Awaiting::DieSelect { who: BTreeSet::from([Controller::B]) }
         );
         let next = duel.field(Controller::B).characters[1];
-        let pick = Operation::SelectOnStage {
-            character: next,
-            dice: Vec::new(),
-        };
+        let pick = Operation::SelectOnStage { character: next, dice: Vec::new() };
         duel.apply(&catalog, Controller::B, pick, T0).unwrap();
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
     }
@@ -313,9 +300,7 @@ mod tests {
         });
         assert!(changed);
         assert_eq!(packs.last().unwrap().action, ActionKind::NotifyCost);
-        let too_many = Operation::Gm(GmChange::SetDice {
-            faces: vec![pyro; 17],
-        });
+        let too_many = Operation::Gm(GmChange::SetDice { faces: vec![pyro; 17] });
         assert_eq!(
             duel.apply(&catalog, Controller::A, too_many, T0),
             Err(OpError::BadDie(16))
@@ -330,9 +315,7 @@ mod tests {
             .build();
         let mut duel = in_main(&catalog, [0, 0]);
         let held = duel.field(Controller::A).hand.len();
-        let add = Operation::Gm(GmChange::AddHand {
-            card: CardId(900_021),
-        });
+        let add = Operation::Gm(GmChange::AddHand { card: CardId(900_021) });
 
         let packs = duel.apply(&catalog, Controller::A, add, T0).unwrap();
 

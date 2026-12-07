@@ -214,10 +214,7 @@ pub(crate) fn send_update(world: &mut World, player: Entity, ids: &[AchievementI
         .map(|row| to_proto(world, player, row, &state))
         .collect();
 
-    let notify = AchievementUpdateNotify {
-        achievement_list,
-        ..Default::default()
-    };
+    let notify = AchievementUpdateNotify { achievement_list, ..Default::default() };
     send_to(world, player, notify);
 }
 

@@ -23,10 +23,10 @@ pub fn origin_owner(world: &World, entity: Entity) -> Option<OriginOwner> {
     };
     let group = world.get::<Group>(from.group)?;
 
-    group.entry.force_clean_sub_entity.then_some(OriginOwner {
-        group: from.group,
-        config_id: from.config_id,
-    })
+    group
+        .entry
+        .force_clean_sub_entity
+        .then_some(OriginOwner { group: from.group, config_id: from.config_id })
 }
 
 /// Official `addSubEntityIdToOriginOwnerMap` clears an origin holding more than this first.
@@ -128,10 +128,7 @@ suites = { { regions = { 3 }, rand_weight = 100 } }
     fn only_a_force_clean_groups_member_is_an_origin_and_its_sub_entities_inherit_it() {
         let (mut harness, scene, [clean, plain]) = loaded();
         let (owner, other) = (member(&harness, clean), member(&harness, plain));
-        let origin = OriginOwner {
-            group: clean,
-            config_id: ConfigId(3),
-        };
+        let origin = OriginOwner { group: clean, config_id: ConfigId(3) };
         assert_eq!(origin_owner(&harness.world, owner), Some(origin));
         assert_eq!(origin_owner(&harness.world, other), None);
 
@@ -196,10 +193,7 @@ suites = { { regions = { 3 }, rand_weight = 100 } }
         let (mut harness, scene, [clean, plain]) = loaded();
         let owner = member(&harness, clean);
         let sub = sub_entity(&mut harness, scene, owner);
-        let forged = OriginOwner {
-            group: plain,
-            config_id: ConfigId(3),
-        };
+        let forged = OriginOwner { group: plain, config_id: ConfigId(3) };
         harness.world.entity_mut(sub).insert(forged);
 
         del_sub_entities(&mut harness.world, plain, ConfigId(3));

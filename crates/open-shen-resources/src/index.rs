@@ -34,9 +34,7 @@ impl Row for PathHashRow {
 impl PathHashIndex {
     /// Rejects a duplicate hash, naming `Index/PathHash.json`.
     pub fn from_rows(rows: Vec<PathHashRow>) -> Result<Self, PackError> {
-        Ok(Self {
-            by_hash: Table::from_rows(PATH_HASH_INDEX, rows)?,
-        })
+        Ok(Self { by_hash: Table::from_rows(PATH_HASH_INDEX, rows)? })
     }
 
     pub(crate) fn load(pack: &PackDir) -> Result<Self, PackError> {
@@ -88,10 +86,7 @@ mod tests {
 
     #[test]
     fn path_hash_index_from_rows_rejects_a_duplicate_hash() {
-        let row = |hash, path: &str| PathHashRow {
-            hash: PathHash(hash),
-            path: path.to_owned(),
-        };
+        let row = |hash, path: &str| PathHashRow { hash: PathHash(hash), path: path.to_owned() };
 
         let index = PathHashIndex::from_rows(vec![row(7, "BinOutput/Gadget/A.json")]).unwrap();
         let error = PathHashIndex::from_rows(vec![

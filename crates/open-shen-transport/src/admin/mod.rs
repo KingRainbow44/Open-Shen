@@ -105,10 +105,7 @@ impl From<&Caller> for CallerInfo {
             Caller::Console { server } => caller_info::Who::ConsoleServerId(server.get()),
             Caller::Token(name) => caller_info::Who::TokenName(name.clone()),
         };
-        Self {
-            who: Some(who),
-            ..Self::default()
-        }
+        Self { who: Some(who), ..Self::default() }
     }
 }
 
@@ -235,9 +232,7 @@ mod tests {
     fn a_caller_round_trips_through_caller_info() {
         let callers = [
             Caller::Player(UID),
-            Caller::Console {
-                server: ServerId::new(3).unwrap(),
-            },
+            Caller::Console { server: ServerId::new(3).unwrap() },
             Caller::Token("ops".to_owned()),
         ];
         for caller in callers {
@@ -262,9 +257,7 @@ mod tests {
 
     #[test]
     fn the_caller_displays_in_its_audit_form() {
-        let console = Caller::Console {
-            server: ServerId::new(1).unwrap(),
-        };
+        let console = Caller::Console { server: ServerId::new(1).unwrap() };
         assert_eq!(Caller::Player(UID).to_string(), "player 100000001");
         assert_eq!(console.to_string(), "console 1");
         assert_eq!(Caller::Token("ops".to_owned()).to_string(), "token ops");

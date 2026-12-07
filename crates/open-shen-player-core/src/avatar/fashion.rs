@@ -47,10 +47,7 @@ pub fn unlock_costume(world: &mut World, player: Entity, costume: CostumeId) -> 
     }
 
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
-        let notify = AvatarGainCostumeNotify {
-            costume_id: costume.0,
-            ..Default::default()
-        };
+        let notify = AvatarGainCostumeNotify { costume_id: costume.0, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
 
@@ -108,11 +105,7 @@ pub fn check_change_costume(
     if !crate::basic::is_open(world, player, OPEN_STATE_AVATAR_FASHION) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
-    let plan = CostumePlan {
-        player,
-        avatar,
-        costume,
-    };
+    let plan = CostumePlan { player, avatar, costume };
     let Some(costume) = costume else {
         return Ok(plan);
     };
@@ -139,11 +132,7 @@ pub fn check_change_costume(
 
 /// World-scene shows it on the field; a head image of this avatar follows it.
 pub fn change_costume(world: &mut World, plan: CostumePlan) {
-    let CostumePlan {
-        player,
-        avatar,
-        costume,
-    } = plan;
+    let CostumePlan { player, avatar, costume } = plan;
     let mut fashion = world
         .get::<AvatarFashion>(avatar)
         .copied()
@@ -208,10 +197,7 @@ pub fn unlock_flycloak(world: &mut World, player: Entity, flycloak: FlycloakId) 
     wardrobe.flycloaks.insert(flycloak);
 
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
-        let notify = AvatarGainFlycloakNotify {
-            flycloak_id: flycloak.0,
-            ..Default::default()
-        };
+        let notify = AvatarGainFlycloakNotify { flycloak_id: flycloak.0, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
 
@@ -479,14 +465,8 @@ mod tests {
         let (mut harness, avatar, guid) = with_avatar();
         let player = harness.player;
         unlock_costume(&mut harness.world, player, OTHER_COSTUME);
-        let team = ActiveTeam {
-            avatars: vec![avatar],
-            current: avatar,
-        };
-        let in_dungeon = WorldFacts {
-            in_dungeon: true,
-            ..WorldFacts::default()
-        };
+        let team = ActiveTeam { avatars: vec![avatar], current: avatar };
+        let in_dungeon = WorldFacts { in_dungeon: true, ..WorldFacts::default() };
         harness.world.entity_mut(player).insert((team, in_dungeon));
         harness.world.insert_resource(WorldAvatarView {
             in_combat: Some(|_, _| true),
@@ -579,10 +559,7 @@ mod tests {
         unlock_costume(&mut harness.world, player, OTHER_COSTUME);
         harness.sent();
         let now = harness.world.get::<PausableClock>(player).unwrap().now_ms();
-        let cooling = SkillCooldown {
-            start_ms: now,
-            full_cd_ms: [6_000].into(),
-        };
+        let cooling = SkillCooldown { start_ms: now, full_cd_ms: [6_000].into() };
         let cooldowns = SkillCooldowns([(SkillId(90032), cooling)].into());
         harness.world.entity_mut(avatar).insert(cooldowns);
         let ctx = harness.ctx();

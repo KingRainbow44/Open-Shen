@@ -475,14 +475,7 @@ fn send_scene<M: open_shen_proto::Command>(world: &mut World, pool: Entity, mess
     let Some(scene) = world.get::<InScene>(pool).map(|at| at.scene) else {
         return;
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        message,
-    );
+    send(world, Recipient::Scene { scene, except: None }, message);
 }
 
 fn raise_pool_event(world: &mut World, pool: Entity, kind: EventType, evt: ScriptEvent) {
@@ -500,18 +493,9 @@ mod tests {
 
     #[test]
     fn a_stock_with_no_max_is_unlimited_and_a_spent_one_gives_nothing() {
-        let unlimited = FishStock {
-            gen_num: 50,
-            max_num: 0,
-        };
-        let capped = FishStock {
-            gen_num: 5,
-            max_num: 7,
-        };
-        let spent = FishStock {
-            gen_num: 7,
-            max_num: 7,
-        };
+        let unlimited = FishStock { gen_num: 50, max_num: 0 };
+        let capped = FishStock { gen_num: 5, max_num: 7 };
+        let spent = FishStock { gen_num: 7, max_num: 7 };
 
         assert_eq!(unlimited.left(4), 4);
         assert_eq!(capped.left(4), 2);
@@ -521,10 +505,7 @@ mod tests {
 
     #[test]
     fn a_pool_is_empty_only_with_nothing_owed_and_every_stock_spent() {
-        let spent = FishStock {
-            gen_num: 7,
-            max_num: 7,
-        };
+        let spent = FishStock { gen_num: 7, max_num: 7 };
         let mut save = FishPoolSave {
             stocks: BTreeMap::from([(FishStockType::Day, spent)]),
             ..FishPoolSave::default()

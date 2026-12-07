@@ -33,9 +33,7 @@ pub struct DropConfig {
 
 impl Default for DropConfig {
     fn default() -> Self {
-        Self {
-            max_split_count: 30,
-        }
+        Self { max_split_count: 30 }
     }
 }
 
@@ -47,10 +45,7 @@ const BAG_ITEMS: [ItemId; 3] = [ItemId(101), ItemId(102), ItemId(105)];
 
 const DEFAULT_GADGET: &str = "CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID";
 
-const MEET: VisionContext = VisionContext {
-    kind: VisionType::MEET,
-    param: 0,
-};
+const MEET: VisionContext = VisionContext { kind: VisionType::MEET, param: 0 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Landing {
@@ -128,20 +123,14 @@ pub fn split_drops(pack: &ResourcePack, items: &[ItemCount], max_split_count: u3
             .is_some_and(|row| row.is_split_drop);
         let equipment = pack.weapon().weapons.contains(line.item)
             || pack.item().reliquaries.contains(line.item);
-        let piece = ItemCount {
-            item: line.item,
-            count: 1,
-        };
+        let piece = ItemCount { item: line.item, count: 1 };
         if equipment {
             lines.extend(std::iter::repeat_n(piece, line.count as usize));
         } else if split {
             let pieces = line.count.min(max_split_count);
             lines.extend(std::iter::repeat_n(piece, pieces as usize));
             if pieces < line.count {
-                lines.push(ItemCount {
-                    item: line.item,
-                    count: line.count - pieces,
-                });
+                lines.push(ItemCount { item: line.item, count: line.count - pieces });
             }
         } else {
             lines.push(*line);
@@ -150,10 +139,7 @@ pub fn split_drops(pack: &ResourcePack, items: &[ItemCount], max_split_count: u3
 
     lines
         .into_iter()
-        .map(|item| Landed {
-            item,
-            landing: landing(pack, item.item),
-        })
+        .map(|item| Landed { item, landing: landing(pack, item.item) })
         .collect()
 }
 
@@ -209,10 +195,7 @@ pub fn spawn_world_drops(world: &mut World, origin: &DropOrigin, drops: &[Landed
         if drop.landing == Landing::Bag {
             continue;
         }
-        let at = DropOrigin {
-            pos: scatter(world, origin.pos, index),
-            ..*origin
-        };
+        let at = DropOrigin { pos: scatter(world, origin.pos, index), ..*origin };
         let fake = drop.landing == Landing::ShownInBag;
         let lifetime = Some(TRIFLE_LIFETIME);
         spawned.extend(spawn_trifle(world, &at, drop.item, fake, lifetime));
@@ -270,14 +253,8 @@ pub fn spawn_trifle(
     let spec = SpawnSpec {
         scene: origin.scene,
         category: EntityCategory::Gadget,
-        transform: Transform {
-            pos: origin.pos,
-            rot: origin.rot,
-        },
-        visibility: Visibility::OwnerOnly {
-            uid: origin.owner,
-            level,
-        },
+        transform: Transform { pos: origin.pos, rot: origin.rot },
+        visibility: Visibility::OwnerOnly { uid: origin.owner, level },
         authority: AuthorityRule::Viewer,
         id: SpawnId::Allocate,
     };
@@ -365,12 +342,7 @@ pub(crate) fn pick_up(world: &mut World, trifle: Entity) {
 /// Guid 0 and a level 1 piece: official sends the created item's guid and rolled stats.
 pub(crate) fn content(pack: &ResourcePack, trifle: &Trifle) -> scene_gadget_info::Content {
     let ItemCount { item, count } = trifle.item;
-    let equip = |detail| {
-        item::Detail::Equip(Equip {
-            detail: Some(detail),
-            ..Equip::default()
-        })
-    };
+    let equip = |detail| item::Detail::Equip(Equip { detail: Some(detail), ..Equip::default() });
     let detail = if pack.weapon().weapons.contains(item) {
         equip(equip::Detail::Weapon(Weapon {
             level: 1,
@@ -382,15 +354,9 @@ pub(crate) fn content(pack: &ResourcePack, trifle: &Trifle) -> scene_gadget_info
             ..Reliquary::default()
         }))
     } else if pack.item().furniture.contains(item) {
-        item::Detail::Furniture(Furniture {
-            count,
-            ..Furniture::default()
-        })
+        item::Detail::Furniture(Furniture { count, ..Furniture::default() })
     } else {
-        item::Detail::Material(Material {
-            count,
-            ..Material::default()
-        })
+        item::Detail::Material(Material { count, ..Material::default() })
     };
     scene_gadget_info::Content::TrifleGadget(TrifleGadget {
         item: Some(Item {
@@ -433,10 +399,7 @@ mod tests {
     }
 
     fn ground(item: ItemId, n: u32) -> Landed {
-        Landed {
-            item: count(item, n),
-            landing: Landing::Ground,
-        }
+        Landed { item: count(item, n), landing: Landing::Ground }
     }
 
     #[test]
@@ -593,10 +556,7 @@ mod tests {
             drop_limit: ItemLimitType::NONE,
             weapons: Vec::new(),
         };
-        let in_scene = InScene {
-            scene: fixture.scene,
-            id: SOURCE,
-        };
+        let in_scene = InScene { scene: fixture.scene, id: SOURCE };
         let world = &mut fixture.harness.world;
         let source = world.spawn((monster, in_scene)).id();
 
@@ -852,10 +812,7 @@ mod tests {
     #[test]
     fn picking_up_a_trifle_or_a_fake_one_tells_the_picker_its_item() {
         let mut fixture = fixture();
-        let fake = Landed {
-            item: count(FAKE, 1),
-            landing: Landing::ShownInBag,
-        };
+        let fake = Landed { item: count(FAKE, 1), landing: Landing::ShownInBag };
         let trifles = fixture.drop(&[ground(ORE, 1), fake]);
 
         for trifle in trifles {
@@ -865,14 +822,8 @@ mod tests {
         fixture.harness.settle();
 
         let picked = [
-            TriflePicked {
-                uid: OWNER,
-                item: ORE,
-            },
-            TriflePicked {
-                uid: OWNER,
-                item: FAKE,
-            },
+            TriflePicked { uid: OWNER, item: ORE },
+            TriflePicked { uid: OWNER, item: FAKE },
         ];
         assert_eq!(fixture.harness.events::<TriflePicked>(), picked);
     }
@@ -880,10 +831,8 @@ mod tests {
     #[test]
     fn a_fake_trifle_plans_no_reward() {
         let mut fixture = fixture();
-        let trifle = fixture.drop(&[Landed {
-            item: count(FAKE, 1),
-            landing: Landing::ShownInBag,
-        }])[0];
+        let trifle =
+            fixture.drop(&[Landed { item: count(FAKE, 1), landing: Landing::ShownInBag }])[0];
         let planned = pick(&fixture, trifle, InteractOp::Finish);
         assert_eq!(planned.reward, InteractReward::None);
         assert_eq!(planned.effect, InteractEffect::PickUp);

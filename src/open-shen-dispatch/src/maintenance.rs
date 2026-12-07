@@ -53,24 +53,17 @@ impl Maintenance {
         let Some(name) = key.strip_prefix(MAINTENANCE_PREFIX) else {
             return Ok(());
         };
-        let region = Region::new(name).map_err(|source| MaintenanceError::Region {
-            key: key.to_owned(),
-            source,
-        })?;
+        let region = Region::new(name)
+            .map_err(|source| MaintenanceError::Region { key: key.to_owned(), source })?;
         // Removed before parsing, so a bad value leaves the config's window in force.
         self.windows.remove(&region);
         if value_json.is_empty() {
             return Ok(());
         }
-        let window: StopServerWindow =
-            serde_json::from_str(value_json).map_err(|source| MaintenanceError::Value {
-                key: key.to_owned(),
-                source,
-            })?;
+        let window: StopServerWindow = serde_json::from_str(value_json)
+            .map_err(|source| MaintenanceError::Value { key: key.to_owned(), source })?;
         if window.begin_unix_secs >= window.end_unix_secs {
-            return Err(MaintenanceError::Inverted {
-                key: key.to_owned(),
-            });
+            return Err(MaintenanceError::Inverted { key: key.to_owned() });
         }
         self.windows.insert(region, window);
         Ok(())

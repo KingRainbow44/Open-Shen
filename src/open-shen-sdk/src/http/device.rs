@@ -37,11 +37,7 @@ pub(crate) async fn get_fp(body: Bytes) -> Api<Fingerprint> {
     } else {
         random_fingerprint()
     };
-    Api::ok(Fingerprint {
-        code: 200,
-        msg: "ok",
-        device_fp,
-    })
+    Api::ok(Fingerprint { code: 200, msg: "ok", device_fp })
 }
 
 /// `GET /_ts`, the server clock in unix ms as text.

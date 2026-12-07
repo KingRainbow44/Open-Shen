@@ -12,11 +12,7 @@ pub(super) fn finish_any_food_cook(
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::FoodCooked {
-        group_id,
-        config_id,
-        item_id,
-    }) = *event
+    let ContentEvent::World(QuestTrigger::FoodCooked { group_id, config_id, item_id }) = *event
     else {
         return None;
     };
@@ -111,17 +107,13 @@ mod tests {
     }
 
     fn listing(kind: QuestContentType, recipes: &str) -> QuestContent {
-        QuestContent {
-            param_str: recipes.into(),
-            ..content(kind, &[])
-        }
+        QuestContent { param_str: recipes.into(), ..content(kind, &[]) }
     }
 
     fn learning(harness: &mut Harness, read: fn(&World, Entity, u32) -> Option<bool>) {
-        harness.world.insert_resource(WorldReads {
-            recipe_unlocked: read,
-            ..WorldReads::default()
-        });
+        harness
+            .world
+            .insert_resource(WorldReads { recipe_unlocked: read, ..WorldReads::default() });
     }
 
     fn recipe_learned(recipe_id: u32) -> ContentEvent {

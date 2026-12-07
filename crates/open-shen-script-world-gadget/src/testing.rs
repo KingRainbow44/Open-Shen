@@ -97,18 +97,12 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
                 world.resource_mut::<Log>().0.push(text);
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Record", Value::Function(record))
 }
 
 fn table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -157,10 +151,7 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         vehicle_type: VehicleType::Skiff,
         default_level: 30,
         server_buff_id: None,
-        stamina: VehicleStamina {
-            upper_limit: 240.0,
-            ..VehicleStamina::default()
-        },
+        stamina: VehicleStamina { upper_limit: 240.0, ..VehicleStamina::default() },
         has_seats: true,
     };
     let flower = GatherRow {
@@ -206,10 +197,7 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", monsters).unwrap(),
         ..MonsterTables::default()
     });
-    pack.set_drops(DropTables {
-        subfields: subfields(),
-        ..DropTables::default()
-    });
+    pack.set_drops(DropTables { subfields: subfields(), ..DropTables::default() });
     let barrels = DungeonChallengeRow {
         id: TRIGGER_IN_TIME,
         challenge_type: "CHALLENGE_TRIGGER_IN_TIME".to_owned(),
@@ -400,10 +388,7 @@ impl Harness {
         }
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[BIG_WORLD], &levels, &table(), &config);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -439,12 +424,7 @@ impl Harness {
             )
             .unwrap();
         let scene = get_or_spawn_scene_of_kind(&mut world, BIG_WORLD, SceneKind::BigWorld).unwrap();
-        Self {
-            world,
-            registry,
-            react: parts.react,
-            scene,
-        }
+        Self { world, registry, react: parts.react, scene }
     }
 
     pub fn load(&mut self, group: u32) -> Entity {

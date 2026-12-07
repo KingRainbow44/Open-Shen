@@ -32,10 +32,7 @@ impl Worktop {
         };
         let guest_can_operate = script.is_guest_can_operate;
         let Some(config) = &script.worktop_config else {
-            return Self {
-                guest_can_operate,
-                ..Self::default()
-            };
+            return Self { guest_can_operate, ..Self::default() };
         };
         Self {
             options: config.init_options.clone(),

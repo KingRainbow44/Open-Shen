@@ -95,10 +95,7 @@ mod tests {
         assert_eq!(row.giving_type, GivingType::Quest);
         assert_eq!(
             row.exact_items,
-            [ItemCount {
-                item: ItemId(100001),
-                count: 5
-            }]
+            [ItemCount { item: ItemId(100001), count: 5 }]
         );
         assert_eq!(row.giving_group_ids, [240130101, 240130102]);
         assert!(row.is_remove_item && row.is_repeatable && row.is_reset);

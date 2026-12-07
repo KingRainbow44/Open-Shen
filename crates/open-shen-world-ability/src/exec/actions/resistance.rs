@@ -83,12 +83,7 @@ pub(crate) fn attach_resistance(
     states: Vec<AbilityState>,
     duration_ratio: f32,
 ) {
-    let resistance = Resistance {
-        holder,
-        context,
-        states,
-        duration_ratio,
-    };
+    let resistance = Resistance { holder, context, states, duration_ratio };
     let mut resisting = world.entity_mut(target);
     let mut resistances = resisting
         .entry::<StateResistances>()
@@ -230,11 +225,7 @@ mod tests {
     fn removing_the_modifier_that_attached_it_drops_the_resistance() {
         let mut stage = Stage::new(&[]);
         let (avatar, monster) = (stage.avatar, stage.monster);
-        let site = LocalId::ModifierAction {
-            modifier: 0,
-            config: 0,
-            action: 1,
-        };
+        let site = LocalId::ModifierAction { modifier: 0, config: 0, action: 1 };
         let sites = vec![
             (on_added(1), resist(999, &[AbilityState::Struggle], 0.5)),
             (site, resist(999, &[AbilityState::ElementFrozen], 0.5)),

@@ -151,11 +151,7 @@ mod tests {
     }
 
     fn tagged(tag: &'static str, scope: PersistScope) -> PersistEntry {
-        PersistEntry {
-            tag,
-            scope,
-            ..LEVEL
-        }
+        PersistEntry { tag, scope, ..LEVEL }
     }
 
     #[test]
@@ -170,26 +166,15 @@ mod tests {
 
     #[test]
     fn finish_reports_a_step_count_mismatch() {
-        let v2_without_steps = PersistEntry {
-            schema: SchemaVersion(2),
-            ..LEVEL
-        };
+        let v2_without_steps = PersistEntry { schema: SchemaVersion(2), ..LEVEL };
         assert!(matches!(
             finish(&[v2_without_steps]),
             Err(RegistryError::Persist(PersistRegistryError::Migrations(
-                MigrateError::StepCount {
-                    tag: "test/level",
-                    expected: 1,
-                    found: 0,
-                    ..
-                }
+                MigrateError::StepCount { tag: "test/level", expected: 1, found: 0, .. }
             )))
         ));
 
-        let v0 = PersistEntry {
-            schema: SchemaVersion(0),
-            ..LEVEL
-        };
+        let v0 = PersistEntry { schema: SchemaVersion(0), ..LEVEL };
         assert!(matches!(
             finish(&[v0]),
             Err(RegistryError::Persist(PersistRegistryError::Migrations(

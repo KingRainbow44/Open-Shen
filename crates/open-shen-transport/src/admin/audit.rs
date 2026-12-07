@@ -20,10 +20,7 @@ impl AdminRouter {
             entry.outcome
         );
         let route = self.broker.route(&sdk::AUDIT_APPEND);
-        let request = AppendAuditReq {
-            entry: Some(entry),
-            ..AppendAuditReq::default()
-        };
+        let request = AppendAuditReq { entry: Some(entry), ..AppendAuditReq::default() };
         match self
             .broker
             .request(&route, &request, &Context::new_trace())

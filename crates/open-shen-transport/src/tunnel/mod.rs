@@ -520,10 +520,7 @@ mod tests {
 
     #[test]
     fn a_body_with_sent_ms_fits_less_its_eight_bytes() {
-        let with_sent_ms = |len| OutFrame {
-            sent_ms: Some(UnixMillis(1)),
-            ..sized(len)
-        };
+        let with_sent_ms = |len| OutFrame { sent_ms: Some(UnixMillis(1)), ..sized(len) };
         let largest = with_sent_ms(MAX_FRAME as usize - 12 - 8);
         assert!(largest.fits(1));
         assert!(!with_sent_ms(largest.body.len() + 1).fits(1));
@@ -623,10 +620,7 @@ mod tests {
 
         let mut batch = OutboundBatch::default();
         batch.session_open(session(1), &TunnelSessionOpen::default(), None);
-        let stamped = OutFrame {
-            rtt_ms: Some(87),
-            ..out(1)
-        };
+        let stamped = OutFrame { rtt_ms: Some(87), ..out(1) };
         batch.frames(session(1), &[stamped, out(2)]);
         gate.tx.send(batch).unwrap();
         assert!(matches!(

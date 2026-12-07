@@ -187,10 +187,7 @@ fn place_in_dungeon(world: &World, point: &EnterDungeonPointScript) -> Option<Pl
     let scene_id = data.dungeon().dungeons.get(point.dungeon_id)?.scene_id;
     point.place(scene_id, |scene_id, name| {
         let dummy = dummy_point(world, scene_id, name)?;
-        Some(Placement {
-            pos: dummy.pos,
-            rot: dummy.rot,
-        })
+        Some(Placement { pos: dummy.pos, rot: dummy.rot })
     })
 }
 
@@ -680,10 +677,7 @@ fn settle_shows(stats: &PlayerStats) -> BTreeMap<u32, ParamList> {
             param_list.push(0);
         }
 
-        let params = ParamList {
-            param_list,
-            ..ParamList::default()
-        };
+        let params = ParamList { param_list, ..ParamList::default() };
         shows.insert(show.code(), params);
     }
 
@@ -810,10 +804,7 @@ mod tests {
         });
         let reward = RewardRow {
             reward_id: FIRST_PASS,
-            reward_item_list: vec![ItemCount {
-                item: ORE,
-                count: 3,
-            }],
+            reward_item_list: vec![ItemCount { item: ORE, count: 3 }],
         };
         pack.set_weapon(WeaponTables::default());
         pack.set_drops(DropTables {
@@ -858,10 +849,7 @@ mod tests {
             },
             players: players
                 .into_iter()
-                .map(|uid| PlayerSettle {
-                    uid,
-                    stats: PlayerStats::default(),
-                })
+                .map(|uid| PlayerSettle { uid, stats: PlayerStats::default() })
                 .collect(),
         }
     }
@@ -918,10 +906,7 @@ mod tests {
     /// A one-avatar active team for `OWNER`, its three skills at 6.
     fn field_owner_team(world: &mut World) {
         let avatar = world.spawn(six_skill_depots()).id();
-        let team = ActiveTeam {
-            avatars: vec![avatar],
-            current: avatar,
-        };
+        let team = ActiveTeam { avatars: vec![avatar], current: avatar };
         let owner = player(world, OWNER);
         world.entity_mut(owner).insert(team);
     }
@@ -969,10 +954,7 @@ mod tests {
     fn a_lone_failed_settle_in_a_multiplayer_world_carries_no_strengthen_points() {
         let mut world = world();
         field_owner_team(&mut world);
-        let facts = WorldFacts {
-            players: 2,
-            ..WorldFacts::default()
-        };
+        let facts = WorldFacts { players: 2, ..WorldFacts::default() };
         let owner = player(&world, OWNER);
         world.entity_mut(owner).insert(facts);
 
@@ -997,10 +979,7 @@ mod tests {
     /// An `OWNER` mirror at `guid`, its three skills at 6.
     fn owner_mirror(world: &mut World, guid: Guid) {
         let owner = player(world, OWNER);
-        let mirror = MirrorAvatar {
-            kind: SnapshotKind::ROGUE_ACTIVITY,
-            source: guid,
-        };
+        let mirror = MirrorAvatar { kind: SnapshotKind::ROGUE_ACTIVITY, source: guid };
         let avatar = spawn_object(world, owner, guid).unwrap();
         world
             .entity_mut(avatar)
@@ -1095,10 +1074,7 @@ mod tests {
     }
 
     fn owned_by(world: &mut World, uid: Uid) {
-        let owner = WorldOwner {
-            uid,
-            kind: WorldKind::Big,
-        };
+        let owner = WorldOwner { uid, kind: WorldKind::Big };
         world.insert_resource(owner);
     }
 
@@ -1186,10 +1162,7 @@ mod tests {
             main: ENTRY_MAIN,
             ..SubQuestRow::default()
         };
-        let main = MainQuestRow {
-            id: ENTRY_MAIN,
-            ..MainQuestRow::default()
-        };
+        let main = MainQuestRow { id: ENTRY_MAIN, ..MainQuestRow::default() };
         pack.set_quest(QuestTables::new(
             Table::from_rows("mains", vec![main]).unwrap(),
             Table::from_rows("subs", vec![sub]).unwrap(),
@@ -1341,13 +1314,7 @@ mod tests {
             instance.pass = PassTracker::new(rule);
             instance.phase = DungeonPhase::Running;
 
-            Self {
-                registry,
-                world,
-                host,
-                scene,
-                outside,
-            }
+            Self { registry, world, host, scene, outside }
         }
 
         fn step_outside(&mut self) {
@@ -1356,11 +1323,7 @@ mod tests {
 
         /// The instance's phase once the quest change settled.
         fn quest(&mut self, quest_id: QuestId, state: QuestState) -> DungeonPhase {
-            let changed = QuestStateChanged {
-                uid: crate::coop::testing::HOST,
-                quest_id,
-                state,
-            };
+            let changed = QuestStateChanged { uid: crate::coop::testing::HOST, quest_id, state };
             emit(&mut self.world, changed);
 
             let mut react = self.registry.build_react();

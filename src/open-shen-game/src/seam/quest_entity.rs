@@ -29,10 +29,7 @@ use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
-const MISS: VisionContext = VisionContext {
-    kind: VisionType::MISS,
-    param: 0,
-};
+const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
 /// Official `is_client_created` and `disconnect_destroy_entity_set_`: gone when `creator` leaves.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -437,10 +434,7 @@ mod tests {
     const TEAR: ItemId = ItemId(100135);
 
     fn gadget(id: u32, chest_drop_id: u32) -> GadgetScript {
-        GadgetScript {
-            id: GadgetId(id),
-            chest_drop_id,
-        }
+        GadgetScript { id: GadgetId(id), chest_drop_id }
     }
 
     #[test]
@@ -488,10 +482,7 @@ mod tests {
     #[test]
     fn either_share_entry_may_list_the_entity_and_a_gadget_matches_its_chest_drop_too() {
         let (main, quest) = (MainQuestId(355), QuestId(35503));
-        let rewind = QuestScript {
-            items: vec![TEAR],
-            ..QuestScript::default()
-        };
+        let rewind = QuestScript { items: vec![TEAR], ..QuestScript::default() };
         let listing = QuestScript {
             monsters: vec![MonsterId(21010101)],
             gadgets: vec![gadget(70710056, 0), gadget(70211111, 1000100)],

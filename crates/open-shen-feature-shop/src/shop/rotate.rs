@@ -126,10 +126,7 @@ mod tests {
 
     #[test]
     fn a_zero_refresh_param_sells_nothing() {
-        let row = ShopGoodsRow {
-            refresh_param: 0,
-            ..monthly()
-        };
+        let row = ShopGoodsRow { refresh_param: 0, ..monthly() };
 
         assert_eq!(selling(&row, None, "2026-11-21 12:00:00"), None);
     }
@@ -142,20 +139,13 @@ mod tests {
 
         assert_eq!(selling(&row, None, "2020-09-30 12:00:00"), None);
         assert_eq!(selling_item(&row, &[], None, now, rules), None);
-        let open = ShopGoodsRow {
-            end_time: None,
-            ..monthly()
-        };
+        let open = ShopGoodsRow { end_time: None, ..monthly() };
         assert_eq!(selling(&open, None, "2026-11-21 12:00:00"), None);
     }
 
     #[test]
     fn a_row_that_does_not_rotate_sells_its_own_item() {
-        let row = ShopGoodsRow {
-            item_id: ItemId(104003),
-            rotate_id: 0,
-            ..monthly()
-        };
+        let row = ShopGoodsRow { item_id: ItemId(104003), rotate_id: 0, ..monthly() };
 
         assert_eq!(
             selling(&row, None, "2040-01-01 00:00:00"),

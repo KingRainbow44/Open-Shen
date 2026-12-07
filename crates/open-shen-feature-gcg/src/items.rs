@@ -190,10 +190,7 @@ pub(crate) fn send_gained(world: &mut World, uid: Uid, gained: Gained) {
             send(world, to, notify);
         }
         Gained::Field(field_id) => {
-            let notify = GCGDSFieldUnlockNotify {
-                field_id,
-                ..GCGDSFieldUnlockNotify::default()
-            };
+            let notify = GCGDSFieldUnlockNotify { field_id, ..GCGDSFieldUnlockNotify::default() };
             send(world, to, notify);
         }
     }
@@ -216,11 +213,8 @@ mod tests {
             card_face_type: "GCG_CARD_FACE_GOLD".into(),
             item_id: 334001,
         };
-        let cosmetic = |id, item_id| GcgDeckCosmeticRow {
-            id,
-            item_id,
-            ..GcgDeckCosmeticRow::default()
-        };
+        let cosmetic =
+            |id, item_id| GcgDeckCosmeticRow { id, item_id, ..GcgDeckCosmeticRow::default() };
 
         GcgTables {
             card_faces: Table::from_rows("faces", vec![face]).unwrap(),
@@ -286,10 +280,7 @@ mod tests {
     }
 
     fn limited(card: u32, limit: u32) -> GcgTables {
-        let row = GcgCardLimitRow {
-            card_id: card,
-            limit,
-        };
+        let row = GcgCardLimitRow { card_id: card, limit };
         GcgTables {
             card_limits: Table::from_rows("limits", vec![row]).unwrap(),
             ..GcgTables::default()
@@ -316,10 +307,7 @@ mod tests {
     #[test]
     fn a_card_at_its_copy_limit_gains_nothing() {
         let mut sys = GcgDeckSystem::default();
-        let owned = OwnedCard {
-            count: 2,
-            ..OwnedCard::default()
-        };
+        let owned = OwnedCard { count: 2, ..OwnedCard::default() };
         sys.cards.insert(GcgCardId(1301), owned);
 
         let gained = gain_cards(&mut sys, &limited(1301, 2), 1);
@@ -331,14 +319,8 @@ mod tests {
     #[test]
     fn a_card_newer_than_the_limit_rows_takes_one_copy_as_a_character_and_two_as_an_action() {
         let mut sys = GcgDeckSystem::default();
-        let character_row = GcgCharRow {
-            id: 1301,
-            ..GcgCharRow::default()
-        };
-        let action_row = GcgCardRow {
-            id: 332001,
-            ..GcgCardRow::default()
-        };
+        let character_row = GcgCharRow { id: 1301, ..GcgCharRow::default() };
+        let action_row = GcgCardRow { id: 332001, ..GcgCardRow::default() };
         let tables = GcgTables {
             characters: Table::from_rows("characters", vec![character_row]).unwrap(),
             cards: Table::from_rows("cards", vec![action_row]).unwrap(),
@@ -446,10 +428,7 @@ mod tests {
             card_back_id: 2,
             ..GCGDSCardBackUnlockNotify::default()
         };
-        let field = GCGDSFieldUnlockNotify {
-            field_id: 3,
-            ..GCGDSFieldUnlockNotify::default()
-        };
+        let field = GCGDSFieldUnlockNotify { field_id: 3, ..GCGDSFieldUnlockNotify::default() };
         assert_eq!(backs, [back]);
         assert_eq!(fields, [field]);
         let sys = deck_system(&harness);

@@ -95,10 +95,7 @@ mod tests {
     }
 
     fn site(kind: ActionKind, var_type: &str, var_value: f32) -> Site {
-        let params = RegionalPlayVarParams {
-            var_type: var_type.to_owned(),
-            var_value,
-        };
+        let params = RegionalPlayVarParams { var_type: var_type.to_owned(), var_value };
         action(kind, ActionParams::RegionalPlayVar(params))
     }
 

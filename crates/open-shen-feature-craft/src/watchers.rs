@@ -34,10 +34,7 @@ impl ForgeReport {
             .filter_map(|line| weapons.get(line.item))
             .map(|weapon| weapon.rank_level)
             .collect();
-        Self {
-            count,
-            weapon_ranks,
-        }
+        Self { count, weapon_ranks }
     }
 }
 
@@ -130,10 +127,7 @@ pub(crate) fn forge_unlocked(world: &mut World, player: Entity) {
 }
 
 /// A player who never learned or cooked anything holds no `Cooking` yet.
-static NOTHING_STORED: Cooking = Cooking {
-    grade: 0,
-    recipes: BTreeMap::new(),
-};
+static NOTHING_STORED: Cooking = Cooking { grade: 0, recipes: BTreeMap::new() };
 
 fn cooking(world: &World, player: Entity) -> &Cooking {
     world.get::<Cooking>(player).unwrap_or(&NOTHING_STORED)
@@ -258,10 +252,7 @@ mod tests {
     #[test]
     fn forge_weapon_counts_a_take_holding_a_weapon_of_its_rank() {
         let four_star = config(WatcherTriggerType::ForgeWeapon, ["4", ""]);
-        let forged = |weapon_ranks: Vec<u32>| ForgeReport {
-            count: 2,
-            weapon_ranks,
-        };
+        let forged = |weapon_ranks: Vec<u32>| ForgeReport { count: 2, weapon_ranks };
 
         assert_eq!(
             forge_weapon(&four_star, &forged(vec![3, 4])),
@@ -274,10 +265,7 @@ mod tests {
     #[test]
     fn combine_item_counts_only_its_combine_type() {
         let type_8 = config(WatcherTriggerType::CombineItem, ["8", ""]);
-        let combined = |combine_type| CombineReport {
-            count: 5,
-            combine_type,
-        };
+        let combined = |combine_type| CombineReport { count: 5, combine_type };
 
         assert_eq!(combine_item(&type_8, &combined(8)), Some(Step::Add(5)));
         assert_eq!(combine_item(&type_8, &combined(7)), None);

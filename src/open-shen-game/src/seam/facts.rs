@@ -272,11 +272,7 @@ pub(crate) mod tests {
 
     fn player_in(world: &mut World, uid: Uid, scene_id: SceneId, kind: SceneKind) -> Entity {
         let scene = world.spawn_empty().id();
-        let presence = ScenePresence {
-            scene,
-            scene_id,
-            kind,
-        };
+        let presence = ScenePresence { scene, scene_id, kind };
         world.spawn((PlayerUid(uid), presence)).id()
     }
 
@@ -300,10 +296,7 @@ pub(crate) mod tests {
             forces: [4, 5].into(),
             ..ScenePoints::default()
         };
-        let locked_with_forces = ScenePoints {
-            forces: [7].into(),
-            ..ScenePoints::default()
-        };
+        let locked_with_forces = ScenePoints { forces: [7].into(), ..ScenePoints::default() };
         let locked = ScenePoints::default();
         let scenes = [
             (SceneId(101), &unlocked),
@@ -529,10 +522,7 @@ pub(crate) mod tests {
         refresh(&mut world);
         assert!(facts(&world, host).world_mp);
         world.despawn(guest);
-        let key = WorldKey {
-            kind: WorldKind::Big,
-            owner: HOST,
-        };
+        let key = WorldKey { kind: WorldKind::Big, owner: HOST };
         crate::coop::left(&mut world, key, GUEST);
         testing::emitted::<PlayerLeftWorld>(&mut world, &registry);
 
@@ -597,10 +587,7 @@ pub(crate) mod tests {
         world.despawn(avatar);
         world.entity_mut(host).remove::<ScenePresence>();
 
-        let left = LeftScene {
-            uid: HOST,
-            scene_id: SceneId(3),
-        };
+        let left = LeftScene { uid: HOST, scene_id: SceneId(3) };
         emit(&mut world, left);
         testing::emitted::<LeftScene>(&mut world, &registry);
 
@@ -611,10 +598,7 @@ pub(crate) mod tests {
     fn a_same_scene_entry_updates_the_field_on_scene_init_finished() {
         let (registry, mut world, host) = settled_host();
         let avatar = field(&mut world, host, 0);
-        let finished = SceneInitFinished {
-            uid: HOST,
-            scene_id: SceneId(3),
-        };
+        let finished = SceneInitFinished { uid: HOST, scene_id: SceneId(3) };
         emit(&mut world, finished);
         testing::emitted::<SceneInitFinished>(&mut world, &registry);
 
@@ -904,9 +888,7 @@ pub(crate) mod tests {
         };
         world.entity_mut(guest).insert(teams);
         let arrival = Arrival {
-            dest: TransferDest::Born {
-                scene_id: SceneId(3),
-            },
+            dest: TransferDest::Born { scene_id: SceneId(3) },
             reason: TransferReason::TeamJoin,
             from: ArrivalFrom::Elsewhere,
         };

@@ -36,10 +36,7 @@ pub struct BuoyantLevel {
 }
 
 /// Official's level param when the gallery's level has none.
-const NO_LEVEL: BuoyantLevel = BuoyantLevel {
-    revise_level: 0,
-    multiple: 1,
-};
+const NO_LEVEL: BuoyantLevel = BuoyantLevel { revise_level: 0, multiple: 1 };
 
 /// On the gallery entity.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -66,10 +63,7 @@ impl BuoyantCombat {
         if revise.len() != multiples.len() {
             return None;
         }
-        let level = |(&revise_level, &multiple)| BuoyantLevel {
-            revise_level,
-            multiple,
-        };
+        let level = |(&revise_level, &multiple)| BuoyantLevel { revise_level, multiple };
 
         Some(Self {
             normal: scores(normal)?,
@@ -295,10 +289,7 @@ mod tests {
         assert_eq!(combat.score, 3 * (55 + 125));
         assert_eq!(combat.kill_monster_count, 1);
         assert_eq!(combat.kill_special_monster_count, 1);
-        let level = BuoyantLevel {
-            revise_level: 64,
-            multiple: 3,
-        };
+        let level = BuoyantLevel { revise_level: 64, multiple: 3 };
         assert_eq!(combat.level_param(), level);
     }
 

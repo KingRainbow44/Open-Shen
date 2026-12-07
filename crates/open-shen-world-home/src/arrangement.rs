@@ -226,10 +226,7 @@ impl SceneArrangement {
                 weekend_djinn: block
                     .weekend_djinn_info_list
                     .iter()
-                    .map(|djinn| Pose {
-                        pos: djinn.pos,
-                        rot: djinn.rot,
-                    })
+                    .map(|djinn| Pose { pos: djinn.pos, rot: djinn.rot })
                     .collect(),
                 ..BlockArrangement::default()
             };
@@ -239,10 +236,9 @@ impl SceneArrangement {
         let mut arrangement = Self {
             scene_id,
             blocks,
-            born: save.is_set_born_pos.then_some(Pose {
-                pos: save.born_pos,
-                rot: save.born_rot,
-            }),
+            born: save
+                .is_set_born_pos
+                .then_some(Pose { pos: save.born_pos, rot: save.born_rot }),
             djinn_pos: save.djinn_pos,
             main_house: (save.main_house.furniture_id.0 != 0)
                 .then(|| Furniture::from_default(&save.main_house)),
@@ -566,10 +562,7 @@ impl Furniture {
     fn from_default(data: &DefaultFurniture) -> Self {
         Self {
             furniture_id: data.furniture_id,
-            pose: Pose {
-                pos: data.spawn_pos,
-                rot: data.spawn_rot,
-            },
+            pose: Pose { pos: data.spawn_pos, rot: data.spawn_rot },
             parent: data.parent_furniture_index,
             guid: 0,
             version: 0,
@@ -627,10 +620,7 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
             .get(level)
             .map_or(0, |row| row.outdoor_unlock_block_count);
         next.change_room(tables, room, outdoor)?;
-        synced.push(SceneArrangement {
-            scene_id: old_room,
-            ..SceneArrangement::default()
-        });
+        synced.push(SceneArrangement { scene_id: old_room, ..SceneArrangement::default() });
         synced.push(next.scenes[&room].clone());
     }
     *module = next;
@@ -678,10 +668,7 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
         emit(world, event);
     }
     if comfort_after.total != comfort_before {
-        let modules = vec![ModuleComfort {
-            module_id,
-            comfort: comfort_after.total,
-        }];
+        let modules = vec![ModuleComfort { module_id, comfort: comfort_after.total }];
         emit(world, HomeComfortChanged { owner, modules });
     }
     Ok(())
@@ -777,10 +764,7 @@ fn renumber(included: &mut Vec<i32>, removed: u32) {
 }
 
 fn pose(pos: Option<&Vector>, rot: Option<&Vector>) -> Pose {
-    Pose {
-        pos: vector(pos),
-        rot: vector(rot),
-    }
+    Pose { pos: vector(pos), rot: vector(rot) }
 }
 
 #[cfg(test)]
@@ -799,10 +783,7 @@ mod tests {
     #[test]
     fn a_client_arrangement_round_trips_except_comfort_and_weekend_djinn() {
         let mut arrangement = sample();
-        let comfort = SceneComfort {
-            blocks: BTreeMap::from([(1, 500)]),
-            total: 900,
-        };
+        let comfort = SceneComfort { blocks: BTreeMap::from([(1, 500)]), total: 900 };
         let mut info = arrangement.to_client(&comfort);
         assert_eq!(info.comfort_value, 900);
         assert_eq!(info.block_arrangement_info_list[0].comfort_value, 500);
@@ -1133,10 +1114,7 @@ mod tests {
                 included: vec![0, 1, 2],
                 ..FurnitureSuite::default()
             }],
-            custom_suites: vec![CustomSuite {
-                included: vec![3],
-                ..CustomSuite::default()
-            }],
+            custom_suites: vec![CustomSuite { included: vec![3], ..CustomSuite::default() }],
             groups: vec![
                 FurnitureGroup {
                     group_furniture_index: 1,

@@ -23,10 +23,7 @@ pub struct DjinnSpot {
 
 /// 7.2's comp info has no shop part and official `notifyShopInfo` is empty, so nothing is sent.
 pub fn on_refreshed(world: &mut World, owner: Entity, refresh: UnixMillis, djinn: Vec<DjinnSpot>) {
-    let info = LimitedShopInfo {
-        last_refresh: refresh,
-        djinn,
-    };
+    let info = LimitedShopInfo { last_refresh: refresh, djinn };
     world.entity_mut(owner).insert(info);
 }
 
@@ -76,10 +73,7 @@ mod tests {
         let info = shop_info(&harness.world, harness.player);
         assert_eq!(
             info,
-            LimitedShopInfo {
-                last_refresh: NOW,
-                djinn: vec![spot]
-            }
+            LimitedShopInfo { last_refresh: NOW, djinn: vec![spot] }
         );
     }
 

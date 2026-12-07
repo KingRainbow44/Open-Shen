@@ -170,11 +170,7 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
         0 => presence.scene_id,
         id => SceneId(id),
     };
-    let pos = Vec3 {
-        x: op.x,
-        y: op.y,
-        z: op.z,
-    };
+    let pos = Vec3 { x: op.x, y: op.y, z: op.z };
     let rot = world
         .get::<PlayerLocation>(player)
         .map(|location| location.rot);
@@ -227,11 +223,7 @@ fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>,
             Ok(entity) => spawned.push(entity),
             Err(error) => {
                 despawn_all(world, &spawned);
-                return Err(ExecError::Spawn {
-                    spawned: index,
-                    count: op.count,
-                    error,
-                });
+                return Err(ExecError::Spawn { spawned: index, count: op.count, error });
             }
         }
     }
@@ -275,10 +267,7 @@ fn despawn_all(world: &mut World, spawned: &[Entity]) {
         }
     }
 
-    let miss = VisionContext {
-        kind: VisionType::MISS,
-        param: 0,
-    };
+    let miss = VisionContext { kind: VisionType::MISS, param: 0 };
     despawn_entities(world, &leaving, miss);
 }
 
@@ -338,13 +327,7 @@ fn spawn_owned_vehicle(
     at: PlayerLocation,
     gadget_id: GadgetId,
 ) -> Option<Result<Entity, String>> {
-    let spawn = VehicleSpawn {
-        scene,
-        owner,
-        gadget_id,
-        pos: at.pos,
-        rot: at.rot,
-    };
+    let spawn = VehicleSpawn { scene, owner, gadget_id, pos: at.pos, rot: at.rot };
 
     match create_player_vehicle(world, spawn) {
         Err(VehicleError::NotAVehicle(_)) => None,
@@ -359,11 +342,7 @@ fn set(world: &mut World, player: Entity, op: &SetPropOp) -> Result<Vec<String>,
     if let Some((min, max)) = settable_bounds(prop)
         && !(min..=max).contains(&op.value)
     {
-        return Err(ExecError::OutOfBounds {
-            what: prop.name(),
-            min,
-            max,
-        });
+        return Err(ExecError::OutOfBounds { what: prop.name(), min, max });
     }
 
     match prop.owner() {
@@ -407,17 +386,11 @@ fn set_currency(
     let rejected = |retcode: ProtoRetcode| ExecError::Rejected(Retcode(retcode.0));
 
     if value > held {
-        let items = [ItemCount {
-            item,
-            count: value - held,
-        }];
+        let items = [ItemCount { item, count: value - held }];
         check_grant(world, player, &items, GM_REASON).map_err(rejected)?;
         grant(world, player, &items, GM_REASON);
     } else if value < held {
-        let cost = Cost(vec![ItemCount {
-            item,
-            count: held - value,
-        }]);
+        let cost = Cost(vec![ItemCount { item, count: held - value }]);
         let token = check_cost(world, player, &cost, ActionReasonType::GM).map_err(rejected)?;
         pay(world, token);
     }
@@ -746,10 +719,7 @@ mod tests {
     }
 
     fn op(op: admin_op::Op) -> AdminOp {
-        AdminOp {
-            op: Some(op),
-            ..AdminOp::default()
-        }
+        AdminOp { op: Some(op), ..AdminOp::default() }
     }
 
     fn custom(name: &str, args: &[&str]) -> AdminOp {
@@ -763,10 +733,7 @@ mod tests {
     #[test]
     fn a_rejected_grant_leaves_the_bag_unchanged() {
         let (mut world, player) = world();
-        let unknown = ItemCount {
-            item: ItemId(999_999),
-            count: 5,
-        };
+        let unknown = ItemCount { item: ItemId(999_999), count: 5 };
         let give = op(admin_op::Op::GrantItems(GrantItemsOp {
             items: vec![unknown.into()],
             ..GrantItemsOp::default()
@@ -812,13 +779,7 @@ mod tests {
             .restore_player(&mut world, QUEST_UID, &envelope, WorldRole::Owner)
             .unwrap();
         let give = op(admin_op::Op::GrantItems(GrantItemsOp {
-            items: vec![
-                ItemCount {
-                    item: keepsake,
-                    count: 20,
-                }
-                .into(),
-            ],
+            items: vec![ItemCount { item: keepsake, count: 20 }.into()],
             ..GrantItemsOp::default()
         }));
 
@@ -834,10 +795,7 @@ mod tests {
 
     #[test]
     fn a_give_reply_names_what_each_line_lost() {
-        let line = |item, count| ItemCount {
-            item: ItemId(item),
-            count,
-        };
+        let line = |item, count| ItemCount { item: ItemId(item), count };
         let items = [line(201, 5), line(101_501, 20), line(101_501, 4)];
         let lost = [line(101_501, 12)];
 
@@ -864,11 +822,7 @@ mod tests {
 
         let ran = exec(&mut world, player, &set(61));
 
-        let bound = ExecError::OutOfBounds {
-            what: "PLAYER_LEVEL",
-            min: 1,
-            max: 60,
-        };
+        let bound = ExecError::OutOfBounds { what: "PLAYER_LEVEL", min: 1, max: 60 };
         assert_eq!(ran, Err(bound.clone()));
         assert_eq!(bound.to_string(), "PLAYER_LEVEL must be in 1..=60");
     }
@@ -1080,11 +1034,7 @@ mod tests {
         let short = Retcode(open_shen_proto::game::Retcode::SCOIN_NOT_ENOUGH.0);
         assert_eq!(in_debt, Err(ExecError::Rejected(short)));
         assert_eq!(genesis, Err(ExecError::Rejected(Retcode::FAIL)));
-        let bound = ExecError::OutOfBounds {
-            what: "PLAYER_RESIN",
-            min: 0,
-            max: 2000,
-        };
+        let bound = ExecError::OutOfBounds { what: "PLAYER_RESIN", min: 0, max: 2000 };
         assert_eq!(resin, Err(bound));
         let mora = open_shen_player_core::item::count(&world, player, ItemId(202));
         assert_eq!(mora, 50);
@@ -1248,10 +1198,8 @@ mod tests {
             is_rewind: true,
             ..sub_quest(ROWLESS_REWIND, 903, 1, Vec::new())
         };
-        let rewind = |id, main, conds| SubQuestRow {
-            is_rewind: true,
-            ..sub_quest(id, main, 1, conds)
-        };
+        let rewind =
+            |id, main, conds| SubQuestRow { is_rewind: true, ..sub_quest(id, main, 1, conds) };
         let talked = QuestContent {
             kind: TypeName::Known(QuestContentType::CompleteTalk),
             params: vec![i64::from(TALK.0)],
@@ -1274,10 +1222,7 @@ mod tests {
             rewind(CONDED_REWIND, 905, vec![after_first]),
             rewind(FREE_REWIND, 906, Vec::new()),
         ];
-        let main = |id| MainQuestRow {
-            id: MainQuestId(id),
-            ..MainQuestRow::default()
-        };
+        let main = |id| MainQuestRow { id: MainQuestId(id), ..MainQuestRow::default() };
         let mains = vec![
             main(901),
             main(902),
@@ -1338,12 +1283,7 @@ mod tests {
                 .restore_player(&mut world, QUEST_UID, &envelope, WorldRole::Owner)
                 .unwrap();
 
-            Self {
-                registry,
-                world,
-                react: parts.react,
-                player,
-            }
+            Self { registry, world, react: parts.react, player }
         }
 
         fn run(&mut self, action: QuestAction, quest: QuestId, force: bool) -> Ran {
@@ -1655,11 +1595,7 @@ mod tests {
             area_id2: 0,
             ..Default::default()
         };
-        let map_area = |id, map_area_state| MapAreaRow {
-            id,
-            scene_id: SceneId(3),
-            map_area_state,
-        };
+        let map_area = |id, map_area_state| MapAreaRow { id, scene_id: SceneId(3), map_area_state };
         let map_areas = vec![
             map_area(1, MapAreaState::MistOpen),
             map_area(2, MapAreaState::None),
@@ -1699,10 +1635,7 @@ mod tests {
     #[test]
     fn unlock_map_events_go_out_a_batch_per_period() {
         let (mut world, player) = map_world();
-        let area = |area_id| PlayerEventKind::AreaUnlocked {
-            scene_id: SceneId(3),
-            area_id,
-        };
+        let area = |area_id| PlayerEventKind::AreaUnlocked { scene_id: SceneId(3), area_id };
         queue_map_events(&mut world, player, (0..25).map(area).collect());
 
         let mut left = Vec::new();
@@ -1771,11 +1704,8 @@ mod tests {
         let uid = Uid(100_000_001);
         let registry = crate::coop::testing::registry();
         let mut world = crate::coop::testing::world(&registry, uid);
-        let scene = |id, scene_type| SceneRow {
-            id: SceneId(id),
-            scene_type,
-            ..SceneRow::default()
-        };
+        let scene =
+            |id, scene_type| SceneRow { id: SceneId(id), scene_type, ..SceneRow::default() };
         let scenes = vec![
             scene(3, SceneType::World),
             scene(2001, SceneType::HomeWorld),
@@ -1851,11 +1781,7 @@ mod tests {
         });
         world.insert_resource(GameData(Arc::new(pack)));
         let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
-        let facing = Vec3 {
-            x: 0.0,
-            y: 123.0,
-            z: 0.0,
-        };
+        let facing = Vec3 { x: 0.0, y: 123.0, z: 0.0 };
         world.get_mut::<PlayerLocation>(player).unwrap().rot = facing;
         let teleport = op(admin_op::Op::Teleport(TeleportOp {
             x: 494.0,
@@ -1867,11 +1793,7 @@ mod tests {
         exec(&mut world, player, &teleport).unwrap();
 
         let dest = world.get::<Entering>(player).unwrap().dest;
-        let spot = Vec3 {
-            x: 494.0,
-            y: 613.0,
-            z: -1601.0,
-        };
+        let spot = Vec3 { x: 494.0, y: 613.0, z: -1601.0 };
         assert_eq!(
             (dest.scene_id, dest.pos, dest.rot),
             (SceneId(3), spot, facing)
@@ -1962,11 +1884,7 @@ mod tests {
 
     #[test]
     fn exec_errors_reach_the_router_as_admin_errors() {
-        let bound = ExecError::OutOfBounds {
-            what: "PLAYER_LEVEL",
-            min: 1,
-            max: 60,
-        };
+        let bound = ExecError::OutOfBounds { what: "PLAYER_LEVEL", min: 1, max: 60 };
         let cases = [
             (
                 ExecError::Rejected(Retcode::FAIL),
@@ -1990,11 +1908,7 @@ mod tests {
     fn a_spawn_ahead_lands_that_far_along_the_avatars_yaw() {
         let at = |x, z, yaw| PlayerLocation {
             pos: Vec3 { x, y: 5.0, z },
-            rot: Vec3 {
-                x: 0.0,
-                y: yaw,
-                z: 0.0,
-            },
+            rot: Vec3 { x: 0.0, y: yaw, z: 0.0 },
             ..PlayerLocation::default()
         };
         let near = |a: Vec3, b: Vec3| (a.x - b.x).abs() < 1e-3 && (a.z - b.z).abs() < 1e-3;

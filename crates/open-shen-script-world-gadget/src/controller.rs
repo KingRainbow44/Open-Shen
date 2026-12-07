@@ -135,10 +135,7 @@ pub(crate) fn on_gadget_die(world: &mut World, gadget: Entity) {
         return;
     };
     // Official's die context never gets the gadget's group.
-    let call = GadgetCall {
-        group: None,
-        ..call
-    };
+    let call = GadgetCall { group: None, ..call };
     if let Err(error) = call_gadget(world, &call, ON_DIE, &[CallArg::Int(0); 2]) {
         debug!("{ON_DIE} on {gadget}: {error}");
     }
@@ -168,11 +165,7 @@ fn monster_call(world: &World, monster: Entity) -> Option<MonsterCall> {
     let data = &world.resource::<GameData>().0;
     let controller = data.monster().monsters.get(monster_id)?.controller()?;
 
-    Some(MonsterCall {
-        monster,
-        scene,
-        controller: controller.into(),
-    })
+    Some(MonsterCall { monster, scene, controller: controller.into() })
 }
 
 /// Official `Gadget::doHurt`: `OnBeHurt(context, element_type, strike_type, is_host)`, strike 0.
@@ -180,10 +173,7 @@ pub(crate) fn on_creature_hurt(world: &mut World, hurt: &CreatureHurt) {
     let Some(call) = gadget_call(world, hurt.target) else {
         return;
     };
-    let call = GadgetCall {
-        uid: hurt.attacker_uid,
-        ..call
-    };
+    let call = GadgetCall { uid: hurt.attacker_uid, ..call };
     let is_host = hurt.attacker_uid == Some(world.resource::<WorldOwner>().uid);
     let args = [
         CallArg::Int(hurt.element.code().into()),
@@ -201,10 +191,7 @@ pub(crate) fn on_gear_ticked(world: &mut World, ticked: &GearTicked) {
         return;
     };
     // Official's timer context never gets the gadget's group.
-    let call = GadgetCall {
-        group: None,
-        ..call
-    };
+    let call = GadgetCall { group: None, ..call };
     let now_s = i64::from(ticked.now_s);
     if let Err(error) = call_gadget(world, &call, ON_TIMER, &[CallArg::Int(now_s)]) {
         debug!("{ON_TIMER} on {}: {error}", ticked.gadget);
@@ -418,10 +405,7 @@ mod tests {
             type_name: ConfigTypeName("ExecuteGadgetLua".into()),
             target: open_shen_resources::ActionTarget::SelfEntity,
             predicates: Vec::new(),
-            params: ActionParams::GadgetLua(GadgetLuaParams {
-                param1: 5,
-                param2: 6,
-            }),
+            params: ActionParams::GadgetLua(GadgetLuaParams { param1: 5, param2: 6 }),
         };
         let payload = Default::default();
         let ctx = |entity, target, modifier| ExecCtx {
@@ -513,11 +497,7 @@ mod tests {
             (flower, Some(OWNER)),
         ];
         for (target, attacker_uid) in hits {
-            let hurt = CreatureHurt {
-                target,
-                attacker_uid,
-                element: ElementType::Fire,
-            };
+            let hurt = CreatureHurt { target, attacker_uid, element: ElementType::Fire };
             emit(&mut harness.world, hurt);
         }
 
@@ -558,11 +538,7 @@ mod tests {
         let group = harness.load(7);
         let torch = harness.gadget(group, 1).unwrap();
         let hurt = |harness: &mut Harness, element| {
-            let hurt = CreatureHurt {
-                target: torch,
-                attacker_uid: Some(OWNER),
-                element,
-            };
+            let hurt = CreatureHurt { target: torch, attacker_uid: Some(OWNER), element };
             emit(&mut harness.world, hurt);
             harness.settle();
             harness.log()

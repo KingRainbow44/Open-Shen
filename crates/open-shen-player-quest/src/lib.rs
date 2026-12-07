@@ -79,11 +79,7 @@ pub use scripts::QuestScripts;
 pub use trigger::{Entered, IrodoriKind, QuestTrigger, lua_notify, trigger};
 pub use vars::{quest_global_var, quest_var, set_global_var};
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "player-quest",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "player-quest", api: 1, build };
 
 /// The game's `RANK_QUEST`; a test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(700);

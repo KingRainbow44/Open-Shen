@@ -231,11 +231,7 @@ mod tests {
     }
 
     fn book(item_id: u32, count: u32) -> ItemParam {
-        ItemParam {
-            item_id,
-            count,
-            ..ItemParam::default()
-        }
+        ItemParam { item_id, count, ..ItemParam::default() }
     }
 
     #[test]
@@ -265,10 +261,7 @@ mod tests {
 
     #[test]
     fn an_empty_request_keeps_the_zero_count_pair_for_its_retcode() {
-        let req = AvatarUpgradeReq {
-            item_id: 104003,
-            ..AvatarUpgradeReq::default()
-        };
+        let req = AvatarUpgradeReq { item_id: 104003, ..AvatarUpgradeReq::default() };
         assert_eq!(upgrade_items(&req), vec![(ItemId(104003), 0)]);
     }
 

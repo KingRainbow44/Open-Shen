@@ -121,12 +121,7 @@ pub fn on_talk(
     let mut book = world.get_mut::<TalkBook>(player).ok_or(Retcode::FAIL)?;
     book.current = Some(talk);
 
-    let mut cx = TalkCx {
-        world,
-        player,
-        entity,
-        talk,
-    };
+    let mut cx = TalkCx { world, player, entity, talk };
     for (index, exec) in row.finish_exec.iter().enumerate() {
         let Some(handler) = exec.kind.known().and_then(talk_exec_handler) else {
             debug!(
@@ -293,12 +288,7 @@ fn set_gadget_state(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
         return Err(ExecError::Refused(Retcode::FAIL));
     }
 
-    let set = SetGadgetTalkState {
-        uid,
-        entity_id: cx.entity,
-        talk: cx.talk,
-        state,
-    };
+    let set = SetGadgetTalkState { uid, entity_id: cx.entity, talk: cx.talk, state };
     request(cx.world, set);
 
     // Official sets the state first, then fails on the missing owner group.
@@ -399,13 +389,7 @@ fn notify_group_lua(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
         if !(reads.reaches_group)(cx.world, uid, scene_id, group_id) {
             return Err(ExecError::Refused(Retcode::FAIL));
         }
-        let notify = NotifyGroupLua {
-            uid,
-            scene_id,
-            group_id,
-            quest,
-            event,
-        };
+        let notify = NotifyGroupLua { uid, scene_id, group_id, quest, event };
         request(cx.world, notify);
     }
     Ok(())
@@ -452,11 +436,7 @@ fn trans_scene_dummy_point(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecE
         return Err(ExecError::Refused(Retcode::FAIL));
     }
 
-    let transfer = TransferToScenePoint {
-        uid,
-        scene_id,
-        point,
-    };
+    let transfer = TransferToScenePoint { uid, scene_id, point };
     request(cx.world, transfer);
 
     Ok(())
@@ -775,10 +755,7 @@ mod tests {
     #[test]
     fn npc_talk_outside_a_scene_is_refused() {
         let mut harness = Harness::new();
-        let req = wire::NpcTalkReq {
-            talk_id: TALK_FINISH.0,
-            ..Default::default()
-        };
+        let req = wire::NpcTalkReq { talk_id: TALK_FINISH.0, ..Default::default() };
 
         let ctx = harness.ctx();
         let rsp = on_npc_talk(&mut harness.world, &ctx, req);
@@ -795,10 +772,7 @@ mod tests {
             cur_scene: |_, _| Some(SceneId(3)),
             ..WorldReads::default()
         });
-        let req = wire::NpcTalkReq {
-            talk_id: TALK_FINISH.0,
-            ..Default::default()
-        };
+        let req = wire::NpcTalkReq { talk_id: TALK_FINISH.0, ..Default::default() };
 
         let ctx = harness.ctx();
         let rsp = on_npc_talk(&mut harness.world, &ctx, req);
@@ -815,10 +789,7 @@ mod tests {
             cur_avatar_on_scene: |_, _| false,
             ..WorldReads::default()
         });
-        let req = wire::NpcTalkReq {
-            talk_id: TALK_SAVE.0,
-            ..Default::default()
-        };
+        let req = wire::NpcTalkReq { talk_id: TALK_SAVE.0, ..Default::default() };
         let global = quest_global_var(&harness.world, harness.player, 9001);
 
         let ctx = harness.ctx();
@@ -834,10 +805,7 @@ mod tests {
     }
 
     fn meet(harness: &mut Harness, npc: NpcId) -> wire::MeetNpcRsp {
-        let req = wire::MeetNpcReq {
-            npc_id: npc.0,
-            ..Default::default()
-        };
+        let req = wire::MeetNpcReq { npc_id: npc.0, ..Default::default() };
         let ctx = harness.ctx();
         on_meet_npc(&mut harness.world, &ctx, req)
     }
@@ -946,11 +914,7 @@ mod tests {
         run(&mut harness, trans_scene_dummy_point, &["3", bare]).unwrap();
 
         let transfer = |scene_id, point| {
-            let transfer = TransferToScenePoint {
-                uid: UID,
-                scene_id: SceneId(scene_id),
-                point,
-            };
+            let transfer = TransferToScenePoint { uid: UID, scene_id: SceneId(scene_id), point };
             format!("{transfer:?}")
         };
         let at = |x, y, z| Vec3 { x, y, z };
@@ -965,10 +929,7 @@ mod tests {
             ),
             transfer(
                 3,
-                ScenePoint::Placed {
-                    pos: at(2191.674, 211.988, -875.241),
-                    rot: None,
-                },
+                ScenePoint::Placed { pos: at(2191.674, 211.988, -875.241), rot: None },
             ),
         ];
         assert_eq!(harness.intents(), expected);
@@ -1007,10 +968,9 @@ mod tests {
         let placed = "[3_13649:2191.674,211.988,-875.241]";
 
         let unknown = run(&mut harness, trans_scene_dummy_point, &["9", placed]);
-        harness.world.insert_resource(WorldReads {
-            own_world: |_, _| false,
-            ..WorldReads::default()
-        });
+        harness
+            .world
+            .insert_resource(WorldReads { own_world: |_, _| false, ..WorldReads::default() });
         let guest = run(&mut harness, trans_scene_dummy_point, &["3", placed]);
 
         assert!(matches!(unknown, Err(ExecError::BadParam { index: 0, .. })));
@@ -1138,15 +1098,7 @@ mod tests {
         run(&mut harness, set_game_time, &["x"]).unwrap();
         assert!(run(&mut harness, set_game_time, &[]).is_err());
 
-        let set = |minute_of_day| {
-            format!(
-                "{:?}",
-                SetGameTime {
-                    uid: UID,
-                    minute_of_day
-                }
-            )
-        };
+        let set = |minute_of_day| format!("{:?}", SetGameTime { uid: UID, minute_of_day });
         assert_eq!(harness.intents(), [set(450), set(0)]);
     }
 
@@ -1182,12 +1134,7 @@ mod tests {
     }
 
     fn talk_state(entity_id: EntityId, talk: TalkId, state: u32) -> String {
-        let set = SetGadgetTalkState {
-            uid: UID,
-            entity_id,
-            talk,
-            state,
-        };
+        let set = SetGadgetTalkState { uid: UID, entity_id, talk, state };
         format!("{set:?}")
     }
 

@@ -232,11 +232,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
             scene: scene.0,
             summon_suites: suites
                 .iter()
-                .map(|&(suite_id, guid)| SuiteBin {
-                    suite_id,
-                    guid,
-                    ..SuiteBin::default()
-                })
+                .map(|&(suite_id, guid)| SuiteBin { suite_id, guid, ..SuiteBin::default() })
                 .collect(),
             ..SceneSuitesBin::default()
         });
@@ -508,11 +504,7 @@ mod tests {
                 ((HomeModuleId(1), SceneId(2201)), BTreeSet::new()),
             ]),
         };
-        let accrual = |stored| Accrual {
-            stored,
-            last_secs: 1_795_000_000,
-            started: true,
-        };
+        let accrual = |stored| Accrual { stored, last_secs: 1_795_000_000, started: true };
         let slot = MakeSlot {
             make_id: 38,
             avatar_id: AvatarId(10000003),
@@ -532,16 +524,9 @@ mod tests {
             block: 2,
             index: 3,
         };
-        let event = RewardEvent {
-            event_id: 2,
-            random_position: 40,
-            guid: 4411,
-        };
+        let event = RewardEvent { event_id: 2, random_position: 40, guid: 4411 };
         let companion = AvatarId(10000003);
-        let wood = WoodRecord {
-            exchanged: 12,
-            last_refresh_secs: 1_795_000_300,
-        };
+        let wood = WoodRecord { exchanged: 12, last_refresh_secs: 1_795_000_300 };
         let blueprint = BlueprintSlot {
             share_code: "0000000042".to_owned(),
             placement: Placement {
@@ -555,21 +540,10 @@ mod tests {
         };
         HomeParts {
             unlock,
-            rewards: TrustRewards {
-                taken: BTreeSet::from([2]),
-            },
-            resources: RealmResources {
-                coin: accrual(120),
-                fetter: accrual(6),
-            },
+            rewards: TrustRewards { taken: BTreeSet::from([2]) },
+            resources: RealmResources { coin: accrual(120), fetter: accrual(6) },
             making: FurnitureMaking {
-                slots: vec![
-                    slot,
-                    MakeSlot {
-                        make_id: 39,
-                        ..slot
-                    },
-                ],
+                slots: vec![slot, MakeSlot { make_id: 39, ..slot }],
                 make_times: BTreeMap::from([(ItemId(360101), 2)]),
                 helped_by: vec![help],
                 unlocked_slots: 3,
@@ -600,10 +574,7 @@ mod tests {
             },
             blueprints: Blueprints {
                 slots: BTreeMap::from([(BlueprintSlotId(3), blueprint)]),
-                friend_copy: FriendCopyOption {
-                    allow_copy: true,
-                    owner_confirms: true,
-                },
+                friend_copy: FriendCopyOption { allow_copy: true, owner_confirms: true },
             },
             woods: WoodExchanges(BTreeMap::from([(ItemId(101301), wood)])),
         }
@@ -642,13 +613,7 @@ mod tests {
             accelerated_secs: 600,
         };
         let copy = HomeMakeCopy {
-            slots: vec![
-                slot,
-                MakeSlot {
-                    make_id: 39,
-                    ..slot
-                },
-            ],
+            slots: vec![slot, MakeSlot { make_id: 39, ..slot }],
         };
         harness.world.entity_mut(root).insert(copy.clone());
 

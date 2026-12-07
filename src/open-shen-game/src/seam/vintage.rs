@@ -412,11 +412,7 @@ fn recycle(world: &mut World, player: Entity, lent: LentHunt) {
         .map(|row| row.group_bundle_id_list.as_slice())
         .unwrap_or_default()
     {
-        let unregister = UnregisterGroupBundle {
-            uid,
-            bundle_id,
-            force: true,
-        };
+        let unregister = UnregisterGroupBundle { uid, bundle_id, force: true };
         request(world, unregister);
     }
     set_scene_team(world, player, &[]);
@@ -458,11 +454,7 @@ fn settled(stage_id: u32, settle: &HuntingSettle) -> HuntingSettled {
                 ..VintageHuntingSecondStageSettleInfo::default()
             })
         }
-        HuntingSettle::Third {
-            left_time_s,
-            boss_weak_times,
-            is_success,
-        } => {
+        HuntingSettle::Third { left_time_s, boss_weak_times, is_success } => {
             settled.boss_weak_times = *boss_weak_times;
             Info::ThirdStageInfo(VintageHuntingThirdStageSettleInfo {
                 left_time: *left_time_s,
@@ -545,11 +537,7 @@ mod tests {
     }
 
     fn node(parent_index: i32, config_id: u32, slot: &str) -> TreeNode {
-        TreeNode {
-            parent_index,
-            config_id,
-            slot: slot.to_owned(),
-        }
+        TreeNode { parent_index, config_id, slot: slot.to_owned() }
     }
 
     fn check(nodes: &[TreeNode]) -> Result<TreeParts, Retcode> {
@@ -692,10 +680,7 @@ mod tests {
         set_mode(&mut world, WorldMode::Multi);
         let in_co_op = check_scene(&world, player, HUNT_GALLERY);
         set_mode(&mut world, WorldMode::Single);
-        let quest = TrialGrant::Quest {
-            main: MainQuestId(1),
-            quest: QuestId(101),
-        };
+        let quest = TrialGrant::Quest { main: MainQuestId(1), quest: QuestId(101) };
         trial::grant(&mut world, player, TRIAL, quest, GrantMode::Force).unwrap();
         let quest_trial = check_scene(&world, player, HUNT_GALLERY);
         trial::remove(&mut world, player, TRIAL, DelNotify::Skip);

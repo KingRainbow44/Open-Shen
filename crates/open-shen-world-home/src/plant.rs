@@ -388,10 +388,7 @@ mod tests {
         PlacedField {
             guid,
             furniture_id: FIELD,
-            pose: Pose {
-                pos: Vec3::new(x, 0.0, 0.0),
-                ..Pose::default()
-            },
+            pose: Pose { pos: Vec3::new(x, 0.0, 0.0), ..Pose::default() },
             sub_fields: vec![Pose::default(); 4],
         }
     }

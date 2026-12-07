@@ -66,11 +66,9 @@ impl ScriptTimers {
         self.slots
             .iter()
             .find(|(_, slot)| match slot {
-                ScriptTimerSlot::Timer {
-                    group: owner,
-                    name: held,
-                    ..
-                } => !axis && *owner == group && held == name,
+                ScriptTimerSlot::Timer { group: owner, name: held, .. } => {
+                    !axis && *owner == group && held == name
+                }
                 ScriptTimerSlot::Axis(time_axis) => {
                     axis && time_axis.group == group && time_axis.name == name
                 }
@@ -95,11 +93,7 @@ pub fn create_timer(
     let scene = scene_of(world, group)?;
     let slot = world.resource_mut::<ScriptTimers>().allocate();
     let timer = schedule_on(world, scene, group, delay, slot, on_timer)?;
-    let entry = ScriptTimerSlot::Timer {
-        group,
-        name: name.to_owned(),
-        timer,
-    };
+    let entry = ScriptTimerSlot::Timer { group, name: name.to_owned(), timer };
     world
         .resource_mut::<ScriptTimers>()
         .slots
@@ -224,8 +218,7 @@ pub(crate) fn cancel_group_timers(world: &mut World, group: Entity) {
         match timers.slots.remove(&id) {
             Some(ScriptTimerSlot::Timer { timer, .. }) => cancelled.push(timer),
             Some(ScriptTimerSlot::Axis(TimeAxis {
-                run: AxisRun::Waiting { timer, .. },
-                ..
+                run: AxisRun::Waiting { timer, .. }, ..
             })) => cancelled.push(timer),
             _ => {}
         }
@@ -243,10 +236,7 @@ fn on_timer(world: &mut World, fired: Fired) {
     else {
         return;
     };
-    let evt = ScriptEvent {
-        source_name: name,
-        ..ScriptEvent::default()
-    };
+    let evt = ScriptEvent { source_name: name, ..ScriptEvent::default() };
     raise(
         world,
         GroupEvent::new(EventType::TimerEvent, GroupTarget::Group(group), evt),

@@ -152,12 +152,7 @@ fn broadcast_camps(world: &mut World, player: Entity) {
         let at = pos(group)?;
         Some(AsterMidCampInfo {
             camp_id,
-            pos: Some(Vector {
-                x: at.x,
-                y: at.y,
-                z: at.z,
-                ..Vector::default()
-            }),
+            pos: Some(Vector { x: at.x, y: at.y, z: at.z, ..Vector::default() }),
             ..AsterMidCampInfo::default()
         })
     });

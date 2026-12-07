@@ -217,27 +217,14 @@ fn load_pass(
     };
     let mut cache = BTreeMap::new();
     let loaded = load_tags(&mut cx, registry, scopes, envelope, &mut cache);
-    let LoadCx {
-        world,
-        objects,
-        claimed,
-        linked,
-        dropped,
-        ..
-    } = cx;
+    let LoadCx { world, objects, claimed, linked, dropped, .. } = cx;
     if let Err(error) = loaded {
         for (entity, _) in objects.values() {
             world.despawn(*entity);
         }
         return Err(error);
     }
-    Ok(Pass {
-        cache,
-        objects,
-        claimed,
-        linked,
-        dropped,
-    })
+    Ok(Pass { cache, objects, claimed, linked, dropped })
 }
 
 /// Drops or disables unclaimed objects, preserves blobs no entry loaded and inserts the cursor.
@@ -249,13 +236,7 @@ fn finish_root(
     envelope: &SaveEnvelope,
     pass: Pass,
 ) {
-    let Pass {
-        mut cache,
-        objects,
-        claimed,
-        linked,
-        dropped,
-    } = pass;
+    let Pass { mut cache, objects, claimed, linked, dropped } = pass;
     let preserved: BTreeMap<_, _> = envelope
         .components
         .iter()
@@ -377,10 +358,7 @@ fn load_tag(
     envelope: &SaveEnvelope,
 ) -> Result<Option<StoredBlob>, PersistError> {
     cx.tag = entry.tag;
-    let part = |source| PersistError::Part {
-        tag: entry.tag,
-        source,
-    };
+    let part = |source| PersistError::Part { tag: entry.tag, source };
     let Some(blob) = envelope.components.get(entry.tag) else {
         (entry.load)(cx, &[]).map_err(part)?;
         return Ok(None);
@@ -802,10 +780,7 @@ mod tests {
         ]);
         assert!(matches!(
             restore(&mut world, &registry, &broken),
-            Err(PersistError::Part {
-                tag: "test/level",
-                source: PartError::Invalid(_)
-            })
+            Err(PersistError::Part { tag: "test/level", source: PartError::Invalid(_) })
         ));
         assert_eq!(entity_count(&mut world), before);
         assert!(world.resource::<PlayerIndex>().is_empty());

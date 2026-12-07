@@ -78,10 +78,7 @@ mod tests {
 
         let called = called(&mut stage, avatar, None);
 
-        let expected = PlayerTrainCalled {
-            uid: OWNER,
-            state: None,
-        };
+        let expected = PlayerTrainCalled { uid: OWNER, state: None };
         assert_eq!(called, [expected]);
     }
 
@@ -102,10 +99,7 @@ mod tests {
 
         let called = called_with(&mut stage, avatar, None, payload);
 
-        let expected = PlayerTrainCalled {
-            uid: OWNER,
-            state: Some(state),
-        };
+        let expected = PlayerTrainCalled { uid: OWNER, state: Some(state) };
         assert_eq!(called, [expected]);
     }
 

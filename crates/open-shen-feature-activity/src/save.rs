@@ -114,9 +114,7 @@ fn from_bin(bin: ActivitiesCompBin) -> Activities {
         (id, record_from_bin(record))
     });
 
-    Activities {
-        records: records.collect(),
-    }
+    Activities { records: records.collect() }
 }
 
 fn record_from_bin(bin: ActivityRecordBin) -> ActivityRecord {

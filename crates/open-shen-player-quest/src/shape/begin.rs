@@ -332,10 +332,7 @@ mod tests {
             ],
             ..talk(LogicType::None, Vec::new())
         };
-        let quest_var = Var::Quest {
-            main: MAIN,
-            index: 0,
-        };
+        let quest_var = Var::Quest { main: MAIN, index: 0 };
         assert_eq!(
             writes(&talk),
             [(quest_var, Some(1)), (Var::Global(7), None)]

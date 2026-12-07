@@ -258,10 +258,7 @@ fn slotted_counts<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Item
     let slots = Vec::<Slot>::deserialize(deserializer)?;
     Ok(slots
         .into_iter()
-        .map(|slot| ItemCount {
-            item: slot.id,
-            count: slot.count,
-        })
+        .map(|slot| ItemCount { item: slot.id, count: slot.count })
         .collect())
 }
 

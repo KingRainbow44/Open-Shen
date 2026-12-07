@@ -751,12 +751,7 @@ pub(crate) fn finish(
     let viewers = group_viewers(world, group);
     team_ability::change(world, group, &challenge, &viewers, Change::Take);
     if !viewers.is_empty() {
-        let settle = ChallengeSettle {
-            scene,
-            group,
-            index,
-            success,
-        };
+        let settle = ChallengeSettle { scene, group, index, success };
         send_finish(world, &settle, &viewers, &notify);
     }
     if stat != FinishStat::Stop {
@@ -820,10 +815,7 @@ fn send_finish(
         return;
     }
     for (uid, detail) in details {
-        let own = DungeonChallengeFinishNotify {
-            detail,
-            ..notify.clone()
-        };
+        let own = DungeonChallengeFinishNotify { detail, ..notify.clone() };
         send(world, Recipient::Player(uid), own);
     }
 }
@@ -1311,10 +1303,7 @@ fn guarded_hp(world: &World, group: Entity, spec: &CondSpec) -> Option<f32> {
         return None;
     }
     let scene = world.get::<Group>(group)?.key.scene;
-    let key = GroupKey {
-        scene,
-        group: GroupId(*spec.params.first()?),
-    };
+    let key = GroupKey { scene, group: GroupId(*spec.params.first()?) };
     let guarded = world.resource::<GroupIndex>().get(key)?;
     let config = ConfigId(*spec.params.get(1)?);
     let gadget = crate::api::member(world, guarded, MemberKind::Gadget, config)?;
@@ -1461,10 +1450,7 @@ function action_tagged(context, evt) return 0 end
     }
 
     fn world() -> World7 {
-        let setup = Setup {
-            groups: &[(7, SPOT, GROUP)],
-            ..Setup::default()
-        };
+        let setup = Setup { groups: &[(7, SPOT, GROUP)], ..Setup::default() };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, SPOT);
@@ -1472,12 +1458,7 @@ function action_tagged(context, evt) return 0 end
         harness.tick();
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         harness.log();
-        World7 {
-            harness,
-            scene,
-            group,
-            avatar,
-        }
+        World7 { harness, scene, group, avatar }
     }
 
     impl World7 {
@@ -1514,11 +1495,7 @@ function action_tagged(context, evt) return 0 end
         }
 
         fn absorb(&mut self, defender: Entity, attacker: Entity, amount: f32) {
-            let absorbed = ShieldAbsorbed {
-                defender,
-                attacker,
-                amount,
-            };
+            let absorbed = ShieldAbsorbed { defender, attacker, amount };
             emit(&mut self.harness.world, absorbed);
             self.harness.settle();
         }
@@ -1531,11 +1508,7 @@ function action_tagged(context, evt) return 0 end
         /// World-combat's report, left queued until the next settle.
         fn report_reaction(&mut self, target: Entity, trigger: Entity, reaction: ReactionType) {
             let trigger = self.harness.world.get::<InScene>(trigger).unwrap().id;
-            let report = ReactionReport {
-                target,
-                trigger,
-                reaction,
-            };
+            let report = ReactionReport { target, trigger, reaction };
             record_reaction(&mut self.harness.world, report);
         }
 
@@ -1554,11 +1527,7 @@ function action_tagged(context, evt) return 0 end
         }
 
         fn ability_state(&mut self, entity: Entity, state: AbilityState, change: StateChange) {
-            let changed = AbilityStateChanged {
-                entity,
-                state,
-                change,
-            };
+            let changed = AbilityStateChanged { entity, state, change };
             emit(&mut self.harness.world, changed);
             self.harness.settle();
         }
@@ -2041,9 +2010,7 @@ function action_tagged(context, evt) return 0 end
         let mut world = world();
         effigy_dungeon(&mut world);
         let owner = world.harness.player(OWNER);
-        let away = TransferDest::Born {
-            scene_id: crate::testing::DUNGEON,
-        };
+        let away = TransferDest::Born { scene_id: crate::testing::DUNGEON };
         begin_transfer(
             &mut world.harness.world,
             owner,
@@ -2102,10 +2069,10 @@ function action_tagged(context, evt) return 0 end
     #[test]
     fn a_group_monster_hit_an_avatar_shield_absorbs_counts_toward_its_shield_challenge() {
         let mut world = world();
-        world.harness.world.insert_resource(CombatLimits {
-            recompute_damage: true,
-            ..CombatLimits::default()
-        });
+        world
+            .harness
+            .world
+            .insert_resource(CombatLimits { recompute_damage: true, ..CombatLimits::default() });
         world.begin(21, 21, &[100]).unwrap();
         let begun = world.harness.sent::<DungeonChallengeBeginNotify>();
         assert_eq!(begun[0].1.param_list, [100]);
@@ -2171,12 +2138,7 @@ function action_tagged(context, evt) return 0 end
         }
         harness.settle();
         harness.sent::<ChallengeDataNotify>();
-        let mut world = World7 {
-            harness,
-            scene,
-            group: own,
-            avatar,
-        };
+        let mut world = World7 { harness, scene, group: own, avatar };
         let mine = world.harness.member(own, MemberKind::Monster, 1).unwrap();
         let theirs = world.harness.member(other, MemberKind::Monster, 1).unwrap();
 
@@ -2270,12 +2232,7 @@ function action_tagged(context, evt) return 0 end
         begin(&mut harness.world, own, index, ChallengeId(8), vec![10]).unwrap();
         harness.settle();
         harness.sent::<ChallengeDataNotify>();
-        let mut world = World7 {
-            harness,
-            scene,
-            group: own,
-            avatar,
-        };
+        let mut world = World7 { harness, scene, group: own, avatar };
         let mine = world.harness.member(own, MemberKind::Monster, 1).unwrap();
         let theirs = world.harness.member(other, MemberKind::Monster, 1).unwrap();
 
@@ -2389,10 +2346,7 @@ function action_tagged(context, evt) return 0 end
         let bench = world.bench(OWNER);
         world.harness.team(OWNER, &[world.avatar, bench]);
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let points = ChildPoints {
-            success: 10,
-            fail: 5,
-        };
+        let points = ChildPoints { success: 10, fail: 5 };
         let w = &mut world.harness.world;
         create_father(w, world.group, father, ChallengeId(4), 30, points, true).unwrap();
         start_father(w, world.group, father).unwrap();
@@ -2482,10 +2436,7 @@ function action_tagged(context, evt) return 0 end
     fn children_start_with_their_father() {
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let points = ChildPoints {
-            success: 1,
-            fail: 1,
-        };
+        let points = ChildPoints { success: 1, fail: 1 };
         let w = &mut world.harness.world;
         create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         attach_child(
@@ -2516,10 +2467,7 @@ function action_tagged(context, evt) return 0 end
     fn enough_child_successes_complete_the_father() {
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let points = ChildPoints {
-            success: 1,
-            fail: 1,
-        };
+        let points = ChildPoints { success: 1, fail: 1 };
         let w = &mut world.harness.world;
         create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         start_father(w, world.group, father).unwrap();
@@ -2544,10 +2492,7 @@ function action_tagged(context, evt) return 0 end
     fn cur_succ_completes_a_father_and_drops_its_children() {
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let points = ChildPoints {
-            success: 2,
-            fail: 1,
-        };
+        let points = ChildPoints { success: 2, fail: 1 };
         let w = &mut world.harness.world;
         create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         attach_child(
@@ -2572,10 +2517,7 @@ function action_tagged(context, evt) return 0 end
     fn a_flagged_child_still_running_when_its_father_ends_settles_as_success() {
         let mut world = world();
         let father = ChallengeIndex(100);
-        let points = ChildPoints {
-            success: 2,
-            fail: 1,
-        };
+        let points = ChildPoints { success: 2, fail: 1 };
         let w = &mut world.harness.world;
         create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         for (index, id) in [(101, 14), (102, 2)] {
@@ -2622,10 +2564,7 @@ end
 
     #[test]
     fn a_child_fail_trigger_stopping_its_father_wins_before_the_fail_points_count() {
-        let setup = Setup {
-            groups: &[(9, SPOT, DODGE)],
-            ..Setup::default()
-        };
+        let setup = Setup { groups: &[(9, SPOT, DODGE)], ..Setup::default() };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, SPOT);
@@ -2633,10 +2572,7 @@ end
         harness.tick();
         let group = harness.group(scene, 9).expect("loaded around the anchor");
         let father = ChallengeIndex(666);
-        let points = ChildPoints {
-            success: 10,
-            fail: 5,
-        };
+        let points = ChildPoints { success: 10, fail: 5 };
 
         let w = &mut harness.world;
         create_father(w, group, father, ChallengeId(4), 30, points, true).unwrap();
@@ -2681,10 +2617,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
 "#;
 
     fn restart_group() -> (Harness, Entity) {
-        let setup = Setup {
-            groups: &[(7, SPOT, RESTART)],
-            ..Setup::default()
-        };
+        let setup = Setup { groups: &[(7, SPOT, RESTART)], ..Setup::default() };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, SPOT);
@@ -2738,14 +2671,8 @@ function action_after(context, evt) Record(context, "after") return 0 end
     fn a_father_end_leaves_a_challenge_begun_at_its_settled_child_index() {
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let needed = ChildPoints {
-            success: 2,
-            fail: 1,
-        };
-        let points = ChildPoints {
-            success: 1,
-            fail: 1,
-        };
+        let needed = ChildPoints { success: 2, fail: 1 };
+        let points = ChildPoints { success: 1, fail: 1 };
         let w = &mut world.harness.world;
         create_father(w, world.group, father, ChallengeId(4), 60, needed, false).unwrap();
         let (id, params) = (ChallengeId(2), vec![7, 1]);
@@ -2773,14 +2700,8 @@ function action_after(context, evt) Record(context, "after") return 0 end
         let mut world = world();
         let guest = with_guest(&mut world);
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let limits = ChildPoints {
-            success: 2,
-            fail: 2,
-        };
-        let points = ChildPoints {
-            success: 1,
-            fail: 1,
-        };
+        let limits = ChildPoints { success: 2, fail: 2 };
+        let points = ChildPoints { success: 1, fail: 1 };
         let w = &mut world.harness.world;
         create_father(w, world.group, father, ChallengeId(4), 60, limits, false).unwrap();
         attach_child(
@@ -2807,10 +2728,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
         let mut world = world();
         with_guest(&mut world);
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let points = ChildPoints {
-            success: 1,
-            fail: 1,
-        };
+        let points = ChildPoints { success: 1, fail: 1 };
         let w = &mut world.harness.world;
         create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         attach_child(
@@ -2835,10 +2753,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
     fn an_inherited_child_times_out_before_its_father() {
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let points = ChildPoints {
-            success: 1,
-            fail: 1,
-        };
+        let points = ChildPoints { success: 1, fail: 1 };
         let w = &mut world.harness.world;
         create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         attach_child(
@@ -3103,10 +3018,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
     fn a_child_dropped_at_its_father_end_gives_back_its_team_ability_groups() {
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let points = ChildPoints {
-            success: 1,
-            fail: 1,
-        };
+        let points = ChildPoints { success: 1, fail: 1 };
         let w = &mut world.harness.world;
         create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         let params = vec![7, 2];
@@ -3146,12 +3058,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
         let group = harness.group(scene, 7).unwrap();
         let other = harness.group(scene, 8).unwrap();
         harness.log();
-        let world = World7 {
-            harness,
-            scene,
-            group,
-            avatar,
-        };
+        let world = World7 { harness, scene, group, avatar };
         (world, other)
     }
 
@@ -3177,10 +3084,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
         let mut world = world();
         world.begin(1, 2, &[7, 2]).unwrap();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let points = ChildPoints {
-            success: 1,
-            fail: 1,
-        };
+        let points = ChildPoints { success: 1, fail: 1 };
         let w = &mut world.harness.world;
         create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         let params = vec![7, 2];

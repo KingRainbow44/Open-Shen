@@ -133,12 +133,7 @@ pub fn change(world: &mut World, player: Entity, change: PlayChange) -> bool {
     }
 
     match change {
-        PlayChange::Open {
-            play_id,
-            activity_id,
-            schedule_id,
-            replaces,
-        } => {
+        PlayChange::Open { play_id, activity_id, schedule_id, replaces } => {
             let opened = open_play(world, player, play_id, activity_id, schedule_id);
             if opened && let Some(replaced) = replaces {
                 close_play(world, player, replaced);
@@ -182,11 +177,7 @@ fn hold_play(
         return false;
     }
 
-    let play = Play {
-        activity_id,
-        schedule_id,
-        ..Play::default()
-    };
+    let play = Play { activity_id, schedule_id, ..Play::default() };
     update(world, owner, |held| {
         held.plays.insert(play_id, play);
     });
@@ -287,11 +278,7 @@ fn add_play_progress(world: &mut World, owner: Entity, play_id: u32, region_id: 
     }
     if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(owner) {
         for &search_id in &finished {
-            let event = RegionSearchFinished {
-                uid,
-                play_id,
-                search_id,
-            };
+            let event = RegionSearchFinished { uid, play_id, search_id };
             emit(world, event);
         }
     }
@@ -517,12 +504,7 @@ fn land_pending(world: &mut World, owner: Entity) {
 
     for change in changes {
         match change {
-            PlayChange::Open {
-                play_id,
-                activity_id,
-                schedule_id,
-                replaces,
-            } => {
+            PlayChange::Open { play_id, activity_id, schedule_id, replaces } => {
                 let opened = hold_play(world, owner, play_id, activity_id, schedule_id);
                 if opened && let Some(replaced) = replaces {
                     drop_play(world, owner, replaced);
@@ -634,11 +616,7 @@ fn refresh_ability_groups(world: &mut World, owner: Entity) {
             let ability_group = ability_group.clone();
             request(
                 world,
-                RegionSearchAbilityGroup {
-                    uid,
-                    ability_group,
-                    change,
-                },
+                RegionSearchAbilityGroup { uid, ability_group, change },
             );
         }
     }
@@ -689,11 +667,7 @@ fn drop_ability_group(world: &mut World, play_id: u32) {
         let ability_group = row.ability_group.clone();
         request(
             world,
-            RegionSearchAbilityGroup {
-                uid,
-                ability_group,
-                change: AbilityChange::Detach,
-            },
+            RegionSearchAbilityGroup { uid, ability_group, change: AbilityChange::Detach },
         );
     }
 }
@@ -1277,11 +1251,7 @@ mod tests {
         assert!(!requests(&harness).is_empty());
         let kept: Vec<_> = before.intersection(&region.recycle).collect();
         for group in kept {
-            let refresh = GroupRequest::Refresh {
-                uid: UID,
-                group: *group,
-                suite: 0,
-            };
+            let refresh = GroupRequest::Refresh { uid: UID, group: *group, suite: 0 };
             assert!(requests(&harness).contains(&refresh));
         }
         assert!(harness.sent_of::<RegionSearchNotify>().is_empty());
@@ -1520,11 +1490,7 @@ mod tests {
         progress(&mut harness, RS_FIRST_REGION, RS_TOTAL);
         progress(&mut harness, RS_FIRST_REGION, 1);
 
-        let finished = RegionSearchFinished {
-            uid: UID,
-            play_id: RS_PLAY,
-            search_id: RS_FIRST,
-        };
+        let finished = RegionSearchFinished { uid: UID, play_id: RS_PLAY, search_id: RS_FIRST };
         assert_eq!(harness.events_of::<RegionSearchFinished>(), [finished]);
     }
 

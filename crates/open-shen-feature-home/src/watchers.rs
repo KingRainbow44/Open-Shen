@@ -463,9 +463,7 @@ mod tests {
     }
 
     fn save(harness: &mut Harness, suites: &[u32]) {
-        let change = LayoutChange::Arranged {
-            suites: suites.to_vec(),
-        };
+        let change = LayoutChange::Arranged { suites: suites.to_vec() };
         snapshot::on_layout(&mut harness.world, harness.player, change);
     }
 

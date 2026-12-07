@@ -27,10 +27,7 @@ fn every_big_world_gather_point_spawns_as_a_modelled_gadget() {
         ]
         .concat(),
     };
-    let limits = VmLimits {
-        memory_bytes: 1 << 30,
-        ..VmLimits::default()
-    };
+    let limits = VmLimits { memory_bytes: 1 << 30, ..VmLimits::default() };
     let cache = ScriptCache::preload(pack.read_scripts().unwrap());
     let mut vm = Vm::new(Arc::clone(&cache), &sandbox, limits).unwrap();
 

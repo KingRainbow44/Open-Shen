@@ -1197,10 +1197,7 @@ mod tests {
 
         assert_eq!(row.begin_time, LocalTime::parse("2020-10-01 04:00:01"));
         assert_eq!(row.end_time, LocalTime::parse("2035-01-01 00:00:00"));
-        let cost = ItemCount {
-            item: ItemId(221),
-            count: 34,
-        };
+        let cost = ItemCount { item: ItemId(221), count: 34 };
         assert_eq!(row.cost_items, [cost]);
         assert_eq!(row.precondition, ShopPrecondition::QuestFinishAny);
         assert_eq!(row.precondition_param_list[0], "1200608,7218505");

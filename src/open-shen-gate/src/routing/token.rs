@@ -64,10 +64,7 @@ impl Routing {
         self.pending = Some(Box::pin(async move {
             Step::Verified(verify_token(&deps, &context, account, &token).await)
         }));
-        self.phase = Phase::Verifying {
-            request,
-            client_seq,
-        };
+        self.phase = Phase::Verifying { request, client_seq };
         None
     }
 
@@ -79,10 +76,7 @@ impl Routing {
         let Phase::Verifying { client_seq, .. } = self.phase else {
             return None;
         };
-        let Verified {
-            account,
-            updated_at_ms,
-        } = match verified {
+        let Verified { account, updated_at_ms } = match verified {
             Ok(verified) => verified,
             Err(refusal) => return self.refuse_token(refusal, client_seq, out),
         };
@@ -104,10 +98,8 @@ impl Routing {
         if !matches!(self.phase, Phase::Verifying { .. }) {
             return None;
         }
-        let Phase::Verifying {
-            request,
-            client_seq,
-        } = std::mem::replace(&mut self.phase, Phase::Rejected)
+        let Phase::Verifying { request, client_seq } =
+            std::mem::replace(&mut self.phase, Phase::Rejected)
         else {
             unreachable!("checked just above");
         };
@@ -297,10 +289,9 @@ fn verified_account(response: VerifyTokenRsp, account: AccountId) -> Result<Veri
         return Err(refuse::sdk_refusal(&response, UnixMillis::now()));
     }
     match &response.account {
-        Some(verified) if verified.account_id == account.0 => Ok(Verified {
-            account,
-            updated_at_ms: verified.updated_at_ms,
-        }),
+        Some(verified) if verified.account_id == account.0 => {
+            Ok(Verified { account, updated_at_ms: verified.updated_at_ms })
+        }
         _ => {
             warn!("sdk verified account {account} but answered for another or none");
             Err(refuse::sdk_refusal(&response, UnixMillis::now()))
@@ -423,10 +414,9 @@ mod tests {
                 (request.account_id, request.combo_token.as_str()),
                 (7, "combo")
             );
-            let account = retcode.is_success().then(|| AccountInfo {
-                account_id: account,
-                ..AccountInfo::default()
-            });
+            let account = retcode
+                .is_success()
+                .then(|| AccountInfo { account_id: account, ..AccountInfo::default() });
             let banned = retcode == Retcode::ACCOUNT_FREEZE;
             VerifyTokenRsp {
                 retcode: retcode.0,
@@ -443,10 +433,7 @@ mod tests {
     async fn token_flow(harness: &mut Harness, packet: Packet) -> Option<CloseReason> {
         assert_eq!(harness.client(packet, ClientSeq(4)), None);
         harness.routing.pending = None;
-        let verified = Verified {
-            account: AccountId(7),
-            updated_at_ms: 0,
-        };
+        let verified = Verified { account: AccountId(7), updated_at_ms: 0 };
         assert_eq!(harness.step_with(Step::Verified(Ok(verified))), None);
         harness.step().await
     }
@@ -465,10 +452,7 @@ mod tests {
 
         let verified = verified_account(response, AccountId(7)).ok();
 
-        let expected = Verified {
-            account: AccountId(7),
-            updated_at_ms: 30,
-        };
+        let expected = Verified { account: AccountId(7), updated_at_ms: 30 };
         assert_eq!(verified, Some(expected));
     }
 
@@ -913,10 +897,7 @@ mod tests {
         let (deps, _events) = deps(&bus);
         let sdk = sdk_broker(&bus);
         let verified = VerifyTokenRsp {
-            account: Some(AccountInfo {
-                account_id: 7,
-                ..AccountInfo::default()
-            }),
+            account: Some(AccountInfo { account_id: 7, ..AccountInfo::default() }),
             ..VerifyTokenRsp::default()
         };
         let checked = answer_once(&sdk, sdk.route(&sdk::TOKEN_VERIFY), verified).await;

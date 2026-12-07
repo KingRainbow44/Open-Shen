@@ -214,10 +214,7 @@ fn offer(world: &mut World, player: Entity, offering_id: u32) -> Result<Outcome,
     let current = level(world, player, offering_id);
     if row.is_continuous_level_up {
         let retcode = offer_continuous(world, player, &row);
-        return Ok(Outcome {
-            retcode,
-            items: Vec::new(),
-        });
+        return Ok(Outcome { retcode, items: Vec::new() });
     }
 
     let data = tables(world);
@@ -230,30 +227,18 @@ fn offer(world: &mut World, player: Entity, offering_id: u32) -> Result<Outcome,
         let retcode = offer_step(world, player, &row)
             .err()
             .unwrap_or(Retcode::SUCC);
-        return Ok(Outcome {
-            retcode,
-            items: Vec::new(),
-        });
+        return Ok(Outcome { retcode, items: Vec::new() });
     }
 
     if next.reward_id.0 != 0 {
         reward::check(world, player, next.reward_id, level_reason(&row))?;
     }
     if let Err(retcode) = offer_step(world, player, &row) {
-        return Ok(Outcome {
-            retcode,
-            items: Vec::new(),
-        });
+        return Ok(Outcome { retcode, items: Vec::new() });
     }
     let outcome = match take_level_reward(world, player, offering_id, current + 1) {
-        Ok(items) => Outcome {
-            retcode: Retcode::SUCC,
-            items,
-        },
-        Err(retcode) => Outcome {
-            retcode,
-            items: Vec::new(),
-        },
+        Ok(items) => Outcome { retcode: Retcode::SUCC, items },
+        Err(retcode) => Outcome { retcode, items: Vec::new() },
     };
 
     Ok(outcome)
@@ -426,10 +411,7 @@ fn grant_unique_item(world: &mut World, player: Entity, offering_id: u32, param:
         return;
     }
 
-    let line = ItemCount {
-        item: item_id,
-        count: 1,
-    };
+    let line = ItemCount { item: item_id, count: 1 };
     let reason = ActionReason::new(ActionReasonType::OFFERING_LEVEL);
     item::grant_with_stack_limit(world, player, &[line], reason);
 }
@@ -509,12 +491,7 @@ fn set_scene_tag(world: &mut World, uid: Uid, param: &str, op: TagOp) -> bool {
     let Some(&[scene, tag]) = numbers(param).as_deref() else {
         return false;
     };
-    let intent = SetSceneTag {
-        uid,
-        scene_id: SceneId(scene),
-        tag,
-        op,
-    };
+    let intent = SetSceneTag { uid, scene_id: SceneId(scene), tag, op };
     request(world, intent);
     true
 }
@@ -533,11 +510,7 @@ fn refresh_group(world: &mut World, uid: Uid, param: &str) -> bool {
     let Some(&[group, suite]) = numbers(param).as_deref() else {
         return false;
     };
-    let refresh = GroupRequest::Refresh {
-        uid,
-        group: GroupId(group),
-        suite,
-    };
+    let refresh = GroupRequest::Refresh { uid, group: GroupId(group), suite };
     request(world, refresh);
     true
 }
@@ -547,10 +520,7 @@ fn play_cutscene(world: &mut World, player: Entity, param: &str) -> bool {
     let Ok(cutscene_id) = param.trim().parse() else {
         return false;
     };
-    let notify = CutSceneBeginNotify {
-        cutscene_id,
-        ..CutSceneBeginNotify::default()
-    };
+    let notify = CutSceneBeginNotify { cutscene_id, ..CutSceneBeginNotify::default() };
     send_to(world, player, notify);
     true
 }
@@ -1094,22 +1064,13 @@ mod tests {
         };
         assert!(unlocked(CITY_SCENE, SHRINE_POINT));
         assert!(unlocked(ROOM_SCENE, ROOM_POINT));
-        let tag = |tag, op| SetSceneTag {
-            uid: UID,
-            scene_id: SceneId(CITY_SCENE),
-            tag,
-            op,
-        };
+        let tag = |tag, op| SetSceneTag { uid: UID, scene_id: SceneId(CITY_SCENE), tag, op };
         let tags = [
             tag(SHRINE_TAG_OLD, TagOp::Del),
             tag(SHRINE_TAG_NEW, TagOp::Add),
         ];
         assert_eq!(harness.intents_of::<SetSceneTag>(), tags);
-        let refresh = GroupRequest::Refresh {
-            uid: UID,
-            group: GroupId(SHRINE_GROUP),
-            suite: 2,
-        };
+        let refresh = GroupRequest::Refresh { uid: UID, group: GroupId(SHRINE_GROUP), suite: 2 };
         assert!(harness.intents_of::<GroupRequest>().contains(&refresh));
         let cutscenes = harness.sent_of::<CutSceneBeginNotify>();
         assert_eq!(cutscenes.len(), 1);
@@ -1179,10 +1140,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.open_offerings();
         harness.give(FRUIT, 3);
-        let host = WorldFacts {
-            players: 2,
-            ..WorldFacts::default()
-        };
+        let host = WorldFacts { players: 2, ..WorldFacts::default() };
         harness.world.entity_mut(harness.player).insert(host);
 
         let step = harness.offer(OFFERING_STEP);

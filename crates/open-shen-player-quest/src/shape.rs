@@ -120,9 +120,7 @@ pub fn render_text(findings: &[ShapeFinding], out: &mut String) {
     );
 
     for finding in findings {
-        let ShapeFinding {
-            main, quest, kind, ..
-        } = finding;
+        let ShapeFinding { main, quest, kind, .. } = finding;
         let blocking = if finding.blocking { ", blocking" } else { "" };
         let _ = write!(
             out,
@@ -277,12 +275,7 @@ impl<'a> MainShape<'a> {
             }
         }
 
-        Self {
-            tables,
-            main,
-            steps,
-            before,
-        }
+        Self { tables, main, steps, before }
     }
 
     fn findings(&self) -> Vec<ShapeFinding> {
@@ -533,20 +526,14 @@ impl<'a> MainShape<'a> {
                 if let Some(finding) = self.state_finish(row, content) {
                     let blocking =
                         finding.kind.strength() == Strength::Derived && self.blocked_by(row, index);
-                    found.push(ShapeFinding {
-                        blocking,
-                        ..finding
-                    });
+                    found.push(ShapeFinding { blocking, ..finding });
                 }
             }
             for (index, content) in row.fail_cond.iter().enumerate() {
                 if let Some(finding) = self.state_fail(row, content) {
                     let blocking =
                         finding.kind == ShapeKind::FailAtAccept && self.failed_by(row, index);
-                    found.push(ShapeFinding {
-                        blocking,
-                        ..finding
-                    });
+                    found.push(ShapeFinding { blocking, ..finding });
                 }
             }
         }
@@ -950,10 +937,7 @@ mod tests {
         let conds = after.iter().map(|&quest| finished(quest)).collect();
         let mut accept = accept(LogicType::None, conds);
         accept.source = OverlaySource::Inferred;
-        SubQuestRow {
-            accept: Some(accept),
-            ..row
-        }
+        SubQuestRow { accept: Some(accept), ..row }
     }
 
     fn accept(cond_comb: LogicType, conds: Vec<QuestCond>) -> AcceptData {
@@ -1012,10 +996,7 @@ mod tests {
         let mains: BTreeSet<MainQuestId> = subs.iter().map(|sub| sub.main).collect();
         let mains = mains
             .into_iter()
-            .map(|id| MainQuestRow {
-                id,
-                ..MainQuestRow::default()
-            })
+            .map(|id| MainQuestRow { id, ..MainQuestRow::default() })
             .collect();
         let mut tables = QuestTables::new(
             Table::from_rows("mains", mains).unwrap(),
@@ -1125,10 +1106,7 @@ mod tests {
             Rows::Chain => watcher,
             Rows::CoAccepted => reshaped(watcher, &[]),
         };
-        let end = SubQuestRow {
-            finish_parent: true,
-            ..step(90103, &[90102])
-        };
+        let end = SubQuestRow { finish_parent: true, ..step(90103, &[90102]) };
 
         tables(vec![step(ENTRANCE, &[]), watcher, end], Vec::new())
     }
@@ -1153,14 +1131,8 @@ mod tests {
 
     /// Two `finishParent` steps, alternative endings.
     fn two_endings_main(rows: Rows) -> QuestTables {
-        let first = SubQuestRow {
-            finish_parent: true,
-            ..step(90102, &[ENTRANCE])
-        };
-        let second = SubQuestRow {
-            finish_parent: true,
-            ..step(90103, &[90102])
-        };
+        let first = SubQuestRow { finish_parent: true, ..step(90102, &[ENTRANCE]) };
+        let second = SubQuestRow { finish_parent: true, ..step(90103, &[90102]) };
         let second = match rows {
             Rows::Chain => second,
             Rows::CoAccepted => reshaped(second, &[ENTRANCE]),
@@ -1185,14 +1157,8 @@ mod tests {
 
     /// 90102 and 90103 share `subIdSet` 1.
     fn sub_id_set_main(rows: Rows) -> QuestTables {
-        let first = SubQuestRow {
-            sub_id_set: 1,
-            ..step(90102, &[ENTRANCE])
-        };
-        let second = SubQuestRow {
-            sub_id_set: 1,
-            ..step(90103, &[90102])
-        };
+        let first = SubQuestRow { sub_id_set: 1, ..step(90102, &[ENTRANCE]) };
+        let second = SubQuestRow { sub_id_set: 1, ..step(90103, &[90102]) };
         let second = match rows {
             Rows::Chain => second,
             Rows::CoAccepted => reshaped(second, &[ENTRANCE]),
@@ -1218,10 +1184,7 @@ mod tests {
 
     /// 90103 fails once the rowless entrance has finished; its chain stops at the rowless 90102.
     fn rowless_entrance_main(rows: Rows) -> QuestTables {
-        let rowless = |id| SubQuestRow {
-            accept: None,
-            ..step(id, &[])
-        };
+        let rowless = |id| SubQuestRow { accept: None, ..step(id, &[]) };
         let failing = SubQuestRow {
             fail_cond: vec![state_content(ENTRANCE, QuestState::Finished)],
             ..step(90103, &[90102])
@@ -1230,10 +1193,7 @@ mod tests {
             Rows::Chain => failing,
             Rows::CoAccepted => reshaped(failing, &[]),
         };
-        let end = SubQuestRow {
-            finish_parent: true,
-            ..step(90104, &[90103])
-        };
+        let end = SubQuestRow { finish_parent: true, ..step(90104, &[90103]) };
 
         tables(
             vec![rowless(ENTRANCE), rowless(90102), failing, end],
@@ -1298,10 +1258,7 @@ mod tests {
             fail_cond: vec![state_content(90103, QuestState::Unfinished)],
             ..step(90102, &[ENTRANCE])
         };
-        let other = SubQuestRow {
-            finish_parent: true,
-            ..step(90103, &[90102])
-        };
+        let other = SubQuestRow { finish_parent: true, ..step(90103, &[90102]) };
         let other = match rows {
             Rows::Chain => other,
             Rows::CoAccepted => reshaped(other, &[ENTRANCE]),
@@ -1363,10 +1320,7 @@ mod tests {
 
     #[test]
     fn finished_before_is_none_without_a_row() {
-        let bare = SubQuestRow {
-            accept: None,
-            ..step(90102, &[])
-        };
+        let bare = SubQuestRow { accept: None, ..step(90102, &[]) };
 
         let before = finished_before(&tables(vec![bare], Vec::new()), QuestId(90102));
 
@@ -1413,10 +1367,7 @@ mod tests {
             finish_cond: vec![talk_content(90102)],
             ..step(90103, &[90102])
         };
-        let end = SubQuestRow {
-            finish_parent: true,
-            ..step(90104, &[90102])
-        };
+        let end = SubQuestRow { finish_parent: true, ..step(90104, &[90102]) };
         let talks = vec![talk(90102, LogicType::None, &[90102])];
         let tables = tables(vec![step(ENTRANCE, &[]), visible, side, end], talks);
 
@@ -1610,10 +1561,7 @@ mod tests {
 
     #[test]
     fn a_rowless_step_s_dialog_branches_are_not_flagged() {
-        let rowless = SubQuestRow {
-            accept: None,
-            ..branching_step(LogicType::None)
-        };
+        let rowless = SubQuestRow { accept: None, ..branching_step(LogicType::None) };
         let tables = dialog_branch_main(rowless, &[]);
 
         assert_eq!(of_kind(&tables, ShapeKind::DialogBranchAnd), []);
@@ -1694,10 +1642,7 @@ mod tests {
 
     #[test]
     fn a_rowless_step_s_var_branch_talks_are_not_flagged() {
-        let rowless = SubQuestRow {
-            accept: None,
-            ..branching_step(LogicType::None)
-        };
+        let rowless = SubQuestRow { accept: None, ..branching_step(LogicType::None) };
         let tables = var_branch_main(rowless);
         assert_eq!(of_kind(&tables, ShapeKind::VarBranchAnd), []);
     }

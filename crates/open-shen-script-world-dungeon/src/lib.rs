@@ -8,11 +8,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::{LuaError, Vm};
 use open_shen_world_group::VmInstallers;
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "script-world-dungeon",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "script-world-dungeon", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_script::PLUGIN);

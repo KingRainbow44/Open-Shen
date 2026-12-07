@@ -38,11 +38,7 @@ impl NetParam {
             .collect::<Result<_, _>>()
             .ok()?;
 
-        Some(Self {
-            avatar,
-            per_week,
-            free,
-        })
+        Some(Self { avatar, per_week, free })
     }
 }
 
@@ -221,11 +217,7 @@ mod tests {
     #[test]
     fn the_param_reads_the_avatar_the_week_s_count_and_the_free_animals() {
         let free = [28022205, 28021403, 28010223].map(MonsterId).to_vec();
-        let expected = NetParam {
-            avatar: LINNEA,
-            per_week: 5,
-            free,
-        };
+        let expected = NetParam { avatar: LINNEA, per_week: 5, free };
 
         assert_eq!(param(), expected);
         assert_eq!(
@@ -256,10 +248,7 @@ mod tests {
 
     #[test]
     fn the_nets_refill_at_the_next_monday_reset() {
-        let mut nets = AvatarNets {
-            used: 5,
-            last_use: Some(at(2)),
-        };
+        let mut nets = AvatarNets { used: 5, last_use: Some(at(2)) };
         let sunday_night = UnixMillis(at(7).0 - 1);
 
         let before = shoot(&mut nets, CRAB, sunday_night);
@@ -273,27 +262,18 @@ mod tests {
 
     #[test]
     fn a_rewound_clock_keeps_the_later_week_s_count() {
-        let mut nets = AvatarNets {
-            used: 5,
-            last_use: Some(at(8)),
-        };
+        let mut nets = AvatarNets { used: 5, last_use: Some(at(8)) };
 
         assert!(!shoot(&mut nets, CRAB, at(3)));
     }
 
     #[test]
     fn a_listed_quest_animal_costs_no_net_even_with_the_week_spent() {
-        let mut nets = AvatarNets {
-            used: 5,
-            last_use: Some(at(1)),
-        };
+        let mut nets = AvatarNets { used: 5, last_use: Some(at(1)) };
 
         let caught = nets.check(&param(), shot(CHIC_BADGER), at(2), rules());
 
-        let free = Catch {
-            monster: CHIC_BADGER,
-            costs_net: false,
-        };
+        let free = Catch { monster: CHIC_BADGER, costs_net: false };
         assert_eq!(caught, Ok(free));
         assert!(shoot(&mut nets, CHIC_BADGER, at(2)));
         assert_eq!(nets.used, 5);
@@ -303,10 +283,7 @@ mod tests {
     fn only_the_param_s_avatar_nets_anything() {
         let nets = AvatarNets::default();
         let other = AvatarId(10000015);
-        let by_other = Shot {
-            avatar: other,
-            ..shot(CHIC_BADGER)
-        };
+        let by_other = Shot { avatar: other, ..shot(CHIC_BADGER) };
 
         let refused = nets.check(&param(), by_other, at(0), rules());
 
@@ -315,10 +292,7 @@ mod tests {
 
     #[test]
     fn the_view_then_the_monster_are_checked_before_the_avatar_and_the_count() {
-        let nets = AvatarNets {
-            used: 5,
-            last_use: Some(at(0)),
-        };
+        let nets = AvatarNets { used: 5, last_use: Some(at(0)) };
         let unseen = Shot {
             avatar: AvatarId(10000015),
             in_view: false,

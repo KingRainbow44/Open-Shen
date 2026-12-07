@@ -49,10 +49,9 @@ pub fn install_metrics(
     for (key, value) in global_labels(process, server) {
         builder = builder.add_global_label(key, value);
     }
-    let (recorder, exporter) = builder.build().map_err(|source| MetricsError::Build {
-        addr: config.listen,
-        source,
-    })?;
+    let (recorder, exporter) = builder
+        .build()
+        .map_err(|source| MetricsError::Build { addr: config.listen, source })?;
     metrics::set_global_recorder(recorder).map_err(|_| MetricsError::AlreadySet)?;
     Ok(Some(exporter))
 }

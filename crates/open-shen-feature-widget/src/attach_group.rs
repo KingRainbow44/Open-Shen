@@ -67,10 +67,7 @@ pub(crate) fn clear(
         return None;
     }
     let group = config.ability_group_second.clone()?;
-    Some(WidgetEffect::DetachAbility {
-        group,
-        scope: AbilityScope::NoneFilter,
-    })
+    Some(WidgetEffect::DetachAbility { group, scope: AbilityScope::NoneFilter })
 }
 
 /// The quick-use widget's config when it toggles a second group.
@@ -138,10 +135,7 @@ fn detach_avatar(world: &mut World, player: Entity, config: &WidgetConfig) -> Op
     };
     send_to(world, player, change_notify(change, true));
     let group = config.ability_group.clone()?;
-    Some(WidgetEffect::AttachAbility {
-        group,
-        scope: AbilityScope::NoneFilter,
-    })
+    Some(WidgetEffect::AttachAbility { group, scope: AbilityScope::NoneFilter })
 }
 
 /// Official `doUpdateExtraCDGroup` up to the shared group the request must name.
@@ -286,10 +280,7 @@ mod tests {
         let off = quick_use(&mut harness);
         let second = changes(&mut harness);
 
-        let attach = WidgetEffect::AttachAbility {
-            group: group.clone(),
-            scope,
-        };
+        let attach = WidgetEffect::AttachAbility { group: group.clone(), scope };
         assert_eq!(on, attach);
         assert_eq!(off, WidgetEffect::DetachAbility { group, scope });
         assert_eq!((first, second), (vec![true], vec![false]));
@@ -372,10 +363,7 @@ mod tests {
     }
 
     fn lose(harness: &mut Harness, material: ItemId) {
-        let line = ItemCount {
-            item: material,
-            count: 1,
-        };
+        let line = ItemCount { item: material, count: 1 };
         let cost = Cost(vec![line]);
         let reason = ActionReasonType::PLAYER_USE_ITEM;
         let token = item::check_cost(&harness.world, harness.player, &cost, reason).unwrap();

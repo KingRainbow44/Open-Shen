@@ -45,10 +45,7 @@ pub fn apply_gather_search(
     let material = plan.material;
     let data = world.resource::<GameData>().0.clone();
     let Some(config) = WidgetConfig::find(&data, material) else {
-        return GatherAnswer {
-            result: Err(Retcode::NOT_FOUND_CONFIG),
-            data: None,
-        };
+        return GatherAnswer { result: Err(Retcode::NOT_FOUND_CONFIG), data: None };
     };
     let held = world
         .get::<WidgetState>(player)
@@ -75,10 +72,7 @@ pub fn apply_gather_search(
     };
     cooldown::start_and_notify(world, player, plan.group, UseOutcome::Fail);
 
-    GatherAnswer {
-        result,
-        data: answer_data,
-    }
+    GatherAnswer { result, data: answer_data }
 }
 
 fn settle_find(
@@ -270,18 +264,12 @@ mod tests {
         let nearby_retcode = Retcode::WIDGET_ALREADY_WITHIN_NEARBY_RADIUS;
         assert_eq!(
             nearby,
-            GatherAnswer {
-                result: Err(nearby_retcode),
-                data: None
-            }
+            GatherAnswer { result: Err(nearby_retcode), data: None }
         );
         let no_avatar_retcode = Retcode::AVATAR_NOT_ON_SCENE;
         assert_eq!(
             no_avatar,
-            GatherAnswer {
-                result: Err(no_avatar_retcode),
-                data: None
-            }
+            GatherAnswer { result: Err(no_avatar_retcode), data: None }
         );
         assert_eq!(harness.count(DETECTOR), 2);
         assert_eq!(cooldown_sent(&mut harness), (1, false));

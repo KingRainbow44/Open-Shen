@@ -1484,10 +1484,7 @@ pub struct GcgTables {
 
 impl GcgTables {
     pub fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
-        let mut load = GcgLoad {
-            pack,
-            errors: Vec::new(),
-        };
+        let mut load = GcgLoad { pack, errors: Vec::new() };
         let mut tables = Self {
             characters: load.table(CHAR_EXCEL),
             cards: load.table(CARD_EXCEL),
@@ -1678,10 +1675,7 @@ fn with_named_matches(
     for id in named {
         let listed = rows.iter().any(|row| row.id == id);
         if id != 0 && !listed {
-            rows.push(GcgMatchRow {
-                id,
-                ..GcgMatchRow::default()
-            });
+            rows.push(GcgMatchRow { id, ..GcgMatchRow::default() });
         }
     }
 
@@ -1867,11 +1861,7 @@ mod tests {
 
     #[test]
     fn a_festival_or_arena_match_id_the_match_table_lacks_reads_as_an_id_only_row() {
-        let match_row = |id, ai_game_id| GcgMatchRow {
-            id,
-            ai_game_id,
-            ..GcgMatchRow::default()
-        };
+        let match_row = |id, ai_game_id| GcgMatchRow { id, ai_game_id, ..GcgMatchRow::default() };
         let matches = vec![match_row(1, 0), match_row(101, 7)];
         let matches = Table::from_rows("matches", matches).unwrap();
 
@@ -2045,10 +2035,7 @@ mod tests {
         let character: GcgCharRow = serde_json::from_str(character).unwrap();
         let card: GcgCardRow = serde_json::from_str(card).unwrap();
 
-        let token = |token: &str, value| GcgRowToken {
-            token: token.to_owned(),
-            value,
-        };
+        let token = |token: &str, value| GcgRowToken { token: token.to_owned(), value };
         assert_eq!(
             character.tokens,
             [
@@ -2108,14 +2095,8 @@ mod tests {
         assert_eq!(
             burst.cost_list,
             [
-                GcgCost {
-                    cost_type: GcgCostType::DiceCryo,
-                    count: 3
-                },
-                GcgCost {
-                    cost_type: GcgCostType::Energy,
-                    count: 3
-                }
+                GcgCost { cost_type: GcgCostType::DiceCryo, count: 3 },
+                GcgCost { cost_type: GcgCostType::Energy, count: 3 }
             ]
         );
         assert_eq!(burst.skill_tag_list, [GcgSkillTag::Burst]);
@@ -2370,10 +2351,7 @@ mod tests {
         assert_eq!(reward.cond_list[0].param_list, [3, 0]);
         assert_eq!(
             reward.challenge_reward_list,
-            [GcgChallengeReward {
-                challenge_id: 1,
-                reward_id: RewardId(4210001)
-            }]
+            [GcgChallengeReward { challenge_id: 1, reward_id: RewardId(4210001) }]
         );
         assert_eq!(character.normal_level_list[1].level_id, 110302);
         assert_eq!(character.normal_level_list[1].gcg_level, 3);
@@ -2446,10 +2424,7 @@ mod tests {
 
     #[test]
     fn the_week_refresh_row_is_the_highest_at_or_below_the_level() {
-        let row = |gcg_level| GcgWeekRefreshRow {
-            gcg_level,
-            ..GcgWeekRefreshRow::default()
-        };
+        let row = |gcg_level| GcgWeekRefreshRow { gcg_level, ..GcgWeekRefreshRow::default() };
         let tables = GcgTables {
             week_refreshes: Table::from_rows("week", vec![row(4), row(1)]).unwrap(),
             ..GcgTables::default()

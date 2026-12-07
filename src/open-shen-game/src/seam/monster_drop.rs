@@ -74,10 +74,7 @@ fn on_monster_died(world: &mut World, died: &MonsterDied) {
 
 fn on_monster_hp_dropped(world: &mut World, dropped: &MonsterHpDropped) {
     for owner in &dropped.owners {
-        let origin = DropOrigin {
-            owner: *owner,
-            ..dropped.origin
-        };
+        let origin = DropOrigin { owner: *owner, ..dropped.origin };
         let level = player_level(world, *owner);
         drop_for(world, &origin, dropped.drop, 1, level);
     }
@@ -85,10 +82,7 @@ fn on_monster_hp_dropped(world: &mut World, dropped: &MonsterHpDropped) {
 
 fn on_subfield_dropped(world: &mut World, dropped: &SubfieldDropped) {
     for owner in &dropped.owners {
-        let origin = DropOrigin {
-            owner: *owner,
-            ..dropped.origin
-        };
+        let origin = DropOrigin { owner: *owner, ..dropped.origin };
         let level = player_level(world, *owner);
         drop_for(world, &origin, dropped.drop, 1, level);
     }
@@ -293,10 +287,7 @@ mod tests {
     }
 
     fn material_key(item: ItemId) -> ItemLimitKey {
-        ItemLimitKey {
-            item_type: ItemType::Material,
-            index: item.0,
-        }
+        ItemLimitKey { item_type: ItemType::Material, index: item.0 }
     }
 
     /// A world with both players, and a kill whose kill drop bans the guest.
@@ -358,10 +349,7 @@ mod tests {
     #[test]
     fn a_full_material_bag_still_takes_a_kills_bag_lines() {
         let (mut world, owner, _, died) = killed();
-        let full = Limit {
-            soft: 0,
-            hard: 2000,
-        };
+        let full = Limit { soft: 0, hard: 2000 };
         world.resource_mut::<BagLimits>().material_kinds = full;
 
         on_monster_died(&mut world, &died);
@@ -373,10 +361,7 @@ mod tests {
     #[test]
     fn a_kill_drop_clips_a_bag_line_at_its_stack_limit() {
         let (mut world, owner, _, died) = killed();
-        let full_stack = ItemCount {
-            item: SCRIPT_ITEM,
-            count: STACK_LIMIT,
-        };
+        let full_stack = ItemCount { item: SCRIPT_ITEM, count: STACK_LIMIT };
         grant(
             &mut world,
             owner,
@@ -398,10 +383,7 @@ mod tests {
             config_id: ConfigId(545_009),
             ..died.clone()
         };
-        let other = MonsterDied {
-            config_id: ConfigId(545_002),
-            ..banned.clone()
-        };
+        let other = MonsterDied { config_id: ConfigId(545_002), ..banned.clone() };
 
         on_monster_died(&mut world, &banned);
         assert_eq!(count(&world, owner, SCRIPT_ITEM), 0);

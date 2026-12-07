@@ -145,11 +145,7 @@ fn on_entity_ai_sync(world: &mut World, ctx: &HandlerCtx, msg: EntityAiSyncNotif
         .iter()
         .map(|raw| EntityId::from_raw(*raw))
         .collect();
-    let alerts = AiSyncAlerts {
-        player: ctx.player,
-        scene,
-        monsters,
-    };
+    let alerts = AiSyncAlerts { player: ctx.player, scene, monsters };
     emit(world, alerts);
 
     let mut others = players_in_scene(world, scene);
@@ -502,12 +498,7 @@ mod tests {
     }
 
     fn finite(x: f32) -> Option<Vector> {
-        Some(Vector {
-            x,
-            y: 0.0,
-            z: 0.0,
-            ..Vector::default()
-        })
+        Some(Vector { x, y: 0.0, z: 0.0, ..Vector::default() })
     }
 
     #[test]
@@ -680,14 +671,8 @@ mod tests {
     #[test]
     fn a_sit_down_and_a_stand_up_go_to_the_whole_scene_sender_included() {
         let (mut scene, ctx) = setup();
-        let sit = EvtAvatarSitDownNotify {
-            chair_id: 3,
-            ..EvtAvatarSitDownNotify::default()
-        };
-        let stand = EvtAvatarStandUpNotify {
-            chair_id: 3,
-            ..EvtAvatarStandUpNotify::default()
-        };
+        let sit = EvtAvatarSitDownNotify { chair_id: 3, ..EvtAvatarSitDownNotify::default() };
+        let stand = EvtAvatarStandUpNotify { chair_id: 3, ..EvtAvatarStandUpNotify::default() };
 
         on_to_whole_scene(&mut scene.world, &ctx, sit.clone());
         on_to_whole_scene(&mut scene.world, &ctx, stand.clone());
@@ -705,10 +690,7 @@ mod tests {
         let burn = MassiveEntityElementOpBatchNotify {
             attack_element_durability: 50.0,
             check_shape: Some(CheckShape::ShapeBox(ShapeBox {
-                center: Some(Vector {
-                    x: 1.0,
-                    ..Vector::default()
-                }),
+                center: Some(Vector { x: 1.0, ..Vector::default() }),
                 ..ShapeBox::default()
             })),
             ..MassiveEntityElementOpBatchNotify::default()
@@ -745,10 +727,7 @@ mod tests {
         on_massive_element_op(&mut scene.world, &ctx, fire.clone());
 
         let sent = scene.sent::<MassiveEntityElementOpBatchNotify>();
-        let first = MassiveEntityElementOpBatchNotify {
-            op_idx: 0,
-            ..fire.clone()
-        };
+        let first = MassiveEntityElementOpBatchNotify { op_idx: 0, ..fire.clone() };
         let second = MassiveEntityElementOpBatchNotify { op_idx: 1, ..fire };
         let everyone = Recipient::Players(vec![OWNER, GUEST]);
         assert_eq!(sent, vec![(everyone.clone(), first), (everyone, second)]);
@@ -786,11 +765,7 @@ mod tests {
             .unwrap();
         let elsewhere = scene.world.spawn_empty().id();
         scene.world.get_mut::<ScenePresence>(guest).unwrap().scene = elsewhere;
-        let guest_ctx = HandlerCtx {
-            uid: GUEST,
-            player: guest,
-            ..ctx
-        };
+        let guest_ctx = HandlerCtx { uid: GUEST, player: guest, ..ctx };
         let burn = MassiveEntityElementOpBatchNotify {
             attack_element_durability: 50.0,
             ..MassiveEntityElementOpBatchNotify::default()
@@ -800,10 +775,7 @@ mod tests {
         on_massive_element_op(&mut scene.world, &ctx, burn.clone());
         on_massive_element_op(&mut scene.world, &guest_ctx, burn.clone());
 
-        let stamped = |op_idx| MassiveEntityElementOpBatchNotify {
-            op_idx,
-            ..burn.clone()
-        };
+        let stamped = |op_idx| MassiveEntityElementOpBatchNotify { op_idx, ..burn.clone() };
         let (owner, guest) = (
             Recipient::Players(vec![OWNER]),
             Recipient::Players(vec![GUEST]),

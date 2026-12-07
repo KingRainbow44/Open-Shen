@@ -304,10 +304,7 @@ fn diary_not_running() -> ScriptError {
 }
 
 fn refused(message: &str) -> ScriptError {
-    ScriptError::BadArgument {
-        name: "context",
-        message: message.into(),
-    }
+    ScriptError::BadArgument { name: "context", message: message.into() }
 }
 
 #[cfg(test)]

@@ -138,11 +138,7 @@ mod tests {
             harness.enter(OWNER, scene, AT);
             harness.enter(GUEST, scene, AT);
 
-            let mut stage = Self {
-                harness,
-                scene,
-                skiff: Entity::PLACEHOLDER,
-            };
+            let mut stage = Self { harness, scene, skiff: Entity::PLACEHOLDER };
             stage.skiff = stage.vehicle(SKIFF, OWNER);
             stage.vehicle_mut(stage.skiff).cur_phlogiston = Some(held);
             stage.harness.settle();
@@ -160,10 +156,7 @@ mod tests {
                 rot: Vec3::ZERO,
             };
             let vehicle = create_player_vehicle(&mut self.harness.world, spawn).unwrap();
-            let rider = Rider {
-                uid: driver,
-                entered_s: 0,
-            };
+            let rider = Rider { uid: driver, entered_s: 0 };
             self.vehicle_mut(vehicle).seats.insert(DRIVER_SEAT, rider);
 
             vehicle
@@ -211,9 +204,7 @@ mod tests {
                 sender: Some(sender),
             };
             let kind = MixinKind::HumanDragonCollabPickPhlogistonBall;
-            let params = PickPhlogistonBallParams {
-                ball_gadget: PHLOGISTON_BALL_DROP,
-            };
+            let params = PickPhlogistonBallParams { ball_gadget: PHLOGISTON_BALL_DROP };
             let mixin = ConfigMixin {
                 kind,
                 type_name: ConfigTypeName(kind.type_name().into()),

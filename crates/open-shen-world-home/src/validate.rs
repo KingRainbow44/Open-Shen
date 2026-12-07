@@ -653,12 +653,7 @@ mod tests {
                 home_avatar_open: true,
                 entered_scenes: every_block(&module),
             };
-            Self {
-                tables,
-                scenes: scene_tables(),
-                module,
-                facts,
-            }
+            Self { tables, scenes: scene_tables(), module, facts }
         }
 
         fn scene(&self, scene: SceneId) -> SceneArrangement {
@@ -701,10 +696,7 @@ mod tests {
     }
 
     fn npc(avatar_id: AvatarId) -> PlacedNpc {
-        PlacedNpc {
-            avatar_id,
-            ..PlacedNpc::default()
-        }
+        PlacedNpc { avatar_id, ..PlacedNpc::default() }
     }
 
     #[test]
@@ -1002,10 +994,7 @@ mod tests {
     fn place_group(case: &mut Case, scene: SceneId, units: Vec<Furniture>) -> SceneArrangement {
         case.facts.owned_furniture.insert(GROUP_PIECE, 1);
         let root = Furniture {
-            pose: Pose {
-                pos: GROUP_SPOT,
-                rot: Vec3::default(),
-            },
+            pose: Pose { pos: GROUP_SPOT, rot: Vec3::default() },
             ..piece(GROUP_PIECE, 50)
         };
 
@@ -1080,10 +1069,7 @@ mod tests {
     #[test]
     fn units_other_than_the_configs_are_refused() {
         let mut case = Case::new();
-        let stranger = Furniture {
-            furniture_id: TABLE,
-            ..unit_at(0.0, 0.0, 0.0)
-        };
+        let stranger = Furniture { furniture_id: TABLE, ..unit_at(0.0, 0.0, 0.0) };
 
         let missing = place_group(&mut case, EXTERIOR, Vec::new());
         let doubled = place_group(&mut case, EXTERIOR, vec![unit_at(0.0, 0.0, 0.0); 2]);
@@ -1513,10 +1499,8 @@ mod tests {
         let case = Case::new();
         let mut proposed = case.scene(EXTERIOR);
         deploy_beside_the_house(&mut proposed, vec![piece(TABLE, 50)]);
-        proposed.blocks.get_mut(&1).unwrap().animals = vec![PlacedAnimal {
-            furniture_id: TABLE,
-            ..PlacedAnimal::default()
-        }];
+        proposed.blocks.get_mut(&1).unwrap().animals =
+            vec![PlacedAnimal { furniture_id: TABLE, ..PlacedAnimal::default() }];
 
         assert_eq!(
             case.code(&proposed),
@@ -1527,10 +1511,7 @@ mod tests {
     #[test]
     fn animals_must_number_their_deployed_pieces() {
         let case = Case::new();
-        let cat = PlacedAnimal {
-            furniture_id: CAT,
-            ..PlacedAnimal::default()
-        };
+        let cat = PlacedAnimal { furniture_id: CAT, ..PlacedAnimal::default() };
         let mut placed = case.scene(EXTERIOR);
         deploy_beside_the_house(&mut placed, vec![piece(CAT, 50)]);
         placed.blocks.get_mut(&1).unwrap().animals = vec![cat];

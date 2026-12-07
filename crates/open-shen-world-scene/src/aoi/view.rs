@@ -191,10 +191,7 @@ mod tests {
     fn owner_only_entities_are_visible_only_to_their_owner() {
         let mut sight = sight();
         let gadget = entities(1)[0];
-        let only = Visibility::OwnerOnly {
-            uid: Uid(2),
-            level: VisionLevel::Normal,
-        };
+        let only = Visibility::OwnerOnly { uid: Uid(2), level: VisionLevel::Normal };
         sight.place(gadget, id(1), only, at(0.0, 0.0));
         let quests = ActiveParentQuests::default();
         assert!(can_see(
@@ -314,10 +311,7 @@ mod tests {
     fn a_quest_visibility_entity_is_seen_only_with_its_quest() {
         let mut sight = sight();
         let npc = entities(1)[0];
-        let quest = Visibility::Quest {
-            quest: QuestId(3001),
-            level: VisionLevel::Normal,
-        };
+        let quest = Visibility::Quest { quest: QuestId(3001), level: VisionLevel::Normal };
         sight.place(npc, id(1), quest, at(0.0, 0.0));
         let none = ActiveParentQuests::default();
         assert!(!can_see(

@@ -212,10 +212,7 @@ pub(crate) async fn until(mut condition: impl FnMut() -> bool) {
 }
 
 pub(crate) fn big(owner: u32) -> WorldKey {
-    WorldKey {
-        kind: WorldKind::Big,
-        owner: Uid(owner),
-    }
+    WorldKey { kind: WorldKind::Big, owner: Uid(owner) }
 }
 
 /// Opens `session` on `gate`, puts player `uid` in its own world and routes the session there.
@@ -233,10 +230,7 @@ pub(crate) async fn in_world(env: &RuntimeEnv, gate: &Gate, session: u32, uid: u
         })
         .await
         .unwrap();
-    let route = Route::InWorld {
-        uid: Uid(uid),
-        world: world.clone(),
-    };
+    let route = Route::InWorld { uid: Uid(uid), world: world.clone() };
     assert!(env.sessions.set_route(&session, route));
     world
 }
@@ -886,10 +880,7 @@ impl Multi {
 
     pub(crate) async fn announce_global_mail(&self, id: u32) {
         let route = self.broker.topic(&catalogue::game::MAIL_GLOBAL);
-        let notify = GlobalMailNotify {
-            id,
-            ..GlobalMailNotify::default()
-        };
+        let notify = GlobalMailNotify { id, ..GlobalMailNotify::default() };
         self.broker
             .publish(&route, &notify, &Context::default())
             .await
@@ -1004,10 +995,7 @@ async fn answer_brief_peeks(mut peeks: Service<PeekBriefsReq, PeekBriefsRsp>, ro
         let briefs = uids
             .filter_map(|uid| lock(&rows).get(uid).cloned())
             .collect();
-        let reply = PeekBriefsRsp {
-            briefs,
-            ..PeekBriefsRsp::default()
-        };
+        let reply = PeekBriefsRsp { briefs, ..PeekBriefsRsp::default() };
         let _ = request.reply(&reply).await;
     }
 }
@@ -1053,10 +1041,7 @@ impl Sdk {
 
     /// Answers the next `account.get` with `retcode` and no account.
     pub(crate) async fn refuse(&mut self, retcode: Retcode) -> u32 {
-        let reply = GetAccountRsp {
-            retcode: retcode.0,
-            ..GetAccountRsp::default()
-        };
+        let reply = GetAccountRsp { retcode: retcode.0, ..GetAccountRsp::default() };
         self.reply(reply).await
     }
 
@@ -1242,14 +1227,7 @@ impl Harness {
             env.clone(),
             env.shutdown.clone(),
         ));
-        Self {
-            env,
-            node,
-            dbgate,
-            gate,
-            _link: link,
-            bus,
-        }
+        Self { env, node, dbgate, gate, _link: link, bus }
     }
 
     /// Another game `id` on this bus, sharing node and dbgate, reached through gate `gate`.
@@ -1272,11 +1250,7 @@ impl Harness {
         let shutdown = env.shutdown.clone();
         env.login
             .spawn(run_tunnel_reader(game_end, env.clone(), shutdown));
-        Peer {
-            env,
-            gate,
-            _link: link,
-        }
+        Peer { env, gate, _link: link }
     }
 
     pub(crate) async fn sdk(&self) -> Sdk {
@@ -1323,10 +1297,7 @@ impl Harness {
     pub(crate) fn start_account_login(&self, session: u32, uid: u32, account: u32) {
         self.gate
             .open_account_login(session, uid, account, u64::from(session));
-        let req = PlayerLoginReq {
-            client_token: session,
-            ..PlayerLoginReq::default()
-        };
+        let req = PlayerLoginReq { client_token: session, ..PlayerLoginReq::default() };
         self.gate.send_packet(session, req.into(), 1);
     }
 
@@ -1487,13 +1458,7 @@ impl Gate {
     pub(crate) async fn next_sent(&mut self) -> Sent {
         loop {
             match self.next().await {
-                TunnelEvent::Frame {
-                    session,
-                    kind,
-                    client_seq,
-                    body,
-                    ..
-                } => {
+                TunnelEvent::Frame { session, kind, client_seq, body, .. } => {
                     let packet = Packet::decode_base(kind, &body).unwrap();
                     return Sent::Packet(session.get(), packet, client_seq.0);
                 }

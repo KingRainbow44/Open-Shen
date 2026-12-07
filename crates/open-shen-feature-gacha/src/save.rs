@@ -38,11 +38,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 
 fn counts<K: Copy>(map: &BTreeMap<K, u32>, code: impl Fn(K) -> u32) -> Vec<CountBin> {
     map.iter()
-        .map(|(&key, &value)| CountBin {
-            key: code(key),
-            value,
-            ..CountBin::default()
-        })
+        .map(|(&key, &value)| CountBin { key: code(key), value, ..CountBin::default() })
         .collect()
 }
 
@@ -56,10 +52,7 @@ fn from_counts<K: Ord>(bins: Vec<CountBin>, key: impl Fn(u32) -> Option<K>) -> B
 fn to_bin(state: &GachaState) -> GachaCompBin {
     let records = state.records.iter().map(|(key, record)| {
         let pity = &record.pity;
-        let wish = pity.wish.unwrap_or(Wish {
-            item: ItemId(0),
-            progress: 0,
-        });
+        let wish = pity.wish.unwrap_or(Wish { item: ItemId(0), progress: 0 });
         GachaRecordBin {
             pity_key: key.0.code(),
             schedule_id: record.schedule_id,
@@ -161,10 +154,7 @@ mod tests {
         GachaState {
             random: 7,
             records: BTreeMap::from([(PityKey(GachaType::ActivityAvatar), record)]),
-            daily: DailyCount {
-                day_start: UnixMillis(1000),
-                times: 3,
-            },
+            daily: DailyCount { day_start: UnixMillis(1000), times: 3 },
         }
     }
 
@@ -175,10 +165,7 @@ mod tests {
             up_lost: BTreeMap::from([(Rarity::S5, 1), (Rarity::S4, 0)]),
             guarantees: BTreeMap::from([(0, 9), (4, 1)]),
             triggered: BTreeSet::from([4]),
-            wish: Some(Wish {
-                item: ItemId(11501),
-                progress: 1,
-            }),
+            wish: Some(Wish { item: ItemId(11501), progress: 1 }),
             total: 140,
             radiance_streak: 2,
         };

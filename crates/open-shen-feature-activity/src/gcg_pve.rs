@@ -167,19 +167,11 @@ mod tests {
             schedule_id,
             ..GcgPveChallengeRow::default()
         };
-        let stage = |id, schedule_id| GcgPveStageRow {
-            id,
-            schedule_id,
-            game_id: 1,
-            rounds: 0,
-        };
+        let stage = |id, schedule_id| GcgPveStageRow { id, schedule_id, game_id: 1, rounds: 0 };
         let stages = |rows| Table::from_rows("stages", rows).unwrap();
         let rewards = |first, last| {
-            let reward = |id, challenge_id, watcher_id| GcgPveRewardRow {
-                id,
-                challenge_id,
-                watcher_id,
-            };
+            let reward =
+                |id, challenge_id, watcher_id| GcgPveRewardRow { id, challenge_id, watcher_id };
             let rows = vec![reward(1, 1001, first), reward(2, 1101, last)];
             Table::from_rows("rewards", rows).unwrap()
         };
@@ -265,10 +257,7 @@ mod tests {
     #[test]
     fn the_detail_lists_the_bests_the_seam_reads_for_the_record_s_schedule() {
         let mut harness = Harness::open(GCG_PVE);
-        let reads = GcgPveReads {
-            level_data: by_schedule,
-            ..GcgPveReads::default()
-        };
+        let reads = GcgPveReads { level_data: by_schedule, ..GcgPveReads::default() };
         harness.world.insert_resource(reads);
 
         let level_data_list = by_schedule(&harness.world, harness.player, ActivityScheduleId(1));

@@ -361,11 +361,7 @@ fn publish_create(world: &mut World, ctx: &HandlerCtx, publish: BlueprintRequest
 }
 
 fn ask(world: &mut World, ctx: &HandlerCtx, request: BlueprintRequest) {
-    let call = BlueprintCall {
-        uid: ctx.uid,
-        ctx: *ctx,
-        request,
-    };
+    let call = BlueprintCall { uid: ctx.uid, ctx: *ctx, request };
     open_shen_ecs::prelude::request(world, call);
 }
 
@@ -412,11 +408,7 @@ pub fn on_create(
         Ok((placement, approval)) => {
             hold(world, ctx.player, slot);
             let arrangement = layout.encode_to_vec();
-            let publish = BlueprintRequest::Publish {
-                slot,
-                placement,
-                arrangement,
-            };
+            let publish = BlueprintRequest::Publish { slot, placement, arrangement };
             match approval {
                 Approval::Direct => publish_create(world, ctx, publish),
                 Approval::AskOwner(owner) => {
@@ -464,11 +456,7 @@ fn check_create(
         (true, _) => return Err(Retcode::FAIL),
     };
 
-    let placement = Placement {
-        module,
-        scene: SceneId(layout.scene_id),
-        block,
-    };
+    let placement = Placement { module, scene: SceneId(layout.scene_id), block };
 
     Ok((placement, approval))
 }
@@ -480,13 +468,10 @@ fn create_approval(world: &World, ctx: &HandlerCtx) -> Result<Approval, Retcode>
         return Ok(Approval::Direct);
     }
     match home_friend_copy(world) {
-        FriendCopyOption {
-            allow_copy: false, ..
-        } => Err(Retcode::HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY),
-        FriendCopyOption {
-            owner_confirms: true,
-            ..
-        } => Ok(Approval::AskOwner(owner)),
+        FriendCopyOption { allow_copy: false, .. } => {
+            Err(Retcode::HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY)
+        }
+        FriendCopyOption { owner_confirms: true, .. } => Ok(Approval::AskOwner(owner)),
         FriendCopyOption { .. } => Ok(Approval::Direct),
     }
 }
@@ -552,11 +537,7 @@ pub(crate) fn on_set_option(
     match checked {
         Ok(share_code) => {
             start_cooldown(world, ctx.player, Cooldown::SetOption);
-            let set = BlueprintRequest::SetCopy {
-                slot,
-                share_code,
-                copy,
-            };
+            let set = BlueprintRequest::SetCopy { slot, share_code, copy };
             ask(world, ctx, set);
         }
         Err(retcode) => respond(world, ctx, option_answer(slot, req.is_allow_copy, retcode)),
@@ -797,42 +778,29 @@ pub fn on_blueprint_reply(
     reply: Result<BlueprintReply, Retcode>,
 ) {
     match request {
-        BlueprintRequest::Publish {
-            slot, placement, ..
-        } => {
+        BlueprintRequest::Publish { slot, placement, .. } => {
             release(world, player, slot);
             let rsp = published(world, player, slot, placement, reply);
             respond(world, &ctx, rsp);
             agreed_in_another_realm(world, &ctx);
         }
-        BlueprintRequest::Lookup {
-            share_code,
-            purpose: LookupPurpose::Search,
-        } => {
+        BlueprintRequest::Lookup { share_code, purpose: LookupPurpose::Search } => {
             let result = found(reply)
                 .map_err(search_refusal)
                 .and_then(|found| searched(world, player, share_code, found));
             respond(world, &ctx, search_answer(result));
         }
-        BlueprintRequest::Lookup {
-            share_code,
-            purpose: LookupPurpose::Preview,
-        } => respond(world, &ctx, previewed(share_code, found(reply))),
-        BlueprintRequest::Lookup {
-            share_code,
-            purpose: LookupPurpose::Save { slot },
-        } => {
+        BlueprintRequest::Lookup { share_code, purpose: LookupPurpose::Preview } => {
+            respond(world, &ctx, previewed(share_code, found(reply)))
+        }
+        BlueprintRequest::Lookup { share_code, purpose: LookupPurpose::Save { slot } } => {
             release(world, player, slot);
             let result = found(reply)
                 .map_err(search_refusal)
                 .and_then(|found| saved(world, player, slot, share_code, found));
             respond(world, &ctx, save_answer(result));
         }
-        BlueprintRequest::SetCopy {
-            slot,
-            share_code,
-            copy,
-        } => {
+        BlueprintRequest::SetCopy { slot, share_code, copy } => {
             let result =
                 done(reply).and_then(|()| copy_set(world, player, slot, &share_code, copy));
             let allowed = result.is_ok() && copy.allowed();
@@ -944,10 +912,7 @@ fn searched(
         block_id: found.placement.block,
         ..HomeBlueprintSearchInfo::default()
     };
-    let searched = LastSearch {
-        share_code,
-        placement: found.placement,
-    };
+    let searched = LastSearch { share_code, placement: found.placement };
     world.entity_mut(player).insert(searched);
 
     Ok(info)
@@ -1089,13 +1054,7 @@ fn ask_owner(world: &mut World, ctx: &HandlerCtx, asked: Asked, publish: Bluepri
     let timer = schedule(world, spec).expect("a one-off wall timer always schedules");
 
     let owner = asked.owner;
-    let waiting = WaitingApply {
-        owner,
-        ctx: *ctx,
-        slot: asked.slot,
-        publish,
-        timer,
-    };
+    let waiting = WaitingApply { owner, ctx: *ctx, slot: asked.slot, publish, timer };
     world.entity_mut(ctx.player).insert(waiting);
 
     let card = world
@@ -1108,11 +1067,7 @@ fn ask_owner(world: &mut World, ctx: &HandlerCtx, asked: Asked, publish: Bluepri
     if is_here(world, owner) {
         send(world, Recipient::Player(owner), ask);
     } else {
-        let call = AwayOwnerCall {
-            owner,
-            requester: ctx.uid,
-            ask,
-        };
+        let call = AwayOwnerCall { owner, requester: ctx.uid, ask };
         request(world, call);
     }
 }
@@ -1280,14 +1235,8 @@ mod tests {
     const FRIEND_NICKNAME: &str = "Friend";
     /// `OTHER_FREE_MODULE`'s exterior, the realm `FRIEND` stands in.
     const FRIEND_EXTERIOR: SceneId = SceneId(2002);
-    const ALLOW: FriendCopyOption = FriendCopyOption {
-        allow_copy: true,
-        owner_confirms: false,
-    };
-    const CONFIRM: FriendCopyOption = FriendCopyOption {
-        allow_copy: true,
-        owner_confirms: true,
-    };
+    const ALLOW: FriendCopyOption = FriendCopyOption { allow_copy: true, owner_confirms: false };
+    const CONFIRM: FriendCopyOption = FriendCopyOption { allow_copy: true, owner_confirms: true };
 
     fn ctx(harness: &Harness) -> HandlerCtx {
         HandlerCtx {
@@ -1313,10 +1262,7 @@ mod tests {
     }
 
     fn set_realm(harness: &mut Harness, module: u32) {
-        let home = CreateHome {
-            module: Some(HomeModuleId(module)),
-            room: ROOM,
-        };
+        let home = CreateHome { module: Some(HomeModuleId(module)), room: ROOM };
         harness.world.insert_resource(Realm(home));
     }
 
@@ -1351,10 +1297,8 @@ mod tests {
     }
 
     fn block(block_id: u32, deployed: &[u32]) -> HomeBlockArrangementInfo {
-        let piece = |&furniture_id| HomeFurnitureData {
-            furniture_id,
-            ..HomeFurnitureData::default()
-        };
+        let piece =
+            |&furniture_id| HomeFurnitureData { furniture_id, ..HomeFurnitureData::default() };
         HomeBlockArrangementInfo {
             block_id,
             deploy_furniture_list: deployed.iter().map(piece).collect(),
@@ -1421,10 +1365,7 @@ mod tests {
     }
 
     fn lookup(code: &str, purpose: LookupPurpose) -> BlueprintRequest {
-        BlueprintRequest::Lookup {
-            share_code: code.to_owned(),
-            purpose,
-        }
+        BlueprintRequest::Lookup { share_code: code.to_owned(), purpose }
     }
 
     /// Editing, standing in the exterior of the current realm with blocks 1 and 2 unlocked.
@@ -1487,10 +1428,7 @@ mod tests {
             HomeGetBlueprintSlotInfoReq::default(),
         );
         let created = create(&mut harness, 1, layout(EXTERIOR, vec![block(1, &[])]));
-        let delete = HomeDeleteBlueprintReq {
-            slot_id: 2,
-            ..HomeDeleteBlueprintReq::default()
-        };
+        let delete = HomeDeleteBlueprintReq { slot_id: 2, ..HomeDeleteBlueprintReq::default() };
         on_delete(&mut harness.world, &ctx, delete);
         let deleted = harness.sent_of::<HomeDeleteBlueprintRsp>().pop().unwrap();
 
@@ -1565,10 +1503,7 @@ mod tests {
         harness.advance_secs(u64::from(BLUEPRINT_CD_SECS));
         assert_eq!(create(&mut harness, 2, room.clone()), 0);
 
-        let room_placement = Placement {
-            scene: ROOM,
-            ..placement(0)
-        };
+        let room_placement = Placement { scene: ROOM, ..placement(0) };
         let expected = vec![
             BlueprintRequest::Publish {
                 slot: BlueprintSlotId(1),
@@ -1592,9 +1527,7 @@ mod tests {
             placement: placement(2),
             arrangement: vec![1],
         };
-        let published = BlueprintReply::Published {
-            share_code: CODE.to_owned(),
-        };
+        let published = BlueprintReply::Published { share_code: CODE.to_owned() };
 
         reply(&mut harness, publish, Ok(published));
 
@@ -1619,9 +1552,7 @@ mod tests {
             placement: placement(2),
             arrangement: vec![1],
         };
-        let published = BlueprintReply::Published {
-            share_code: OTHER_CODE.to_owned(),
-        };
+        let published = BlueprintReply::Published { share_code: OTHER_CODE.to_owned() };
 
         reply(&mut harness, publish, Ok(published));
 
@@ -1663,10 +1594,8 @@ mod tests {
             is_allow_copy: false,
             ..HomeSetBlueprintSlotOptionReq::default()
         };
-        let delete = |slot_id| HomeDeleteBlueprintReq {
-            slot_id,
-            ..HomeDeleteBlueprintReq::default()
-        };
+        let delete =
+            |slot_id| HomeDeleteBlueprintReq { slot_id, ..HomeDeleteBlueprintReq::default() };
 
         on_set_option(&mut harness.world, &ctx, option(1));
         on_set_option(&mut harness.world, &ctx, option(4));
@@ -1724,10 +1653,7 @@ mod tests {
         let mut harness = at_home();
         fill(&mut harness, 1, CODE);
         let ctx = ctx(&harness);
-        let req = HomeDeleteBlueprintReq {
-            slot_id: 1,
-            ..HomeDeleteBlueprintReq::default()
-        };
+        let req = HomeDeleteBlueprintReq { slot_id: 1, ..HomeDeleteBlueprintReq::default() };
 
         on_delete(&mut harness.world, &ctx, req);
         let delete = BlueprintRequest::Delete {
@@ -1801,10 +1727,7 @@ mod tests {
     fn a_preview_in_its_cooldown_is_refused_after_the_edit_mode_check() {
         let mut harness = at_home();
         fill(&mut harness, 1, CODE);
-        let not_editing = PreviewHome {
-            editing: false,
-            ..editing()
-        };
+        let not_editing = PreviewHome { editing: false, ..editing() };
 
         let first = preview_code(&mut harness, CODE, &editing());
         let outside_edit_mode = preview_code(&mut harness, CODE, &not_editing);
@@ -1936,10 +1859,7 @@ mod tests {
         let mut away = realm(Harness::in_home_of(FRIEND));
         let mut harness = at_home();
         fill(&mut harness, 1, CODE);
-        let idle = PreviewHome {
-            editing: false,
-            ..editing()
-        };
+        let idle = PreviewHome { editing: false, ..editing() };
 
         let visiting = preview_code(&mut away, CODE, &editing());
         let not_editing = preview_code(&mut harness, CODE, &idle);
@@ -1962,10 +1882,7 @@ mod tests {
     fn previewing_needs_the_layouts_scene_realm_and_block() {
         let mut harness = at_home();
         fill(&mut harness, 1, CODE);
-        let in_room = PreviewHome {
-            scene: ROOM,
-            ..editing()
-        };
+        let in_room = PreviewHome { scene: ROOM, ..editing() };
         let other_realm = PreviewHome {
             module: Some(HomeModuleId(OTHER_FREE_MODULE)),
             ..editing()
@@ -2056,9 +1973,7 @@ mod tests {
         assert_eq!(asked, None);
         assert!(calls(&mut away).is_empty());
         assert!(calls(&mut full).is_empty());
-        let first_empty = LookupPurpose::Save {
-            slot: BlueprintSlotId(1),
-        };
+        let first_empty = LookupPurpose::Save { slot: BlueprintSlotId(1) };
         assert_eq!(calls(&mut harness), vec![lookup(OTHER_CODE, first_empty)]);
     }
 
@@ -2114,9 +2029,7 @@ mod tests {
     }
 
     fn saving_into(slot: u32) -> LookupPurpose {
-        LookupPurpose::Save {
-            slot: BlueprintSlotId(slot),
-        }
+        LookupPurpose::Save { slot: BlueprintSlotId(slot) }
     }
 
     #[test]
@@ -2168,9 +2081,9 @@ mod tests {
         let pending = calls(&mut harness);
         for call in pending.clone() {
             let answer = match call {
-                BlueprintRequest::Publish { .. } => BlueprintReply::Published {
-                    share_code: "0000000044".to_owned(),
-                },
+                BlueprintRequest::Publish { .. } => {
+                    BlueprintReply::Published { share_code: "0000000044".to_owned() }
+                }
                 _ => BlueprintReply::Found(found(FRIEND, CopyOption::Allowed)),
             };
             reply(&mut harness, call, Ok(answer));
@@ -2216,10 +2129,7 @@ mod tests {
         slot.origin = SlotOrigin::SavedFromOther;
         harness.world.entity_mut(harness.player).insert(saved);
         let ctx = ctx(&harness);
-        let req = HomeDeleteBlueprintReq {
-            slot_id: 2,
-            ..HomeDeleteBlueprintReq::default()
-        };
+        let req = HomeDeleteBlueprintReq { slot_id: 2, ..HomeDeleteBlueprintReq::default() };
 
         on_delete(&mut harness.world, &ctx, req);
 
@@ -2267,10 +2177,7 @@ mod tests {
 
         assert_eq!(rsp.retcode, 0);
         assert!(rsp.is_allow_friend_copy && rsp.is_need_owner_confirm);
-        let option = FriendCopyOption {
-            allow_copy: true,
-            owner_confirms: true,
-        };
+        let option = FriendCopyOption { allow_copy: true, owner_confirms: true };
         assert_eq!(
             blueprints(&harness.world, harness.player).friend_copy,
             option
@@ -2431,10 +2338,7 @@ mod tests {
         let not_allowed = Retcode::HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY.0;
 
         let closed = create(&mut harness, 1, friend_layout());
-        let confirm_only = FriendCopyOption {
-            allow_copy: false,
-            owner_confirms: true,
-        };
+        let confirm_only = FriendCopyOption { allow_copy: false, owner_confirms: true };
         keep_home_option(&mut harness.world, confirm_only);
         let still_closed = create(&mut harness, 1, friend_layout());
         blueprints_mut(&mut harness.world, owner).friend_copy = ALLOW;
@@ -2460,9 +2364,7 @@ mod tests {
     fn a_friends_create_reply_is_followed_by_the_agreed_result() {
         let (mut harness, _) = visiting(ALLOW);
         create(&mut harness, 1, friend_layout());
-        let published = BlueprintReply::Published {
-            share_code: CODE.to_owned(),
-        };
+        let published = BlueprintReply::Published { share_code: CODE.to_owned() };
 
         reply(&mut harness, friend_publish(1), Ok(published));
         let sent = harness.outbound();
@@ -2484,9 +2386,7 @@ mod tests {
     #[test]
     fn an_own_realm_create_is_answered_by_its_reply_alone() {
         let mut harness = at_home();
-        let published = BlueprintReply::Published {
-            share_code: CODE.to_owned(),
-        };
+        let published = BlueprintReply::Published { share_code: CODE.to_owned() };
 
         let publish = BlueprintRequest::Publish {
             slot: BlueprintSlotId(1),
@@ -2584,9 +2484,7 @@ mod tests {
 
         let answered = answer(&mut harness, owner, true);
         let pushed = calls(&mut harness);
-        let published = BlueprintReply::Published {
-            share_code: CODE.to_owned(),
-        };
+        let published = BlueprintReply::Published { share_code: CODE.to_owned() };
         reply(&mut harness, friend_publish(1), Ok(published));
         let sent = harness.outbound();
 

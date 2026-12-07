@@ -151,11 +151,7 @@ pub(super) fn group_point_dest(
         .iter()
         .find(|point| point.config_id == config_id)?;
 
-    Some(TransferDest::Pos {
-        scene_id,
-        pos: point.pos,
-        rot: Some(point.rot),
-    })
+    Some(TransferDest::Pos { scene_id, pos: point.pos, rot: Some(point.rot) })
 }
 
 /// Official owner `onPlayerEnter`: the jump's arrival lends the level, a later entry stops it.
@@ -391,10 +387,7 @@ suites = { { rand_weight = 100 } }
     }
 
     fn scene_scripts(cache: &Arc<ScriptCache>) -> SceneScripts {
-        let spec = |grid_width_m, range_m| VisionSpec {
-            grid_width_m,
-            range_m,
-        };
+        let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
         let vision = VisionTable::from_rows(&[
             (VisionLevel::Normal, spec(100, 250)),
             (VisionLevel::LittleRemote, spec(250, 500)),
@@ -427,10 +420,7 @@ suites = { { rand_weight = 100 } }
             .map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec()));
         let cache = ScriptCache::preload(files);
         let scripts = scene_scripts(&cache);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
 
         let mut pack = fixture_pack();
         pack.set_activity(ActivityTables {
@@ -481,10 +471,7 @@ suites = { { rand_weight = 100 } }
         let as_guest = check_can_start(&world, player);
         set_state(&mut world, OWNER, WorldMode::Single);
 
-        let quest = TrialGrant::Quest {
-            main: MainQuestId(1),
-            quest: QuestId(101),
-        };
+        let quest = TrialGrant::Quest { main: MainQuestId(1), quest: QuestId(101) };
         trial::grant(&mut world, player, TRIAL, quest, GrantMode::Force).unwrap();
         let quest_trial = check_can_start(&world, player);
         trial::remove(&mut world, player, TRIAL, DelNotify::Skip);
@@ -535,10 +522,7 @@ suites = { { rand_weight = 100 } }
 
         let group = load_level_group(&mut world, OWNER, scene, &level_row());
 
-        let key = GroupKey {
-            scene,
-            group: LEVEL_GROUP,
-        };
+        let key = GroupKey { scene, group: LEVEL_GROUP };
         assert!(group.is_some());
         assert_eq!(group, world.resource::<GroupIndex>().get(key));
     }

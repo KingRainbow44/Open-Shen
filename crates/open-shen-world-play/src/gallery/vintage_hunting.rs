@@ -132,11 +132,7 @@ fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
     let id = world.get::<Gallery>(gallery).ok_or(Retcode::FAIL)?.id;
     let data = world.resource::<GameData>().0.clone();
     let (stage_id, stage) = stage_of(&data, id.0).ok_or(Retcode::FAIL)?;
-    let hunting = VintageHunting {
-        stage_id,
-        stage,
-        end_s: 0,
-    };
+    let hunting = VintageHunting { stage_id, stage, end_s: 0 };
     world.entity_mut(gallery).insert(hunting);
     Ok(())
 }
@@ -281,10 +277,7 @@ fn settle_detail(world: &World, gallery: Entity, reason: StopReason) -> SettleDe
         },
     };
 
-    SettleDetail::VintageHunting {
-        stage_id: hunting.stage_id,
-        settle,
-    }
+    SettleDetail::VintageHunting { stage_id: hunting.stage_id, settle }
 }
 
 #[cfg(test)]
@@ -424,10 +417,7 @@ mod tests {
             capture_no_battle_num: 3,
             capture_type_num: 1,
         };
-        let detail = SettleDetail::VintageHunting {
-            stage_id: 2,
-            settle,
-        };
+        let detail = SettleDetail::VintageHunting { stage_id: 2, settle };
         assert_eq!(settled(&harness), (StopReason::TimeUp, detail));
     }
 
@@ -476,11 +466,7 @@ mod tests {
 
         harness.wipe_team(OWNER);
 
-        let expected = FirstStage {
-            score: 50,
-            timid_cnt: 1,
-            ..FirstStage::default()
-        };
+        let expected = FirstStage { score: 50, timid_cnt: 1, ..FirstStage::default() };
         let detail = SettleDetail::VintageHunting {
             stage_id: 1,
             settle: HuntingSettle::First(expected),

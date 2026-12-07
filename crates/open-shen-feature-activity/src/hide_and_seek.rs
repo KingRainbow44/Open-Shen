@@ -161,13 +161,8 @@ pub struct DisappearRule {
 }
 
 /// Official 3.4 rows that set `is_punish_disappear`; the 7.2 rows lack the columns (079).
-const DISAPPEAR_RULES: [(u32, DisappearRule); 1] = [(
-    5111,
-    DisappearRule {
-        first_s: 180,
-        repeat_s: 120,
-    },
-)];
+const DISAPPEAR_RULES: [(u32, DisappearRule); 1] =
+    [(5111, DisappearRule { first_s: 180, repeat_s: 120 })];
 
 /// Official `doPlayerDisappearPunish` stops after the fourth ban and forgets the rest.
 const MAX_DISAPPEAR_PUNISHES: u32 = 4;
@@ -313,10 +308,7 @@ mod tests {
 
     #[test]
     fn missed_seek_time_bans_past_the_first_and_each_repeat_threshold_at_most_four_times() {
-        let rule = DisappearRule {
-            first_s: 180,
-            repeat_s: 120,
-        };
+        let rule = DisappearRule { first_s: 180, repeat_s: 120 };
 
         assert_eq!(punish_count(0, rule), (0, 0));
         assert_eq!(punish_count(180, rule), (0, 180));
@@ -328,10 +320,7 @@ mod tests {
 
     #[test]
     fn only_the_official_3_4_activity_bans_a_disappearance() {
-        let rule = DisappearRule {
-            first_s: 180,
-            repeat_s: 120,
-        };
+        let rule = DisappearRule { first_s: 180, repeat_s: 120 };
 
         assert_eq!(disappear_rule(id()), Some(rule));
         assert_eq!(disappear_rule(ActivityId(5023)), None);

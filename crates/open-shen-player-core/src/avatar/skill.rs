@@ -94,19 +94,12 @@ pub fn check_skill_upgrade(
     }
     let mut cost = Vec::new();
     if next.coin_cost > 0 {
-        cost.push(ItemCount {
-            item: MORA,
-            count: next.coin_cost,
-        });
+        cost.push(ItemCount { item: MORA, count: next.coin_cost });
     }
     cost.extend(next.cost_items.iter().copied());
     let cost = check_cost(world, player, &Cost(cost), ActionReasonType::UPGRADE_SKILL)?;
 
-    Ok(SkillPlan {
-        avatar,
-        skill,
-        cost,
-    })
+    Ok(SkillPlan { avatar, skill, cost })
 }
 
 /// `CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL`; 0 without the row, so nothing upgrades.
@@ -122,11 +115,7 @@ fn active_skill_max_level(world: &World) -> u32 {
 
 /// Pays, raises the level and sends `AvatarSkillChangeNotify`; the new level.
 pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
-    let SkillPlan {
-        avatar,
-        skill,
-        cost,
-    } = plan;
+    let SkillPlan { avatar, skill, cost } = plan;
     pay(world, cost);
 
     let Some(mut depots) = world.get::<AvatarDepots>(avatar).cloned() else {
@@ -163,11 +152,7 @@ pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
         ..Default::default()
     };
     send(world, Recipient::Player(uid), notify);
-    let kind = PlayerEventKind::SkillUpgraded {
-        guid,
-        skill,
-        level: new_level,
-    };
+    let kind = PlayerEventKind::SkillUpgraded { guid, skill, level: new_level };
     emit_player(world, player, kind);
 
     new_level
@@ -209,11 +194,7 @@ pub fn check_unlock_talent(
     }]);
     let cost = check_cost(world, player, &cost, ActionReasonType::UNLOCK_TALENT)?;
 
-    Ok(TalentPlan {
-        avatar,
-        talent,
-        cost,
-    })
+    Ok(TalentPlan { avatar, talent, cost })
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -274,11 +255,7 @@ pub fn unlock_constellations(
 
 /// Pays, then `add_talent`.
 pub fn unlock_talent(world: &mut World, plan: TalentPlan) {
-    let TalentPlan {
-        avatar,
-        talent,
-        cost,
-    } = plan;
+    let TalentPlan { avatar, talent, cost } = plan;
     pay(world, cost);
     add_talent(world, avatar, talent);
 }
@@ -312,13 +289,7 @@ fn add_talent(world: &mut World, avatar: Entity, talent: TalentId) {
         ..Default::default()
     };
     send(world, Recipient::World { except: None }, notify);
-    let unlocked = Unlocked {
-        avatar,
-        guid,
-        uid,
-        depot: current,
-        talent,
-    };
+    let unlocked = Unlocked { avatar, guid, uid, depot: current, talent };
     send_mixin_notifies(world, &unlocked, &before, &after);
     emit_player(
         world,
@@ -648,10 +619,7 @@ mod tests {
     }
 
     fn open(proud_skill_group_id: u32, need_avatar_promote_level: u32) -> InherentProudSkillOpen {
-        InherentProudSkillOpen {
-            proud_skill_group_id,
-            need_avatar_promote_level,
-        }
+        InherentProudSkillOpen { proud_skill_group_id, need_avatar_promote_level }
     }
 
     fn ids(ids: &[u32]) -> Vec<SkillId> {
@@ -882,11 +850,7 @@ mod tests {
             assert_eq!(change.avatar_skill_id, ATTACK.0);
             assert_eq!((change.old_level, change.cur_level), (1, 2));
             harness.settle();
-            let upgraded = PlayerEventKind::SkillUpgraded {
-                guid,
-                skill: ATTACK,
-                level: 2,
-            };
+            let upgraded = PlayerEventKind::SkillUpgraded { guid, skill: ATTACK, level: 2 };
             assert!(harness.events().contains(&upgraded));
         }
 
@@ -999,10 +963,7 @@ mod tests {
             let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
             assert_eq!(scene.talent_id_list, [TALENTS[0]]);
             harness.settle();
-            let event = PlayerEventKind::TalentUnlocked {
-                guid,
-                talent: TalentId(TALENTS[0]),
-            };
+            let event = PlayerEventKind::TalentUnlocked { guid, talent: TalentId(TALENTS[0]) };
             assert!(harness.events().contains(&event));
         }
 

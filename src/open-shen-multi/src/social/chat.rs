@@ -56,10 +56,7 @@ impl ChatError {
 
 impl ChatKey {
     pub(crate) fn new(a: Uid, b: Uid) -> Self {
-        Self {
-            low: a.min(b),
-            high: a.max(b),
-        }
+        Self { low: a.min(b), high: a.max(b) }
     }
 
     pub(crate) fn low(self) -> Uid {
@@ -94,12 +91,7 @@ impl Conversation {
         keep: usize,
     ) -> &ChatMessage {
         self.last_seq += 1;
-        let message = ChatMessage {
-            seq: ChatSeq(self.last_seq),
-            from,
-            at: now,
-            body,
-        };
+        let message = ChatMessage { seq: ChatSeq(self.last_seq), from, at: now, body };
         self.messages.push_back(message);
         while self.messages.len() > keep {
             self.messages.pop_front();

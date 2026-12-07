@@ -250,11 +250,7 @@ fn challenges_bin(ch: &GcgChallenges) -> GcgChallengeCompBin {
     let guides = ch
         .guide_progress
         .iter()
-        .map(|(&group_id, &progress)| GcgGuideBin {
-            group_id,
-            progress,
-            ..GcgGuideBin::default()
-        });
+        .map(|(&group_id, &progress)| GcgGuideBin { group_id, progress, ..GcgGuideBin::default() });
 
     GcgChallengeCompBin {
         levels: finished.collect(),
@@ -413,10 +409,7 @@ fn active_duel(bin: GcgActiveDuelCompBin) -> GcgActiveDuel {
 }
 
 fn pick_link_bin(link: &GcgPickLink) -> GcgPickLinkCompBin {
-    GcgPickLinkCompBin {
-        draft_id: link.0,
-        ..GcgPickLinkCompBin::default()
-    }
+    GcgPickLinkCompBin { draft_id: link.0, ..GcgPickLinkCompBin::default() }
 }
 
 fn pick_link(bin: GcgPickLinkCompBin) -> GcgPickLink {
@@ -541,10 +534,7 @@ fn pve(bin: GcgPveCompBin) -> GcgPve {
     });
     let running = bin.running.map(|run| PveDuel {
         duel_id: run.duel_id,
-        choice: PveChoice {
-            level_id: run.level_id,
-            affixes: run.affixes,
-        },
+        choice: PveChoice { level_id: run.level_id, affixes: run.affixes },
     });
 
     let infinite_bests = bin
@@ -577,10 +567,7 @@ mod tests {
 
     #[test]
     fn every_gcg_save_message_encoding_matches_the_golden_bytes() {
-        let card = OwnedCard {
-            count: 1,
-            ..OwnedCard::default()
-        };
+        let card = OwnedCard { count: 1, ..OwnedCard::default() };
         let deck = Deck {
             name: "a".into(),
             characters: vec![GcgCardId(1301)],
@@ -604,10 +591,7 @@ mod tests {
             ],
         );
 
-        let record = MatchRecord {
-            refuse_count: 1,
-            punish_end: UnixMillis(0),
-        };
+        let record = MatchRecord { refuse_count: 1, punish_end: UnixMillis(0) };
         let progress_part = GcgProgress {
             level: 2,
             exp: 5,
@@ -662,15 +646,9 @@ mod tests {
         ];
         round_trip(&week_part, tavern_bin, tavern, &golden);
 
-        let seated = WeekGuest {
-            scene_point: 111,
-            ..WeekGuest::new(202)
-        };
+        let seated = WeekGuest { scene_point: 111, ..WeekGuest::new(202) };
         let scene_part = GcgTavern {
-            week: WeekState {
-                guests: vec![seated],
-                ..WeekState::default()
-            },
+            week: WeekState { guests: vec![seated], ..WeekState::default() },
             scene: TavernScene {
                 distribution_id: 2,
                 regulars: BTreeMap::from([(1, 101)]),
@@ -715,11 +693,7 @@ mod tests {
             },
             wins: 4,
         };
-        let past = ArenaHistory {
-            schedule_id: 6,
-            best_wins: 1,
-            runs: Vec::new(),
-        };
+        let past = ArenaHistory { schedule_id: 6, best_wins: 1, runs: Vec::new() };
         let part = GcgArena {
             schedule_id: 7,
             deck: Some(deck),
@@ -743,10 +717,7 @@ mod tests {
     fn the_pve_part_encoding_matches_the_golden_bytes() {
         let running = PveDuel {
             duel_id: 5,
-            choice: PveChoice {
-                level_id: 1001,
-                affixes: vec![101, 0],
-            },
+            choice: PveChoice { level_id: 1001, affixes: vec![101, 0] },
         };
         let best = PveBest {
             max_score: 3500,

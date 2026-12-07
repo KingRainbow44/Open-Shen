@@ -290,10 +290,7 @@ pub fn spawn_at_avatar(
     create(world, created, ())
 }
 
-pub(crate) const MEET: VisionContext = VisionContext {
-    kind: VisionType::MEET,
-    param: 0,
-};
+pub(crate) const MEET: VisionContext = VisionContext { kind: VisionType::MEET, param: 0 };
 
 /// The parts every ability-made gadget shares, official `GadgetParam` at level 1.
 struct Created {
@@ -348,10 +345,7 @@ fn create(world: &mut World, created: Created, extra: impl Bundle) -> Result<Ent
     let spec = SpawnSpec {
         scene: created.scene,
         category: EntityCategory::Gadget,
-        transform: Transform {
-            pos: created.pos,
-            rot: created.rot,
-        },
+        transform: Transform { pos: created.pos, rot: created.rot },
         visibility: sight_visibility(
             world,
             created.sight_owner,
@@ -530,11 +524,7 @@ mod tests {
         let monster = harness.monster(group, 1).expect("spawned by the builder");
         harness.give_hp(monster, 100.0);
         harness.sent::<SceneEntityAppearNotify>();
-        Fixture {
-            harness,
-            avatar,
-            monster,
-        }
+        Fixture { harness, avatar, monster }
     }
 
     fn on_kill_tables(gadget_ids: Vec<GadgetId>, random_create: bool) -> AbilityTables {
@@ -550,11 +540,7 @@ mod tests {
             predicates: Vec::new(),
             params: MixinParams::CreateGadgetOnKill(params),
         });
-        let site = LocalId::AbilityMixin {
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
+        let site = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
         let config = ConfigAbility {
             name: "Test_OnKill".to_owned(),
             hash: ON_KILL,
@@ -588,12 +574,7 @@ mod tests {
     }
 
     fn vector(at: Vec3) -> Vector {
-        Vector {
-            x: at.x,
-            y: at.y,
-            z: at.z,
-            ..Vector::default()
-        }
+        Vector { x: at.x, y: at.y, z: at.z, ..Vector::default() }
     }
 
     fn payload(pos: Vec3, rot: Vec3) -> AbilityData {
@@ -730,10 +711,7 @@ mod tests {
             is_refresh_auth_when_auth_out_sight: true,
             ..ConfigCommon::default()
         };
-        let config = ConfigEntity {
-            common,
-            ..ConfigEntity::default()
-        };
+        let config = ConfigEntity { common, ..ConfigEntity::default() };
         ability.gadgets.insert("Crate".to_owned(), config);
         let mut data = pack();
         data.set_ability(ability);
@@ -750,10 +728,7 @@ mod tests {
 
         let created = fixture.created();
         let prefs = fixture.harness.world.get::<AuthorityPrefs>(created[0].0);
-        let closest = AuthorityPrefs {
-            to_scene_owner: false,
-            closest: true,
-        };
+        let closest = AuthorityPrefs { to_scene_owner: false, closest: true };
         assert_eq!(prefs, Some(&closest));
     }
 
@@ -869,9 +844,7 @@ mod tests {
 
         let guest = fixture.harness.player(GUEST);
         let world = &mut fixture.harness.world;
-        let real_avatar = Avatar {
-            avatar_id: AvatarId(10000007),
-        };
+        let real_avatar = Avatar { avatar_id: AvatarId(10000007) };
         world.entity_mut(guest_avatar).insert(real_avatar);
         leave_world(world, guest);
         fixture.harness.tick();
@@ -927,10 +900,7 @@ mod tests {
         let ids = [monster, companion.unwrap().0].map(|entity| fixture.id(entity).raw());
         fixture.harness.sent::<SceneEntityDisappearNotify>();
 
-        let miss = VisionContext {
-            kind: VisionType::MISS,
-            param: 0,
-        };
+        let miss = VisionContext { kind: VisionType::MISS, param: 0 };
         despawn_entities(&mut fixture.harness.world, &[monster], miss);
         fixture.harness.settle();
 
@@ -1004,10 +974,7 @@ mod tests {
         }
         let world = &fixture.harness.world;
         let rot = Vec3::new(0.0, 90.0, 0.0);
-        let identity = MathQuaternion {
-            w: 1.0,
-            ..MathQuaternion::default()
-        };
+        let identity = MathQuaternion { w: 1.0, ..MathQuaternion::default() };
         for ((entity, gadget), rot_offset) in created.iter().zip([identity, quaternion(rot)]) {
             assert_eq!(gadget.owner, Some(monster));
             let at = world.get::<Transform>(*entity).unwrap();
@@ -1225,11 +1192,7 @@ mod tests {
         let mut harness = Harness::new(&[]);
         let room = harness.room();
         let avatar = harness.enter(OWNER, room, AT);
-        let mut fixture = Fixture {
-            harness,
-            avatar,
-            monster: avatar,
-        };
+        let mut fixture = Fixture { harness, avatar, monster: avatar };
         let in_room = AbilityData::AbilityActionCreateGadget(AbilityActionCreateGadget {
             pos: Some(vector(AHEAD)),
             rot: Some(vector(Vec3::ZERO)),

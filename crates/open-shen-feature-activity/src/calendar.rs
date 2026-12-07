@@ -491,10 +491,7 @@ mod tests {
     fn a_schedule_the_calendar_lacks_has_ended_once_a_calendar_arrived() {
         let lacked = ActivityScheduleId(2013001);
         let waiting = calendar(Vec::new());
-        let arrived = ActivityCalendar {
-            revision: Some(1),
-            ..calendar(Vec::new())
-        };
+        let arrived = ActivityCalendar { revision: Some(1), ..calendar(Vec::new()) };
 
         assert!(!waiting.schedule_ended(lacked, UnixMillis(0)));
         assert!(arrived.schedule_ended(lacked, UnixMillis(0)));

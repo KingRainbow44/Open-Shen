@@ -18,11 +18,7 @@ pub use recharge::{Product, grant_product};
 pub use shop::sheets::{ScheduleReads, ScheduleWindow};
 pub use shop::{HomeReads, ShopRules};
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-shop",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-shop", api: 1, build };
 
 /// The game's burst ranks; a test pins them to its table.
 const RANK_RECHARGE: LoginRank = LoginRank(2800);

@@ -19,18 +19,12 @@ pub(super) fn monster_choice(
         _ => return None,
     };
     if let Some(skill) = attack {
-        return Some(Operation::Attack {
-            skill,
-            dice: Vec::new(),
-        });
+        return Some(Operation::Attack { skill, dice: Vec::new() });
     }
 
     let character = standby_with_usable_skill(duel, catalog, who)?;
 
-    Some(Operation::SelectOnStage {
-        character,
-        dice: Vec::new(),
-    })
+    Some(Operation::SelectOnStage { character, dice: Vec::new() })
 }
 
 /// Official `isAttackOpValid` over `card`'s intention: the first skill its energy covers.
@@ -120,10 +114,7 @@ mod tests {
 
         let op = monster_decides(&duel, &catalog);
 
-        let expected = Operation::Attack {
-            skill: SkillId(11012),
-            dice: Vec::new(),
-        };
+        let expected = Operation::Attack { skill: SkillId(11012), dice: Vec::new() };
         assert_eq!(op, expected);
     }
 
@@ -134,10 +125,7 @@ mod tests {
 
         let op = monster_decides(&duel, &catalog);
 
-        let expected = Operation::SelectOnStage {
-            character: slot(&duel, 2),
-            dice: Vec::new(),
-        };
+        let expected = Operation::SelectOnStage { character: slot(&duel, 2), dice: Vec::new() };
         assert_eq!(op, expected);
     }
 
@@ -156,10 +144,8 @@ mod tests {
         let catalog = CardCatalog::for_tests().build();
         let rows: &[(usize, &[u32])] = &[(1, &[12011])];
         let mut setup: DuelSetup = setup();
-        setup.seats[Controller::B.index()].reserve = vec![ReserveCard {
-            id: CardId(1701),
-            cond_count: 2,
-        }];
+        setup.seats[Controller::B.index()].reserve =
+            vec![ReserveCard { id: CardId(1701), cond_count: 2 }];
         setup.seats[Controller::B.index()].intentions = rows
             .iter()
             .map(|(slot, skills)| PlannedIntention {
@@ -192,18 +178,12 @@ mod tests {
         let active = slot(&duel, 0);
         set_hp(&mut duel, active, 1);
         give_omni(&mut duel, Controller::A, 8);
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         duel.apply(&catalog, Controller::A, attack, T0).unwrap();
 
         let op = monster_decides(&duel, &catalog);
 
-        let expected = Operation::SelectOnStage {
-            character: slot(&duel, 2),
-            dice: Vec::new(),
-        };
+        let expected = Operation::SelectOnStage { character: slot(&duel, 2), dice: Vec::new() };
         assert_eq!(op, expected);
     }
 }

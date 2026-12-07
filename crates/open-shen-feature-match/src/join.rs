@@ -101,12 +101,7 @@ fn mp_play_min_players(world: &World, play_id: u32) -> usize {
 
 /// Official `onHostUnitMatchSucc` of an mp play; it repeats per guest, as official's does.
 fn start_play(world: &mut World, host: Uid, target: MatchTarget, members: Vec<Uid>) {
-    let play = StartMatchedPlay {
-        host,
-        target,
-        members,
-        players: Vec::new(),
-    };
+    let play = StartMatchedPlay { host, target, members, players: Vec::new() };
     request(world, play);
 }
 
@@ -120,11 +115,7 @@ fn world_members(world: &World, uid: Uid) -> Vec<Uid> {
 /// A formed team's other members may enter the host's world for the slot time.
 pub(crate) fn pre_approve(world: &mut World, host: Uid, guests: Vec<Uid>) {
     let until = world.resource::<WallClock>().now().saturating_add(SLOT);
-    let approval = PreApproveGuests {
-        host,
-        guests,
-        until,
-    };
+    let approval = PreApproveGuests { host, guests, until };
     request(world, approval);
 }
 
@@ -219,11 +210,7 @@ mod tests {
         harness.settle();
 
         let reports = harness.captured().reports;
-        let report = |uid, joined| ReportMatchMember {
-            host: HOST,
-            uid,
-            joined,
-        };
+        let report = |uid, joined| ReportMatchMember { host: HOST, uid, joined };
         assert_eq!(reports, [report(OTHER, true), report(GUEST, false)]);
     }
 
@@ -317,10 +304,7 @@ mod tests {
         on_team_started(&mut harness.world, GUEST);
         harness.settle();
 
-        let cancel = CancelMatch {
-            uid: HOST,
-            reason: RemoveReason::Interrupted,
-        };
+        let cancel = CancelMatch { uid: HOST, reason: RemoveReason::Interrupted };
         assert_eq!(harness.captured().cancels, [cancel]);
     }
 

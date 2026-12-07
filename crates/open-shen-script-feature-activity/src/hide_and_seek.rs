@@ -64,10 +64,7 @@ fn opening(world: &World, player: Entity) -> Result<ActivityId, ScriptError> {
 }
 
 fn refused(message: String) -> ScriptError {
-    ScriptError::BadArgument {
-        name: "context",
-        message,
-    }
+    ScriptError::BadArgument { name: "context", message }
 }
 
 #[cfg(test)]
@@ -152,10 +149,7 @@ mod tests {
         start(&mut harness, OWNER, [OWNER, OTHER]);
         let mut plays = harness.world.query::<&mut HideAndSeekPlay>();
         let mut play = plays.iter_mut(&mut harness.world).next().unwrap();
-        let picked = PickedSkills {
-            hunter: [None, Some(31), None],
-            prey: [None; 3],
-        };
+        let picked = PickedSkills { hunter: [None, Some(31), None], prey: [None; 3] };
         play.skills.insert(OWNER, picked);
 
         assert_eq!(harness.call(), ["111,104,105", ""]);

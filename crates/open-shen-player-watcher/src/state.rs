@@ -131,11 +131,7 @@ impl WatcherState {
         } else {
             WatcherStatus::InProgress
         };
-        WatcherProgress {
-            cur: self.cur,
-            total: self.config.progress,
-            status,
-        }
+        WatcherProgress { cur: self.cur, total: self.config.progress, status }
     }
 }
 

@@ -38,13 +38,8 @@ pub(crate) enum CodecError {
 pub(crate) fn encode_client(kind_name: &str, body: &Json) -> Result<(CmdId, Vec<u8>), CodecError> {
     let kind = kind_by_name(kind_name)?;
     let message = message_index(kind).ok_or_else(|| CodecError::UnknownKind(kind_name.into()))?;
-    let dynamic =
-        read_message(&DESCRIPTORS, message, body, VERSION.origin()).map_err(|source| {
-            CodecError::Json {
-                kind: kind_name.into(),
-                source,
-            }
-        })?;
+    let dynamic = read_message(&DESCRIPTORS, message, body, VERSION.origin())
+        .map_err(|source| CodecError::Json { kind: kind_name.into(), source })?;
 
     let base = Numbering {
         set: &DESCRIPTORS,
@@ -53,10 +48,8 @@ pub(crate) fn encode_client(kind_name: &str, body: &Json) -> Result<(CmdId, Vec<
     };
     let mut base_bytes = Vec::new();
     encode_dynamic(&base, message, &dynamic, &mut base_bytes);
-    let packet = Packet::decode_base(kind, &base_bytes).map_err(|source| CodecError::Base {
-        kind: kind_name.into(),
-        source,
-    })?;
+    let packet = Packet::decode_base(kind, &base_bytes)
+        .map_err(|source| CodecError::Base { kind: kind_name.into(), source })?;
 
     let mut out = Vec::new();
     let cmd_id = VERSION.encode(&packet, &mut out)?;
@@ -125,11 +118,7 @@ pub(crate) fn parse_frame(message: &[u8]) -> Result<Frame, CodecError> {
 
     let (head, body) = message[10..message.len() - 2].split_at(head_len);
     let head = PacketHead::decode(head).map_err(|_| CodecError::Frame("bad PacketHead"))?;
-    Ok(Frame {
-        cmd_id: CmdId(word(2)),
-        head,
-        body: body.to_vec(),
-    })
+    Ok(Frame { cmd_id: CmdId(word(2)), head, body: body.to_vec() })
 }
 
 /// Parts of a frame the gate cut past the KCP limit; each body holds its part as bytes at 1.
@@ -230,10 +219,7 @@ mod tests {
 
     #[test]
     fn a_frame_round_trips_with_its_head() {
-        let head = PacketHead {
-            client_sequence_id: 7,
-            ..PacketHead::default()
-        };
+        let head = PacketHead { client_sequence_id: 7, ..PacketHead::default() };
         let frame = parse_frame(&write_frame(CmdId(26605), &head, &[8, 1])).unwrap();
         assert_eq!(frame.cmd_id, CmdId(26605));
         assert_eq!(frame.head.client_sequence_id, 7);

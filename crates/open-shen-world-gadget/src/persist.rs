@@ -470,10 +470,7 @@ fn fish_pool_bin(save: FishPoolSave) -> FishPoolPartBin {
 
 fn fish_pool_from_bin(bin: FishPoolPartBin) -> FishPoolSave {
     let stock = |bin: FishStockPartBin| {
-        let stock = FishStock {
-            gen_num: bin.gen_fish_num,
-            max_num: bin.max_num,
-        };
+        let stock = FishStock { gen_num: bin.gen_fish_num, max_num: bin.max_num };
         (FishStockType::from_code(bin.stock_type), stock)
     };
 
@@ -1394,10 +1391,7 @@ mod tests {
             climate_area_id: 0,
             mark_flag: 0,
         };
-        let pool = MonsterPoolScript {
-            pool_id: 5,
-            monsters: vec![slime],
-        };
+        let pool = MonsterPoolScript { pool_id: 5, monsters: vec![slime] };
         let pools = MonsterPools(Arc::new(BTreeMap::from([(5, pool)])));
         harness.world.insert_resource(pools);
         let scene = harness.big_world();
@@ -1459,10 +1453,7 @@ mod tests {
 
     #[test]
     fn a_fish_pool_part_round_trips_its_stocks_daily_count_and_owed_fish() {
-        let stock = FishStock {
-            gen_num: 3,
-            max_num: 7,
-        };
+        let stock = FishStock { gen_num: 3, max_num: 7 };
         let save = FishPoolSave {
             stocks: BTreeMap::from([(FishStockType::Day, stock)]),
             today: 12,

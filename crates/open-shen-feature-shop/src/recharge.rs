@@ -657,10 +657,7 @@ mod tests {
             schedule_id,
             ..PlayProduct::default()
         };
-        RechargeReq {
-            play_product: Some(play),
-            ..RechargeReq::default()
-        }
+        RechargeReq { play_product: Some(play), ..RechargeReq::default() }
     }
 
     fn in_season() -> Harness {

@@ -549,17 +549,8 @@ mod tests {
             .unwrap();
         let on_kill = || mixin(MixinKind::ServerCreateGadgetOnKill, MixinParams::None);
         let other = || mixin(MixinKind::MoveState, MixinParams::None);
-        let of_ability = |mixin| LocalId::AbilityMixin {
-            mixin,
-            config: 0,
-            action: 0,
-        };
-        let of_modifier = LocalId::ModifierMixin {
-            modifier: 0,
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
+        let of_ability = |mixin| LocalId::AbilityMixin { mixin, config: 0, action: 0 };
+        let of_modifier = LocalId::ModifierMixin { modifier: 0, mixin: 0, config: 0, action: 0 };
         let sites = vec![
             (of_modifier, on_kill()),
             (of_ability(0), other()),

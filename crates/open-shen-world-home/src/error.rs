@@ -40,19 +40,11 @@ pub struct ArrangementError {
 
 impl ArrangementError {
     pub(crate) const fn scene(code: Retcode) -> Self {
-        Self {
-            code,
-            block: None,
-            index: None,
-        }
+        Self { code, block: None, index: None }
     }
 
     pub(crate) const fn block(code: Retcode, block: u32) -> Self {
-        Self {
-            code,
-            block: Some(block),
-            index: None,
-        }
+        Self { code, block: Some(block), index: None }
     }
 
     pub(crate) const fn at(code: Retcode, block: u32, index: usize) -> Self {

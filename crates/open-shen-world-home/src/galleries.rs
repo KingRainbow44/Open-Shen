@@ -164,10 +164,7 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
             held.players.retain(|uid| *uid != left.uid);
             held.player_count = held.player_count.saturating_sub(1);
         }
-        let notify = GalleryStopNotify {
-            gallery_id: id.0,
-            ..GalleryStopNotify::default()
-        };
+        let notify = GalleryStopNotify { gallery_id: id.0, ..GalleryStopNotify::default() };
         send(world, Recipient::Player(left.uid), notify);
     }
 }
@@ -200,10 +197,9 @@ fn score_racing(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     }
 
     let use_time_s = scene_s(world, held.scene).saturating_sub(start_s);
-    world.entity_mut(gallery).insert(HomeRacing {
-        winner: Some(winner),
-        use_time_s,
-    });
+    world
+        .entity_mut(gallery)
+        .insert(HomeRacing { winner: Some(winner), use_time_s });
     Ok(())
 }
 
@@ -224,9 +220,7 @@ fn stop_racing(world: &mut World, gallery: Entity, reason: StopReason) {
     let mut rank = Rank::default();
     if let Some(winner) = racing.winner.filter(|_| success) {
         let present = players_in_scene(world, scene).contains(&winner);
-        let run = Run::Racing {
-            use_time_s: racing.use_time_s,
-        };
+        let run = Run::Racing { use_time_s: racing.use_time_s };
         let added = (present && group.0 != 0).then(|| add_run(world, group, winner, run).ok());
         let Some(Some(added)) = added else {
             return;
@@ -301,10 +295,7 @@ fn stop_balloon(world: &mut World, gallery: Entity, reason: StopReason) {
 
     let mut rank = Rank::default();
     if reason == StopReason::TimeUp {
-        let run = Run::Balloon {
-            score: balloon.score,
-            hit_count: balloon.hit_count,
-        };
+        let run = Run::Balloon { score: balloon.score, hit_count: balloon.hit_count };
         let added = (group.0 != 0).then(|| add_run(world, group, owner, run).ok());
         let Some(Some(added)) = added else {
             return;
@@ -401,10 +392,7 @@ fn stop_seek(world: &mut World, gallery: Entity, reason: StopReason) {
         .iter()
         .filter_map(|(uid, score)| {
             let player = seek.players.get(uid)?.clone();
-            Some(SeekScore {
-                player,
-                score: *score,
-            })
+            Some(SeekScore { player, score: *score })
         })
         .collect();
     if starter(world, gallery).is_none() || home_root(world).is_none() {
@@ -412,10 +400,7 @@ fn stop_seek(world: &mut World, gallery: Entity, reason: StopReason) {
     }
 
     scores.sort_by_key(|score| Reverse(score.score));
-    let round = SeekRound {
-        timestamp_s: now_s(world),
-        scores,
-    };
+    let round = SeekRound { timestamp_s: now_s(world), scores };
     if reason == StopReason::TimeUp
         && (group.0 == 0 || add_seek_round(world, group, round.clone()).is_err())
     {
@@ -578,10 +563,7 @@ mod tests {
         world
             .entity_mut(scene)
             .insert(PausableClock::new(42_000, MONDAY));
-        let stage = GalleryStage::Started {
-            start_s: 2,
-            end_s: 602,
-        };
+        let stage = GalleryStage::Started { start_s: 2, end_s: 602 };
         world.get_mut::<Gallery>(gallery).unwrap().stage = stage;
         score(&mut world, gallery, OWNER, &[("uid", GUEST.0.into())]).unwrap();
         world.resource_mut::<Outbox>().take();
@@ -705,10 +687,7 @@ mod tests {
     }
 
     fn leave(world: &mut World, uid: Uid) {
-        let left = LeftScene {
-            uid,
-            scene_id: EXTERIOR,
-        };
+        let left = LeftScene { uid, scene_id: EXTERIOR };
         on_left_scene(world, &left);
     }
 
@@ -781,10 +760,7 @@ mod tests {
         let (mut world, scene) = gallery_world(&[OWNER, GUEST]);
         let gallery = start(&mut world, scene, BALLOON_GALLERY, &[OWNER, GUEST]);
         let held_at_start = holds_balloon_group(&world, GUEST);
-        let left = LeftScene {
-            uid: GUEST,
-            scene_id: EXTERIOR,
-        };
+        let left = LeftScene { uid: GUEST, scene_id: EXTERIOR };
 
         emit(&mut world, left);
         deliver(&mut world);

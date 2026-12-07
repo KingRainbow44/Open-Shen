@@ -244,14 +244,8 @@ mod tests {
 
         harness.feed(WatcherEvent::ItemsObtained {
             items: vec![
-                ItemCount {
-                    item: RELIC_RANK_4,
-                    count: 1,
-                },
-                ItemCount {
-                    item: RELIC_RANK_5,
-                    count: 1,
-                },
+                ItemCount { item: RELIC_RANK_4, count: 1 },
+                ItemCount { item: RELIC_RANK_5, count: 1 },
             ],
         });
 

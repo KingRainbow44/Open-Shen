@@ -86,10 +86,7 @@ impl ZipPack {
                 (!relative.is_empty()).then(|| (relative.to_owned(), index))
             })
             .collect();
-        Ok(Self {
-            archive: Mutex::new(archive),
-            entries,
-        })
+        Ok(Self { archive: Mutex::new(archive), entries })
     }
 
     pub(crate) fn read(&self, relative: &str) -> Result<Vec<u8>, PackError> {
@@ -101,10 +98,8 @@ impl ZipPack {
             .by_index(index)
             .map_err(|error| zip_error(relative, error))?;
         let declared = entry.size();
-        read_capped(entry, declared, MAX_ENTRY_BYTES).map_err(|source| PackError::Io {
-            path: relative.to_owned(),
-            source,
-        })
+        read_capped(entry, declared, MAX_ENTRY_BYTES)
+            .map_err(|source| PackError::Io { path: relative.to_owned(), source })
     }
 
     pub(crate) fn exists(&self, relative: &str) -> bool {
@@ -199,14 +194,8 @@ fn not_found(relative: &str) -> PackError {
 
 fn zip_error(path: &str, error: ZipError) -> PackError {
     match error {
-        ZipError::Io(source) => PackError::Io {
-            path: path.to_owned(),
-            source,
-        },
-        other => PackError::Zip {
-            path: path.to_owned(),
-            message: other.to_string(),
-        },
+        ZipError::Io(source) => PackError::Io { path: path.to_owned(), source },
+        other => PackError::Zip { path: path.to_owned(), message: other.to_string() },
     }
 }
 
@@ -262,9 +251,7 @@ pub(crate) mod tests {
 
     pub(crate) fn open_zip(temp: &TempPath, bytes: &[u8]) -> Result<PackDir, PackError> {
         fs::write(&temp.0, bytes).unwrap();
-        PackDir::open(&ResourcesConfig {
-            path: temp.0.clone(),
-        })
+        PackDir::open(&ResourcesConfig { path: temp.0.clone() })
     }
 
     fn zip_error(error: &PackError) -> (&str, &str) {

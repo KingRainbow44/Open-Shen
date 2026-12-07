@@ -155,9 +155,7 @@ pub struct DropSection {
 
 impl Default for DropSection {
     fn default() -> Self {
-        Self {
-            max_split_count: 30,
-        }
+        Self { max_split_count: 30 }
     }
 }
 
@@ -189,11 +187,7 @@ pub struct InteractLogSection {
 
 impl Default for InteractLogSection {
     fn default() -> Self {
-        Self {
-            interval_ms: 60_000,
-            limit: 1,
-            min_count: 1,
-        }
+        Self { interval_ms: 60_000, limit: 1, min_count: 1 }
     }
 }
 
@@ -335,9 +329,7 @@ pub struct DailySection {
 /// Official resets at 4 am on its host's clock, so an unset zone is the host's.
 impl Default for DailySection {
     fn default() -> Self {
-        Self {
-            timezone: TimeZone::host(),
-        }
+        Self { timezone: TimeZone::host() }
     }
 }
 
@@ -374,10 +366,7 @@ pub struct TeamsSection {
 
 impl Default for TeamsSection {
     fn default() -> Self {
-        Self {
-            default_teams: 4,
-            max_teams: 20,
-        }
+        Self { default_teams: 4, max_teams: 20 }
     }
 }
 
@@ -423,10 +412,7 @@ pub struct ShopSection {
 
 impl Default for ShopSection {
     fn default() -> Self {
-        Self {
-            rotate_anchor: None,
-            free_recharge: true,
-        }
+        Self { rotate_anchor: None, free_recharge: true }
     }
 }
 
@@ -504,11 +490,7 @@ impl Default for HomeSection {
     fn default() -> Self {
         let limited_shop_pools = DEFAULT_SHOP_POOLS
             .iter()
-            .map(|&(level, pool_id, count)| LimitedShopPool {
-                level,
-                pool_id,
-                count,
-            })
+            .map(|&(level, pool_id, count)| LimitedShopPool { level, pool_id, count })
             .collect();
         Self {
             limited_shop_pools,
@@ -891,11 +873,7 @@ fn check_groups(section: &GroupsSection) -> Result<(), ConfigError> {
 
 /// An `http` or `https` url, as official `is_ssl` allows either, and a timeout above zero.
 fn check_audit(section: &AuditSection) -> Result<(), ConfigError> {
-    let invalid = |key, detail| ConfigError::Invalid {
-        path: "game.audit".into(),
-        key,
-        detail,
-    };
+    let invalid = |key, detail| ConfigError::Invalid { path: "game.audit".into(), key, detail };
     if section.timeout_ms == 0 {
         return Err(invalid("timeout_ms", "must be at least 1".into()));
     }
@@ -913,11 +891,7 @@ fn check_audit(section: &AuditSection) -> Result<(), ConfigError> {
 }
 
 fn check_console(section: &ConsoleConfig) -> Result<(), ConfigError> {
-    let invalid = |key, detail| ConfigError::Invalid {
-        path: "game.console".into(),
-        key,
-        detail,
-    };
+    let invalid = |key, detail| ConfigError::Invalid { path: "game.console".into(), key, detail };
     if section.lang().is_none() {
         let detail = format!("{} is not a text map language", section.language);
         return Err(invalid("language", detail));
@@ -929,11 +903,8 @@ fn check_console(section: &ConsoleConfig) -> Result<(), ConfigError> {
 }
 
 fn check_teams(section: TeamsSection) -> Result<(), ConfigError> {
-    let invalid = |key, detail| ConfigError::Invalid {
-        path: "game.player.teams".into(),
-        key,
-        detail,
-    };
+    let invalid =
+        |key, detail| ConfigError::Invalid { path: "game.player.teams".into(), key, detail };
     // Official `isFormalTeam` is `team_id <= 4`, and saves keep the born presets.
     if section.default_teams != 4 {
         let detail = "formal teams are fixed at 4".into();
@@ -947,11 +918,7 @@ fn check_teams(section: TeamsSection) -> Result<(), ConfigError> {
 }
 
 fn check_mail(section: &MailSection) -> Result<(), ConfigError> {
-    let invalid = |key, detail| ConfigError::Invalid {
-        path: "game.mail".into(),
-        key,
-        detail,
-    };
+    let invalid = |key, detail| ConfigError::Invalid { path: "game.mail".into(), key, detail };
     if let Some(name) = section
         .overflow_by_reason
         .keys()
@@ -1000,11 +967,7 @@ fn check_mail_text(text: &MailTextSection) -> Result<(), String> {
 }
 
 fn invalid_runtime(key: &'static str, detail: String) -> ConfigError {
-    ConfigError::Invalid {
-        path: "game.runtime".into(),
-        key,
-        detail,
-    }
+    ConfigError::Invalid { path: "game.runtime".into(), key, detail }
 }
 
 #[cfg(test)]
@@ -1160,13 +1123,7 @@ mod tests {
         for bad in ["0.0", "-1.0", "nan", "inf"] {
             let error = load(&format!("[game.combat]\nmax_hit_damage = {bad}\n")).unwrap_err();
             assert!(
-                matches!(
-                    error,
-                    ConfigError::Invalid {
-                        key: "max_hit_damage",
-                        ..
-                    }
-                ),
+                matches!(error, ConfigError::Invalid { key: "max_hit_damage", .. }),
                 "{bad}: {error}"
             );
         }
@@ -1177,13 +1134,7 @@ mod tests {
     fn an_inbox_capacity_of_zero_is_a_config_error() {
         let error = load("[game.runtime]\ninbox_capacity = 0\n").unwrap_err();
         assert!(
-            matches!(
-                error,
-                ConfigError::Invalid {
-                    key: "inbox_capacity",
-                    ..
-                }
-            ),
+            matches!(error, ConfigError::Invalid { key: "inbox_capacity", .. }),
             "{error}"
         );
     }
@@ -1193,13 +1144,7 @@ mod tests {
         let text = format!("[game.runtime]\ninbox_capacity = {}\n", i64::MAX);
         let error = load(&text).unwrap_err();
         assert!(
-            matches!(
-                error,
-                ConfigError::Invalid {
-                    key: "inbox_capacity",
-                    ..
-                }
-            ),
+            matches!(error, ConfigError::Invalid { key: "inbox_capacity", .. }),
             "{error}"
         );
     }
@@ -1241,13 +1186,7 @@ mod tests {
     fn a_zero_audit_timeout_is_a_config_error() {
         let error = load("[game.audit]\ntimeout_ms = 0\n").unwrap_err();
         assert!(
-            matches!(
-                error,
-                ConfigError::Invalid {
-                    key: "timeout_ms",
-                    ..
-                }
-            ),
+            matches!(error, ConfigError::Invalid { key: "timeout_ms", .. }),
             "{error}"
         );
     }
@@ -1379,11 +1318,7 @@ check_every_ms = 5000
     fn the_home_pools_default_to_astaps_resource_rows() {
         let pools = load("").unwrap().game.home.limited_shop_pools;
         assert_eq!(pools.len(), 30);
-        let level_four = LimitedShopPool {
-            level: 4,
-            pool_id: 2,
-            count: 3,
-        };
+        let level_four = LimitedShopPool { level: 4, pool_id: 2, count: 3 };
         assert!(pools.contains(&level_four));
     }
 

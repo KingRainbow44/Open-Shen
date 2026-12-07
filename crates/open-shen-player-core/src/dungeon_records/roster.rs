@@ -98,10 +98,7 @@ mod tests {
     #[test]
     fn the_open_time_is_read_in_the_daily_zone() {
         let pack = pack(10080, &[&[110], &[114]]);
-        let utc = DailyRules {
-            timezone: "UTC".parse().unwrap(),
-            ..rules()
-        };
+        let utc = DailyRules { timezone: "UTC".parse().unwrap(), ..rules() };
         let before_utc_open = UnixMillis(OPEN.0 + WEEK_MS + 3_600_000);
 
         assert_eq!(

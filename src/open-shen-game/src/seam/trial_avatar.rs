@@ -147,10 +147,7 @@ fn lend(world: &mut World, player: Entity, index: u32) -> bool {
 
 /// Official `getOrCreateTrialAvatar`: this activity's own trial of the id is reused.
 fn lend_one(world: &mut World, player: Entity, trial_id: TrialId) -> Option<Guid> {
-    let lent = TrialAvatar {
-        trial_id,
-        grant: GRANT,
-    };
+    let lent = TrialAvatar { trial_id, grant: GRANT };
     let held = trial::trial_avatars(world, player)
         .into_iter()
         .find(|(_, avatar)| world.get::<TrialAvatar>(*avatar) == Some(&lent));
@@ -263,10 +260,7 @@ mod tests {
             play_type: "DUNGEON_PLAY_TYPE_TRIAL_AVATAR".to_owned(),
             ..DungeonRow::default()
         };
-        let other = DungeonRow {
-            id: OTHER_DUNGEON,
-            ..DungeonRow::default()
-        };
+        let other = DungeonRow { id: OTHER_DUNGEON, ..DungeonRow::default() };
         pack.set_dungeon(DungeonTables {
             dungeons: Table::from_rows("dungeons", vec![dungeon, other]).unwrap(),
             ..DungeonTables::default()
@@ -309,11 +303,7 @@ mod tests {
 
         let scene = trial_scene(&mut world, DUNGEON);
 
-        Fixture {
-            world,
-            player,
-            scene,
-        }
+        Fixture { world, player, scene }
     }
 
     /// An instance of `dungeon` holding the trial context of `INDEX`.
@@ -327,10 +317,7 @@ mod tests {
     }
 
     fn quest_trial(fixture: &mut Fixture) {
-        let quest = TrialGrant::Quest {
-            main: MainQuestId(306),
-            quest: QuestId(30602),
-        };
+        let quest = TrialGrant::Quest { main: MainQuestId(306), quest: QuestId(30602) };
         let granted = trial::grant(
             &mut fixture.world,
             fixture.player,
@@ -448,11 +435,9 @@ mod tests {
         let stand_in = |world: &mut World, player: Entity, scene: Entity| {
             let scene_id = world.get::<DungeonScene>(scene).unwrap().def.scene_id;
             let kind = SceneKind::Dungeon;
-            world.entity_mut(player).insert(ScenePresence {
-                scene,
-                scene_id,
-                kind,
-            });
+            world
+                .entity_mut(player)
+                .insert(ScenePresence { scene, scene_id, kind });
         };
 
         let nowhere = index_notify(&fixture.world, fixture.player);

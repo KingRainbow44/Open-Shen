@@ -67,13 +67,7 @@ fn spawn_clue(
 ) -> Result<(), ScriptError> {
     let values = Default::default();
     match &spawn.kind {
-        ClueSpawnKind::Monster {
-            monster_id,
-            level,
-            affixes,
-            pose,
-            level_route_id,
-        } => {
+        ClueSpawnKind::Monster { monster_id, level, affixes, pose, level_route_id } => {
             let script = MonsterScript {
                 config_id: spawn.config_id,
                 monster_id: *monster_id,
@@ -136,10 +130,7 @@ fn show_only_to(world: &mut World, gadget: Entity, uid: Uid) {
     let Some(&Visibility::Range(level)) = world.get::<Visibility>(gadget) else {
         return;
     };
-    let miss = VisionContext {
-        kind: VisionType::MISS,
-        param: 0,
-    };
+    let miss = VisionContext { kind: VisionType::MISS, param: 0 };
     set_visibility(world, gadget, Visibility::OwnerOnly { uid, level }, miss);
 }
 

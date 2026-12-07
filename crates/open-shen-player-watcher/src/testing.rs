@@ -212,11 +212,7 @@ fn watcher_tables() -> WatcherTables {
         tip(REWARD_TIP, 0, REWARD.0),
         tip(OTHER_REWARD_TIP, 0, REWARD.0),
     ];
-    let catalog = |id, kind, sync_watcher_list| CatalogRow {
-        id,
-        kind,
-        sync_watcher_list,
-    };
+    let catalog = |id, kind, sync_watcher_list| CatalogRow { id, kind, sync_watcher_list };
     let catalogs = vec![
         catalog(1, CatalogType::Aranara, Vec::new()),
         catalog(
@@ -240,20 +236,9 @@ fn item_tables() -> ItemTables {
         stack_limit: 9999,
         ..MaterialRow::default()
     };
-    let book = |id| MaterialRow {
-        set_id: READING_SET,
-        ..material(id)
-    };
-    let relic = |id, rank_level| ReliquaryRow {
-        id,
-        rank_level,
-        ..ReliquaryRow::default()
-    };
-    let set_relic = |id, set_id, equip_type| ReliquaryRow {
-        set_id,
-        equip_type,
-        ..relic(id, 4)
-    };
+    let book = |id| MaterialRow { set_id: READING_SET, ..material(id) };
+    let relic = |id, rank_level| ReliquaryRow { id, rank_level, ..ReliquaryRow::default() };
+    let set_relic = |id, set_id, equip_type| ReliquaryRow { set_id, equip_type, ..relic(id, 4) };
     let slots = [
         EquipType::Bracer,
         EquipType::Necklace,
@@ -313,9 +298,8 @@ fn scene_tables() -> SceneTables {
         (FAR_WAYPOINT, waypoint(FAR_AREA)),
     ];
     let island = vec![(ISLAND_WAYPOINT, waypoint(0))];
-    let file = |points: Vec<(PointId, ScenePoint)>| ScenePoints {
-        points: points.into_iter().collect(),
-    };
+    let file =
+        |points: Vec<(PointId, ScenePoint)>| ScenePoints { points: points.into_iter().collect() };
     let area = |id, scene_id| WorldAreaRow {
         id,
         scene_id,
@@ -329,15 +313,8 @@ fn scene_tables() -> SceneTables {
         area(FAR_AREA, TEYVAT),
         area(ISLAND_AREA, ISLAND),
     ];
-    let city = CityRow {
-        city_id: CITY,
-        area_id_vec: vec![AREA, FAR_AREA],
-    };
-    let scene = |id, scene_type| SceneRow {
-        id,
-        scene_type,
-        ..SceneRow::default()
-    };
+    let city = CityRow { city_id: CITY, area_id_vec: vec![AREA, FAR_AREA] };
+    let scene = |id, scene_type| SceneRow { id, scene_type, ..SceneRow::default() };
     let scenes = vec![
         scene(TEYVAT, SceneType::World),
         scene(DUNGEON_SCENE, SceneType::Dungeon),
@@ -405,11 +382,7 @@ fn avatar_tables() -> AvatarTables {
 }
 
 fn weapon_tables() -> WeaponTables {
-    let weapon = |id| WeaponRow {
-        id,
-        rank_level: 1,
-        ..WeaponRow::default()
-    };
+    let weapon = |id| WeaponRow { id, rank_level: 1, ..WeaponRow::default() };
     WeaponTables {
         weapons: Table::from_rows(
             "WeaponExcelConfigData.json",
@@ -421,10 +394,7 @@ fn weapon_tables() -> WeaponTables {
 }
 
 fn ability_tables() -> AbilityTables {
-    let bow = FeatureTagGroupRow {
-        group_id: BOW_TAG_GROUP,
-        tag_ids: vec![BOW_TAG],
-    };
+    let bow = FeatureTagGroupRow { group_id: BOW_TAG_GROUP, tag_ids: vec![BOW_TAG] };
     AbilityTables {
         feature_tags: FeatureTagGroups::from_rows("FeatureTagGroupExcelConfigData.json", vec![bow])
             .unwrap(),
@@ -435,10 +405,7 @@ fn ability_tables() -> AbilityTables {
 fn drop_tables() -> DropTables {
     let reward = RewardRow {
         reward_id: REWARD,
-        reward_item_list: vec![ItemCount {
-            item: OTHER_ITEM,
-            count: 1,
-        }],
+        reward_item_list: vec![ItemCount { item: OTHER_ITEM, count: 1 }],
     };
     DropTables {
         rewards: Table::from_rows("RewardExcelConfigData.json", vec![reward]).unwrap(),
@@ -623,10 +590,7 @@ impl Harness {
     pub fn set_dormant(&mut self, id: WatcherId, cur: u32) {
         let mut entity = self.world.entity_mut(self.player);
         let mut watchers = entity.entry::<Watchers>().or_default().into_mut();
-        let saved = crate::state::Saved {
-            cur,
-            ..Default::default()
-        };
+        let saved = crate::state::Saved { cur, ..Default::default() };
         watchers.dormant.insert(id, saved);
     }
 
@@ -674,10 +638,7 @@ impl Harness {
             self.obtain_avatar(avatar_id);
         }
         let avatar = by_id(&self.world, self.player, avatar_id).unwrap();
-        let team = ActiveTeam {
-            avatars: vec![avatar],
-            current: avatar,
-        };
+        let team = ActiveTeam { avatars: vec![avatar], current: avatar };
         self.world.entity_mut(self.player).insert(team);
         self.world.get::<ObjectGuid>(avatar).unwrap().0
     }

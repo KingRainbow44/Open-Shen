@@ -121,10 +121,7 @@ mod tests {
             params: vec![i64::from(QUEST.0)],
             ..interval.clone()
         };
-        let empty = QuestCond {
-            params: vec![],
-            ..interval.clone()
-        };
+        let empty = QuestCond { params: vec![], ..interval.clone() };
         set_state(&mut harness, QUEST, QuestState::Unfinished);
         assert!(state_interval(&cx(&harness), &short));
         assert!(!state_interval(&cx(&harness), &empty));

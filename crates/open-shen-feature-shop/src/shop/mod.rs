@@ -42,9 +42,6 @@ pub struct HomeReads {
 
 impl Default for ShopRules {
     fn default() -> Self {
-        Self {
-            rotate_anchor: None,
-            free_recharge: true,
-        }
+        Self { rotate_anchor: None, free_recharge: true }
     }
 }

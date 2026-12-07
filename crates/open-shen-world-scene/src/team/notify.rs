@@ -77,10 +77,8 @@ pub(crate) fn scene_team_update(world: &World) -> SceneTeamUpdateNotify {
             // The 7.2 client takes this peer as the avatar's authority; 0 skips its ability init.
             if is_in_mp {
                 let info = world.get::<AvatarSceneInfo>(avatar);
-                entry.scene_avatar_info = info.map(|info| SceneAvatarInfo {
-                    peer_id,
-                    ..info.0.clone()
-                });
+                entry.scene_avatar_info =
+                    info.map(|info| SceneAvatarInfo { peer_id, ..info.0.clone() });
             }
             for hook in &world.resource::<InfoHooks>().team_avatar {
                 hook(world, avatar, &mut entry);

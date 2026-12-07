@@ -2024,11 +2024,7 @@ mod tests {
         let row: VintageDealRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.item_id, ItemId(100016));
-        let demand = VintageTraderDemand {
-            id: 30236,
-            num: 5,
-            price: 140,
-        };
+        let demand = VintageTraderDemand { id: 30236, num: 5, price: 140 };
         assert_eq!(row.trader_config, [demand]);
     }
 

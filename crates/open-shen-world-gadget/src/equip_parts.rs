@@ -97,10 +97,7 @@ pub(crate) fn create_gadget_to_equip_part(
         return Ok(());
     }
 
-    let weapon = MonsterWeapon {
-        gadget_id: params.gadget_id,
-        monster,
-    };
+    let weapon = MonsterWeapon { gadget_id: params.gadget_id, monster };
     let weapon = world.spawn((weapon, EquipPart(part.to_owned()))).id();
     init_weapon(world, weapon, params.gadget_id, monster);
     let spec = SpawnSpec {
@@ -231,11 +228,7 @@ mod tests {
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let monster = harness.monster(group, 1).expect("spawned by the builder");
         harness.settle();
-        Camp {
-            harness,
-            avatar,
-            monster,
-        }
+        Camp { harness, avatar, monster }
     }
 
     fn action(kind: ActionKind, params: ActionParams) -> ConfigAction {
@@ -260,10 +253,7 @@ mod tests {
     }
 
     fn equip_part(kind: ActionKind, part: &str, gadget_id: GadgetId) -> ConfigAction {
-        let params = EquipPartParams {
-            equip_part: part.to_owned(),
-            gadget_id,
-        };
+        let params = EquipPartParams { equip_part: part.to_owned(), gadget_id };
         action(kind, ActionParams::EquipPart(params))
     }
 
@@ -389,9 +379,7 @@ mod tests {
         let scene = camp.harness.big_world();
         let guest_avatar = camp.harness.enter(GUEST, scene, AT);
         let world = &mut camp.harness.world;
-        let real_avatar = Avatar {
-            avatar_id: AvatarId(10000007),
-        };
+        let real_avatar = Avatar { avatar_id: AvatarId(10000007) };
         world.entity_mut(guest_avatar).insert(real_avatar);
         let guest_peer = peer_of(world, GUEST).unwrap();
         assert!(force_authority(world, camp.monster, guest_peer));
@@ -511,9 +499,7 @@ mod tests {
 
         let guest = camp.harness.player(GUEST);
         let world = &mut camp.harness.world;
-        let real_avatar = Avatar {
-            avatar_id: AvatarId(10000007),
-        };
+        let real_avatar = Avatar { avatar_id: AvatarId(10000007) };
         world.entity_mut(guest_avatar).insert(real_avatar);
         leave_world(world, guest);
         camp.harness.tick();

@@ -47,14 +47,8 @@ pub(crate) fn on_get_shopmall_data(
 
 pub(crate) fn on_get_shop(world: &mut World, ctx: &HandlerCtx, req: GetShopReq) -> GetShopRsp {
     match shop(world, ctx.player, req.shop_type) {
-        Ok(shop) => GetShopRsp {
-            shop: Some(shop),
-            ..GetShopRsp::default()
-        },
-        Err(retcode) => GetShopRsp {
-            retcode: retcode.0,
-            ..GetShopRsp::default()
-        },
+        Ok(shop) => GetShopRsp { shop: Some(shop), ..GetShopRsp::default() },
+        Err(retcode) => GetShopRsp { retcode: retcode.0, ..GetShopRsp::default() },
     }
 }
 
@@ -330,10 +324,7 @@ mod tests {
         let ctx = harness.ctx();
         on_buy_goods(&mut harness.world, &ctx, req);
 
-        let req = GetShopReq {
-            shop_type: PAIMON,
-            ..GetShopReq::default()
-        };
+        let req = GetShopReq { shop_type: PAIMON, ..GetShopReq::default() };
         let rsp = on_get_shop(&mut harness.world, &ctx, req);
 
         let shop = rsp.shop.unwrap();
@@ -360,10 +351,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.give(GEM, 10);
         let ctx = harness.ctx();
-        let req = GetShopReq {
-            shop_type: REST_SHOP,
-            ..GetShopReq::default()
-        };
+        let req = GetShopReq { shop_type: REST_SHOP, ..GetShopReq::default() };
         let shop = on_get_shop(&mut harness.world, &ctx, req).shop.unwrap();
         let pre_goods = |goods_id| {
             let goods = shop
@@ -399,10 +387,7 @@ mod tests {
         let ctx = harness.ctx();
 
         let get = |harness: &mut Harness, shop_type| {
-            let req = GetShopReq {
-                shop_type,
-                ..GetShopReq::default()
-            };
+            let req = GetShopReq { shop_type, ..GetShopReq::default() };
             on_get_shop(&mut harness.world, &ctx, req).retcode
         };
 
@@ -435,10 +420,7 @@ mod tests {
     fn the_recommend_tab_lists_the_goods_and_products_of_rows_whose_conds_hold() {
         let mut harness = Harness::new();
         let ctx = harness.ctx();
-        let req = GetShopReq {
-            shop_type: RECOMMEND,
-            ..GetShopReq::default()
-        };
+        let req = GetShopReq { shop_type: RECOMMEND, ..GetShopReq::default() };
 
         let rsp = on_get_shop(&mut harness.world, &ctx, req);
 
@@ -473,10 +455,7 @@ mod tests {
 
         let limited = harness.client_goods(LIMITED);
         let bought = buy(&mut harness, limited);
-        let unknown = ShopGoods {
-            goods_id: 4242,
-            ..ShopGoods::default()
-        };
+        let unknown = ShopGoods { goods_id: 4242, ..ShopGoods::default() };
         let missing = buy(&mut harness, unknown);
 
         assert_eq!((bought.retcode, bought.shop_type), (0, RECOMMEND));
@@ -494,14 +473,8 @@ mod tests {
         )]);
         harness.give(GEM, 10);
         let ctx = harness.ctx();
-        let get = GetShopReq {
-            shop_type: ACTIVITY_SHOP,
-            ..GetShopReq::default()
-        };
-        let goods = ShopGoods {
-            goods_id: ACTIVITY_GOODS,
-            ..ShopGoods::default()
-        };
+        let get = GetShopReq { shop_type: ACTIVITY_SHOP, ..GetShopReq::default() };
+        let goods = ShopGoods { goods_id: ACTIVITY_GOODS, ..ShopGoods::default() };
         let buy = BuyGoodsReq {
             goods: Some(goods),
             shop_type: ACTIVITY_SHOP,
@@ -526,10 +499,7 @@ mod tests {
             "2026-11-30 04:00:00",
         )]);
         let ctx = harness.ctx();
-        let req = GetShopReq {
-            shop_type: ACTIVITY_SHOP,
-            ..GetShopReq::default()
-        };
+        let req = GetShopReq { shop_type: ACTIVITY_SHOP, ..GetShopReq::default() };
 
         let rsp = on_get_shop(&mut harness.world, &ctx, req);
 
@@ -679,10 +649,7 @@ mod tests {
         let ctx = harness.ctx();
         let price = |harness: &Harness| harness.client_goods(DISCOUNTED).scoin;
         let buy = |harness: &mut Harness, scoin| {
-            let goods = ShopGoods {
-                scoin,
-                ..harness.client_goods(DISCOUNTED)
-            };
+            let goods = ShopGoods { scoin, ..harness.client_goods(DISCOUNTED) };
             let req = BuyGoodsReq {
                 goods: Some(goods),
                 shop_type: CITY,

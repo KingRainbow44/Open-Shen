@@ -101,10 +101,7 @@ fn spawn(
     let mut spawned = Vec::with_capacity(specs.len());
     for ((target, spec), id) in specs.into_iter().zip(ids) {
         let base = (
-            InScene {
-                scene: spec.scene,
-                id,
-            },
+            InScene { scene: spec.scene, id },
             EntityKind(spec.category),
             spec.transform,
             Motion::default(),
@@ -288,10 +285,7 @@ mod tests {
     use crate::testing;
 
     fn meet() -> VisionContext {
-        VisionContext {
-            kind: VisionType::MEET,
-            param: 0,
-        }
+        VisionContext { kind: VisionType::MEET, param: 0 }
     }
 
     fn spec(scene: Entity, category: EntityCategory, id: SpawnId) -> SpawnSpec {
@@ -311,10 +305,7 @@ mod tests {
         let scene = harness.big_world();
         let at = Vec3::new(1.0, 2.0, 3.0);
         let placed = |category, id| SpawnSpec {
-            transform: Transform {
-                pos: at,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos: at, rot: Vec3::ZERO },
             ..spec(scene, category, id)
         };
         let client_id = EntityId::from_raw(0xA030_0444);
@@ -612,10 +603,7 @@ mod tests {
         let ids = [avatar, monster].map(|entity| harness.world.get::<InScene>(entity).unwrap().id);
         harness.sent::<SceneEntityAppearNotify>();
 
-        let vision = VisionContext {
-            kind: VisionType::REMOVE,
-            param: 0,
-        };
+        let vision = VisionContext { kind: VisionType::REMOVE, param: 0 };
         despawn_entities(&mut harness.world, &[avatar, monster], vision);
 
         let sent = harness.sent::<SceneEntityDisappearNotify>();

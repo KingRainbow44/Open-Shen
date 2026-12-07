@@ -98,10 +98,7 @@ fn pack_dir() -> Option<PackDir> {
 }
 
 fn vision_table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -431,23 +428,14 @@ fn stand_on_field(world: &mut World, player: Entity, scene: Entity, avatar: Enti
     let spec = SpawnSpec {
         scene,
         category: EntityCategory::Avatar,
-        transform: Transform {
-            pos: STAND,
-            ..Transform::default()
-        },
+        transform: Transform { pos: STAND, ..Transform::default() },
         visibility: Visibility::Always,
         authority: AuthorityRule::Owner(OWNER),
         id: SpawnId::Allocate,
     };
-    let meet = VisionContext {
-        kind: VisionType::MEET,
-        param: 0,
-    };
+    let meet = VisionContext { kind: VisionType::MEET, param: 0 };
     spawn_entities(world, vec![(Some(avatar), spec)], meet).unwrap();
-    let field = OnField {
-        slot: 0,
-        weapon_id: EntityId::from_raw(0),
-    };
+    let field = OnField { slot: 0, weapon_id: EntityId::from_raw(0) };
     world.entity_mut(avatar).insert((field, CurrentAvatar));
     activate_view(world, player, None);
 }
@@ -493,10 +481,7 @@ fn boss_group(world: &mut World, scene: Entity, chest: &GadgetScript) -> Entity 
         group_tags: Vec::new(),
     };
     let group = Group {
-        key: GroupKey {
-            scene,
-            group: CHILDE_GROUP,
-        },
+        key: GroupKey { scene, group: CHILDE_GROUP },
         scene_id: CHILDE_DOMAIN,
         scene_kind: SceneKind::Dungeon,
         block: BlockId(0),

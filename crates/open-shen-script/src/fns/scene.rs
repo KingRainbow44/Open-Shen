@@ -68,10 +68,10 @@ fn skip_teyvat_time(
     cx: &mut ScriptCx,
     (skip_teyvat_minute, sim_speed): (u32, u32),
 ) -> Result<i64, ScriptError> {
-    let uid = cx.frame.uid.ok_or(ScriptError::BadArgument {
-        name: "context",
-        message: "no uid".to_owned(),
-    })?;
+    let uid = cx
+        .frame
+        .uid
+        .ok_or(ScriptError::BadArgument { name: "context", message: "no uid".to_owned() })?;
     let player = scene_player(cx, uid.0).ok_or(ScriptError::NoPlayer(uid))?;
     let scene = cx.frame.scene;
     skip_game_time(cx.world, player, scene, skip_teyvat_minute, sim_speed).map_err(|error| {
@@ -113,10 +113,7 @@ fn enter_weather_area(cx: &mut ScriptCx, height_area_id: u32) -> Result<i64, Scr
         .ok_or(ScriptError::NoPlayer(uid))?;
     let area = WeatherAreaId(height_area_id);
     weather::enter_weather_area(cx.world, scene, player, area).map_err(|error| {
-        ScriptError::BadArgument {
-            name: "height_area_id",
-            message: error.to_string(),
-        }
+        ScriptError::BadArgument { name: "height_area_id", message: error.to_string() }
     })?;
 
     Ok(0)
@@ -174,10 +171,7 @@ fn del_scene_tag(cx: &mut ScriptCx, (scene_id, tag): (u32, u32)) -> Result<i64, 
 /// Official `processSceneTag` skips a tag of another scene and still answers 0.
 fn scene_tag(cx: &mut ScriptCx, scene_id: u32, tag: u32, op: TagOp) -> Result<i64, ScriptError> {
     let scene = tag_scene(cx, scene_id)?;
-    let op = SceneTagOp {
-        tag: SceneTagId(tag),
-        op,
-    };
+    let op = SceneTagOp { tag: SceneTagId(tag), op };
     if let Err(error) = set_scene_tag(cx.world, scene, op) {
         debug!("group {} skipped a scene tag: {error}", cx.frame.group_id);
     }
@@ -255,10 +249,7 @@ fn play_cut_scene_with_param(
     (cutscene_id, wait_time, params): (u32, u32, Vec<Vec<f64>>),
 ) -> Result<i64, ScriptError> {
     if params.is_empty() {
-        return Err(ScriptError::BadArgument {
-            name: "param_list",
-            message: "empty".to_owned(),
-        });
+        return Err(ScriptError::BadArgument { name: "param_list", message: "empty".to_owned() });
     }
     cut_scene(cx, cutscene_id, wait_time, params)
 }
@@ -287,10 +278,7 @@ fn cut_scene(
     };
 
     cutscene::play_cut_scene(cx.world, cx.frame.scene, played).map_err(|error| {
-        ScriptError::BadArgument {
-            name: "cutscene_id",
-            message: error.to_string(),
-        }
+        ScriptError::BadArgument { name: "cutscene_id", message: error.to_string() }
     })?;
 
     Ok(0)
@@ -324,10 +312,7 @@ pub(super) fn frame_scene_id(cx: &ScriptCx) -> Result<SceneId, ScriptError> {
     cx.world
         .get::<SceneRoot>(cx.frame.scene)
         .map(|root| root.id)
-        .ok_or(ScriptError::BadArgument {
-            name: "context",
-            message: "no scene".to_owned(),
-        })
+        .ok_or(ScriptError::BadArgument { name: "context", message: "no scene".to_owned() })
 }
 
 /// Official `Scene::getSceneTimeMs` / 1000, as `uint32_t`.
@@ -493,10 +478,7 @@ mod tests {
         );
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
-        let from = |uid| ScriptEvent {
-            uid: Some(uid),
-            ..ScriptEvent::default()
-        };
+        let from = |uid| ScriptEvent { uid: Some(uid), ..ScriptEvent::default() };
         let start = open_shen_world_scene::time::game_minutes(&harness.world);
 
         harness.notify(group);
@@ -529,10 +511,9 @@ mod tests {
         );
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
-        harness.world.insert_resource(DailyRules {
-            reset_hour: 4,
-            timezone: zone.parse().unwrap(),
-        });
+        harness
+            .world
+            .insert_resource(DailyRules { reset_hour: 4, timezone: zone.parse().unwrap() });
         setup(&mut harness.world);
         harness.notify(group);
         harness.log()
@@ -569,10 +550,7 @@ mod tests {
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
         let player = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
-        let from_owner = ScriptEvent {
-            uid: Some(OWNER),
-            ..ScriptEvent::default()
-        };
+        let from_owner = ScriptEvent { uid: Some(OWNER), ..ScriptEvent::default() };
 
         harness.raise(group, EventType::LuaNotify, from_owner);
         let weather = harness.world.get::<PlayerWeather>(player).unwrap();
@@ -825,10 +803,7 @@ mod tests {
         );
 
         assert_eq!(log, ["7 0", "7 0", "7 -1"]);
-        let scene = Recipient::Scene {
-            scene: harness.scene,
-            except: None,
-        };
+        let scene = Recipient::Scene { scene: harness.scene, except: None };
         let waiting = CutSceneBeginNotify {
             cutscene_id: 200201,
             is_wait_others: true,
@@ -893,10 +868,7 @@ mod tests {
         );
 
         assert_eq!(log, ["7 0", "7 -1", "7 -1"]);
-        let scene = Recipient::Scene {
-            scene: harness.scene,
-            except: None,
-        };
+        let scene = Recipient::Scene { scene: harness.scene, except: None };
         let params = vec![vec![1.0, 2.5], Vec::new()];
         assert_eq!(sent, [(scene, cutscene(9, params))]);
     }
@@ -974,10 +946,9 @@ mod tests {
             .world
             .entity_mut(harness.scene)
             .insert(PausableClock::new(62_999, now));
-        harness.world.insert_resource(DailyRules {
-            reset_hour: 5,
-            ..DailyRules::default()
-        });
+        harness
+            .world
+            .insert_resource(DailyRules { reset_hour: 5, ..DailyRules::default() });
 
         harness.notify(group);
 

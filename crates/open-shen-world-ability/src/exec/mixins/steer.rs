@@ -75,20 +75,11 @@ mod tests {
     use crate::exec::testing::{Stage, mixin};
     use crate::testing::OWNER;
 
-    const SITE: LocalId = LocalId::AbilityMixin {
-        mixin: 0,
-        config: 0,
-        action: 0,
-    };
+    const SITE: LocalId = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
 
     fn steer(x: f32) -> AbilityData {
         AbilityData::AbilityMixinAvatarSteerByCamera(AbilityMixinAvatarSteerByCamera {
-            target_dir: Some(Vector {
-                x,
-                y: 0.0,
-                z: 0.5,
-                ..Vector::default()
-            }),
+            target_dir: Some(Vector { x, y: 0.0, z: 0.5, ..Vector::default() }),
             ..AbilityMixinAvatarSteerByCamera::default()
         })
     }

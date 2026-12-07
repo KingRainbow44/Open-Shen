@@ -341,20 +341,13 @@ impl Frame {
                 rtt_ms: *rtt_ms,
                 ..WireFrame::data(*session, *kind, *client_seq, *sent_ms, body.clone())
             },
-            Self::DataFanout {
-                sessions,
-                kind,
-                flags,
-                body,
-            } => WireFrame {
+            Self::DataFanout { sessions, kind, flags, body } => WireFrame {
                 flags: *flags,
                 ..WireFrame::fanout(sessions.clone(), *kind, body.clone())
             },
-            Self::SessionOpen {
-                session,
-                open,
-                trace,
-            } => WireFrame::session_open(*session, open, *trace),
+            Self::SessionOpen { session, open, trace } => {
+                WireFrame::session_open(*session, open, *trace)
+            }
             Self::SessionClose { session, close } => WireFrame::session_close(*session, close),
             Self::SessionTransfer { session, transfer } => {
                 WireFrame::session_transfer(*session, transfer)
@@ -553,10 +546,7 @@ mod tests {
                 gate_incarnation: u64::MAX,
                 ..TunnelHello::default()
             }),
-            Frame::HelloOk(TunnelHelloOk {
-                max_frame: MAX_FRAME,
-                ..TunnelHelloOk::default()
-            }),
+            Frame::HelloOk(TunnelHelloOk { max_frame: MAX_FRAME, ..TunnelHelloOk::default() }),
             Frame::Ping(0x0102_0304_0506_0708),
             Frame::Pong(9),
             Frame::Data {
@@ -604,10 +594,7 @@ mod tests {
             },
             Frame::SessionClose {
                 session: session(8),
-                close: TunnelSessionClose {
-                    reason: 6,
-                    ..TunnelSessionClose::default()
-                },
+                close: TunnelSessionClose { reason: 6, ..TunnelSessionClose::default() },
             },
             Frame::SessionTransfer {
                 session: session(9),
@@ -756,10 +743,7 @@ mod tests {
     fn a_traced_session_open_golden_bytes_put_the_trace_ahead_of_the_body() {
         let frame = Frame::SessionOpen {
             session: session(0x0A0B_0C0D),
-            open: TunnelSessionOpen {
-                uid: 1,
-                ..TunnelSessionOpen::default()
-            },
+            open: TunnelSessionOpen { uid: 1, ..TunnelSessionOpen::default() },
             trace: TraceId::new(0x0102_0304_0506_0708),
         };
         let golden = [
@@ -780,10 +764,7 @@ mod tests {
     fn an_untraced_session_open_golden_bytes_carry_no_flag_and_no_trace() {
         let frame = Frame::SessionOpen {
             session: session(0x0A0B_0C0D),
-            open: TunnelSessionOpen {
-                uid: 1,
-                ..TunnelSessionOpen::default()
-            },
+            open: TunnelSessionOpen { uid: 1, ..TunnelSessionOpen::default() },
             trace: None,
         };
         let golden = [

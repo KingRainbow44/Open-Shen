@@ -111,11 +111,7 @@ impl<S: AsyncRead + AsyncWrite + Send + 'static> Handshake<S> {
             outbound,
             events,
         ));
-        Tunnel {
-            peer,
-            tx: TunnelTx { inner },
-            rx: TunnelRx(rx),
-        }
+        Tunnel { peer, tx: TunnelTx { inner }, rx: TunnelRx(rx) }
     }
 }
 
@@ -207,11 +203,7 @@ struct Silence {
 
 impl Silence {
     fn new(now: Instant) -> Self {
-        Self {
-            heard: now,
-            checked: now,
-            forgiven: Duration::ZERO,
-        }
+        Self { heard: now, checked: now, forgiven: Duration::ZERO }
     }
 
     fn heard(&mut self, now: Instant) {
@@ -367,12 +359,7 @@ impl TxInner {
                     rtt_ms,
                 })
             }
-            Frame::DataFanout {
-                sessions,
-                kind,
-                flags,
-                body,
-            } => {
+            Frame::DataFanout { sessions, kind, flags, body } => {
                 let Some(kind) = known_kind(kind, self.role) else {
                     return Ok(None);
                 };
@@ -384,19 +371,11 @@ impl TxInner {
                     body,
                 })
             }
-            Frame::SessionOpen {
-                session,
-                open,
-                trace,
-            } => {
+            Frame::SessionOpen { session, open, trace } => {
                 if !self.sessions().insert(session) {
                     return Err(ProtocolError::DuplicateOpen(session));
                 }
-                Some(TunnelEvent::Opened {
-                    session,
-                    open,
-                    trace,
-                })
+                Some(TunnelEvent::Opened { session, open, trace })
             }
             Frame::SessionClose { session, close } => {
                 let reason = CloseReason::from_code(close.reason)
@@ -530,20 +509,14 @@ mod tests {
 
     async fn expect_opened(tunnel: &mut Tunnel, id: u32) {
         match tunnel.rx.recv().await {
-            Some(TunnelEvent::Opened {
-                session: opened, ..
-            }) => assert_eq!(opened, session(id)),
+            Some(TunnelEvent::Opened { session: opened, .. }) => assert_eq!(opened, session(id)),
             _ => panic!("expected Opened for session {id}"),
         }
     }
 
     async fn expect_frame(tunnel: &mut Tunnel) -> (SessionId, ClientSeq) {
         match tunnel.rx.recv().await {
-            Some(TunnelEvent::Frame {
-                session,
-                client_seq,
-                ..
-            }) => (session, client_seq),
+            Some(TunnelEvent::Frame { session, client_seq, .. }) => (session, client_seq),
             _ => panic!("expected a Frame event"),
         }
     }

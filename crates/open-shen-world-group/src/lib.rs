@@ -71,11 +71,7 @@ pub use variable::{
 };
 pub use vm::{CurrentCall, ScriptInputs, VmInstallers, run_lua_call};
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "world-group",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "world-group", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_ability::PLUGIN);

@@ -73,20 +73,10 @@ pub fn start(world: &mut World, player: Entity, tips: &[u32]) {
 
     for push_tips_id in started {
         let state = PushTipsState::Start;
-        emit(
-            world,
-            PushTipsChanged {
-                uid,
-                push_tips_id,
-                state,
-            },
-        );
+        emit(world, PushTipsChanged { uid, push_tips_id, state });
     }
     if !states.is_empty() && is_announced(world, player) {
-        let notify = PushTipsChangeNotify {
-            push_tips_list: states,
-            ..Default::default()
-        };
+        let notify = PushTipsChangeNotify { push_tips_list: states, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
 }
@@ -136,14 +126,7 @@ pub fn read_finish(world: &mut World, player: Entity, tip: u32) -> Result<(), Re
     }
 
     let state = PushTipsState::Read;
-    emit(
-        world,
-        PushTipsChanged {
-            uid,
-            push_tips_id: tip,
-            state,
-        },
-    );
+    emit(world, PushTipsChanged { uid, push_tips_id: tip, state });
     if is_announced(world, player) {
         let notify = PushTipsChangeNotify {
             push_tips_list: vec![tip_data(tip, state)],
@@ -189,10 +172,7 @@ pub fn take_reward(world: &mut World, player: Entity, tips: &[u32]) -> Result<()
             .iter()
             .map(|&tip| tip_data(tip, PushTipsState::Finish))
             .collect();
-        let notify = PushTipsChangeNotify {
-            push_tips_list,
-            ..Default::default()
-        };
+        let notify = PushTipsChangeNotify { push_tips_list, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
 
@@ -211,14 +191,7 @@ fn finish(world: &mut World, player: Entity, tips: &[u32]) {
 
     for &push_tips_id in tips {
         let state = PushTipsState::Finish;
-        emit(
-            world,
-            PushTipsChanged {
-                uid,
-                push_tips_id,
-                state,
-            },
-        );
+        emit(world, PushTipsChanged { uid, push_tips_id, state });
     }
 }
 
@@ -232,10 +205,7 @@ pub(crate) fn all_data(world: &World, player: Entity) -> PushTipsAllDataNotify {
                 .collect()
         })
         .unwrap_or_default();
-    PushTipsAllDataNotify {
-        push_tips_list,
-        ..Default::default()
-    }
+    PushTipsAllDataNotify { push_tips_list, ..Default::default() }
 }
 
 fn tip_data(push_tips_id: u32, state: PushTipsState) -> PushTipsData {
@@ -254,10 +224,7 @@ mod tests {
     use crate::testing::{Harness, OTHER_ITEM, OTHER_REWARD_TIP, REWARD_TIP, TIP, of};
 
     fn take(harness: &mut Harness, push_tips_id_list: Vec<u32>) -> GetPushTipsRewardRsp {
-        let req = GetPushTipsRewardReq {
-            push_tips_id_list,
-            ..Default::default()
-        };
+        let req = GetPushTipsRewardReq { push_tips_id_list, ..Default::default() };
         let ctx = harness.ctx();
         let rsp = on_get_reward(&mut harness.world, &ctx, req);
         harness.settle();
@@ -370,10 +337,7 @@ mod tests {
         harness.set_tip(REWARD_TIP, PushTipsState::Start);
         harness.sent();
         let read = |harness: &mut Harness, push_tips_id| {
-            let req = PushTipsReadFinishReq {
-                push_tips_id,
-                ..Default::default()
-            };
+            let req = PushTipsReadFinishReq { push_tips_id, ..Default::default() };
             let ctx = harness.ctx();
             on_read_finish(&mut harness.world, &ctx, req)
         };

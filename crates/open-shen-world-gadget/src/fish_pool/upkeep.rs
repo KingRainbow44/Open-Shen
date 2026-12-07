@@ -248,11 +248,7 @@ fn spawn_fish(
         let yaw = rng.range(0..=360) as f32;
         (Vec3::new(x, center.y, z), Vec3::new(0.0, yaw, 0.0))
     };
-    let held = Fish {
-        fish_id: row.id,
-        pool,
-        last_shock_s: 0,
-    };
+    let held = Fish { fish_id: row.id, pool, last_shock_s: 0 };
     let fish = world.spawn(held).id();
     if let Some(vision) = world.get::<GroupVisionType>(pool).copied() {
         world.entity_mut(fish).insert(vision);

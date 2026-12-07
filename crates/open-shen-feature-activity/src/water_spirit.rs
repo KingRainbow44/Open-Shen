@@ -214,11 +214,7 @@ mod tests {
 
     /// The seam's answer to an open that went through.
     fn answer_open(harness: &mut Harness, play_id: u32) {
-        let opened = ScenePlayOpened {
-            uid: UID,
-            activity_id: WATER_SPIRIT,
-            play_id,
-        };
+        let opened = ScenePlayOpened { uid: UID, activity_id: WATER_SPIRIT, play_id };
         emit(&mut harness.world, opened);
         harness.settle();
     }

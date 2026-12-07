@@ -92,10 +92,9 @@ fn draw(world: &mut World, record: &mut NatlanDonations, city: CityId) {
     }
     drawn.sort_unstable();
 
-    let slots = drawn.into_iter().map(|donation_id| DonationSlot {
-        donation_id,
-        tribe: None,
-    });
+    let slots = drawn
+        .into_iter()
+        .map(|donation_id| DonationSlot { donation_id, tribe: None });
     record.slots.extend(slots);
 }
 

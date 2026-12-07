@@ -249,10 +249,7 @@ fn custom_dungeon_reads_answer_not_open_with_nothing_in_them() {
         ..SearchCustomDungeonReq::default()
     });
 
-    let own_closed = GetCustomDungeonRsp {
-        retcode: closed,
-        ..GetCustomDungeonRsp::default()
-    };
+    let own_closed = GetCustomDungeonRsp { retcode: closed, ..GetCustomDungeonRsp::default() };
     assert_eq!(own, own_closed);
     let recommend_closed = GetRecommendCustomDungeonRsp {
         retcode: closed,
@@ -295,10 +292,7 @@ fn beatmap_publish_and_delete_answer_ugc_not_open() {
 #[test]
 fn every_custom_dungeon_write_answers_not_open_and_echoes_its_ids() {
     let closed = Retcode::CUSTOM_DUNGEON_NOT_OPEN.0;
-    let room = |room_id| CustomDungeonRoom {
-        room_id,
-        ..CustomDungeonRoom::default()
-    };
+    let room = |room_id| CustomDungeonRoom { room_id, ..CustomDungeonRoom::default() };
 
     let enter: EnterCustomDungeonRsp = answer(EnterCustomDungeonReq {
         dungeon_guid: DUNGEON_GUID,
@@ -306,10 +300,8 @@ fn every_custom_dungeon_write_answers_not_open_and_echoes_its_ids() {
         enter_type: EnterCustomDungeonType::PLAY,
         ..EnterCustomDungeonReq::default()
     });
-    let tried: TryCustomDungeonRsp = answer(TryCustomDungeonReq {
-        room_id: 3,
-        ..TryCustomDungeonReq::default()
-    });
+    let tried: TryCustomDungeonRsp =
+        answer(TryCustomDungeonReq { room_id: 3, ..TryCustomDungeonReq::default() });
     let saved: SaveCustomDungeonRoomRsp = answer(SaveCustomDungeonRoomReq {
         custom_dungeon_room: Some(room(4)),
         ..SaveCustomDungeonRoomReq::default()
@@ -364,14 +356,10 @@ fn every_ugc_dungeon_editor_write_answers_edit_closed_and_echoes_its_ids() {
         enter_type: EnterUgcDungeonType::PLAY,
         ..EnterUgcDungeonReq::default()
     });
-    let added: AddNewUgcDungeonRsp = answer(AddNewUgcDungeonReq {
-        dungeon_id: 9,
-        ..AddNewUgcDungeonReq::default()
-    });
-    let deleted: DelUgcDungeonRsp = answer(DelUgcDungeonReq {
-        guid: DUNGEON_GUID,
-        ..DelUgcDungeonReq::default()
-    });
+    let added: AddNewUgcDungeonRsp =
+        answer(AddNewUgcDungeonReq { dungeon_id: 9, ..AddNewUgcDungeonReq::default() });
+    let deleted: DelUgcDungeonRsp =
+        answer(DelUgcDungeonReq { guid: DUNGEON_GUID, ..DelUgcDungeonReq::default() });
     let room: ChangeUgcDungeonEditRoomRsp = answer(ChangeUgcDungeonEditRoomReq {
         guid: DUNGEON_GUID,
         room_id: 4,

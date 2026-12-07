@@ -202,10 +202,7 @@ pub(super) fn check_general_match(
         .filter(|map| map_conds_hold(world, player, *map, UnlockScene::Current))
         .collect();
 
-    Ok(ActivityMatch {
-        params: met,
-        limited: true,
-    })
+    Ok(ActivityMatch { params: met, limited: true })
 }
 
 /// Official `findCurrentHideAndSeekPlay`: the play `player`'s activity is running.
@@ -311,10 +308,9 @@ fn select_skill(
         None => Err("no running play".to_owned()),
     };
     match picked {
-        Ok(skill_list) => HideAndSeekSelectSkillRsp {
-            skill_list,
-            ..HideAndSeekSelectSkillRsp::default()
-        },
+        Ok(skill_list) => {
+            HideAndSeekSelectSkillRsp { skill_list, ..HideAndSeekSelectSkillRsp::default() }
+        }
         Err(reason) => {
             warn!(
                 "hide and seek skills {:?} of {} refused: {reason}",
@@ -546,11 +542,7 @@ mod tests {
 
         use crate::coop::Return;
 
-        let back = |reason| Return {
-            uid: GUEST,
-            reason,
-            from: ArrivalFrom::Elsewhere,
-        };
+        let back = |reason| Return { uid: GUEST, reason, from: ArrivalFrom::Elsewhere };
         let kick = LeaveReason::Transfer(Target::Own(back(TransferReason::TeamKick)));
         let leave_home = LeaveReason::Transfer(Target::Own(back(TransferReason::TeamBack)));
         let go_home = LeaveReason::Transfer(Target::Player(GUEST));
@@ -642,19 +634,13 @@ mod tests {
             cond: vec![quest, MatchCond::default()],
             ..map.clone()
         };
-        let unknown = MatchCond {
-            limit: MatchLimit::Unknown,
-            param: 1,
-        };
+        let unknown = MatchCond { limit: MatchLimit::Unknown, param: 1 };
         let unknown = HideAndSeekMapRow {
             id: UNKNOWN_COND_MAP,
             cond: vec![unknown],
             ..map.clone()
         };
-        let area = MatchCond {
-            limit: MatchLimit::MapUnlock,
-            param: AREA,
-        };
+        let area = MatchCond { limit: MatchLimit::MapUnlock, param: AREA };
         let away = HideAndSeekMapRow {
             id: AWAY_MAP,
             scene_id: SceneId(5),
@@ -716,10 +702,7 @@ mod tests {
     }
 
     fn ended(play_index: u32) -> HideAndSeekEnded {
-        HideAndSeekEnded {
-            owner: OWNER,
-            play_index,
-        }
+        HideAndSeekEnded { owner: OWNER, play_index }
     }
 
     fn open(world: &mut World) {
@@ -798,10 +781,7 @@ mod tests {
         assert_eq!(hider_count(&world, guest), 2);
         assert_eq!(hider_count(&world, owner), 1);
         assert_eq!(check_start(&world, owner, MAP).unwrap().1.hunter, GUEST);
-        let hunter = HideAndSeekEntered {
-            camp: HideAndSeekCamp::Hunter,
-            ..prey(GUEST)
-        };
+        let hunter = HideAndSeekEntered { camp: HideAndSeekCamp::Hunter, ..prey(GUEST) };
         on_entered(&mut world, &hunter);
         assert_eq!(hider_count(&world, guest), 0);
         assert_eq!(check_start(&world, owner, MAP).unwrap().1.hunter, OWNER);
@@ -953,10 +933,7 @@ mod tests {
 
         open(&mut world);
 
-        let met = ActivityMatch {
-            params: vec![MAP],
-            limited: true,
-        };
+        let met = ActivityMatch { params: vec![MAP], limited: true };
         assert_eq!(check(&world, hide, &[]), Ok(met));
         assert_eq!(check(&world, hide, &[MAP]), Err(Retcode::FAIL));
         let island = "MATCH_SUB_TYPE_ISLAND_PARTY";

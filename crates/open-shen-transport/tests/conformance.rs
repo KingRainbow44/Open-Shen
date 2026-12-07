@@ -62,11 +62,7 @@ impl Harness {
         );
         let config: BrokerConfig = toml::from_str(&backend).unwrap();
         let handle = Mutex::new(Some(Self::serve(&config).await));
-        Self::Hub {
-            config,
-            path,
-            handle,
-        }
+        Self::Hub { config, path, handle }
     }
 
     /// `None`, after a skip line, when `OPEN_SHEN_TEST_NATS_URL` is unset.
@@ -147,10 +143,7 @@ fn with_capacity(mut config: BrokerConfig, capacity: usize) -> BrokerConfig {
 }
 
 fn numbered(uid: u32) -> Envelope {
-    Envelope {
-        uid,
-        ..Envelope::default()
-    }
+    Envelope { uid, ..Envelope::default() }
 }
 
 async fn publish(broker: &Broker, topic: &Topic<Envelope>, uid: u32) {

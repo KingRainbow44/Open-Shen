@@ -190,11 +190,7 @@ impl Reader<'_> {
             (None, None) => (0, PayloadBody::Raw(Vec::new())),
         };
 
-        Ok(Value::Payload {
-            argument,
-            origin,
-            body,
-        })
+        Ok(Value::Payload { argument, origin, body })
     }
 }
 
@@ -267,9 +263,7 @@ fn integer<T: TryFrom<i128>>(field: &FieldDescriptor, json: &Json) -> Result<T, 
 fn base64(field: &FieldDescriptor, json: &Json) -> Result<Vec<u8>, JsonError> {
     json.as_str()
         .and_then(|text| STANDARD.decode(text).ok())
-        .ok_or_else(|| JsonError::Base64 {
-            field: field.name.to_string(),
-        })
+        .ok_or_else(|| JsonError::Base64 { field: field.name.to_string() })
 }
 
 fn mismatch(field: &FieldDescriptor, json: &Json) -> JsonError {

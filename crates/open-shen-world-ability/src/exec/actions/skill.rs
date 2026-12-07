@@ -39,10 +39,7 @@ pub(super) fn avatar_skill_start(
         );
         return Ok(());
     }
-    let started = AvatarSkillStarted {
-        avatar,
-        skill_id: SkillId(params.skill_id),
-    };
+    let started = AvatarSkillStarted { avatar, skill_id: SkillId(params.skill_id) };
     emit(world, started);
     let data = world.resource::<GameData>().0.clone();
     let Some(skill) = data.avatar().skills.get(SkillId(params.skill_id)) else {

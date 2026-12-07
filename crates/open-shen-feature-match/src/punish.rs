@@ -181,13 +181,9 @@ mod tests {
     fn force_quits_past_the_table_reuse_the_last_row() {
         let mut punishes = MatchPunish::default();
         let rules = DailyRules::default();
-        punishes.entries.insert(
-            7,
-            PunishEntry {
-                times: 5,
-                end: UnixMillis(0),
-            },
-        );
+        punishes
+            .entries
+            .insert(7, PunishEntry { times: 5, end: UnixMillis(0) });
         punishes.last_refresh = NOW;
 
         punish(&mut punishes, &rows(), 7, NOW, rules);
@@ -212,10 +208,7 @@ mod tests {
     #[test]
     fn a_refresh_at_a_later_clock_holds_until_a_reset_passes_it() {
         let mut punishes = MatchPunish::default();
-        let entry = PunishEntry {
-            times: 3,
-            end: UnixMillis(0),
-        };
+        let entry = PunishEntry { times: 3, end: UnixMillis(0) };
         punishes.entries.insert(7, entry);
         let later = UnixMillis(NOW.0 + 48 * HOUR_MS);
         punishes.last_refresh = later;
@@ -233,10 +226,7 @@ mod tests {
     fn a_ban_still_running_at_the_reset_keeps_its_end() {
         let rows = Table::from_rows(
             "punishes",
-            vec![MatchPunishRow {
-                times: 1,
-                punish_secs: 86_400,
-            }],
+            vec![MatchPunishRow { times: 1, punish_secs: 86_400 }],
         )
         .unwrap();
         let mut punishes = MatchPunish::default();
@@ -291,10 +281,7 @@ mod tests {
     fn the_ban_info_past_the_table_reads_the_last_row() {
         let mut harness = Harness::alone();
         harness.world.insert_resource(HideAndSeekMatch(|_, _| 7));
-        let entry = PunishEntry {
-            times: 3,
-            end: UnixMillis(0),
-        };
+        let entry = PunishEntry { times: 3, end: UnixMillis(0) };
         let punishes = MatchPunish {
             entries: BTreeMap::from([(7, entry)]),
             ..MatchPunish::default()

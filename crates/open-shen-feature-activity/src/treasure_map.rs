@@ -61,9 +61,7 @@ pub struct TreasureReads {
 
 impl Default for TreasureReads {
     fn default() -> Self {
-        Self {
-            worktop_pos: |_, _, _| None,
-        }
+        Self { worktop_pos: |_, _, _| None }
     }
 }
 
@@ -757,11 +755,7 @@ fn report_done(world: &mut World, player: Entity, activity: ActivityId, region: 
     let Some(schedule) = record.map(|record| record.schedule_id) else {
         return;
     };
-    let done = DoneRegion {
-        activity: activity.0,
-        schedule: schedule.0,
-        region,
-    };
+    let done = DoneRegion { activity: activity.0, schedule: schedule.0, region };
     let kind = WatcherTriggerType::TreasureMapDoneRegion;
     watcher::report_with(world, player, kind, &done, done_region_step);
 }
@@ -1036,10 +1030,7 @@ mod tests {
 
     const SPOT_AT: Vec3 = Vec3::new(120.0, 0.0, 100.0);
     const BONUS_AT: Vec3 = Vec3::new(300.0, 0.0, 300.0);
-    const PROBE: Probe = Probe {
-        radius: 20,
-        range: 90,
-    };
+    const PROBE: Probe = Probe { radius: 20, range: 90 };
 
     fn saved(harness: &Harness) -> TreasureMapDetailBin {
         let activity = ActivityId(TREASURE_MAP);
@@ -1075,9 +1066,7 @@ mod tests {
 
     fn opened() -> Harness {
         let mut harness = Harness::open(TREASURE_MAP);
-        let reads = TreasureReads {
-            worktop_pos: worktops,
-        };
+        let reads = TreasureReads { worktop_pos: worktops };
         harness.world.insert_resource(reads);
         harness
     }
@@ -1146,10 +1135,7 @@ mod tests {
         let tables = &data.activity().treasure_map;
         let map = tables.maps.get(TREASURE_MAP).unwrap();
         let (regions, _) = fresh_bins(tables, &BTreeMap::new());
-        let mut detail = TreasureMapDetailBin {
-            regions,
-            ..TreasureMapDetailBin::default()
-        };
+        let mut detail = TreasureMapDetailBin { regions, ..TreasureMapDetailBin::default() };
         let days = |at: UnixMillis| Days {
             begin: BEGIN,
             rules: DailyRules::default(),
@@ -1309,10 +1295,7 @@ mod tests {
     }
 
     fn region_bin(region_id: u32) -> TreasureMapRegionBin {
-        TreasureMapRegionBin {
-            region_id,
-            ..TreasureMapRegionBin::default()
-        }
+        TreasureMapRegionBin { region_id, ..TreasureMapRegionBin::default() }
     }
 
     #[test]
@@ -1378,10 +1361,7 @@ mod tests {
         let probe = |harness: &mut Harness, from: Vec3, probe: Probe| {
             detect(&mut harness.world, player, from, probe).map(|data| data.region_id)
         };
-        let short = Probe {
-            radius: 20,
-            range: 10,
-        };
+        let short = Probe { radius: 20, range: 10 };
 
         let far = probe(&mut harness, Vec3::new(300.0, 0.0, 100.0), PROBE);
         let above = probe(&mut harness, Vec3::new(100.0, 150.0, 100.0), PROBE);
@@ -1527,10 +1507,7 @@ mod tests {
             group_id: GroupId(group),
             ..TreasureMapBonusRegionRow::default()
         };
-        let solution = |id| BonusTreasureSolutionRow {
-            id,
-            solution: vec![id],
-        };
+        let solution = |id| BonusTreasureSolutionRow { id, solution: vec![id] };
         let spots = vec![spot(1, 70), spot(2, 71), spot(3, 72)];
         let tables = TreasureMapTables {
             bonus_regions: Table::from_rows("spots", spots).unwrap(),

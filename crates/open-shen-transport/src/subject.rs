@@ -288,10 +288,7 @@ mod tests {
         assert_eq!(subject.as_str(), "dev.game.12.tunnel.open");
         assert_eq!(
             subject.parts(),
-            SubjectParts {
-                server: Some(id(12)),
-                ..parts("tunnel.open")
-            }
+            SubjectParts { server: Some(id(12)), ..parts("tunnel.open") }
         );
         assert_eq!(Subject::parse(subject.as_str()), Ok(subject));
     }
@@ -303,10 +300,7 @@ mod tests {
         let instance = Subject::parse("dev.game.4294967295.server.ping").unwrap();
         assert_eq!(
             instance.parts(),
-            SubjectParts {
-                server: Some(id(u32::MAX)),
-                ..parts("server.ping")
-            }
+            SubjectParts { server: Some(id(u32::MAX)), ..parts("server.ping") }
         );
         for bad in ["0", "01", "4294967296"] {
             let text = format!("dev.game.{bad}.server.ping");
@@ -454,10 +448,7 @@ mod tests {
     #[test]
     fn sdk_and_dispatch_subjects_always_use_the_global_scope() {
         for kind in [ServiceKind::Sdk, ServiceKind::Dispatch] {
-            let error = Err(SubjectError::WrongScope {
-                kind,
-                expected: "global",
-            });
+            let error = Err(SubjectError::WrongScope { kind, expected: "global" });
             assert_eq!(Subject::any(&dev(), kind, "x"), error);
             assert_eq!(Subject::parse(&format!("dev.{}.x", kind.label())), error);
         }
@@ -465,10 +456,7 @@ mod tests {
 
     #[test]
     fn regional_service_with_the_global_scope_is_rejected() {
-        let error = Err(SubjectError::WrongScope {
-            kind: ServiceKind::Node,
-            expected: "a region",
-        });
+        let error = Err(SubjectError::WrongScope { kind: ServiceKind::Node, expected: "a region" });
         assert_eq!(
             Subject::any(&Scope::Global, ServiceKind::Node, "server.list"),
             error

@@ -434,14 +434,8 @@ mod tests {
 
     #[test]
     fn the_first_row_in_file_order_wins_over_a_lower_level_id() {
-        let higher = RoleCombatActRow {
-            level_id: 902,
-            ..act(31, 1, Some(150))
-        };
-        let lower = RoleCombatActRow {
-            level_id: 901,
-            ..act(31, 1, Some(151))
-        };
+        let higher = RoleCombatActRow { level_id: 902, ..act(31, 1, Some(150)) };
+        let lower = RoleCombatActRow { level_id: 901, ..act(31, 1, Some(151)) };
 
         let dungeon = dungeon_of_act(&acts(vec![higher, lower]), &run(), 1);
 
@@ -458,10 +452,7 @@ mod tests {
 
     #[test]
     fn another_season_s_or_difficulty_s_act_is_not_the_run_s() {
-        let other_difficulty = RoleCombatActRow {
-            difficulty_id: 126,
-            ..act(31, 1, Some(150))
-        };
+        let other_difficulty = RoleCombatActRow { difficulty_id: 126, ..act(31, 1, Some(150)) };
         let rows = vec![act(30, 1, Some(149)), other_difficulty];
 
         assert_eq!(dungeon_of_act(&acts(rows), &run(), 1), None);
@@ -544,10 +535,7 @@ mod tests {
 
     #[test]
     fn without_roll_rows_or_another_run_s_rolls_nothing_is_rolled() {
-        let other = RoleCombatActRollRow {
-            difficulty_id: 126,
-            ..roll(1, &[(911, 1)])
-        };
+        let other = RoleCombatActRollRow { difficulty_id: 126, ..roll(1, &[(911, 1)]) };
         let mut rng = WorldRng::from_seed(1);
 
         let none = roll_levels(&rolled_acts(), &rolls(Vec::new()), &run(), &mut rng);
@@ -560,10 +548,7 @@ mod tests {
 
     #[test]
     fn an_act_without_a_roll_row_of_the_run_s_season_rolls_the_season_0_row() {
-        let shared = |levels| RoleCombatActRollRow {
-            schedule_id: 0,
-            ..roll(1, levels)
-        };
+        let shared = |levels| RoleCombatActRollRow { schedule_id: 0, ..roll(1, levels) };
         let fallback = rolls(vec![shared(&[(911, 1)])]);
         let exact = rolls(vec![shared(&[(911, 1)]), roll(1, &[(901, 1)])]);
         let mut rng = WorldRng::from_seed(1);
@@ -576,10 +561,8 @@ mod tests {
 
     #[test]
     fn season_0_act_rows_are_rolled_and_entered_without_rows_of_the_run_s_season() {
-        let level = |level_id, dungeon_id| RoleCombatActRow {
-            level_id,
-            ..act(0, 1, Some(dungeon_id))
-        };
+        let level =
+            |level_id, dungeon_id| RoleCombatActRow { level_id, ..act(0, 1, Some(dungeon_id)) };
         let acts = acts(vec![level(901, 149), level(911, 150)]);
         let rolls = rolls(vec![roll(1, &[(911, 1)])]);
         let mut rolled = run();
@@ -610,18 +593,11 @@ mod tests {
     }
 
     fn level(level_id: u32, is_finish: bool) -> RoleCombatLevel {
-        RoleCombatLevel {
-            level_id,
-            is_finish,
-            ..RoleCombatLevel::default()
-        }
+        RoleCombatLevel { level_id, is_finish, ..RoleCombatLevel::default() }
     }
 
     fn cur(level_id: u32) -> Option<RoleCombatCurLevel> {
-        Some(RoleCombatCurLevel {
-            level_id,
-            ..RoleCombatCurLevel::default()
-        })
+        Some(RoleCombatCurLevel { level_id, ..RoleCombatCurLevel::default() })
     }
 
     fn three_acts() -> MultiTable<RoleCombatActRow> {

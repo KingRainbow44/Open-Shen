@@ -84,10 +84,7 @@ mod tests {
         let uid = Uid(10001);
         let player = spawn_player(&mut world, uid).unwrap();
         let mut stacks = ItemStacks::default();
-        let stack = Stack {
-            guid: Guid::new(uid, 9),
-            count: 1,
-        };
+        let stack = Stack { guid: Guid::new(uid, 9), count: 1 };
         stacks.set(ItemId(202), stack);
         world.entity_mut(player).insert((GuidSeq(3), stacks));
 

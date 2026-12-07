@@ -259,10 +259,7 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
         QuestTrigger::ActivityEnded => {
             accept_by_cond(world, player, QuestCondType::ActivityEnd, None);
         }
-        QuestTrigger::EnterRegion {
-            group_id,
-            region_config_id,
-        } => {
+        QuestTrigger::EnterRegion { group_id, region_config_id } => {
             if names_region(world, group_id, region_config_id) {
                 accept_by_cond(world, player, QuestCondType::PlayerEnterRegion, None);
             }
@@ -446,19 +443,13 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
             }
         }
         PlayerEventKind::ItemUsed { item, count } => {
-            let used = ContentEvent::ItemUsed {
-                item: *item,
-                count: *count,
-            };
+            let used = ContentEvent::ItemUsed { item: *item, count: *count };
             update(world, player, used);
         }
         PlayerEventKind::OpenStateChanged { .. } => {
             accept_by_cond(world, player, QuestCondType::OpenStateEqual, None);
         }
-        PlayerEventKind::PropChanged {
-            prop: PlayerProp::WorldLevelLimit,
-            ..
-        } => {
+        PlayerEventKind::PropChanged { prop: PlayerProp::WorldLevelLimit, .. } => {
             accept_by_cond(world, player, QuestCondType::WorldLevelReach, None);
         }
         PlayerEventKind::ElementChanged { .. } => {
@@ -470,21 +461,15 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
             accept_by_cond(world, player, QuestCondType::AvatarElementEqual, None);
             accept_by_cond(world, player, QuestCondType::AvatarElementNotEqual, None);
         }
-        PlayerEventKind::ProfileChanged {
-            field: ProfileField::Nickname,
-        } => update(world, player, ContentEvent::Nickname),
+        PlayerEventKind::ProfileChanged { field: ProfileField::Nickname } => {
+            update(world, player, ContentEvent::Nickname)
+        }
         PlayerEventKind::PointUnlocked { scene_id, point_id } => {
-            let unlocked = ContentEvent::PointUnlocked {
-                scene_id: *scene_id,
-                point_id: *point_id,
-            };
+            let unlocked = ContentEvent::PointUnlocked { scene_id: *scene_id, point_id: *point_id };
             update(world, player, unlocked);
         }
         PlayerEventKind::AreaUnlocked { scene_id, area_id } => {
-            let unlocked = ContentEvent::AreaUnlocked {
-                scene_id: *scene_id,
-                area_id: *area_id,
-            };
+            let unlocked = ContentEvent::AreaUnlocked { scene_id: *scene_id, area_id: *area_id };
             update(world, player, unlocked);
         }
         _ => {}
@@ -575,11 +560,7 @@ mod tests {
             city_level: |_, _, city| (city == 1).then_some(2),
             ..WorldReads::default()
         });
-        let up = |last_level, level| QuestTrigger::CityLevelUp {
-            city_id: 1,
-            last_level,
-            level,
-        };
+        let up = |last_level, level| QuestTrigger::CityLevelUp { city_id: 1, last_level, level };
 
         trigger(&mut harness.world, harness.player, up(1, 2));
         harness.settle();
@@ -628,26 +609,16 @@ mod tests {
     #[test]
     fn an_element_change_accepts_quests_waiting_on_the_new_element() {
         let mut harness = with_built_conds();
-        let depots = AvatarDepots {
-            current: COMMON_DEPOT,
-            depots: BTreeMap::new(),
-        };
+        let depots = AvatarDepots { current: COMMON_DEPOT, depots: BTreeMap::new() };
         let avatar_id = TRAVELER;
         let avatar = harness.world.spawn((Avatar { avatar_id }, depots)).id();
-        let team = ActiveTeam {
-            avatars: vec![avatar],
-            current: avatar,
-        };
+        let team = ActiveTeam { avatars: vec![avatar], current: avatar };
         let player = harness.player;
         harness.world.entity_mut(player).insert(team);
         let changed = |old, new| PlayerEvent {
             uid: UID,
             player,
-            kind: PlayerEventKind::ElementChanged {
-                guid: Guid(1),
-                old,
-                new,
-            },
+            kind: PlayerEventKind::ElementChanged { guid: Guid(1), old, new },
         };
 
         on_player_event(
@@ -675,10 +646,7 @@ mod tests {
     }
 
     fn spawn_avatar(harness: &mut Harness, avatar_id: AvatarId, current: SkillDepotId) -> Entity {
-        let depots = AvatarDepots {
-            current,
-            depots: BTreeMap::new(),
-        };
+        let depots = AvatarDepots { current, depots: BTreeMap::new() };
         harness.world.spawn((Avatar { avatar_id }, depots)).id()
     }
 
@@ -693,15 +661,8 @@ mod tests {
         };
         let player = harness.player;
         harness.world.entity_mut(player).insert(team);
-        let kind = PlayerEventKind::CurrentAvatarChanged {
-            old: Guid(2),
-            new: Guid(1),
-        };
-        let changed = PlayerEvent {
-            uid: UID,
-            player,
-            kind,
-        };
+        let kind = PlayerEventKind::CurrentAvatarChanged { old: Guid(2), new: Guid(1) };
+        let changed = PlayerEvent { uid: UID, player, kind };
 
         on_player_event(&mut harness.world, &changed);
         harness.settle();
@@ -863,10 +824,7 @@ mod tests {
     #[test]
     fn entering_a_scene_accepts_quests_waiting_on_being_there() {
         let mut harness = with_built_conds();
-        let entered = QuestTrigger::EnterScene {
-            scene_id: SceneId(20299),
-            kind: Entered::Other,
-        };
+        let entered = QuestTrigger::EnterScene { scene_id: SceneId(20299), kind: Entered::Other };
 
         trigger(&mut harness.world, harness.player, entered);
         harness.settle();
@@ -900,10 +858,7 @@ mod tests {
                 .filter(|intent| intent.starts_with("RegisterQuestSceneRange"));
             ranges.count()
         };
-        let enter = |scene, kind| QuestTrigger::EnterScene {
-            scene_id: SceneId(scene),
-            kind,
-        };
+        let enter = |scene, kind| QuestTrigger::EnterScene { scene_id: SceneId(scene), kind };
 
         harness.push(QuestOp::Accept {
             quest: ROOM_QUEST,
@@ -966,10 +921,7 @@ mod tests {
     #[test]
     fn an_obtained_item_accepts_quests_waiting_on_the_obtain_history() {
         let mut harness = with_built_conds();
-        let line = ItemCount {
-            item: MATERIAL,
-            count: 1,
-        };
+        let line = ItemCount { item: MATERIAL, count: 1 };
 
         grant(
             &mut harness.world,
@@ -988,10 +940,7 @@ mod tests {
     #[test]
     fn an_item_count_change_either_way_accepts_quests_waiting_on_that_count() {
         let mut harness = with_built_conds();
-        let line = |count| ItemCount {
-            item: MATERIAL,
-            count,
-        };
+        let line = |count| ItemCount { item: MATERIAL, count };
 
         grant(
             &mut harness.world,
@@ -1041,11 +990,7 @@ mod tests {
         harness.settle();
         assert!(harness.book().quest(VAR_READER_QUEST).is_none());
 
-        let write = VarWrite {
-            index: 0,
-            value: 1,
-            op: VarOp::Set,
-        };
+        let write = VarWrite { index: 0, value: 1, op: VarOp::Set };
         write_quest_vars(&mut harness.world, harness.player, MAIN, &[write]).unwrap();
         harness.settle();
 
@@ -1141,10 +1086,7 @@ mod tests {
     }
 
     fn give_crickets(harness: &mut Harness, count: u32) {
-        let line = ItemCount {
-            item: CRICKET,
-            count,
-        };
+        let line = ItemCount { item: CRICKET, count };
         grant(
             &mut harness.world,
             harness.player,
@@ -1194,10 +1136,7 @@ mod tests {
         let mut harness = Harness::new();
         let player = harness.player;
         accept_crickets(&mut harness);
-        let alone_in_co_op = WorldFacts {
-            world_mp: true,
-            ..WorldFacts::default()
-        };
+        let alone_in_co_op = WorldFacts { world_mp: true, ..WorldFacts::default() };
         harness.world.entity_mut(player).insert(alone_in_co_op);
 
         give_crickets(&mut harness, 2);

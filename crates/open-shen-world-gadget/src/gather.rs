@@ -400,12 +400,7 @@ fn is_due(
 
 /// Official reads a missing refresh time as 0, due at once: a point that died without a pick.
 fn revive_unrecorded(records: &mut GroupRecords, script: &GroupScript, pack: &ResourcePack) {
-    let GroupRecords {
-        dead,
-        oneoff_dead,
-        gather_refresh,
-        ..
-    } = records;
+    let GroupRecords { dead, oneoff_dead, gather_refresh, .. } = records;
     dead.retain(|key| {
         let (MemberKind::Gadget, config) = *key else {
             return true;
@@ -576,14 +571,8 @@ mod tests {
         let id = harness.entity_id(flower);
         let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
         assert_eq!(planned.effect, InteractEffect::Gather);
-        let items = vec![open_shen_types::ItemCount {
-            item: FLOWER_ITEM,
-            count: 1,
-        }];
-        let expected = InteractReward::Items {
-            items,
-            limit: ItemLimit::Gather,
-        };
+        let items = vec![open_shen_types::ItemCount { item: FLOWER_ITEM, count: 1 }];
+        let expected = InteractReward::Items { items, limit: ItemLimit::Gather };
         assert_eq!(planned.reward, expected);
     }
 
@@ -607,11 +596,8 @@ mod tests {
 
     #[test]
     fn a_point_is_due_by_its_policy_else_after_the_flat_period() {
-        let policy = |refresh_type, time| RefreshPolicyRow {
-            id: 1,
-            refresh_type,
-            time: vec![time],
-        };
+        let policy =
+            |refresh_type, time| RefreshPolicyRow { id: 1, refresh_type, time: vec![time] };
         let hours = |count: u64| NOON.saturating_add(Duration::from_secs(count * 3600));
         let flat = Duration::from_secs(90);
         let zone = TimeZone::default();
@@ -872,11 +858,7 @@ mod tests {
         for groups in scenes.values_mut() {
             let groups = Arc::get_mut(groups).expect("no group holds its scene's handle");
             if let Some((_, entry)) = groups.entries.get_mut(&GroupId(7)) {
-                entry.replaceable = Some(Replaceable {
-                    value: true,
-                    version,
-                    new_bin_only: false,
-                });
+                entry.replaceable = Some(Replaceable { value: true, version, new_bin_only: false });
             }
         }
         harness.world.insert_resource(scripts);

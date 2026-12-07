@@ -93,11 +93,8 @@ pub(crate) fn item_limits(
     controls_path: &str,
     controls: Vec<OutputControlLimitJson>,
 ) -> Result<ItemLimits, PackError> {
-    let duplicate = |path: &str, row, key: String| PackError::DuplicateKey {
-        path: path.to_owned(),
-        row,
-        key,
-    };
+    let duplicate =
+        |path: &str, row, key: String| PackError::DuplicateKey { path: path.to_owned(), row, key };
 
     let mut limits: HashMap<ItemLimitType, OutputLimit> = HashMap::new();
     for (row, control) in controls.into_iter().enumerate() {
@@ -119,10 +116,7 @@ pub(crate) fn item_limits(
 
     let mut other_sources: HashMap<ItemLimitKey, bool> = HashMap::new();
     for (row, cap) in caps.into_iter().enumerate() {
-        let key = ItemLimitKey {
-            item_type: cap.item_type,
-            index: cap.index_value,
-        };
+        let key = ItemLimitKey { item_type: cap.item_type, index: cap.index_value };
         let allowed = *other_sources
             .entry(key)
             .or_insert(cap.is_allow_unspecified_item_limit);

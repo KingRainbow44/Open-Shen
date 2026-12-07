@@ -429,10 +429,7 @@ mod tests {
     #[test]
     fn an_empty_blob_loads_no_progress() {
         let mut envelope = Harness::spawned().snapshot();
-        let empty = StoredBlob {
-            schema: SCENE_PROGRESS.schema,
-            data: Arc::from([]),
-        };
+        let empty = StoredBlob { schema: SCENE_PROGRESS.schema, data: Arc::from([]) };
         envelope
             .components
             .insert(SCENE_PROGRESS.tag.to_owned(), empty);

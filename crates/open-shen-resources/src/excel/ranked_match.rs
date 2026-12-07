@@ -79,10 +79,7 @@ mod tests {
     fn levels(path: &str, rows: &[(u32, u32)]) -> Table<RankedMatchLevelRow> {
         let rows = rows
             .iter()
-            .map(|&(level_id, gallery_id)| RankedMatchLevelRow {
-                level_id,
-                gallery_id,
-            })
+            .map(|&(level_id, gallery_id)| RankedMatchLevelRow { level_id, gallery_id })
             .collect();
         Table::from_rows(path, rows).unwrap()
     }

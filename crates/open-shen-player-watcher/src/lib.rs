@@ -31,11 +31,7 @@ pub use input::{ChallengeSuccess, SceneClass, WatcherEvent, WeeklyBoss, feed};
 pub use persist::WATCHERS;
 pub use state::{WatcherConfig, WatcherId, WatcherKind, WatcherProgress, WatcherStatus, Watchers};
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "player-watcher",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "player-watcher", api: 1, build };
 
 /// The game's `RANK_WATCHER`; a test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(2400);

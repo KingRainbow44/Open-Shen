@@ -105,10 +105,7 @@ fn constant_time_eq(left: &[u8; 32], right: &[u8; 32]) -> bool {
 }
 
 pub(crate) fn client_config(cert_sha256: [u8; 32]) -> Arc<rustls::ClientConfig> {
-    let verifier = PinnedVerifier {
-        cert_sha256,
-        provider: provider(),
-    };
+    let verifier = PinnedVerifier { cert_sha256, provider: provider() };
     let config = rustls::ClientConfig::builder_with_provider(provider())
         .with_protocol_versions(&[&rustls::version::TLS13])
         .expect("the ring provider supports TLS 1.3")

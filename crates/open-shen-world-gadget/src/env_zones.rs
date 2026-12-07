@@ -148,10 +148,7 @@ mod tests {
     const HOUR_MS: u64 = 3_600_000;
 
     fn counts() -> EnvAnimalZones {
-        let zone = |last_refresh_s, animals| ZoneCount {
-            last_refresh_s,
-            animals,
-        };
+        let zone = |last_refresh_s, animals| ZoneCount { last_refresh_s, animals };
         let big_world =
             BTreeMap::from([(0, zone(1_700_000_000, 3)), (165, zone(1_700_000_600, 0))]);
         let other = BTreeMap::from([(7, zone(0, 1))]);

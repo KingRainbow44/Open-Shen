@@ -205,10 +205,7 @@ pub fn start_mist_trial(
     let lends = check_picks(&data, level, &picks, &held(world, player))?;
     Ok(DungeonStart {
         dungeon_id: level.dungeon_id,
-        context: ActivityDungeon::MistTrial {
-            level_id: level.id,
-            lends,
-        },
+        context: ActivityDungeon::MistTrial { level_id: level.id, lends },
         revise_level: None,
     })
 }
@@ -513,10 +510,7 @@ fn settle_exhibitions(
     exhibition::set_server_max_replaceable(world, player, param, bursts, settle.burst_count);
     exhibition::add_server_accumulable(world, player, param, success, 1);
 
-    Beaten {
-        shortest: beat_shortest,
-        strongest_blow: beat_blow,
-    }
+    Beaten { shortest: beat_shortest, strongest_blow: beat_blow }
 }
 
 /// Official `onMistTrialDungeonSettle`: an open level's try, then a win's stats to the watchers.
@@ -547,10 +541,7 @@ pub fn dungeon_settled(
     write_detail(world, player, activity, &detail);
     if success {
         let kind = WatcherTriggerType::FinishDungeonWithMistTrialStat;
-        let finished = FinishedWithStats {
-            dungeon: level.dungeon_id,
-            stats,
-        };
+        let finished = FinishedWithStats { dungeon: level.dungeon_id, stats };
         watcher::report_with(world, player, kind, &finished, finish_stat_step);
     }
 }
@@ -893,10 +884,7 @@ mod tests {
         let lends = vec![MistTrialLend::Trial(TrialId(MIST_TRIAL_TRIALS[0]))];
         let expected = DungeonStart {
             dungeon_id: MIST_TRIAL_DUNGEON,
-            context: ActivityDungeon::MistTrial {
-                level_id: MIST_TRIAL_LEVEL,
-                lends,
-            },
+            context: ActivityDungeon::MistTrial { level_id: MIST_TRIAL_LEVEL, lends },
             revise_level: None,
         };
         assert_eq!(started, Ok(expected));

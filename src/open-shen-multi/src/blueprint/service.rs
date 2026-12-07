@@ -23,10 +23,7 @@ pub(crate) struct BlueprintService {
 
 impl BlueprintService {
     pub(crate) fn new(broker: Broker, clock: ClockOffset) -> Self {
-        Self {
-            store: BlobStore::new(broker),
-            clock,
-        }
+        Self { store: BlobStore::new(broker), clock }
     }
 
     pub(crate) async fn publish(

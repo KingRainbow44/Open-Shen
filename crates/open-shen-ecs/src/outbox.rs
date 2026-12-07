@@ -37,11 +37,7 @@ impl Outbox {
     }
 
     pub fn send_packet(&mut self, to: Recipient, packet: Packet) {
-        self.0.push(Outbound {
-            to,
-            packet,
-            client_seq: None,
-        });
+        self.0.push(Outbound { to, packet, client_seq: None });
     }
 
     /// For a handler registered with `on_notify` that must place its response itself.
@@ -87,10 +83,7 @@ mod tests {
     use super::*;
 
     fn time(server_time: u64) -> ServerTimeNotify {
-        ServerTimeNotify {
-            server_time,
-            ..Default::default()
-        }
+        ServerTimeNotify { server_time, ..Default::default() }
     }
 
     #[test]

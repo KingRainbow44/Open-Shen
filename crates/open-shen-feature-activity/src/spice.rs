@@ -137,10 +137,7 @@ pub fn finish_make_spice(
     }
     let materials = row.material_id_list.iter().zip(&row.material_num_list);
     let cost = materials
-        .map(|(&item, &count)| ItemCount {
-            item: ItemId(item),
-            count,
-        })
+        .map(|(&item, &count)| ItemCount { item: ItemId(item), count })
         .collect();
     let reason = ActionReasonType::SPICE_ACTIVITY_MAKE_SPICE;
     let token = item::check_cost(world, player, &Cost(cost), reason)
@@ -149,10 +146,7 @@ pub fn finish_make_spice(
         debug!("spice activity {activity:?} has no spice row");
         return Err(Retcode::FAIL);
     };
-    let made = [ItemCount {
-        item: ItemId(spice.spice_id),
-        count: 1,
-    }];
+    let made = [ItemCount { item: ItemId(spice.spice_id), count: 1 }];
     let grant_reason = ActionReason::limited(reason, SPICE_LIMIT);
     item::check_grant(world, player, &made, grant_reason).map_err(|code| Retcode(code.0))?;
 
@@ -260,10 +254,7 @@ mod tests {
         params[0] = FIRST_STAGE.to_string().into();
         ActivityWatcherRow {
             id,
-            trigger_config: TriggerConfig {
-                trigger: TypeName::Known(trigger),
-                params,
-            },
+            trigger_config: TriggerConfig { trigger: TypeName::Known(trigger), params },
             progress: 10,
             ..ActivityWatcherRow::default()
         }
@@ -310,11 +301,7 @@ mod tests {
             WatcherTriggerType::SpiceMakeFormulaSuccessfulTimes,
         ));
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
-        let spice = SpiceRow {
-            id: 2,
-            activity_id: SPICE,
-            spice_id: SPICE_ITEM.0,
-        };
+        let spice = SpiceRow { id: 2, activity_id: SPICE, spice_id: SPICE_ITEM.0 };
         tables.spice = SpiceTables {
             spices: Table::from_rows("spices", vec![spice]).unwrap(),
             stages: Table::from_rows(

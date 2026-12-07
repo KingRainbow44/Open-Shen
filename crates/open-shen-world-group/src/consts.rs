@@ -172,10 +172,7 @@ event_types! {
     GalleryPreStart = 3300 => "EVENT_GALLERY_PRE_START",
 }
 
-pub const EVENT_TYPE: ConstTable = ConstTable {
-    name: "EventType",
-    members: EVENT_MEMBERS,
-};
+pub const EVENT_TYPE: ConstTable = ConstTable { name: "EventType", members: EVENT_MEMBERS };
 
 /// Official `data::RegionShape`; the Lua table drops the `REGION_` prefix.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

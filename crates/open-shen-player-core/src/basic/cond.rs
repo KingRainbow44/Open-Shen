@@ -72,10 +72,7 @@ mod tests {
     }
 
     fn key(kind: CondKind) -> CondKey {
-        CondKey {
-            kind,
-            params: [1, 0],
-        }
+        CondKey { kind, params: [1, 0] }
     }
 
     #[test]

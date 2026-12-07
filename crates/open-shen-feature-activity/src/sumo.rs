@@ -39,10 +39,7 @@ fn lay_out_stages(world: &mut World, player: Entity, activity: ActivityId) {
         .into_iter()
         .map(|id| (id, SumoStageBin::default()))
         .collect();
-    let saved = SumoDetailBin {
-        stages,
-        ..SumoDetailBin::default()
-    };
+    let saved = SumoDetailBin { stages, ..SumoDetailBin::default() };
     write_detail(world, player, activity, &saved);
 }
 
@@ -133,11 +130,7 @@ mod tests {
             ..NewActivityRow::default()
         });
         tables.activities = Table::from_rows("activities", activities).unwrap();
-        let stage = |id, schedule_id, open_day| SumoStageRow {
-            id,
-            schedule_id,
-            open_day,
-        };
+        let stage = |id, schedule_id, open_day| SumoStageRow { id, schedule_id, open_day };
         let stages = vec![stage(1, 1, 1), stage(2, 1, 2), stage(3, 2, 1)];
         tables.sumo.stages = Table::from_rows("sumo stages", stages).unwrap();
         let open = ActivityCondRow {

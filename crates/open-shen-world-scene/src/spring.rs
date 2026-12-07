@@ -103,10 +103,7 @@ pub fn spring_heal(
     }
 
     let volume = (hp / rules.hp_per_volume).min(pool);
-    Some(SpringHeal {
-        volume,
-        hp: volume * rules.hp_per_volume + EPSILON,
-    })
+    Some(SpringHeal { volume, hp: volume * rules.hp_per_volume + EPSILON })
 }
 
 /// Official `changeCurSpringVolume`: kept within 0 and `max`; false for a zero delta.
@@ -288,10 +285,7 @@ mod tests {
 
     #[test]
     fn the_pool_stays_within_zero_and_its_max() {
-        let mut pool = SpringPool {
-            cur: 100.0,
-            last_recover_ms: 0,
-        };
+        let mut pool = SpringPool { cur: 100.0, last_recover_ms: 0 };
 
         assert!(change_pool(&mut pool, 900.0, 500.0));
         assert_eq!(pool.cur, 500.0);
@@ -302,10 +296,7 @@ mod tests {
 
     #[test]
     fn the_pool_refills_whole_intervals_at_its_max_over_the_full_time() {
-        let mut pool = SpringPool {
-            cur: 0.0,
-            last_recover_ms: 1_000,
-        };
+        let mut pool = SpringPool { cur: 0.0, last_recover_ms: 1_000 };
 
         assert!(!recover(&mut pool, 1500.0, 15_999, &rules()));
         assert!(recover(&mut pool, 1500.0, 40_000, &rules()));
@@ -315,10 +306,7 @@ mod tests {
 
     #[test]
     fn a_full_or_empty_capped_pool_only_moves_its_clock() {
-        let mut full = SpringPool {
-            cur: 1500.0,
-            last_recover_ms: 0,
-        };
+        let mut full = SpringPool { cur: 1500.0, last_recover_ms: 0 };
         let mut none = SpringPool::default();
 
         assert!(!recover(&mut full, 1500.0, 20_000, &rules()));

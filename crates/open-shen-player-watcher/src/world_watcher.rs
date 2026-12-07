@@ -46,10 +46,7 @@ pub(crate) fn all_data(world: &World, player: Entity) -> WorldWatcherAllDataNoti
         .map(|row| info(world, player, row.id))
         .collect();
 
-    WorldWatcherAllDataNotify {
-        watcher_info_list,
-        ..Default::default()
-    }
+    WorldWatcherAllDataNotify { watcher_info_list, ..Default::default() }
 }
 
 /// `UpdateWorldWatcherNotify` for a `World` watcher's change once the burst ran.
@@ -103,10 +100,7 @@ pub(crate) fn on_take_batch(
     req: TakeWorldWatcherRewardBatchReq,
 ) -> TakeWorldWatcherRewardBatchRsp {
     if req.watcher_id_list.is_empty() {
-        return TakeWorldWatcherRewardBatchRsp {
-            retcode: Retcode::FAIL.0,
-            ..Default::default()
-        };
+        return TakeWorldWatcherRewardBatchRsp { retcode: Retcode::FAIL.0, ..Default::default() };
     }
 
     let mut watcher_id_list = Vec::new();
@@ -246,9 +240,7 @@ mod tests {
 
     fn finish(harness: &mut Harness, quest: u32) {
         harness.finish_quest(QuestId(quest));
-        harness.feed(WatcherEvent::QuestFinished {
-            quest_id: QuestId(quest),
-        });
+        harness.feed(WatcherEvent::QuestFinished { quest_id: QuestId(quest) });
     }
 
     /// Both rows finished, the burst run and its packets dropped.
@@ -263,10 +255,7 @@ mod tests {
     }
 
     fn take(harness: &mut Harness, watcher_id: u32) -> TakeWorldWatcherRewardRsp {
-        let req = TakeWorldWatcherRewardReq {
-            watcher_id,
-            ..Default::default()
-        };
+        let req = TakeWorldWatcherRewardReq { watcher_id, ..Default::default() };
         let ctx = harness.ctx();
         let rsp = on_take(&mut harness.world, &ctx, req);
         harness.settle();
@@ -277,10 +266,7 @@ mod tests {
         harness: &mut Harness,
         watcher_id_list: Vec<u32>,
     ) -> TakeWorldWatcherRewardBatchRsp {
-        let req = TakeWorldWatcherRewardBatchReq {
-            watcher_id_list,
-            ..Default::default()
-        };
+        let req = TakeWorldWatcherRewardBatchReq { watcher_id_list, ..Default::default() };
         let ctx = harness.ctx();
         let rsp = on_take_batch(&mut harness.world, &ctx, req);
         harness.settle();

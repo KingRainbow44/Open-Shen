@@ -282,10 +282,7 @@ mod tests {
             offering_id: MICHIAE_OFFERING + 1,
             level: 3,
         };
-        let own = OfferingLevelChanged {
-            offering_id: MICHIAE_OFFERING,
-            ..other
-        };
+        let own = OfferingLevelChanged { offering_id: MICHIAE_OFFERING, ..other };
 
         on_offering_level_changed(&mut harness.world, &other);
         let unmoved = harness.take_team_values();

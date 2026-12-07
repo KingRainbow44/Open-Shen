@@ -200,10 +200,7 @@ pub fn on_match_formed(world: &mut World, uid: Uid, start: &PickStart) {
         return link(world, uid, player, start.draft_id);
     }
 
-    let key = DraftKey::Match {
-        match_id: start.match_id,
-        game_id: start.game_id,
-    };
+    let key = DraftKey::Match { match_id: start.match_id, game_id: start.game_id };
     if let Err(error) = open(world, player, uid, key, &start.playable) {
         refused(uid, "open", &error);
     }
@@ -250,11 +247,7 @@ fn linked_draft(world: &World, uid: Uid) -> Option<u32> {
 }
 
 fn forward(world: &mut World, ctx: &HandlerCtx, draft_id: u32, call: PickCall) {
-    let forward = ForwardPickCall {
-        ctx: *ctx,
-        draft_id,
-        call,
-    };
+    let forward = ForwardPickCall { ctx: *ctx, draft_id, call };
     request(world, forward);
 }
 
@@ -638,12 +631,7 @@ mod tests {
         pick_num: u32,
         duration_s: Option<u32>,
     ) -> GcgPickRoundRow {
-        GcgPickRoundRow {
-            round,
-            picker,
-            pick_num,
-            duration_s,
-        }
+        GcgPickRoundRow { round, picker, pick_num, duration_s }
     }
 
     fn every(count: u32) -> BTreeSet<u32> {
@@ -923,10 +911,7 @@ mod tests {
     #[test]
     fn a_draft_whose_business_type_has_no_duel_kind_is_closed() {
         let tables = tables_with(vec![rule(1, 1, 42, 6)], 6);
-        let key = DraftKey::Match {
-            match_id: 42,
-            game_id: 1,
-        };
+        let key = DraftKey::Match { match_id: 42, game_id: 1 };
 
         let closed = draft_rule(&tables, key, &every(6)).unwrap_err();
 
@@ -1050,10 +1035,7 @@ mod tests {
     fn a_lone_match_draft_s_deck_draws_its_random_cards_from_groups_it_did_not_pick() {
         let mut harness = harness_with(vec![rule(BUSINESS_MATCH, 1, 109, 6)]);
         let player = harness.player;
-        let key = DraftKey::Match {
-            match_id: 109,
-            game_id: 1,
-        };
+        let key = DraftKey::Match { match_id: 109, game_id: 1 };
         open(&mut harness.world, player, UID, key, &every(6)).unwrap();
         harness.settle();
 
@@ -1238,10 +1220,7 @@ mod tests {
         let ctx = harness.ctx(3);
         on_give_up(&mut harness.world, &ctx, GCGPickGiveUpReq::default());
         on_login(&mut harness.world, player);
-        let select = GCGPickSelectReq {
-            pick_list: vec![1],
-            ..GCGPickSelectReq::default()
-        };
+        let select = GCGPickSelectReq { pick_list: vec![1], ..GCGPickSelectReq::default() };
         let ctx = harness.ctx(4);
         let selected = select_here(&mut harness.world, &ctx, select);
         let confirm = GCGPickConfirmReq {
@@ -1268,10 +1247,7 @@ mod tests {
     fn a_select_answers_its_list_and_a_refused_one_the_round_s_list_as_held() {
         let mut harness = opened();
         let pick = first_candidate(&mut harness);
-        let select = |pick_list| GCGPickSelectReq {
-            pick_list,
-            ..GCGPickSelectReq::default()
-        };
+        let select = |pick_list| GCGPickSelectReq { pick_list, ..GCGPickSelectReq::default() };
         let ctx = harness.ctx(2);
 
         let chosen = select_here(&mut harness.world, &ctx, select(vec![pick]));
@@ -1290,10 +1266,8 @@ mod tests {
     fn a_confirm_answers_success_with_its_list_or_the_refusal() {
         let mut harness = opened();
         let pick = first_candidate(&mut harness);
-        let confirm = |cur_pick_list| GCGPickConfirmReq {
-            cur_pick_list,
-            ..GCGPickConfirmReq::default()
-        };
+        let confirm =
+            |cur_pick_list| GCGPickConfirmReq { cur_pick_list, ..GCGPickConfirmReq::default() };
         let ctx = harness.ctx(2);
 
         let empty = confirm_here(&mut harness.world, &ctx, confirm(vec![0]));

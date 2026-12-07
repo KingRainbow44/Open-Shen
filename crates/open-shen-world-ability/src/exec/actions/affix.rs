@@ -46,10 +46,7 @@ pub(super) fn equip_affix_start(
             warn!("{avatar}: equip affix {affix} restarted inside its cooldown ({count} so far)");
         }
     }
-    let cooling = AffixCooldown {
-        start_ms: now,
-        cd_ms,
-    };
+    let cooling = AffixCooldown { start_ms: now, cd_ms };
     cooldowns.0.insert(affix, cooling);
 
     let notify = AvatarEquipAffixStartNotify {

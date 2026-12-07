@@ -104,10 +104,7 @@ fn scene_chests(
         ]
         .concat(),
     };
-    let limits = VmLimits {
-        memory_bytes: 1 << 30,
-        ..VmLimits::default()
-    };
+    let limits = VmLimits { memory_bytes: 1 << 30, ..VmLimits::default() };
     let mut vm = Vm::new(ScriptCache::preload(pack.read_scripts()?), &sandbox, limits)?;
 
     let mut chests = Vec::new();
@@ -155,11 +152,7 @@ fn scene_chests(
     chests.sort_by_key(|chest| (chest.scene.0, chest.group.0, chest.script.config_id.0));
     levelless.sort_by_key(|gadget| (gadget.scene.0, gadget.group.0, gadget.script.config_id.0));
 
-    Ok(Scan {
-        chests,
-        levelless,
-        failed,
-    })
+    Ok(Scan { chests, levelless, failed })
 }
 
 /// Counts a script that would not load; out of memory stops the run, since later loads fail too.

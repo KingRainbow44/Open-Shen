@@ -164,10 +164,7 @@ fn call_target(
             message: format!("{} params, at most {MAX_PARAMS}", params.len()),
         });
     }
-    let no_function = || ScriptError::NoFunction {
-        group_id,
-        function: function.to_owned(),
-    };
+    let no_function = || ScriptError::NoFunction { group_id, function: function.to_owned() };
     let envs: Table = lua.named_registry_value(ENVS_REGISTRY).map_err(nested)?;
     let key = format!("{:?}", ChunkKey::Group(group_id));
     let Some(env) = envs.raw_get::<Option<Table>>(key).map_err(nested)? else {

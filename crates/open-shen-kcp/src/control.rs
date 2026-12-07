@@ -176,10 +176,7 @@ impl Control {
         }
         let max = self.max_fragments.saturating_mul(self.mss);
         if message.len() > max {
-            return Err(KcpError::MessageTooLarge {
-                len: message.len(),
-                max,
-            });
+            return Err(KcpError::MessageTooLarge { len: message.len(), max });
         }
         let count = message.len().div_ceil(self.mss);
         for (index, chunk) in message.chunks(self.mss).enumerate() {
@@ -337,11 +334,7 @@ impl Control {
     }
 
     fn apply(&mut self, decoded: Decoded<'_>, form: HeaderForm, max_ack: &mut Option<u32>) {
-        let Decoded {
-            header,
-            check,
-            data,
-        } = decoded;
+        let Decoded { header, check, data } = decoded;
         self.rmt_wnd = header.wnd;
         self.parse_una(header.una);
         match header.cmd {
@@ -725,10 +718,7 @@ mod tests {
 
     #[test]
     fn message_with_more_fragments_than_the_receive_window_is_still_delivered() {
-        let config = KcpConfig {
-            receive_window: 8,
-            ..KcpConfig::default()
-        };
+        let config = KcpConfig { receive_window: 8, ..KcpConfig::default() };
         let mut server = Control::new(CONV, TOKEN, &config);
         let mut client = Control::new(CONV, TOKEN, &KcpConfig::default());
         server.update(0, &mut |_| {});
@@ -759,10 +749,7 @@ mod tests {
 
     #[test]
     fn ack_of_an_unfinished_message_keeps_the_window_open() {
-        let config = KcpConfig {
-            receive_window: 8,
-            ..KcpConfig::default()
-        };
+        let config = KcpConfig { receive_window: 8, ..KcpConfig::default() };
         let mut server = Control::new(CONV, TOKEN, &config);
         server.update(0, &mut |_| {});
 
@@ -781,10 +768,7 @@ mod tests {
 
     #[test]
     fn fragments_that_never_finish_a_message_stay_bounded() {
-        let config = KcpConfig {
-            receive_window: 8,
-            ..KcpConfig::default()
-        };
+        let config = KcpConfig { receive_window: 8, ..KcpConfig::default() };
         let mut server = Control::new(CONV, TOKEN, &config);
         server.update(0, &mut |_| {});
 
@@ -925,10 +909,7 @@ mod tests {
 
     #[test]
     fn push_longer_than_the_mss_is_accepted_with_the_cap_off() {
-        let config = KcpConfig {
-            mtu: 100,
-            ..KcpConfig::default()
-        };
+        let config = KcpConfig { mtu: 100, ..KcpConfig::default() };
         let mut server = Control::new(CONV, TOKEN, &config);
         server.update(0, &mut |_| {});
         assert_eq!(server.input(&push(0, &[1; 101])), Ok(()));

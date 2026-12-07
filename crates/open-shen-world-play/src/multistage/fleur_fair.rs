@@ -34,9 +34,7 @@ pub struct FleurFairReads {
 
 impl Default for FleurFairReads {
     fn default() -> Self {
-        Self {
-            section: |_, _| None,
-        }
+        Self { section: |_, _| None }
     }
 }
 
@@ -350,9 +348,7 @@ pub(super) fn on_end(world: &mut World, play: Entity, success: bool) {
         emit(world, finished);
     }
 
-    let ended = EndedFleurFair {
-        success_reward_id: held.success_reward_id,
-    };
+    let ended = EndedFleurFair { success_reward_id: held.success_reward_id };
     world.entity_mut(scene).insert(ended);
 }
 
@@ -378,10 +374,7 @@ pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
     };
 
     for settle in &settled.players {
-        let won = FleurFairDungeonWon {
-            uid: settle.uid,
-            reward_id: RewardId(reward_id),
-        };
+        let won = FleurFairDungeonWon { uid: settle.uid, reward_id: RewardId(reward_id) };
         emit(world, won);
     }
 }
@@ -959,10 +952,7 @@ mod tests {
         multistage::end(&mut lost.world, lost_play, false);
         lost.settle();
 
-        let reward = FleurFairDungeonWon {
-            uid: OWNER,
-            reward_id: RewardId(FLEUR_FAIR_REWARD),
-        };
+        let reward = FleurFairDungeonWon { uid: OWNER, reward_id: RewardId(FLEUR_FAIR_REWARD) };
         assert_eq!(won.events::<FleurFairDungeonWon>(), [reward]);
         assert!(lost.events::<FleurFairDungeonWon>().is_empty());
     }

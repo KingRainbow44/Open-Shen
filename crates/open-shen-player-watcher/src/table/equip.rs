@@ -87,12 +87,7 @@ pub(super) fn specified_weapon_upgrade(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::WeaponUpgraded {
-        weapon_id,
-        old,
-        new,
-    } = *event
-    else {
+    let WatcherEvent::WeaponUpgraded { weapon_id, old, new } = *event else {
         return None;
     };
     let counts = weapon_id.0 == config.param(0)? && crossed(old, new, config.param(1)?);
@@ -112,11 +107,7 @@ pub(super) fn specified_weapon_awaken(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::WeaponRefined {
-        weapon_id,
-        refinement,
-    } = *event
-    else {
+    let WatcherEvent::WeaponRefined { weapon_id, refinement } = *event else {
         return None;
     };
     let counts = weapon_id.0 == config.param(0)? && refinement >= config.param(1)?;
@@ -195,12 +186,7 @@ pub(super) fn reliquary_set_num(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::RelicChanged {
-        item_id,
-        change,
-        relics,
-    } = event
-    else {
+    let WatcherEvent::RelicChanged { item_id, change, relics } = event else {
         return None;
     };
     let rule = SetRule::of(config)?;
@@ -323,19 +309,11 @@ mod tests {
     }
 
     fn upgrade_weapon(harness: &mut Harness, guid: Guid, old: u32, new: u32) {
-        harness.emit(PlayerEventKind::WeaponUpgraded {
-            guid,
-            old_level: old,
-            new_level: new,
-        });
+        harness.emit(PlayerEventKind::WeaponUpgraded { guid, old_level: old, new_level: new });
     }
 
     fn upgrade_relic(harness: &mut Harness, guid: Guid, old: u32, new: u32) {
-        harness.emit(PlayerEventKind::RelicUpgraded {
-            guid,
-            old_level: old,
-            new_level: new,
-        });
+        harness.emit(PlayerEventKind::RelicUpgraded { guid, old_level: old, new_level: new });
     }
 
     #[test]
@@ -371,10 +349,7 @@ mod tests {
     }
 
     fn promote_weapon(harness: &mut Harness, guid: Guid, promote_level: u32) {
-        harness.emit(PlayerEventKind::WeaponPromoted {
-            guid,
-            promote_level,
-        });
+        harness.emit(PlayerEventKind::WeaponPromoted { guid, promote_level });
     }
 
     #[test]
@@ -593,14 +568,8 @@ mod tests {
         );
         harness.add(ID, &watcher);
 
-        harness.emit(PlayerEventKind::WeaponRefined {
-            guid: blade,
-            refinement: 1,
-        });
-        harness.emit(PlayerEventKind::WeaponRefined {
-            guid: blade,
-            refinement: 2,
-        });
+        harness.emit(PlayerEventKind::WeaponRefined { guid: blade, refinement: 1 });
+        harness.emit(PlayerEventKind::WeaponRefined { guid: blade, refinement: 2 });
 
         assert_eq!(cur(&harness), 1);
     }

@@ -322,15 +322,12 @@ impl KcpServer {
     }
 
     fn take_connect_budget(&mut self, now: Instant, ip: IpAddr) -> bool {
-        let bucket = self.connect_buckets.entry(ip).or_insert(ConnectBucket {
-            window_start: now,
-            count: 0,
-        });
+        let bucket = self
+            .connect_buckets
+            .entry(ip)
+            .or_insert(ConnectBucket { window_start: now, count: 0 });
         if now - bucket.window_start >= CONNECT_WINDOW {
-            *bucket = ConnectBucket {
-                window_start: now,
-                count: 0,
-            };
+            *bucket = ConnectBucket { window_start: now, count: 0 };
         }
         if bucket.count >= self.config.connects_per_second_per_ip {
             return false;
@@ -507,10 +504,7 @@ fn count_segments(
 
 fn transmit_to(transmits: &mut VecDeque<Transmit>, to: SocketAddr) -> impl FnMut(&[u8]) + '_ {
     move |payload| {
-        transmits.push_back(Transmit {
-            to,
-            payload: payload.to_vec(),
-        });
+        transmits.push_back(Transmit { to, payload: payload.to_vec() });
     }
 }
 
@@ -677,10 +671,7 @@ mod tests {
         harness.deliver(10, B, &sent(&mut client, b"moved"));
         assert!(harness.transmits().iter().all(|transmit| transmit.to == B));
         assert_eq!(harness.server.stats(conv).unwrap().peer, B);
-        let message = KcpEvent::Message {
-            conv,
-            message: b"moved".to_vec(),
-        };
+        let message = KcpEvent::Message { conv, message: b"moved".to_vec() };
         assert_eq!(harness.events()[1..], [message]);
     }
 
@@ -697,10 +688,7 @@ mod tests {
 
     #[test]
     fn pinned_peer_address_rejects_a_segment_from_another_address() {
-        let config = KcpConfig {
-            pin_peer_address: true,
-            ..KcpConfig::default()
-        };
+        let config = KcpConfig { pin_peer_address: true, ..KcpConfig::default() };
         let mut harness = Harness::with(config);
         let (conv, mut client) = harness.connected_client(A);
         harness.deliver(10, B, &sent(&mut client, b"pinned"));
@@ -711,17 +699,10 @@ mod tests {
 
     #[test]
     fn pinned_peer_address_ignores_a_disconnect_from_another_address() {
-        let config = KcpConfig {
-            pin_peer_address: true,
-            ..KcpConfig::default()
-        };
+        let config = KcpConfig { pin_peer_address: true, ..KcpConfig::default() };
         let mut harness = Harness::with(config);
         let (conv, token) = harness.connect(A);
-        let frame = Handshake::Disconnect {
-            conv: conv.get(),
-            token: token.get(),
-            code: 3,
-        };
+        let frame = Handshake::Disconnect { conv: conv.get(), token: token.get(), code: 3 };
         harness.deliver(10, B, &[frame.encode().to_vec()]);
         assert_eq!(harness.server.len(), 1);
         harness.deliver(20, A, &[frame.encode().to_vec()]);
@@ -757,11 +738,7 @@ mod tests {
         let mut harness = Harness::new();
         let (conv, token) = harness.connect(A);
         let code = CloseReason::ClientClose.code();
-        let frame = Handshake::Disconnect {
-            conv: conv.get(),
-            token: token.get(),
-            code,
-        };
+        let frame = Handshake::Disconnect { conv: conv.get(), token: token.get(), code };
         harness.deliver(10, A, &[frame.encode().to_vec()]);
         assert_eq!(
             harness.events()[1..],
@@ -775,11 +752,7 @@ mod tests {
     fn disconnect_with_a_wrong_token_is_ignored() {
         let mut harness = Harness::new();
         let (conv, token) = harness.connect(A);
-        let frame = Handshake::Disconnect {
-            conv: conv.get(),
-            token: token.get() ^ 1,
-            code: 1,
-        };
+        let frame = Handshake::Disconnect { conv: conv.get(), token: token.get() ^ 1, code: 1 };
         harness.deliver(10, A, &[frame.encode().to_vec()]);
         assert_eq!(harness.events().len(), 1);
         assert_eq!(harness.server.len(), 1);
@@ -789,11 +762,7 @@ mod tests {
     fn disconnect_from_another_address_closes_the_session() {
         let mut harness = Harness::new();
         let (conv, token) = harness.connect(A);
-        let frame = Handshake::Disconnect {
-            conv: conv.get(),
-            token: token.get(),
-            code: 3,
-        };
+        let frame = Handshake::Disconnect { conv: conv.get(), token: token.get(), code: 3 };
         harness.deliver(10, B, &[frame.encode().to_vec()]);
         assert_eq!(
             harness.events()[1..],
@@ -918,10 +887,7 @@ mod tests {
 
     #[test]
     fn wait_snd_over_the_limit_closes_with_wait_snd_max() {
-        let config = KcpConfig {
-            wait_snd_max: 3,
-            ..KcpConfig::default()
-        };
+        let config = KcpConfig { wait_snd_max: 3, ..KcpConfig::default() };
         let mut harness = Harness::with(config);
         let (conv, _) = harness.connect(A);
         for _ in 0..4 {
@@ -956,11 +922,7 @@ mod tests {
         let (conv, token) = harness.connect(A);
         harness.server.close(conv, CloseReason::ServerKick);
         let transmits = harness.transmits();
-        let disconnect = Handshake::Disconnect {
-            conv: conv.get(),
-            token: token.get(),
-            code: 5,
-        };
+        let disconnect = Handshake::Disconnect { conv: conv.get(), token: token.get(), code: 5 };
         assert_eq!(transmits.last().unwrap().to, A);
         assert_eq!(frame(transmits.last().unwrap()), Some(disconnect));
         let cause = CloseCause::Local(CloseReason::ServerKick);
@@ -985,10 +947,7 @@ mod tests {
 
     #[test]
     fn full_table_drops_connects_silently() {
-        let config = KcpConfig {
-            max_sessions: 1,
-            ..KcpConfig::default()
-        };
+        let config = KcpConfig { max_sessions: 1, ..KcpConfig::default() };
         let mut harness = Harness::with(config);
         harness.connect(A);
         harness.send_connect(0, B, 0, CONNECT_DATA);
@@ -1024,10 +983,7 @@ mod tests {
 
     #[test]
     fn acks_advertise_the_window_after_the_messages_are_drained() {
-        let config = KcpConfig {
-            receive_window: 8,
-            ..KcpConfig::default()
-        };
+        let config = KcpConfig { receive_window: 8, ..KcpConfig::default() };
         let mut harness = Harness::with(config);
         let (_, mut client) = harness.connected_client(A);
         for index in 0..8u8 {
@@ -1081,10 +1037,7 @@ mod tests {
         assert_eq!(resent[0][28..], datagrams[0][28..]);
         assert_ne!(resent, datagrams);
         harness.deliver(200, A, &resent);
-        let message = KcpEvent::Message {
-            conv,
-            message: b"hello".to_vec(),
-        };
+        let message = KcpEvent::Message { conv, message: b"hello".to_vec() };
         assert_eq!(harness.events(), [message]);
         assert_eq!(segments(&harness.transmits()).len(), 1);
     }
@@ -1120,19 +1073,14 @@ mod tests {
         header.encode(HeaderForm::Checked, b"far", &mut datagram);
         harness.deliver(10, A, &[datagram]);
         assert_eq!(harness.rejected(Rejection::OutsideWindow), 1);
-        let message = KcpEvent::Message {
-            conv,
-            message: b"hello".to_vec(),
-        };
+        let message = KcpEvent::Message { conv, message: b"hello".to_vec() };
         assert_eq!(harness.events()[1..], [message]);
     }
 
     #[test]
     fn push_longer_than_the_mss_counts_as_push_too_long_with_the_cap_on() {
-        let mut harness = Harness::with(KcpConfig {
-            cap_push_length: true,
-            ..KcpConfig::default()
-        });
+        let mut harness =
+            Harness::with(KcpConfig { cap_push_length: true, ..KcpConfig::default() });
         let (conv, token) = harness.connect(A);
         let mut client = client(conv.get(), token.get());
         let header = SegmentHeader {
@@ -1150,10 +1098,7 @@ mod tests {
         harness.deliver(10, A, &[datagram]);
         assert_eq!(harness.rejected(Rejection::PushTooLong), 1);
         assert_eq!(harness.rejected(Rejection::BadLength), 0);
-        let message = KcpEvent::Message {
-            conv,
-            message: b"hello".to_vec(),
-        };
+        let message = KcpEvent::Message { conv, message: b"hello".to_vec() };
         assert_eq!(harness.events()[1..], [message]);
     }
 

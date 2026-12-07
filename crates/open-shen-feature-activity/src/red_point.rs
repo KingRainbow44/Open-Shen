@@ -376,10 +376,7 @@ mod tests {
 
     #[test]
     fn the_next_change_is_the_nearest_edge_after_now() {
-        let later = RedPointConfigRow {
-            id: POINT + 1,
-            ..row(NOW.0 + 3, NOW.0 + 9, 1)
-        };
+        let later = RedPointConfigRow { id: POINT + 1, ..row(NOW.0 + 3, NOW.0 + 9, 1) };
         let rows = vec![row(BEGIN.0, NOW.0 + 5, 1), later];
         let rows = Table::from_rows("red points", rows).unwrap();
         let zone = DailyRules::default().timezone;

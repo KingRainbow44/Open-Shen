@@ -147,10 +147,7 @@ mod tests {
             "Record(context, ScriptLib.GetHostCityLevel(context, 3, 1))
              Record(context, ScriptLib.GetHostCityLevel(context, 3, 2))",
         );
-        let record = CityRecord {
-            level: 4,
-            crystals: 0,
-        };
+        let record = CityRecord { level: 4, crystals: 0 };
         let owner = harness.owner();
         let cities = Cities(BTreeMap::from([(CityId(1), record)]));
         harness.world.entity_mut(owner).insert(cities);
@@ -164,10 +161,7 @@ mod tests {
             "Record(context, ScriptLib.GetOfferingLevel(context, 1))
              Record(context, ScriptLib.GetOfferingLevel(context, 2))",
         );
-        let record = OfferingRecord {
-            level: 3,
-            ..OfferingRecord::default()
-        };
+        let record = OfferingRecord { level: 3, ..OfferingRecord::default() };
         let owner = harness.owner();
         let offerings = Offerings(BTreeMap::from([(1, record)]));
         harness.world.entity_mut(owner).insert(offerings);

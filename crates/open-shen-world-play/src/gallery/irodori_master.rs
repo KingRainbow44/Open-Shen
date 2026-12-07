@@ -190,10 +190,7 @@ mod tests {
     }
 
     fn flags(is_finish: Option<bool>, timeout: Option<bool>) -> ScoreUpdate {
-        let mut update = ScoreUpdate {
-            uid: Some(OWNER),
-            ..ScoreUpdate::default()
-        };
+        let mut update = ScoreUpdate { uid: Some(OWNER), ..ScoreUpdate::default() };
         if let Some(is_finish) = is_finish {
             update.flags.insert("is_finish".to_owned(), is_finish);
         }

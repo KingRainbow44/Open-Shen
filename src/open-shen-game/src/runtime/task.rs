@@ -208,9 +208,7 @@ impl WorldTask {
                 tick.reset();
             }
             (TaskState::Running, false) => {
-                self.state = TaskState::Sleeping {
-                    since: Instant::now(),
-                }
+                self.state = TaskState::Sleeping { since: Instant::now() }
             }
             _ => {}
         }
@@ -331,9 +329,7 @@ impl WorldTask {
     }
 
     fn fire_timers(&mut self) -> u32 {
-        let Self {
-            parts, env, stats, ..
-        } = self;
+        let Self { parts, env, stats, .. } = self;
         let WorldParts { world, react, .. } = parts;
         let routes = env.registry.routes();
         let limits = env.config.settle_limits();
@@ -661,10 +657,7 @@ mod tests {
         registrar.tick(|schedule| {
             schedule.add_systems(overrun);
         });
-        let config = RuntimeConfig {
-            tick_hz: 50,
-            ..RuntimeConfig::default()
-        };
+        let config = RuntimeConfig { tick_hz: 50, ..RuntimeConfig::default() };
         let env = env_with(registrar.finish().unwrap(), config);
         // Keeps the timer driver current, so an overdue tick is ready the moment it is polled.
         let driver = tokio::spawn(async {
@@ -916,10 +909,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_world_stopping_on_a_deferred_panic_runs_no_more_deferred_calls() {
-        let config = RuntimeConfig {
-            panic_limit: 1,
-            ..RuntimeConfig::default()
-        };
+        let config = RuntimeConfig { panic_limit: 1, ..RuntimeConfig::default() };
         let env = env_with(empty_registry(), config);
         let world = env.directory.get_or_start(big(1), &env);
         let ran = Arc::new(Mutex::new(false));
@@ -938,10 +928,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn an_empty_home_world_runs_until_600_seconds_without_a_player() {
         let env = env(empty_registry());
-        let home = WorldKey {
-            kind: WorldKind::Home,
-            owner: Uid(1),
-        };
+        let home = WorldKey { kind: WorldKind::Home, owner: Uid(1) };
         let world = env.directory.get_or_start(home, &env);
         add_player(&world, 1).await;
         tokio::time::sleep(Duration::from_secs(100)).await;
@@ -983,10 +970,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_guard_trip_is_counted_and_the_world_keeps_running() {
-        let config = RuntimeConfig {
-            max_signals: 5,
-            ..RuntimeConfig::default()
-        };
+        let config = RuntimeConfig { max_signals: 5, ..RuntimeConfig::default() };
         let env = env_with(registry(), config);
         let world = env.directory.get_or_start(big(1), &env);
         world.run(|cx| emit(cx.world, Ping)).await.unwrap();
@@ -1007,10 +991,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_self_deferring_closure_cannot_keep_its_world_from_its_inbox() {
-        let config = RuntimeConfig {
-            max_signals: 5,
-            ..RuntimeConfig::default()
-        };
+        let config = RuntimeConfig { max_signals: 5, ..RuntimeConfig::default() };
         let env = env_with(empty_registry(), config);
         let world = env.directory.get_or_start(big(1), &env);
         let runs = Arc::new(AtomicU32::new(0));
@@ -1207,10 +1188,7 @@ mod tests {
                 let to = || Recipient::Player(Uid(10001));
                 send(cx.world, to(), ServerTimeNotify::default());
                 let nickname = "x".repeat(MAX_FRAME as usize);
-                let notify = PlayerNicknameNotify {
-                    nickname,
-                    ..Default::default()
-                };
+                let notify = PlayerNicknameNotify { nickname, ..Default::default() };
                 send(cx.world, to(), notify);
                 send(cx.world, to(), ServerTimeNotify::default());
             })

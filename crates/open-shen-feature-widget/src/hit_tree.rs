@@ -93,11 +93,7 @@ mod tests {
     use crate::testing::*;
     use crate::use_plan::{UseContext, apply_use, check_quick_use};
 
-    const REACH: HitTreeReach = HitTreeReach {
-        radius: 8.0,
-        tolerance: 0.5,
-        limit: 20,
-    };
+    const REACH: HitTreeReach = HitTreeReach { radius: 8.0, tolerance: 0.5, limit: 20 };
 
     fn quick_use(harness: &mut Harness) {
         let permissions = PermissionSet::empty();

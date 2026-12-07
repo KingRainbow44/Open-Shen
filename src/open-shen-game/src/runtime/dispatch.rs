@@ -101,16 +101,10 @@ mod tests {
 
     fn ping(world: &mut World, ctx: &HandlerCtx, request: PingReq) -> PingRsp {
         world.resource_mut::<Handled>().0 += 1;
-        let notify = ServerTimeNotify {
-            server_time: 1,
-            ..Default::default()
-        };
+        let notify = ServerTimeNotify { server_time: 1, ..Default::default() };
         send(world, Recipient::Player(ctx.uid), notify);
         emit(world, Pinged(ctx.uid));
-        PingRsp {
-            seq: request.seq,
-            ..Default::default()
-        }
+        PingRsp { seq: request.seq, ..Default::default() }
     }
 
     fn pinged(world: &mut World, event: &Pinged) {
@@ -132,10 +126,7 @@ mod tests {
     }
 
     fn request(seq: u32) -> OutFrame {
-        let ping = PingReq {
-            seq,
-            ..Default::default()
-        };
+        let ping = PingReq { seq, ..Default::default() };
         OutFrame::encode(&ping.into(), ClientSeq(seq))
     }
 
@@ -160,9 +151,7 @@ mod tests {
 
     fn kind_and_seq(event: TunnelEvent) -> (MessageKind, ClientSeq) {
         match event {
-            TunnelEvent::Frame {
-                kind, client_seq, ..
-            } => (kind, client_seq),
+            TunnelEvent::Frame { kind, client_seq, .. } => (kind, client_seq),
             other => panic!("expected a frame, got {other:?}"),
         }
     }

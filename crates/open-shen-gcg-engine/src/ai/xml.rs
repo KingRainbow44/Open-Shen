@@ -49,10 +49,7 @@ impl Element {
 }
 
 fn bad_xml(tree: &str, message: String) -> AiError {
-    AiError::BadXml {
-        tree: tree.to_owned(),
-        message,
-    }
+    AiError::BadXml { tree: tree.to_owned(), message }
 }
 
 fn read_document(tree: &str, bytes: &[u8]) -> Result<Element, AiError> {
@@ -128,10 +125,7 @@ impl Reading<'_> {
     }
 
     fn unknown(&self, node: &str) -> AiError {
-        AiError::UnknownNode {
-            tree: self.tree.to_owned(),
-            node: node.to_owned(),
-        }
+        AiError::UnknownNode { tree: self.tree.to_owned(), node: node.to_owned() }
     }
 
     fn condition(&self, name: &str) -> Result<AiNode, AiError> {
@@ -149,11 +143,7 @@ impl Reading<'_> {
     /// Each official `BTAction*Config::parseFrom`, `param1` first.
     fn action(&self, element: &Element) -> Result<AiNode, AiError> {
         let name = element.attribute("name");
-        let params = Params {
-            reading: self,
-            element,
-            node: name,
-        };
+        let params = Params { reading: self, element, node: name };
 
         let action = match name {
             "DoPassNode" => AiAction::DoPass,

@@ -39,11 +39,7 @@ fn parse(params: &[String]) -> Option<ReturnTalent> {
         return None;
     };
 
-    Some(ReturnTalent {
-        probability_per_10000,
-        categories,
-        ratio,
-    })
+    Some(ReturnTalent { probability_per_10000, categories, ratio })
 }
 
 /// Official `calcReturnItemRatioByProudSkill`: the best ratio among the talents that roll.

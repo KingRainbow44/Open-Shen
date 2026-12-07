@@ -147,16 +147,10 @@ mod tests {
         let player = registry
             .restore_player(&mut world, UID, &save, WorldRole::Owner)
             .unwrap();
-        let crystal = ItemCount {
-            item: CRYSTAL,
-            count: 1,
-        };
+        let crystal = ItemCount { item: CRYSTAL, count: 1 };
         let reason = ActionReason::new(ActionReasonType::GM);
         item::grant(&mut world, player, &[crystal], reason);
-        let slots = WidgetSlots {
-            quick_use: Some(CRYSTAL),
-            ..WidgetSlots::default()
-        };
+        let slots = WidgetSlots { quick_use: Some(CRYSTAL), ..WidgetSlots::default() };
         world.entity_mut(player).insert(slots);
         enter_scene(&mut world, player, SCENE, |_, _| {});
         set_var(&mut world, player, ENERGY, energy).unwrap();

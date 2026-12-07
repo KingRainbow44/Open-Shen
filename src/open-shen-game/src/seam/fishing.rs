@@ -89,19 +89,13 @@ fn swap_team(world: &mut World, player: Entity, pool: Entity) -> Result<(), Retc
     revive_if_dead(world, chosen);
 
     let allowed = allowed_avatars(field_players(world), host(world, player));
-    let FishingTeam::Swap {
-        team: fishing_team,
-        lead,
-    } = fishing::fishing_team(&team, current, choose, allowed)
+    let FishingTeam::Swap { team: fishing_team, lead } =
+        fishing::fishing_team(&team, current, choose, allowed)
     else {
         return Ok(());
     };
     let specified = world.get::<SpecifiedTeam>(player).is_some();
-    let before = AnglerTeam {
-        current,
-        team,
-        specified,
-    };
+    let before = AnglerTeam { current, team, specified };
     let mut entity = world.entity_mut(player);
     let mut teams = entity.entry::<AnglerTeams>().or_default().into_mut();
     teams.0.insert(pool, before);
@@ -210,19 +204,13 @@ fn cast(world: &mut World, player: Entity, req: &FishCastRodReq) -> Result<(), R
 
 fn fish_bite(world: &mut World, ctx: &HandlerCtx, _: FishBiteReq) -> FishBiteRsp {
     let result = bite(world, ctx.player);
-    FishBiteRsp {
-        retcode: retcode(result),
-        ..FishBiteRsp::default()
-    }
+    FishBiteRsp { retcode: retcode(result), ..FishBiteRsp::default() }
 }
 
 /// Official `fishBite`: the bait is spent only when the fish bites.
 fn bite(world: &mut World, player: Entity) -> Result<(), Retcode> {
     let bait = fish_pool::check_bite(world, player)?;
-    let cost = Cost(vec![ItemCount {
-        item: bait,
-        count: 1,
-    }]);
+    let cost = Cost(vec![ItemCount { item: bait, count: 1 }]);
     let token = item::check_cost(world, player, &cost, ActionReasonType::FISH_BITE)
         .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
     item::pay(world, token);
@@ -306,21 +294,14 @@ fn on_fishing_succ(
         super::achievement::record_catch(world, player, caught);
     }
     let furniture = fish.is_some_and(|row| row.is_furniture());
-    let trigger = QuestTrigger::FishingSucc {
-        fish_id: catch.fish_id,
-        furniture,
-    };
+    let trigger = QuestTrigger::FishingSucc { fish_id: catch.fish_id, furniture };
     super::quest::raise(world, player, trigger);
 
     let guest = host(world, player) == Host::No;
     let feature_tags = fish.map_or_else(Vec::new, |row| {
         fish_pool::fish_feature_tags(&data, row.monster_id)
     });
-    let caught = Caught {
-        furniture,
-        in_other_world: guest,
-        feature_tags,
-    };
+    let caught = Caught { furniture, in_other_world: guest, feature_tags };
     fishing::report_succ(world, player, &caught);
     if fish_pool::empty_after_catch(world, catch, guest) {
         fishing::report_empty_pool(world, player);
@@ -447,10 +428,7 @@ fn pay_catch(world: &mut World, player: Entity, catch: &Catch) -> Result<Paid, N
 
 /// Official `modifyRewardItemByTalent`, back to the plain reward when the bag refuses the bonus.
 fn with_talent(world: &mut World, player: Entity, pay: &CatchPay, reason: ActionReason) -> Paid {
-    let plain = Paid {
-        reward: pay.reward.clone(),
-        ..Paid::default()
-    };
+    let plain = Paid { reward: pay.reward.clone(), ..Paid::default() };
     if pay.reward.is_empty() {
         return plain;
     }
@@ -461,11 +439,7 @@ fn with_talent(world: &mut World, player: Entity, pay: &CatchPay, reason: Action
         return plain;
     }
 
-    Paid {
-        reward,
-        talent,
-        ..Paid::default()
-    }
+    Paid { reward, talent, ..Paid::default() }
 }
 
 /// Official `DropUtils::dropItems` at the player's level; a broken drop yields nothing.
@@ -506,10 +480,7 @@ fn fish_drop_items(row: &FishDropRow, below: &mut impl FnMut(u32) -> u32) -> Vec
             continue;
         }
         let count = line.min + below(line.max - line.min + 1);
-        items.push(ItemCount {
-            item: line.item_id,
-            count,
-        });
+        items.push(ItemCount { item: line.item_id, count });
     }
 
     items
@@ -605,10 +576,7 @@ mod tests {
     const POOL_DROP: DropId = DropId(31);
 
     fn line(item: u32, count: u32) -> ItemCount {
-        ItemCount {
-            item: ItemId(item),
-            count,
-        }
+        ItemCount { item: ItemId(item), count }
     }
 
     fn fish(reward_id: RewardId) -> FishRow {
@@ -799,10 +767,7 @@ mod tests {
     #[test]
     fn a_fish_drop_row_stands_in_only_for_an_empty_drop_list() {
         let listed = pack_with(fish(REWARD), vec![fish_drop()]);
-        let unlisted = FishRow {
-            drop_id_list: Vec::new(),
-            ..fish(REWARD)
-        };
+        let unlisted = FishRow { drop_id_list: Vec::new(), ..fish(REWARD) };
         let unlisted = pack_with(unlisted, vec![fish_drop()]);
 
         let listed = catch_pay(&listed, &catch(FISH)).unwrap();

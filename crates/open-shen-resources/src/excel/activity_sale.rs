@@ -44,10 +44,7 @@ impl ActivitySaleRow {
         let weapon = self.sale_param.first()?.trim().parse().ok()?;
         let ratio = self.sale_param.get(1)?.trim().parse().ok()?;
 
-        Some(WeaponUpgradeSale {
-            weapon: ItemId(weapon),
-            ratio,
-        })
+        Some(WeaponUpgradeSale { weapon: ItemId(weapon), ratio })
     }
 }
 
@@ -93,10 +90,7 @@ mod tests {
 
         let sales = sales(json).unwrap();
 
-        let sale = WeaponUpgradeSale {
-            weapon: ItemId(13_419),
-            ratio: 1.5,
-        };
+        let sale = WeaponUpgradeSale { weapon: ItemId(13_419), ratio: 1.5 };
         assert_eq!(sales.get(8).unwrap().weapon_upgrade(), Some(sale));
     }
 

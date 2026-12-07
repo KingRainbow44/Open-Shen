@@ -45,9 +45,7 @@ impl Default for MultiConfig {
             r#match: MatchConfig::default(),
             gcg: GcgConfig::default(),
             heartbeat_interval: Duration::from_secs(5),
-            resources: ResourcesConfig {
-                path: PathBuf::new(),
-            },
+            resources: ResourcesConfig { path: PathBuf::new() },
         }
     }
 }

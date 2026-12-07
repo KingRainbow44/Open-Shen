@@ -162,10 +162,7 @@ pub fn refresh(tavern: &mut GcgTavern, inputs: &SceneInputs, rng: &mut WorldRng)
         .collect();
     let placed = seat(points_of(row), seats, tables, rng);
 
-    tavern.scene = TavernScene {
-        distribution_id: id,
-        regulars: BTreeMap::new(),
-    };
+    tavern.scene = TavernScene { distribution_id: id, regulars: BTreeMap::new() };
     for (seat, point) in placed {
         match seat {
             Seat::Regular(regular) => {
@@ -298,13 +295,7 @@ pub fn reseat_and_broadcast(world: &mut World, owner: Entity, owner_uid: Uid) {
 /// Official `broadNpcInfo`: the seam sends the owner's notify to everyone in the tavern scene.
 pub(crate) fn broadcast(world: &mut World, owner: Entity, owner_uid: Uid) {
     let notify = notify_of(world, owner);
-    request(
-        world,
-        BroadcastTavernNpcs {
-            uid: owner_uid,
-            notify,
-        },
-    );
+    request(world, BroadcastTavernNpcs { uid: owner_uid, notify });
 }
 
 /// Both official `onQuestStateChangeEvent`s, the scene's and the week's, on any state change.
@@ -370,13 +361,7 @@ fn refresh_scene(world: &mut World, owner: Entity, owner_uid: Uid) {
     world
         .entity_mut(owner)
         .insert((tavern, GcgTavernRefreshed(now)));
-    request(
-        world,
-        RefreshTavernCats {
-            uid: owner_uid,
-            suite,
-        },
-    );
+    request(world, RefreshTavernCats { uid: owner_uid, suite });
 }
 
 /// Empty before open state 3309, as official.
@@ -444,17 +429,11 @@ mod tests {
     const QUEST: QuestId = QuestId(7);
 
     fn sit(id: u32) -> GcgScenePointRow {
-        GcgScenePointRow {
-            id,
-            motion_type: GcgPointMotionType::Sit,
-        }
+        GcgScenePointRow { id, motion_type: GcgPointMotionType::Sit }
     }
 
     fn stand(id: u32) -> GcgScenePointRow {
-        GcgScenePointRow {
-            id,
-            motion_type: GcgPointMotionType::Stand,
-        }
+        GcgScenePointRow { id, motion_type: GcgPointMotionType::Stand }
     }
 
     fn regular(id: u32) -> GcgSceneConstNpcRow {
@@ -520,11 +499,7 @@ mod tests {
         quests: &'a dyn Fn(QuestId) -> QuestState,
         regular_count: usize,
     ) -> SceneInputs<'a> {
-        SceneInputs {
-            tables,
-            regular_count,
-            quests,
-        }
+        SceneInputs { tables, regular_count, quests }
     }
 
     fn unlocked(id: u32, level: u32) -> WeekGuest {
@@ -572,14 +547,8 @@ mod tests {
 
     #[test]
     fn regulars_past_their_pre_quest_are_drawn_the_ones_not_in_a_quest_first() {
-        let busy = GcgSceneConstNpcRow {
-            cond_quest_list: vec![QUEST],
-            ..regular(2)
-        };
-        let waiting = GcgSceneConstNpcRow {
-            pre_quest_id: QuestId(8),
-            ..regular(3)
-        };
+        let busy = GcgSceneConstNpcRow { cond_quest_list: vec![QUEST], ..regular(2) };
+        let waiting = GcgSceneConstNpcRow { pre_quest_id: QuestId(8), ..regular(3) };
         let tables = GcgTables {
             scene_const_npcs: Table::from_rows("regulars", vec![regular(1), busy, waiting])
                 .unwrap(),
@@ -814,11 +783,7 @@ mod tests {
             let state = QuestState::Unfinished;
             emit(
                 &mut harness.world,
-                QuestStateChanged {
-                    uid: UID,
-                    quest_id,
-                    state,
-                },
+                QuestStateChanged { uid: UID, quest_id, state },
             );
             harness.settle();
         }
@@ -896,18 +861,9 @@ mod tests {
 
     #[test]
     fn a_crowded_tavern_a_return_from_a_duel_an_invite_or_a_duel_keeps_the_seats() {
-        let crowded = TavernEntry {
-            players: 2,
-            ..ALONE
-        };
-        let after_duel = TavernEntry {
-            after_duel: true,
-            ..ALONE
-        };
-        let in_dungeon = TavernEntry {
-            owner_in_duel_dungeon: true,
-            ..ALONE
-        };
+        let crowded = TavernEntry { players: 2, ..ALONE };
+        let after_duel = TavernEntry { after_duel: true, ..ALONE };
+        let in_dungeon = TavernEntry { owner_in_duel_dungeon: true, ..ALONE };
         let mut harness = tavern_harness();
 
         for entry in [crowded, after_duel, in_dungeon] {

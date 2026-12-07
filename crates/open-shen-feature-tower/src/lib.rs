@@ -52,11 +52,7 @@ impl StarMask {
     }
 }
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-tower",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-tower", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);

@@ -218,10 +218,7 @@ pub(crate) fn season_records(clears: &[LeyLineClearBin], schedule_id: u32) -> Se
         .collect();
     season.sort_by_key(|clear| clear.difficulty);
     let by_difficulty: Vec<LeyLineChallengeRecord> = season.into_iter().map(record_of).collect();
-    SeasonRecords {
-        best: by_difficulty.last().cloned(),
-        by_difficulty,
-    }
+    SeasonRecords { best: by_difficulty.last().cloned(), by_difficulty }
 }
 
 /// One team record for the whole clear: its time is the only one kept.
@@ -426,10 +423,7 @@ pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_t
     let clear = (fight.difficulty, cost_time_s);
     watcher::report_with(world, player, kind, &clear, cleared);
 
-    let blossom = ReliquaryBlossom {
-        difficulty: fight.difficulty,
-        taken: false,
-    };
+    let blossom = ReliquaryBlossom { difficulty: fight.difficulty, taken: false };
     world.entity_mut(player).insert(blossom);
 
     let team_record = LeyLineChallengeTeamRecord {
@@ -615,10 +609,7 @@ pub fn roll_reliquary_items(
         .items
         .iter()
         .filter(|item| below(drops.claims) < item.weight);
-    let line = |item: &LeyLineDropItem| ItemCount {
-        item: item.item_id,
-        count: item.count,
-    };
+    let line = |item: &LeyLineDropItem| ItemCount { item: item.item_id, count: item.count };
 
     landed.map(line).collect()
 }
@@ -753,11 +744,7 @@ pub(crate) fn watch_season(world: &mut World, player: Entity) {
             .inspect_err(|error| warn!("Stygian Onslaught season timer not set: {error}"))
             .ok()
     });
-    let watch = SeasonWatch {
-        season,
-        outbreak,
-        timer,
-    };
+    let watch = SeasonWatch { season, outbreak, timer };
     world.entity_mut(player).insert(watch);
 }
 
@@ -889,10 +876,7 @@ mod tests {
         assert_eq!(edge("2026-11-11 09:59:59"), Some(at("2026-11-11 10:00:00")));
         assert_eq!(edge("2026-12-23 09:59:59"), Some(at("2026-12-23 10:00:00")));
         assert_eq!(edge("2026-12-23 10:00:00"), None);
-        let outbreak = LeyLineScheduleRow {
-            outbreak_days: 10,
-            ..rows[1].clone()
-        };
+        let outbreak = LeyLineScheduleRow { outbreak_days: 10, ..rows[1].clone() };
         let edge = |now| next_season_edge([&outbreak], TimeZone::default(), at(now));
         assert_eq!(edge("2026-11-12 00:00:00"), Some(at("2026-11-21 10:00:00")));
         assert_eq!(edge("2026-11-21 10:00:00"), Some(at("2026-12-23 10:00:00")));
@@ -950,10 +934,7 @@ mod tests {
         assert_eq!(validate_teams(&[]), Ok(()));
     }
 
-    const SHARED: TeamRules = TeamRules {
-        max_teams: 3,
-        exclusive_avatars: false,
-    };
+    const SHARED: TeamRules = TeamRules { max_teams: 3, exclusive_avatars: false };
 
     #[test]
     fn more_teams_than_battlefields_are_refused() {
@@ -973,10 +954,7 @@ mod tests {
     #[test]
     fn an_exclusive_difficulty_refuses_a_character_in_two_teams() {
         let owned = |id: AvatarId| id.0 < 20;
-        let exclusive = TeamRules {
-            exclusive_avatars: true,
-            ..SHARED
-        };
+        let exclusive = TeamRules { exclusive_avatars: true, ..SHARED };
         let teams = [team(&[1, 2]), team(&[3, 1])];
 
         let refused = validate_teams(&teams, exclusive, owned);
@@ -1103,11 +1081,7 @@ mod tests {
 
         let profile = profile_record(&clears);
 
-        let expected = LeyLineProfile {
-            schedule_id: 13,
-            difficulty: 4,
-            best_time_s: 150,
-        };
+        let expected = LeyLineProfile { schedule_id: 13, difficulty: 4, best_time_s: 150 };
         assert_eq!(profile, Some(expected));
     }
 
@@ -1294,10 +1268,7 @@ mod tests {
 
     fn won_in(harness: &mut Harness, schedule_id: u32, difficulty: u32, cost_time_s: u32) {
         let player = harness.player;
-        let fight = LeyLineFight {
-            schedule_id,
-            ..fight(difficulty)
-        };
+        let fight = LeyLineFight { schedule_id, ..fight(difficulty) };
         fight_won(&mut harness.world, player, &fight, cost_time_s);
         harness.settle();
     }
@@ -1858,11 +1829,7 @@ mod tests {
     const MORA: ItemId = ItemId(202);
 
     fn drop_row(reliquary_id: u32, cost_type: ResinCostType) -> LeyLineReliquaryDropRow {
-        let item = |item_id, count, weight| LeyLineDropItem {
-            item_id,
-            count,
-            weight,
-        };
+        let item = |item_id, count, weight| LeyLineDropItem { item_id, count, weight };
         LeyLineReliquaryDropRow {
             reliquary_id,
             dungeon_id: DungeonId(5123),
@@ -1900,10 +1867,7 @@ mod tests {
         let by_normal = claim(&harness, ResinCostType::NORMAL);
         let by_condensed = claim(&harness, ResinCostType::CONDENSE);
 
-        let expected = |drops| ReliquaryClaim {
-            dungeon_id: DungeonId(5123),
-            drops: Some(drops),
-        };
+        let expected = |drops| ReliquaryClaim { dungeon_id: DungeonId(5123), drops: Some(drops) };
         assert_eq!(by_normal, Ok(expected(normal)));
         assert_eq!(by_condensed, Ok(expected(condensed)));
     }
@@ -1995,10 +1959,7 @@ mod tests {
 
         let no_row = claim(&harness, ResinCostType::FRAGILE);
 
-        let domain_only = ReliquaryClaim {
-            dungeon_id: DungeonId(5123),
-            drops: None,
-        };
+        let domain_only = ReliquaryClaim { dungeon_id: DungeonId(5123), drops: None };
         assert_eq!(no_row, Ok(domain_only));
     }
 
@@ -2009,10 +1970,7 @@ mod tests {
 
         let lucky = roll_reliquary_items(&drops, |_| 0);
         let unlucky = roll_reliquary_items(&drops, |bound| bound - 1);
-        let unclaimed = LeyLineReliquaryDropRow {
-            claims: 0,
-            ..drops.clone()
-        };
+        let unclaimed = LeyLineReliquaryDropRow { claims: 0, ..drops.clone() };
 
         assert_eq!(lucky, [line(ARTIFACT, 1), line(MORA, 1_225)]);
         assert_eq!(unlucky, [line(ARTIFACT, 1)]);
@@ -2134,10 +2092,7 @@ mod tests {
         assert_eq!(resident(&harness), Some(unlocked.clone()));
         pick(&mut harness, 1);
 
-        let picked = LeyLineChallengeResidentInfo {
-            reliquary_id: 1,
-            ..unlocked
-        };
+        let picked = LeyLineChallengeResidentInfo { reliquary_id: 1, ..unlocked };
         assert_eq!(resident(&harness), Some(picked));
     }
 

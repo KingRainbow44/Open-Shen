@@ -152,10 +152,7 @@ mod tests {
     /// Puts `uid`'s player at `pos`, as movement keeps `PlayerLocation`.
     fn locate(stage: &mut Stage, uid: open_shen_types::Uid, pos: Vec3) {
         let player = stage.harness.player(uid);
-        let location = PlayerLocation {
-            pos,
-            ..PlayerLocation::default()
-        };
+        let location = PlayerLocation { pos, ..PlayerLocation::default() };
         stage.harness.world.entity_mut(player).insert(location);
     }
 
@@ -213,10 +210,7 @@ mod tests {
         stage.invoke(avatar, id, on_added(1), Some(dead), AbilityData::default());
 
         let pending = stage.harness.world.get::<ReviveAfterDie>(dead).copied();
-        let expected = ReviveAfterDie {
-            hp: 500.0,
-            source: Some(avatar),
-        };
+        let expected = ReviveAfterDie { hp: 500.0, source: Some(avatar) };
         assert_eq!(pending, Some(expected));
         assert_eq!(state(&stage, dead), LifeState::Dead);
     }

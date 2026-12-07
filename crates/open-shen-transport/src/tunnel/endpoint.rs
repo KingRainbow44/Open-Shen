@@ -98,10 +98,7 @@ fn host_endpoint(text: &str) -> Option<TunnelEndpoint> {
     if !host.split('.').all(label_ok) || last.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    Some(TunnelEndpoint::TcpHost {
-        host: host.to_owned(),
-        port,
-    })
+    Some(TunnelEndpoint::TcpHost { host: host.to_owned(), port })
 }
 
 impl TunnelEndpoint {
@@ -124,10 +121,7 @@ impl TunnelEndpoint {
         bus: Option<&InProcessBus>,
         pin: Option<[u8; 32]>,
     ) -> Result<Box<dyn Stream>, TunnelError> {
-        let dial_error = |source| TunnelError::Dial {
-            endpoint: self.to_string(),
-            source,
-        };
+        let dial_error = |source| TunnelError::Dial { endpoint: self.to_string(), source };
         match self {
             Self::Tcp(address) => {
                 let pin = pin.ok_or(TunnelError::BadPin)?;
@@ -175,10 +169,7 @@ impl TunnelEndpoint {
                 let (sender, streams) = mpsc::channel(MEMORY_BACKLOG);
                 let slot = bus.register_tunnel((region.clone(), *game), sender);
                 let slot = slot.ok_or_else(|| io::Error::from(io::ErrorKind::AddrInUse))?;
-                Ok(Bound::Memory {
-                    streams,
-                    _slot: slot,
-                })
+                Ok(Bound::Memory { streams, _slot: slot })
             }
         }
     }
@@ -243,10 +234,7 @@ impl UnixSocket {
             std::fs::remove_file(path)?;
         }
         let listener = UnixListener::bind(path)?;
-        let socket = Self {
-            listener,
-            path: path.to_owned(),
-        };
+        let socket = Self { listener, path: path.to_owned() };
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(SOCKET_MODE))?;
         Ok(socket)
     }
@@ -340,10 +328,7 @@ mod tests {
     #[test]
     fn host_name_endpoints_keep_their_host_and_port() {
         let endpoint: TunnelEndpoint = "tcp:eu-game-1:22301".parse().unwrap();
-        let expected = TunnelEndpoint::TcpHost {
-            host: "eu-game-1".to_owned(),
-            port: 22301,
-        };
+        let expected = TunnelEndpoint::TcpHost { host: "eu-game-1".to_owned(), port: 22301 };
         assert_eq!(endpoint, expected);
         let ip: TunnelEndpoint = "tcp:127.0.0.1:22301".parse().unwrap();
         assert!(matches!(ip, TunnelEndpoint::Tcp(_)));

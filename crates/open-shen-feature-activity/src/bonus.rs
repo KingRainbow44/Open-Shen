@@ -391,10 +391,7 @@ mod tests {
                 params: ["", "", "", "", ""].map(Box::from),
             },
             progress: level / 10,
-            reward_item_list: vec![ItemCount {
-                item: GEM,
-                count: 5,
-            }],
+            reward_item_list: vec![ItemCount { item: GEM, count: 5 }],
         };
         let window = BonusActivityScheduleRow {
             bonus_activity_id: ABYSS,
@@ -522,10 +519,7 @@ mod tests {
             updates[0].bonus_activity_info_list,
             [info(ABYSS, BonusState::Unrewarded)]
         );
-        let rewarded = OpActivityTagBriefInfo {
-            has_reward: true,
-            ..tag(ABYSS)
-        };
+        let rewarded = OpActivityTagBriefInfo { has_reward: true, ..tag(ABYSS) };
         assert_eq!(tags[0].opened_op_activity_info_list, [rewarded]);
         assert_eq!(bonus_watcher(&harness, ABYSS), None);
         assert_eq!(records(&harness)[&ABYSS], BonusState::Unrewarded);
@@ -655,11 +649,7 @@ mod tests {
     }
 
     fn unfinished(total: u32) -> Option<WatcherProgress> {
-        Some(WatcherProgress {
-            cur: 0,
-            total,
-            status: WatcherStatus::InProgress,
-        })
+        Some(WatcherProgress { cur: 0, total, status: WatcherStatus::InProgress })
     }
 
     /// The level a bonus cond reads, with no level up event.
@@ -713,10 +703,7 @@ mod tests {
         emit(&mut harness.world, unfinished);
         harness.settle();
         let started: Vec<OpActivityStateNotify> = harness.sent_of();
-        let finished = QuestStateChanged {
-            state: QuestState::Finished,
-            ..unfinished
-        };
+        let finished = QuestStateChanged { state: QuestState::Finished, ..unfinished };
         emit(&mut harness.world, finished);
         harness.settle();
         let tags: Vec<OpActivityStateNotify> = harness.sent_of();

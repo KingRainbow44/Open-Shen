@@ -59,21 +59,14 @@ impl ClientCore {
     /// Never awaits, so a reader task can call it for every frame.
     pub(crate) fn handle(&self, delivery: Delivery) {
         match delivery {
-            Delivery::Message {
-                sid,
-                subject,
-                reply,
-                payload,
-            } => {
+            Delivery::Message { sid, subject, reply, payload } => {
                 let subs = self.subs();
                 let Some(sender) = subs.get(&sid) else {
                     return;
                 };
-                if let Err(TrySendError::Full(message)) = sender.try_send(RawMessage {
-                    subject,
-                    reply,
-                    payload,
-                }) {
+                if let Err(TrySendError::Full(message)) =
+                    sender.try_send(RawMessage { subject, reply, payload })
+                {
                     metrics::dropped(self.backend, 1);
                     warn_dropped(&message.subject);
                 }
@@ -195,10 +188,7 @@ mod tests {
         assert!(matches!(result, Err(BackendError::Timeout)));
         assert!(core.pending.lock().unwrap().is_empty());
         let to = sent.unwrap();
-        core.handle(Delivery::Reply {
-            to,
-            payload: Bytes::from_static(b"late"),
-        });
+        core.handle(Delivery::Reply { to, payload: Bytes::from_static(b"late") });
     }
 
     #[tokio::test]
@@ -208,10 +198,7 @@ mod tests {
 
         let result = core
             .request(Duration::from_secs(1), |to| async move {
-                replier.handle(Delivery::Reply {
-                    to,
-                    payload: Bytes::from_static(b"ok"),
-                });
+                replier.handle(Delivery::Reply { to, payload: Bytes::from_static(b"ok") });
                 Ok(())
             })
             .await;
@@ -244,9 +231,7 @@ mod tests {
             to: ReplyTo::new(format!("{other}.1")),
             payload: Bytes::new(),
         });
-        core.handle(Delivery::NoResponders {
-            to: ReplyTo::new("_INBOX.short"),
-        });
+        core.handle(Delivery::NoResponders { to: ReplyTo::new("_INBOX.short") });
     }
 
     #[test]

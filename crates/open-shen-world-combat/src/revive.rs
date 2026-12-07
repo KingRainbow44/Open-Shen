@@ -100,10 +100,7 @@ pub fn team_death(world: &World, player: Entity) -> TeamDeath {
             .is_some_and(|props| props.cur_hp() - props.max_hp() * cut / 100.0 > HP_LEFT)
     });
 
-    TeamDeath {
-        die_type,
-        revivable_after_all_dead,
-    }
+    TeamDeath { die_type, revivable_after_all_dead }
 }
 
 /// Official `initEnterSceneAvatar`: HP silent for the burst, stamina notified; the seam swaps.
@@ -398,10 +395,7 @@ mod tests {
                 die_type: PlayerDieType::Drawn,
             });
         }
-        let last = LastDeath {
-            die_type: PlayerDieType::Drawn,
-            murderer: None,
-        };
+        let last = LastDeath { die_type: PlayerDieType::Drawn, murderer: None };
         scene.world.entity_mut(scene.player).insert(last);
     }
 
@@ -721,9 +715,9 @@ mod tests {
         let mut scene = Scene::new();
         let (first, second) = team(&mut scene);
         scene.world.init_resource::<Fielded>();
-        scene.world.insert_resource(ReviveHooks {
-            set_current: Some(record),
-        });
+        scene
+            .world
+            .insert_resource(ReviveHooks { set_current: Some(record) });
 
         revive_on_entry(&mut scene.world, scene.player);
         assert!(scene.world.resource::<Fielded>().0.is_empty());
@@ -811,10 +805,7 @@ mod tests {
     }
 
     fn init_finished(scene: &mut Scene) {
-        let event = SceneInitFinished {
-            uid: OWNER,
-            scene_id: SceneId(3),
-        };
+        let event = SceneInitFinished { uid: OWNER, scene_id: SceneId(3) };
         on_scene_init_finished(&mut scene.world, &event);
     }
 

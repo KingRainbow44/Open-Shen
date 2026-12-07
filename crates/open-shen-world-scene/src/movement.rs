@@ -248,9 +248,7 @@ pub(crate) fn on_entity_move(
     match motion.state {
         // Applied, not forwarded (AstaPS's 7.2 handler).
         MotionState::NOTIFY => InvokeVerdict::Withhold,
-        _ => InvokeVerdict::Forward {
-            about: Some(entity),
-        },
+        _ => InvokeVerdict::Forward { about: Some(entity) },
     }
 }
 
@@ -344,12 +342,7 @@ pub fn carry_rider(world: &mut World, scene: Entity, rider: Uid, info: &EntityMo
         return;
     }
 
-    let ctx = InvokeCtx {
-        uid: rider,
-        player,
-        scene,
-        peer,
-    };
+    let ctx = InvokeCtx { uid: rider, player, scene, peer };
     if moves_nothing(motion.state) {
         hold_still(world, &ctx, avatar, info, motion.state);
         return;
@@ -392,9 +385,7 @@ pub(crate) fn on_force_set_pos(
             report_monster_out_of_bounds(world, entity);
         }
     }
-    InvokeVerdict::Forward {
-        about: Some(entity),
-    }
+    InvokeVerdict::Forward { about: Some(entity) }
 }
 
 fn is_monster(world: &World, entity: Entity) -> bool {
@@ -430,9 +421,7 @@ pub(crate) fn on_sync_transform(
     };
     // Official still forwards a bad rotation, it just keeps the old transform.
     if rot.is_some_and(|rot| !valid_rot(rot)) {
-        return InvokeVerdict::Forward {
-            about: Some(entity),
-        };
+        return InvokeVerdict::Forward { about: Some(entity) };
     }
     if check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_err() {
         return InvokeVerdict::Drop;
@@ -447,9 +436,7 @@ pub(crate) fn on_sync_transform(
         location.pos = transform.pos;
         location.rot = transform.rot;
     }
-    InvokeVerdict::Forward {
-        about: Some(entity),
-    }
+    InvokeVerdict::Forward { about: Some(entity) }
 }
 
 /// Official `onEntityForceSyncReq`: its motion, then its room in a room scene.
@@ -570,12 +557,7 @@ fn sender_controls(world: &World, ctx: &HandlerCtx, scene: Entity, entity: Entit
     let Some(Peer(peer)) = world.get::<Peer>(ctx.player).copied() else {
         return false;
     };
-    let invoke = InvokeCtx {
-        uid: ctx.uid,
-        player: ctx.player,
-        scene,
-        peer,
-    };
+    let invoke = InvokeCtx { uid: ctx.uid, player: ctx.player, scene, peer };
     controls(world, &invoke, entity)
 }
 
@@ -684,10 +666,7 @@ fn speed_drag_notify(
         entity_id: world
             .get::<InScene>(avatar)
             .map_or(0, |in_scene| in_scene.id.raw()),
-        motion_info: Some(MotionInfo {
-            pos: Some(to_vector(server_pos)),
-            ..motion.clone()
-        }),
+        motion_info: Some(MotionInfo { pos: Some(to_vector(server_pos)), ..motion.clone() }),
         scene_time,
         last_move_time_ms: drag.last_move_ms,
         delta_time_ms,
@@ -724,11 +703,7 @@ pub(crate) fn on_force_drag_back_transfer(
         .get::<ActiveTeam>(ctx.player)
         .and_then(|team| world.get::<Transform>(team.current))
         .map(|transform| transform.rot);
-    let dest = TransferDest::Pos {
-        scene_id: presence.scene_id,
-        pos,
-        rot,
-    };
+    let dest = TransferDest::Pos { scene_id: presence.scene_id, pos, rot };
     if let Err(retcode) = begin_transfer(world, ctx.player, dest, TransferReason::ForceDragBack) {
         debug!("{} drag back refused: {retcode:?}", ctx.uid);
     }
@@ -1036,9 +1011,7 @@ mod tests {
         let owner = harness.entered_owner();
         with_bounds(&mut harness);
         let avatar = crate::team::current_avatar(&harness.world, owner).unwrap();
-        let born = crate::enter::TransferDest::Born {
-            scene_id: SceneId(3),
-        };
+        let born = crate::enter::TransferDest::Born { scene_id: SceneId(3) };
         let reason = crate::enter::TransferReason::Revival;
         crate::enter::begin_transfer(&mut harness.world, owner, born, reason).unwrap();
 
@@ -1074,10 +1047,7 @@ mod tests {
         let avatar = harness.field_avatar(harness.owner, scene, at);
         harness.add_player(Uid(20));
         harness.field_avatar(Uid(20), scene, Vec3::ZERO);
-        let no_pos = MotionInfo {
-            state: MotionState::RUN,
-            ..MotionInfo::default()
-        };
+        let no_pos = MotionInfo { state: MotionState::RUN, ..MotionInfo::default() };
 
         send_move(&mut harness, avatar, None);
         send_move(&mut harness, avatar, Some(no_pos));
@@ -1682,10 +1652,7 @@ mod tests {
         harness.invoke(harness.owner, msg);
         assert_eq!(
             *harness.world.get::<Transform>(platform).unwrap(),
-            Transform {
-                pos: to,
-                rot: Vec3::new(0.0, 45.0, 0.0)
-            }
+            Transform { pos: to, rot: Vec3::new(0.0, 45.0, 0.0) }
         );
         let sent = harness.sent::<CombatInvocationsNotify>();
         assert_eq!(sent.len(), 1);
@@ -1838,10 +1805,7 @@ mod tests {
         harness.settle();
         assert_eq!(
             harness.events::<LeftQuestSceneRange>(),
-            [LeftQuestSceneRange {
-                uid: harness.owner,
-                quest: QuestId(35_001)
-            }]
+            [LeftQuestSceneRange { uid: harness.owner, quest: QuestId(35_001) }]
         );
     }
 
@@ -1916,10 +1880,7 @@ mod tests {
     fn enforcing() -> Harness {
         let mut harness = testing::harness();
         harness.world.insert_resource(WorldSceneConfig {
-            speed_check: SpeedCheckConfig {
-                enforce: true,
-                kick: false,
-            },
+            speed_check: SpeedCheckConfig { enforce: true, kick: false },
             ..WorldSceneConfig::default()
         });
         harness
@@ -1952,10 +1913,7 @@ mod tests {
     fn an_over_limit_move_drags_back_with_enforcement_on() {
         let mut harness = testing::harness();
         harness.world.insert_resource(WorldSceneConfig {
-            speed_check: SpeedCheckConfig {
-                enforce: true,
-                kick: true,
-            },
+            speed_check: SpeedCheckConfig { enforce: true, kick: true },
             ..WorldSceneConfig::default()
         });
         let (avatar, far) = fast_owner(&mut harness);
@@ -2069,10 +2027,7 @@ mod tests {
     fn speed_kick_is_emitted_once_per_player() {
         let mut harness = testing::harness();
         harness.world.insert_resource(WorldSceneConfig {
-            speed_check: SpeedCheckConfig {
-                enforce: false,
-                kick: true,
-            },
+            speed_check: SpeedCheckConfig { enforce: false, kick: true },
             ..WorldSceneConfig::default()
         });
         let (avatar, far) = fast_owner(&mut harness);
@@ -2126,10 +2081,7 @@ mod tests {
 
     #[test]
     fn over_limit_divides_by_at_least_one_second_whatever_the_window() {
-        let limits = SpeedLimits {
-            min_window_ms: 500,
-            ..limits()
-        };
+        let limits = SpeedLimits { min_window_ms: 500, ..limits() };
         let sample = Sample {
             last_ms: 10_000,
             last_pos: Vec3::ZERO,
@@ -2198,10 +2150,7 @@ mod tests {
     fn a_forced_position_resets_the_speed_samples() {
         let mut harness = testing::harness();
         harness.world.insert_resource(WorldSceneConfig {
-            speed_check: SpeedCheckConfig {
-                enforce: true,
-                kick: false,
-            },
+            speed_check: SpeedCheckConfig { enforce: true, kick: false },
             ..WorldSceneConfig::default()
         });
         let (avatar, far) = fast_owner(&mut harness);

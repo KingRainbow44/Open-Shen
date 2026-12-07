@@ -116,10 +116,7 @@ pub fn finish_play_gear(
     if finish.is_success {
         send_info(world, player, activity);
     }
-    let ended = GearPlay {
-        start_secs: 0,
-        last_finish_secs: now,
-    };
+    let ended = GearPlay { start_secs: 0, last_finish_secs: now };
     world.entity_mut(player).insert(ended);
     Ok(())
 }
@@ -348,10 +345,7 @@ fn play(world: &World, player: Entity) -> GearPlay {
 /// Starts a play at `start_secs`, or ends it at 0, keeping the last finish.
 fn start_play(world: &mut World, player: Entity, start_secs: u32) {
     let last_finish_secs = play(world, player).last_finish_secs;
-    let started = GearPlay {
-        start_secs,
-        last_finish_secs,
-    };
+    let started = GearPlay { start_secs, last_finish_secs };
     world.entity_mut(player).insert(started);
 }
 
@@ -361,10 +355,9 @@ fn level(detail: &GearDetailBin, level_id: u32) -> GearLevelBin {
         .levels
         .iter()
         .find(|level| level.level_id == level_id);
-    saved.cloned().unwrap_or(GearLevelBin {
-        level_id,
-        ..GearLevelBin::default()
-    })
+    saved
+        .cloned()
+        .unwrap_or(GearLevelBin { level_id, ..GearLevelBin::default() })
 }
 
 fn level_mut(detail: &mut GearDetailBin, level_id: u32) -> &mut GearLevelBin {
@@ -372,10 +365,7 @@ fn level_mut(detail: &mut GearDetailBin, level_id: u32) -> &mut GearLevelBin {
     let at = match levels.binary_search_by_key(&level_id, |level| level.level_id) {
         Ok(at) => at,
         Err(at) => {
-            let fresh = GearLevelBin {
-                level_id,
-                ..GearLevelBin::default()
-            };
+            let fresh = GearLevelBin { level_id, ..GearLevelBin::default() };
             levels.insert(at, fresh);
             at
         }
@@ -686,11 +676,8 @@ mod tests {
         let player = harness.player;
         start_play_gear(&mut harness.world, player, 1).unwrap();
         wait(&mut harness, 30);
-        let column = |gear_id, has_gear| GearColumnInfo {
-            gear_id,
-            has_gear,
-            ..GearColumnInfo::default()
-        };
+        let column =
+            |gear_id, has_gear| GearColumnInfo { gear_id, has_gear, ..GearColumnInfo::default() };
         let req = GearActivityFinishPlayGearReq {
             level_id: 1,
             is_success: true,

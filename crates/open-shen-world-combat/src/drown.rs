@@ -82,10 +82,7 @@ mod tests {
             client_seq: Default::default(),
             sent_ms: None,
         };
-        let req = SceneEntityDrownReq {
-            entity_id,
-            ..SceneEntityDrownReq::default()
-        };
+        let req = SceneEntityDrownReq { entity_id, ..SceneEntityDrownReq::default() };
         on_drown(&mut scene.world, &ctx, req)
     }
 
@@ -174,10 +171,10 @@ mod tests {
         let monster = monster(&mut scene);
         let id = scene.world.get::<InScene>(monster).unwrap().id;
         let elsewhere = scene.world.spawn_empty().id();
-        scene.world.entity_mut(monster).insert(InScene {
-            scene: elsewhere,
-            id,
-        });
+        scene
+            .world
+            .entity_mut(monster)
+            .insert(InScene { scene: elsewhere, id });
 
         let retcode = drown(&mut scene, id.raw());
 

@@ -95,12 +95,7 @@ mod tests {
             let scene = harness.big_world();
             let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
             let monster = harness.monster(scene, OWNER);
-            Self {
-                harness,
-                scene,
-                avatar,
-                monster,
-            }
+            Self { harness, scene, avatar, monster }
         }
 
         fn record(&mut self, caster: Entity, ability: &str, modifier: &str) {

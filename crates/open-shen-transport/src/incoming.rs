@@ -97,10 +97,7 @@ fn decode_message<M: Message>(payload: &Bytes) -> Result<(Header, M), BodyError>
     let (header, body) = decode_header(payload)?;
     match M::decode(&body) {
         Ok(message) => Ok((header, message)),
-        Err(source) => Err(BodyError::Body {
-            context: header.context,
-            source,
-        }),
+        Err(source) => Err(BodyError::Body { context: header.context, source }),
     }
 }
 
@@ -114,11 +111,7 @@ fn warn_undecodable(subject: &Subject, error: &BodyError) {
 
 impl<M: Message> Subscription<M> {
     pub(crate) fn new(raw: RawSubscription, subject: Subject) -> Self {
-        Self {
-            raw,
-            subject,
-            _m: PhantomData,
-        }
+        Self { raw, subject, _m: PhantomData }
     }
 
     /// Skips bodies that fail to decode, with a power-of-two throttled warn naming the subject.
@@ -129,11 +122,7 @@ impl<M: Message> Subscription<M> {
                 Ok((header, message)) => {
                     metrics::received(&self.subject);
                     let (sender, context) = (header.sender, header.context);
-                    return Some(Incoming {
-                        message,
-                        sender,
-                        context,
-                    });
+                    return Some(Incoming { message, sender, context });
                 }
                 Err(error) => {
                     metrics::undecodable(&self.subject);
@@ -169,12 +158,7 @@ impl<Q: Message, R: Message> Service<Q, R> {
                     metrics::received(&self.subject);
                     let responder = self.responder(raw.reply, &header.context);
                     let (sender, context) = (header.sender, header.context);
-                    return Some(Request {
-                        message,
-                        sender,
-                        context,
-                        responder,
-                    });
+                    return Some(Request { message, sender, context, responder });
                 }
                 Err(error) => {
                     metrics::undecodable(&self.subject);

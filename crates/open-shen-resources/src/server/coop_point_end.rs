@@ -32,11 +32,7 @@ pub(crate) fn apply_point_ends(
         .collect();
     let mut written = vec![false; points.len()];
     for (row, ends) in rows.into_iter().enumerate() {
-        let invalid = |message| PackError::Invalid {
-            path: path.to_owned(),
-            row,
-            message,
-        };
+        let invalid = |message| PackError::Invalid { path: path.to_owned(), row, message };
         let Some(&slot) = slots.get(&ends.id) else {
             return Err(invalid(format!("point {} has no excel row", ends.id)));
         };
@@ -63,10 +59,7 @@ mod tests {
     use super::*;
 
     fn point(id: u32) -> CoopPointRow {
-        CoopPointRow {
-            id,
-            ..CoopPointRow::default()
-        }
+        CoopPointRow { id, ..CoopPointRow::default() }
     }
 
     fn rows(json: &str) -> Vec<CoopPointEndRow> {

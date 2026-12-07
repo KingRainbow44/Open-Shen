@@ -43,12 +43,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<ReportArgs, Str
     }
 
     let pack = pack.ok_or("--pack is required")?;
-    Ok(ReportArgs {
-        pack,
-        json,
-        main,
-        shape,
-    })
+    Ok(ReportArgs { pack, json, main, shape })
 }
 
 /// Exits 2 on bad arguments or an unknown `--main`, 1 when the pack load fails.

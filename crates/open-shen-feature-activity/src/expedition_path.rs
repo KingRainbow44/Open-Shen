@@ -1033,10 +1033,7 @@ mod tests {
         let rows = tables
             .expedition_difficulties
             .iter()
-            .map(|row| ExpeditionDifficultyRow {
-                refresh_count: 3,
-                ..row.clone()
-            });
+            .map(|row| ExpeditionDifficultyRow { refresh_count: 3, ..row.clone() });
         tables.expedition_difficulties = Table::from_rows("difficulties", rows.collect()).unwrap();
         let mut pack = test_pack();
         pack.set_activity(tables);
@@ -1157,11 +1154,7 @@ mod tests {
     const LENT: u32 = 10_000_099;
 
     fn friend(level: u32) -> FriendBrief {
-        let lent = ShownAvatar {
-            avatar_id: LENT,
-            level,
-            costume_id: 7,
-        };
+        let lent = ShownAvatar { avatar_id: LENT, level, costume_id: 7 };
         FriendBrief {
             uid: Uid(FRIEND),
             nickname: "friend".to_owned(),
@@ -1257,10 +1250,7 @@ mod tests {
             target_nick_name: "Paimon".to_owned(),
             ..ExpeditionAssistRecordBin::default()
         };
-        let expected = SendExpeditionAssist {
-            to: Uid(FRIEND),
-            record,
-        };
+        let expected = SendExpeditionAssist { to: Uid(FRIEND), record };
         assert_eq!(told, [expected]);
     }
 
@@ -1287,10 +1277,8 @@ mod tests {
         let mut harness = opened();
         let player = harness.player;
         for avatar_id in 0..101 {
-            let record = ExpeditionAssistRecordBin {
-                avatar_id,
-                ..ExpeditionAssistRecordBin::default()
-            };
+            let record =
+                ExpeditionAssistRecordBin { avatar_id, ..ExpeditionAssistRecordBin::default() };
             add_assist_record(&mut harness.world, player, record);
         }
 
@@ -1312,10 +1300,7 @@ mod tests {
         let hard = hard_paths(&harness)[0];
         send(&mut harness, hard, &[0, 1]).unwrap();
 
-        let recall = ExpeditionRecallReq {
-            path_id: hard,
-            ..ExpeditionRecallReq::default()
-        };
+        let recall = ExpeditionRecallReq { path_id: hard, ..ExpeditionRecallReq::default() };
         let recalled: ExpeditionRecallRsp = harness.request(recall.into());
         let reward = ExpeditionTakeRewardReq {
             path_id: hard,

@@ -33,11 +33,7 @@ pub(super) fn gcg_guide_progress(
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::GcgLevelSettle {
-        level_id,
-        won: true,
-    }) = *event
-    else {
+    let ContentEvent::World(QuestTrigger::GcgLevelSettle { level_id, won: true }) = *event else {
         return None;
     };
     let group = u32::try_from(*content.params.first()?).ok()?;

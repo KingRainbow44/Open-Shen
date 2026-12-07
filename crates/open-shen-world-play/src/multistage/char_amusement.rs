@@ -98,10 +98,7 @@ impl CharAmusementContext {
         self.assigned = true;
         if self.slots.len() == 1 {
             for slot in self.slots.values_mut() {
-                *slot = TrialSlot {
-                    trial_ids: trials.clone(),
-                    created: false,
-                };
+                *slot = TrialSlot { trial_ids: trials.clone(), created: false };
             }
             return true;
         }
@@ -109,10 +106,7 @@ impl CharAmusementContext {
         for trial in trials.iter().cycle().take(pending.len()) {
             let bound = u32::try_from(pending.len()).unwrap_or(u32::MAX);
             let uid = pending.remove(rng.below(bound) as usize);
-            let slot = TrialSlot {
-                trial_ids: vec![*trial],
-                created: false,
-            };
+            let slot = TrialSlot { trial_ids: vec![*trial], created: false };
             self.slots.insert(uid, slot);
         }
         true
@@ -344,12 +338,7 @@ pub(super) fn on_end(world: &mut World, play: Entity, success: bool) {
     };
 
     for uid in players_in_scene(world, scene) {
-        let ended = CharAmusementEnded {
-            uid,
-            stage_id,
-            success,
-            cost_time_s,
-        };
+        let ended = CharAmusementEnded { uid, stage_id, success, cost_time_s };
         emit(world, ended);
     }
 }

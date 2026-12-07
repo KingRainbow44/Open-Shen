@@ -441,11 +441,7 @@ fn refresh_suite(params: &[String]) -> Result<CondAction, ExecError> {
         _ => SceneId(nth(params, 2)?),
     };
 
-    Ok(CondAction::RefreshSuite {
-        scene,
-        group,
-        suite,
-    })
+    Ok(CondAction::RefreshSuite { scene, group, suite })
 }
 
 /// `[scene, point, ...]`, at least one point.
@@ -473,11 +469,7 @@ fn transfer_point(params: &[String], interaction: Interaction) -> Result<CondAct
         _ => SceneId(nth(params, 1)?),
     };
 
-    Ok(CondAction::TransferPoint {
-        scene,
-        point,
-        interaction,
-    })
+    Ok(CondAction::TransferPoint { scene, point, interaction })
 }
 
 fn world_scene(params: &[String], lock: PointLock) -> Result<CondAction, ExecError> {
@@ -656,20 +648,11 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         }
         CondAction::Point { scene, point, lock } => set_point(world, player, scene, point, lock),
         CondAction::SceneTag { scene, tag, op } => {
-            let tag = SetSceneTag {
-                uid,
-                scene_id: scene,
-                tag,
-                op,
-            };
+            let tag = SetSceneTag { uid, scene_id: scene, tag, op };
             request(world, tag);
         }
         CondAction::WeatherArea { area, state } => {
-            let area = SetWeatherArea {
-                uid,
-                area_id: area,
-                state,
-            };
+            let area = SetWeatherArea { uid, area_id: area, state };
             request(world, area);
         }
         CondAction::RegisterBundles(bundles) => {
@@ -727,14 +710,7 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::OpenRegionSearch(play) => region_search::open(world, player, activity, play),
         CondAction::CloseRegionSearch(play) => region_search::close(world, player, activity, play),
         CondAction::MpPlay(play_id, change) => {
-            request(
-                world,
-                ToggleMpPlay {
-                    uid,
-                    play_id,
-                    change,
-                },
-            );
+            request(world, ToggleMpPlay { uid, play_id, change });
         }
         CondAction::ScenePlay(play_id, change) => {
             mp_play::toggle_scene_play(world, player, activity, play_id, change)
@@ -742,24 +718,13 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::OpenFungusCultivate(cultivate_id) => {
             fungus_fighter::unlock_cultivate(world, player, activity, cultivate_id)
         }
-        CondAction::RefreshSuite {
-            scene,
-            group,
-            suite,
-        } => {
-            let refresh = RefreshGroupSuite {
-                uid,
-                scene_id: scene,
-                group_id: group,
-                suite,
-            };
+        CondAction::RefreshSuite { scene, group, suite } => {
+            let refresh = RefreshGroupSuite { uid, scene_id: scene, group_id: group, suite };
             request(world, refresh);
         }
-        CondAction::PointsHidden {
-            scene,
-            points,
-            visibility,
-        } => set_points_hidden(world, player, scene, &points, visibility),
+        CondAction::PointsHidden { scene, points, visibility } => {
+            set_points_hidden(world, player, scene, &points, visibility)
+        }
         CondAction::WorldScene { scene, lock } => set_world_scene(world, player, scene, lock),
         CondAction::UnregisterBundles(bundles, unload) => {
             unregister_bundles(world, uid, player, &bundles, unload)
@@ -784,11 +749,9 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         }
         CondAction::SceneTags(ops) => set_scene_tags(world, uid, activity, &ops),
         CondAction::NotifyBanner => notify_banner(world, player, activity),
-        CondAction::TransferPoint {
-            scene,
-            point,
-            interaction,
-        } => transfer_point::change(world, player, activity, (scene, point), interaction),
+        CondAction::TransferPoint { scene, point, interaction } => {
+            transfer_point::change(world, player, activity, (scene, point), interaction)
+        }
         CondAction::Nothing => debug!("activity {activity:?}: a group exec official only logs"),
     }
 }
@@ -816,11 +779,8 @@ pub(crate) fn unregister_bundles(
         if !is_registered(world, player, bundle_id) {
             continue;
         }
-        let unregister = UnregisterGroupBundle {
-            uid,
-            bundle_id,
-            force: unload == GroupUnload::Now,
-        };
+        let unregister =
+            UnregisterGroupBundle { uid, bundle_id, force: unload == GroupUnload::Now };
         request(world, unregister);
     }
 }
@@ -901,12 +861,7 @@ fn set_scene_tags(world: &mut World, uid: Uid, activity: ActivityId, ops: &[(Tag
     };
 
     for (scene_id, tag, op) in changes {
-        let tag = SetSceneTag {
-            uid,
-            scene_id,
-            tag,
-            op,
-        };
+        let tag = SetSceneTag { uid, scene_id, tag, op };
         request(world, tag);
     }
 }
@@ -1061,10 +1016,7 @@ fn send_notify_mail(
         record.notify_mail_sent = true;
     }
 
-    let content = MailContent::Template {
-        config_id,
-        arguments: vec![end],
-    };
+    let content = MailContent::Template { config_id, arguments: vec![end] };
     let mail = OutgoingMail {
         content,
         items: Vec::new(),
@@ -1178,18 +1130,11 @@ mod tests {
             ),
             (
                 exec(Action::AddSceneTag, &["4", "108"]),
-                CondAction::SceneTag {
-                    scene: SceneId(4),
-                    tag: 108,
-                    op: TagOp::Add,
-                },
+                CondAction::SceneTag { scene: SceneId(4), tag: 108, op: TagOp::Add },
             ),
             (
                 exec(Action::CloseWeatherArea, &["1008"]),
-                CondAction::WeatherArea {
-                    area: 1008,
-                    state: AreaState::Closed,
-                },
+                CondAction::WeatherArea { area: 1008, state: AreaState::Closed },
             ),
             (
                 exec(Action::RegisterGroupBundle, &["20070101"]),
@@ -1443,17 +1388,11 @@ mod tests {
             ),
             (
                 exec(Action::LockPlayerWorldScene, &["7"]),
-                CondAction::WorldScene {
-                    scene: SceneId(7),
-                    lock: PointLock::Lock,
-                },
+                CondAction::WorldScene { scene: SceneId(7), lock: PointLock::Lock },
             ),
             (
                 exec(Action::UnlockPlayerWorldScene, &["9"]),
-                CondAction::WorldScene {
-                    scene: SceneId(9),
-                    lock: PointLock::Unlock,
-                },
+                CondAction::WorldScene { scene: SceneId(9), lock: PointLock::Unlock },
             ),
             (
                 exec(Action::UnregisterGroupBundle, &["20070101", "20070102"]),
@@ -1690,11 +1629,7 @@ mod tests {
         run(&mut harness.world, player, ActivityId(OTHER), close);
         harness.settle();
 
-        let toggle = |change| ToggleMpPlay {
-            uid: UID,
-            play_id: 1,
-            change,
-        };
+        let toggle = |change| ToggleMpPlay { uid: UID, play_id: 1, change };
         assert_eq!(
             harness.caught().mp_plays,
             [toggle(MpPlayChange::Open), toggle(MpPlayChange::Close)]
@@ -1716,12 +1651,7 @@ mod tests {
         }
         harness.settle();
 
-        let toggle = |change| ToggleScenePlay {
-            uid: UID,
-            play_id: 2,
-            change,
-            activity_id: OTHER,
-        };
+        let toggle = |change| ToggleScenePlay { uid: UID, play_id: 2, change, activity_id: OTHER };
         let expected = [
             toggle(ScenePlayChange::Activate),
             toggle(ScenePlayChange::Open),

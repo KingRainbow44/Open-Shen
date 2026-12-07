@@ -746,10 +746,7 @@ mod tests {
             BTreeMap::from([("AvatarExcelConfigData.skillDepotId", 1)])
         );
 
-        let weapon = WeaponRow {
-            id: ItemId(11101),
-            ..WeaponRow::default()
-        };
+        let weapon = WeaponRow { id: ItemId(11101), ..WeaponRow::default() };
         resources.set_weapon(WeaponTables {
             weapons: Table::from_rows("test", vec![weapon]).unwrap(),
             ..WeaponTables::default()

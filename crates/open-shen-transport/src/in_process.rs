@@ -63,10 +63,7 @@ impl InProcessBus {
             return None;
         }
         tunnels.insert(key.clone(), streams);
-        Some(TunnelSlot {
-            bus: self.clone(),
-            key,
-        })
+        Some(TunnelSlot { bus: self.clone(), key })
     }
 
     pub(crate) fn tunnel(&self, key: &TunnelKey) -> Option<mpsc::Sender<DuplexStream>> {

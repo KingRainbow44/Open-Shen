@@ -269,10 +269,7 @@ impl Duel {
             return;
         };
 
-        self.clocks = [Clock {
-            base_ms: timers.turn_ms,
-            bonus_ms: pool(&timers),
-        }; 2];
+        self.clocks = [Clock { base_ms: timers.turn_ms, bonus_ms: pool(&timers) }; 2];
     }
 
     /// Official `tryStop`: time spent past the base comes off the pool.
@@ -330,9 +327,7 @@ impl Duel {
             self.open_pack(ActionKind::SendMessage, None);
         }
 
-        self.emit(Msg::UpdateController {
-            allowed: Vec::new(),
-        });
+        self.emit(Msg::UpdateController { allowed: Vec::new() });
     }
 
     /// Both opening hands are kept; every opening choice is in.
@@ -463,9 +458,7 @@ impl Duel {
         if let Some(side) = redraw {
             self.pending_redraws[side.index()] = false;
             self.change_phase_in_pack(Phase::Redraw, vec![side]);
-            self.wait(Awaiting::Redraw {
-                who: BTreeSet::from([side]),
-            });
+            self.wait(Awaiting::Redraw { who: BTreeSet::from([side]) });
             return;
         }
         let granted = Controller::ALL
@@ -475,10 +468,7 @@ impl Duel {
             let mut left = [0; 2];
             left[side.index()] = std::mem::take(&mut self.pending_rerolls[side.index()]);
             self.change_phase_in_pack(Phase::Reroll, vec![side]);
-            self.wait(Awaiting::Reroll {
-                who: BTreeSet::from([side]),
-                left,
-            });
+            self.wait(Awaiting::Reroll { who: BTreeSet::from([side]), left });
             return;
         }
         if matches!(
@@ -515,9 +505,7 @@ impl Duel {
             self.auto_due = true;
             return;
         }
-        self.emit(Msg::UpdateController {
-            allowed: vec![self.current],
-        });
+        self.emit(Msg::UpdateController { allowed: vec![self.current] });
         self.wait(Awaiting::Action { who: self.current });
         self.notify_cost(catalog);
         self.plan_newcomers(self.current);
@@ -868,10 +856,7 @@ mod tests {
         let mut packs = Vec::new();
         for controller in Controller::ALL {
             let character = duel.field(controller).characters[0];
-            let op = Operation::SelectOnStage {
-                character,
-                dice: Vec::new(),
-            };
+            let op = Operation::SelectOnStage { character, dice: Vec::new() };
             packs = duel.apply(catalog, controller, op, T0).unwrap();
         }
 
@@ -1027,11 +1012,7 @@ mod tests {
 
         let packs = duel.start(&catalog, T0);
         let allowed = msgs(&packs).into_iter().find_map(|msg| match msg {
-            Msg::PhaseChange {
-                after: Phase::Redraw,
-                allowed,
-                ..
-            } => Some(allowed.clone()),
+            Msg::PhaseChange { after: Phase::Redraw, allowed, .. } => Some(allowed.clone()),
             _ => None,
         });
         let refused = duel.apply(
@@ -1061,11 +1042,7 @@ mod tests {
         let packs = to_dice(&catalog, &mut duel);
 
         let dice_allowed = msgs(&packs).into_iter().find_map(|msg| match msg {
-            Msg::PhaseChange {
-                after: Phase::Dice,
-                allowed,
-                ..
-            } => Some(allowed.clone()),
+            Msg::PhaseChange { after: Phase::Dice, allowed, .. } => Some(allowed.clone()),
             _ => None,
         });
         assert_eq!(dice_allowed, Some(Vec::new()));
@@ -1099,9 +1076,7 @@ mod tests {
         let catalog = with_guide(artifact).build();
         let mut duel = started(&catalog, guide_setup(), 1);
         to_dice(&catalog, &mut duel);
-        let on_character = Place::Status {
-            on: Target::Character,
-        };
+        let on_character = Place::Status { on: Target::Character };
         create(&mut duel, &catalog, Controller::A, ARTIFACT, on_character);
 
         let first = duel.current();
@@ -1134,10 +1109,7 @@ mod tests {
         }
         for controller in Controller::ALL {
             let character = duel.field(controller).characters[0];
-            let op = Operation::SelectOnStage {
-                character,
-                dice: Vec::new(),
-            };
+            let op = Operation::SelectOnStage { character, dice: Vec::new() };
             packs.extend(duel.apply(&catalog, controller, op, T0).unwrap());
         }
         for controller in Controller::ALL {
@@ -1222,10 +1194,7 @@ mod tests {
         let mut packs = Vec::new();
         for controller in Controller::ALL {
             let character = duel.field(controller).characters[0];
-            let op = Operation::SelectOnStage {
-                character,
-                dice: Vec::new(),
-            };
+            let op = Operation::SelectOnStage { character, dice: Vec::new() };
             packs = duel.apply(&catalog, controller, op, T0).unwrap();
         }
 
@@ -1233,15 +1202,9 @@ mod tests {
         let round = all
             .iter()
             .position(|msg| **msg == Msg::DuelDataChange { round: 1 });
-        let dice = all.iter().position(|msg| {
-            matches!(
-                msg,
-                Msg::PhaseChange {
-                    after: Phase::Dice,
-                    ..
-                }
-            )
-        });
+        let dice = all
+            .iter()
+            .position(|msg| matches!(msg, Msg::PhaseChange { after: Phase::Dice, .. }));
         assert!(round.is_some() && round < dice, "{all:?}");
     }
 
@@ -1267,9 +1230,7 @@ mod tests {
         assert_eq!(duel.current(), Controller::B);
         assert_eq!(
             duel.awaiting(),
-            &Awaiting::Redraw {
-                who: Controller::ALL.into_iter().collect()
-            }
+            &Awaiting::Redraw { who: Controller::ALL.into_iter().collect() }
         );
     }
 
@@ -1284,23 +1245,13 @@ mod tests {
 
         assert_eq!(
             msgs(&first),
-            [&Msg::UpdateController {
-                allowed: vec![Controller::B]
-            }]
+            [&Msg::UpdateController { allowed: vec![Controller::B] }]
         );
         let second = msgs(&second);
-        assert_eq!(
-            second[0],
-            &Msg::UpdateController {
-                allowed: Vec::new()
-            }
-        );
+        assert_eq!(second[0], &Msg::UpdateController { allowed: Vec::new() });
         assert!(matches!(
             second[1],
-            Msg::PhaseChange {
-                after: Phase::OnStage,
-                ..
-            }
+            Msg::PhaseChange { after: Phase::OnStage, .. }
         ));
     }
 
@@ -1312,11 +1263,7 @@ mod tests {
         let packs = to_dice(&catalog, &mut duel);
 
         let allowed = msgs(&packs).into_iter().find_map(|msg| match msg {
-            Msg::PhaseChange {
-                after: Phase::Dice,
-                allowed,
-                ..
-            } => Some(allowed.clone()),
+            Msg::PhaseChange { after: Phase::Dice, allowed, .. } => Some(allowed.clone()),
             _ => None,
         });
         assert_eq!(allowed, Some(Controller::ALL.to_vec()));
@@ -1331,9 +1278,7 @@ mod tests {
         let reroll = Operation::Reroll { dice: vec![0] };
         let packs = duel.apply(&catalog, Controller::B, reroll, T0).unwrap();
 
-        let update = Msg::UpdateController {
-            allowed: vec![Controller::A],
-        };
+        let update = Msg::UpdateController { allowed: vec![Controller::A] };
         assert_eq!(packs.len(), 2, "{packs:?}");
         assert_eq!(packs[0].action, ActionKind::SendMessage);
         assert_eq!(packs[0].msgs, [update]);
@@ -1357,9 +1302,7 @@ mod tests {
         kept.sort_unstable();
         assert_eq!(kept, slots);
         let rerolled = msgs(&packs).into_iter().find_map(|msg| match msg {
-            Msg::DiceReroll {
-                selected, faces, ..
-            } => Some((selected.clone(), faces.clone())),
+            Msg::DiceReroll { selected, faces, .. } => Some((selected.clone(), faces.clone())),
             _ => None,
         });
         assert_eq!(rerolled, Some((vec![1, 7], dice.slot_faces())));
@@ -1485,9 +1428,7 @@ mod tests {
         let mut duel = started(&catalog, setup(), 1);
         let returned: Vec<CardGuid> = duel.field(Controller::A).hand[..2].to_vec();
 
-        let op = Operation::Redraw {
-            cards: returned.clone(),
-        };
+        let op = Operation::Redraw { cards: returned.clone() };
         duel.apply(&catalog, Controller::A, op, T0).unwrap();
 
         let field = duel.field(Controller::A);
@@ -1509,9 +1450,7 @@ mod tests {
             let returned: Vec<CardGuid> = duel.field(Controller::A).hand[..2].to_vec();
             let ids: BTreeSet<CardId> = returned.iter().map(|guid| duel.cards[guid].id).collect();
 
-            let op = Operation::Redraw {
-                cards: returned.clone(),
-            };
+            let op = Operation::Redraw { cards: returned.clone() };
             duel.apply(&catalog, Controller::A, op, T0).unwrap();
 
             let hand = &duel.field(Controller::A).hand;
@@ -1546,9 +1485,7 @@ mod tests {
                 .deck
                 .retain(|guid| *guid == other || ids.contains(&duel.cards[guid].id));
 
-            let op = Operation::Redraw {
-                cards: returned.clone(),
-            };
+            let op = Operation::Redraw { cards: returned.clone() };
             duel.apply(&catalog, Controller::A, op, T0).unwrap();
 
             let hand = &duel.field(Controller::A).hand;
@@ -1581,10 +1518,7 @@ mod tests {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = in_main(&catalog, [0, 0]);
         crate::testing::give_omni(&mut duel, Controller::B, 8);
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
 
         duel.apply(&catalog, Controller::A, Operation::Pass, T0)
             .unwrap();
@@ -1644,10 +1578,7 @@ mod tests {
         assert!(msgs(&packs).contains(&&Msg::DuelDataChange { round: 15 }));
         assert_eq!(
             packs.last().unwrap().msgs.last(),
-            Some(&Msg::GameOver {
-                winner: None,
-                reason: EndReason::RoundLimit
-            })
+            Some(&Msg::GameOver { winner: None, reason: EndReason::RoundLimit })
         );
         assert_eq!(duel.phase(), Phase::Fin);
     }
@@ -1772,10 +1703,7 @@ mod tests {
         }
         for controller in Controller::ALL {
             let character = duel.field(controller).characters[0];
-            let op = Operation::SelectOnStage {
-                character,
-                dice: Vec::new(),
-            };
+            let op = Operation::SelectOnStage { character, dice: Vec::new() };
             duel.apply(&catalog, controller, op, T0).unwrap();
         }
         if let Awaiting::Reroll { left, .. } = &mut duel.awaiting {
@@ -1812,9 +1740,7 @@ mod tests {
             begin: DuelTime(0),
             deadline: DuelTime(0),
         };
-        let update = Msg::UpdateController {
-            allowed: vec![Controller::B],
-        };
+        let update = Msg::UpdateController { allowed: vec![Controller::B] };
         assert_eq!(msgs(&packs), [&stop, &update]);
         let timers = duel.view(Controller::A).timers;
         assert_eq!(timers.len(), 1);
@@ -2136,10 +2062,7 @@ mod tests {
             .msgs
             .iter()
             .filter_map(|msg| match msg {
-                Msg::CostRevise {
-                    controller,
-                    revise: Some(revise),
-                } => Some((*controller, revise)),
+                Msg::CostRevise { controller, revise: Some(revise) } => Some((*controller, revise)),
                 _ => None,
             })
             .collect();

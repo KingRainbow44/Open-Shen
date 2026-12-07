@@ -42,11 +42,7 @@ pub(crate) fn stage_step(
         Some(LOGIC_OR) => u32::max,
         _ => {
             debug!("invalid logic type {logic:?} on a stage watcher");
-            return Some(Step::Var {
-                key: stage,
-                value: key_value,
-                then: None,
-            });
+            return Some(Step::Var { key: stage, value: key_value, then: None });
         }
     };
     let stage_count = |key: u32| if key == stage { value } else { count(key) };
@@ -54,11 +50,7 @@ pub(crate) fn stage_step(
         .iter()
         .fold(value, |progress, &key| combine(progress, stage_count(key)));
 
-    Some(Step::Var {
-        key: stage,
-        value: key_value,
-        then: Some(progress),
-    })
+    Some(Step::Var { key: stage, value: key_value, then: Some(progress) })
 }
 
 /// Official `onWatcherEventStageNotify`: the watcher of that id, if it is a stage watcher.
@@ -124,16 +116,8 @@ mod tests {
         let all = stage_step(&staged("1"), &vars(&[(1, 1), (2, 1)]), 3, 1);
         let missing = stage_step(&staged("1"), &vars(&[(1, 1)]), 3, 1);
 
-        let all_then = Step::Var {
-            key: 3,
-            value: 1,
-            then: Some(1),
-        };
-        let missing_then = Step::Var {
-            key: 3,
-            value: 1,
-            then: Some(0),
-        };
+        let all_then = Step::Var { key: 3, value: 1, then: Some(1) };
+        let missing_then = Step::Var { key: 3, value: 1, then: Some(0) };
         assert_eq!(all, Some(all_then));
         assert_eq!(missing, Some(missing_then));
     }
@@ -142,11 +126,7 @@ mod tests {
     fn or_logic_progress_is_the_highest_stage_count() {
         let step = stage_step(&staged("2"), &vars(&[(1, 4)]), 2, 2);
 
-        let then = Step::Var {
-            key: 2,
-            value: 2,
-            then: Some(4),
-        };
+        let then = Step::Var { key: 2, value: 2, then: Some(4) };
         assert_eq!(step, Some(then));
     }
 
@@ -159,11 +139,7 @@ mod tests {
     fn an_unknown_logic_keeps_the_count_but_not_the_progress() {
         let step = stage_step(&staged("7"), &vars(&[(1, 2)]), 1, 1);
 
-        let kept = Step::Var {
-            key: 1,
-            value: 3,
-            then: None,
-        };
+        let kept = Step::Var { key: 1, value: 3, then: None };
         assert_eq!(step, Some(kept));
     }
 

@@ -59,11 +59,7 @@ pub(crate) fn inline_requires<'a>(
         return Ok((Cow::Borrowed(source), LineMap::default()));
     }
     let mut text = Vec::with_capacity(source.len());
-    let mut spans = vec![Span {
-        first: 1,
-        path: path.to_owned(),
-        line: 1,
-    }];
+    let mut spans = vec![Span { first: 1, path: path.to_owned(), line: 1 }];
     let mut offset = 0;
     let mut pieces = source.split(|&byte| byte == b'\n').peekable();
     while let Some(piece) = pieces.next() {

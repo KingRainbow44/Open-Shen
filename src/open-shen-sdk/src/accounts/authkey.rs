@@ -41,11 +41,7 @@ impl Authkey {
         }
         let uid = Uid(uid.parse().ok()?);
         TokenSecret::parse(secret)?;
-        Some(Self {
-            text: raw.to_owned(),
-            region,
-            uid,
-        })
+        Some(Self { text: raw.to_owned(), region, uid })
     }
 
     pub fn region(&self) -> &Region {

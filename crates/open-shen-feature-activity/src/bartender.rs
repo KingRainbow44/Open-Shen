@@ -154,11 +154,7 @@ fn lock_room(world: &mut World, player: Entity, activity: ActivityId, locked: bo
         return;
     };
 
-    let lock = LockRoomScene {
-        uid,
-        scene_id: SceneId(basic.scene_id),
-        locked,
-    };
+    let lock = LockRoomScene { uid, scene_id: SceneId(basic.scene_id), locked };
     request(world, lock);
 }
 
@@ -755,10 +751,7 @@ mod tests {
         params[0] = param.into();
         ActivityWatcherRow {
             id,
-            trigger_config: TriggerConfig {
-                trigger: TypeName::Known(trigger),
-                params,
-            },
+            trigger_config: TriggerConfig { trigger: TypeName::Known(trigger), params },
             progress: 10,
             ..ActivityWatcherRow::default()
         }
@@ -823,14 +816,8 @@ mod tests {
         tables.tasks = Table::from_rows(
             "tasks",
             vec![
-                BartenderTaskRow {
-                    id: 1,
-                    parent_quest_id: PARENT,
-                },
-                BartenderTaskRow {
-                    id: 3,
-                    parent_quest_id: PARENT,
-                },
+                BartenderTaskRow { id: 1, parent_quest_id: PARENT },
+                BartenderTaskRow { id: 3, parent_quest_id: PARENT },
             ],
         )
         .unwrap();
@@ -932,11 +919,7 @@ mod tests {
     }
 
     fn items(pairs: &[(u32, u32)]) -> Vec<ItemParam> {
-        let item = |&(item_id, count)| ItemParam {
-            item_id,
-            count,
-            ..ItemParam::default()
-        };
+        let item = |&(item_id, count)| ItemParam { item_id, count, ..ItemParam::default() };
         pairs.iter().map(item).collect()
     }
 
@@ -1223,11 +1206,7 @@ mod tests {
     fn a_quest_start_unlocks_its_formula_once_and_its_finish_unlocks_nothing() {
         let mut harness = Harness::open_in(BARTENDER, pack_of(unlocking_tables()));
         let quest = |harness: &mut Harness, state| {
-            let event = QuestStateChanged {
-                uid: UID,
-                quest_id: QuestId(UNLOCK_QUEST),
-                state,
-            };
+            let event = QuestStateChanged { uid: UID, quest_id: QuestId(UNLOCK_QUEST), state };
             emit(&mut harness.world, event);
             harness.settle();
         };

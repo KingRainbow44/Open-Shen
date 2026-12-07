@@ -104,10 +104,7 @@ fn insert_stage(detail: &mut RogueDiaryDetailBin, stage_id: u32) -> bool {
         return false;
     }
 
-    let stage = RogueDiaryStageBin {
-        stage_id,
-        ..RogueDiaryStageBin::default()
-    };
+    let stage = RogueDiaryStageBin { stage_id, ..RogueDiaryStageBin::default() };
     detail.stages.insert(at, stage);
     true
 }

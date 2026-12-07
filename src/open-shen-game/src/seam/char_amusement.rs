@@ -349,13 +349,7 @@ mod tests {
         };
         world.entity_mut(player).insert(presence);
 
-        Fixture {
-            world,
-            registry,
-            react,
-            player,
-            scene,
-        }
+        Fixture { world, registry, react, player, scene }
     }
 
     fn changes(fixture: &mut Fixture) -> Vec<(Guid, Guid)> {
@@ -363,10 +357,7 @@ mod tests {
     }
 
     fn switch(fixture: &mut Fixture) {
-        let event = CharAmusementTeamSwitch {
-            scene: fixture.scene,
-            uids: vec![OWNER],
-        };
+        let event = CharAmusementTeamSwitch { scene: fixture.scene, uids: vec![OWNER] };
         on_team_switch(&mut fixture.world, &event);
     }
 
@@ -499,10 +490,7 @@ mod tests {
     fn leaving_the_scene_recalls_the_lent_avatars() {
         let mut fixture = fixture();
         switch(&mut fixture);
-        let left = LeftScene {
-            uid: OWNER,
-            scene_id: SCENE_ID,
-        };
+        let left = LeftScene { uid: OWNER, scene_id: SCENE_ID };
 
         on_left_scene(&mut fixture.world, &left);
 
@@ -515,10 +503,7 @@ mod tests {
         let mut fixture = fixture();
         let (player, scene) = (fixture.player, fixture.scene);
         switch(&mut fixture);
-        let left = LeftScene {
-            uid: OWNER,
-            scene_id: SCENE_ID,
-        };
+        let left = LeftScene { uid: OWNER, scene_id: SCENE_ID };
         on_left_scene(&mut fixture.world, &left);
 
         enter(&mut fixture.world, player, scene);

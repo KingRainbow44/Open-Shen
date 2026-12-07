@@ -346,10 +346,7 @@ mod tests {
         let differs = content(QuestContentType::QuestGlobalVarNotEqual, &[1403201, 1]);
         let bare = content(QuestContentType::QuestGlobalVarNotEqual, &[1403201]);
         let global = ContentEvent::GlobalVar;
-        let state = ContentEvent::QuestState {
-            quest: QUEST,
-            state: QuestState::Finished,
-        };
+        let state = ContentEvent::QuestState { quest: QUEST, state: QuestState::Finished };
 
         assert_eq!(global_var_not_equal_now(&cx(&harness), &differs), Some(1));
         assert_eq!(
@@ -371,11 +368,7 @@ mod tests {
         set_global_var(&mut harness.world, harness.player, BRANCH_VAR, 2);
         harness.settle();
         for quest in [BRANCH_QUEST, BRANCH_AND_QUEST] {
-            harness.push(QuestOp::Accept {
-                quest,
-                source: AcceptSource::Gm,
-                gate: Gate::Skip,
-            });
+            harness.push(QuestOp::Accept { quest, source: AcceptSource::Gm, gate: Gate::Skip });
         }
 
         let now = |harness: &Harness, quest| state(&harness.world, harness.player, quest);
@@ -394,9 +387,7 @@ mod tests {
         let mut harness = Harness::with_live_quest();
         let differs = content(QuestContentType::QuestVarNotEqual, &[0, 1]);
         let own = ContentEvent::QuestVar { main: MAIN };
-        let other = ContentEvent::QuestVar {
-            main: MainQuestId(MAIN.0 + 1),
-        };
+        let other = ContentEvent::QuestVar { main: MainQuestId(MAIN.0 + 1) };
 
         assert_eq!(
             quest_var_not_equal(&cx(&harness), &differs, &own),
@@ -404,11 +395,7 @@ mod tests {
         );
         assert_eq!(quest_var_not_equal(&cx(&harness), &differs, &other), None);
 
-        let one = VarWrite {
-            index: 0,
-            value: 1,
-            op: VarOp::Set,
-        };
+        let one = VarWrite { index: 0, value: 1, op: VarOp::Set };
         write_quest_vars(&mut harness.world, harness.player, MAIN, &[one]).unwrap();
 
         assert_eq!(quest_var_not_equal(&cx(&harness), &differs, &own), None);
@@ -429,14 +416,8 @@ mod tests {
             QuestContentType::QuestStateNotEqual,
             &[i64::from(QUEST.0), 3],
         );
-        let finished = ContentEvent::QuestState {
-            quest: QUEST,
-            state: QuestState::Finished,
-        };
-        let started = ContentEvent::QuestState {
-            quest: QUEST,
-            state: QuestState::Unfinished,
-        };
+        let finished = ContentEvent::QuestState { quest: QUEST, state: QuestState::Finished };
+        let started = ContentEvent::QuestState { quest: QUEST, state: QuestState::Unfinished };
 
         assert_eq!(quest_state_equal_now(&cx, &done), None);
         assert_eq!(quest_state_not_equal_now(&cx, &not_done), Some(1));

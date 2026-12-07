@@ -329,10 +329,7 @@ mod tests {
             SceneId(1001),
             OwnedScene {
                 owner_location: None,
-                tag_ops: vec![SceneTagOp {
-                    tag: SceneTagId(8),
-                    op: TagOp::Remove,
-                }],
+                tag_ops: vec![SceneTagOp { tag: SceneTagId(8), op: TagOp::Remove }],
                 weather_areas: None,
                 room_locked: true,
                 spring: SpringPool::default(),
@@ -342,10 +339,7 @@ mod tests {
             SceneId(3),
             OwnedScene {
                 owner_location: Some(location(7.0)),
-                tag_ops: vec![SceneTagOp {
-                    tag: SceneTagId(1),
-                    op: TagOp::Add,
-                }],
+                tag_ops: vec![SceneTagOp { tag: SceneTagId(1), op: TagOp::Add }],
                 weather_areas: Some(WeatherAreas {
                     open: [WeatherAreaId(9), WeatherAreaId(2)].into(),
                     closed: [30, 10].into(),
@@ -362,10 +356,7 @@ mod tests {
                     .into(),
                 }),
                 room_locked: false,
-                spring: SpringPool {
-                    cur: 1234.5,
-                    last_recover_ms: 99_000,
-                },
+                spring: SpringPool { cur: 1234.5, last_recover_ms: 99_000 },
             },
         );
         owned
@@ -391,10 +382,7 @@ mod tests {
 
         let envelope = harness.save(owner);
         let restored = harness.restore(Uid(1), &envelope);
-        let mut expected = OwnedWorld {
-            game_ms: 90_000,
-            ..rich_world()
-        };
+        let mut expected = OwnedWorld { game_ms: 90_000, ..rich_world() };
         let dungeon = expected.scenes.get_mut(&testing::DUNGEON).unwrap();
         dungeon.tag_ops.clear();
         assert_eq!(restored.get::<OwnedWorld>(), Some(&expected));
@@ -475,10 +463,7 @@ mod tests {
 
         let envelope = harness.save(owner);
         let restored = harness.restore(Uid(1), &envelope);
-        let added = SceneTagOp {
-            tag: SceneTagId(1),
-            op: TagOp::Add,
-        };
+        let added = SceneTagOp { tag: SceneTagId(1), op: TagOp::Add };
         let expected = OwnWorldTags(BTreeMap::from([(SceneId(3), vec![added])]));
         assert_eq!(restored.get::<OwnWorldTags>(), Some(&expected));
     }
@@ -487,10 +472,7 @@ mod tests {
     fn presence_keeps_the_loaded_own_world_tags_while_a_guest() {
         let mut harness = testing::harness();
         let owner = harness.player(harness.owner);
-        let removed = SceneTagOp {
-            tag: SceneTagId(7),
-            op: TagOp::Remove,
-        };
+        let removed = SceneTagOp { tag: SceneTagId(7), op: TagOp::Remove };
         let carried = OwnWorldTags(BTreeMap::from([(SceneId(5), vec![removed])]));
         let mut guest = harness.world.entity_mut(owner);
         guest.remove::<OwnedWorld>();

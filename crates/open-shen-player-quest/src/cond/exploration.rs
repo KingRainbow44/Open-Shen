@@ -74,10 +74,7 @@ mod tests {
 
     #[test]
     fn a_city_level_holds_from_its_level_and_not_for_a_city_with_no_record() {
-        let harness = with_reads(WorldReads {
-            city_level: city_1_at_3,
-            ..WorldReads::default()
-        });
+        let harness = with_reads(WorldReads { city_level: city_1_at_3, ..WorldReads::default() });
         let at = |city, level| cond(QuestCondType::CityLevelEqualGreater, &[city, level]);
         let eval = city_level_equal_greater;
 
@@ -92,10 +89,7 @@ mod tests {
     #[test]
     fn a_reputation_request_cond_asks_about_the_accepting_quest() {
         let asked = |_: &World, _: Entity, quest: QuestId| quest == QUEST;
-        let harness = with_reads(WorldReads {
-            reputation_request: asked,
-            ..WorldReads::default()
-        });
+        let harness = with_reads(WorldReads { reputation_request: asked, ..WorldReads::default() });
         let request = cond(QuestCondType::CityReputationRequest, &[]);
 
         assert!(holds(&harness, city_reputation_request, &request));
@@ -114,10 +108,7 @@ mod tests {
             (1, 2) => Some(0),
             _ => None,
         };
-        let harness = with_reads(WorldReads {
-            aranara_state: state,
-            ..WorldReads::default()
-        });
+        let harness = with_reads(WorldReads { aranara_state: state, ..WorldReads::default() });
         let eq =
             |kind, id, state| cond(QuestCondType::AranaraCollectionStateEq, &[kind, id, state]);
         let eval = aranara_collection_state_eq;

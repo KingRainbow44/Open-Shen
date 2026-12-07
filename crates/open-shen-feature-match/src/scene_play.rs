@@ -58,19 +58,14 @@ pub fn check_invite(
         });
     }
     if facts.scene_play_battles.contains(&(uid, play_id)) {
-        return Err(StartRefusal {
-            retcode: Retcode::FAIL,
-            wrong_uid: Some(uid),
-        });
+        return Err(StartRefusal { retcode: Retcode::FAIL, wrong_uid: Some(uid) });
     }
 
     if is_skip_match {
         return check_skip_match(world, player, play_id).map_err(StartRefusal::from);
     }
-    request::check_availability(world, player).map_err(|retcode| StartRefusal {
-        retcode,
-        wrong_uid: Some(uid),
-    })
+    request::check_availability(world, player)
+        .map_err(|retcode| StartRefusal { retcode, wrong_uid: Some(uid) })
 }
 
 /// Official `onScenePlayOwnerCheckReq`; a reward still owed to the owner refuses last.
@@ -149,13 +144,7 @@ fn start_invite(world: &mut World, ctx: &HandlerCtx, play_id: u32, is_skip_match
 fn end_invite_flow(world: &mut World, owner: Entity, uid: Uid, play_id: u32, is_skip_match: bool) {
     world.entity_mut(owner).remove::<ScenePlayInvite>();
     if is_skip_match {
-        request(
-            world,
-            EnableDirectBattle {
-                owner: uid,
-                play_id,
-            },
-        );
+        request(world, EnableDirectBattle { owner: uid, play_id });
         return;
     }
 
@@ -457,10 +446,7 @@ mod tests {
 
         let skip = start(&mut harness, true);
         let skipped = harness.captured();
-        let direct = EnableDirectBattle {
-            owner: HOST,
-            play_id: MP_PLAY,
-        };
+        let direct = EnableDirectBattle { owner: HOST, play_id: MP_PLAY };
         assert!(skipped.starts.is_empty());
         assert_eq!(skipped.directs, [direct]);
         let matched = start(&mut harness, false);
@@ -472,10 +458,7 @@ mod tests {
             (Retcode::SUCC, MP_PLAY)
         );
         let target = MatchTarget::MpPlay(MP_PLAY);
-        let starting = MatchState::Starting {
-            target,
-            params: Vec::new(),
-        };
+        let starting = MatchState::Starting { target, params: Vec::new() };
         assert_eq!(harness.state(), starting);
         let starts = harness.captured().starts;
         assert_eq!(starts.len(), 1);

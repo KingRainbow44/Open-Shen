@@ -71,10 +71,7 @@ pub(crate) fn generate_elem_ball(
         return Ok(());
     }
 
-    let ball = ItemCount {
-        item: params.config_id,
-        count: 1,
-    };
+    let ball = ItemCount { item: params.config_id, count: 1 };
     for owner in players_in_scene(world, scene) {
         let origin = DropOrigin {
             scene,
@@ -203,11 +200,7 @@ mod tests {
         let mut harness = Harness::new(&[]);
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, AT);
-        Fixture {
-            harness,
-            scene,
-            avatar,
-        }
+        Fixture { harness, scene, avatar }
     }
 
     fn action(base_energy: f32, drop_type: DropElemBallType) -> ConfigAction {
@@ -227,12 +220,7 @@ mod tests {
     }
 
     fn vector(at: Vec3) -> Vector {
-        Vector {
-            x: at.x,
-            y: at.y,
-            z: at.z,
-            ..Vector::default()
-        }
+        Vector { x: at.x, y: at.y, z: at.z, ..Vector::default() }
     }
 
     fn payload(rot: Vec3) -> AbilityData {
@@ -445,10 +433,7 @@ mod tests {
     }
 
     fn invoke(harness: &mut Harness, invokes: Vec<AbilityInvokeEntry>) {
-        let notify = AbilityInvocationsNotify {
-            invokes,
-            ..AbilityInvocationsNotify::default()
-        };
+        let notify = AbilityInvocationsNotify { invokes, ..AbilityInvocationsNotify::default() };
         harness.notify(OWNER, notify);
     }
 
@@ -460,9 +445,10 @@ mod tests {
 
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, AT);
-        harness.world.entity_mut(avatar).insert(Avatar {
-            avatar_id: TRAVELER,
-        });
+        harness
+            .world
+            .entity_mut(avatar)
+            .insert(Avatar { avatar_id: TRAVELER });
         let id = harness.entity_id(avatar).raw();
 
         let cooldown = AbilityInvokeEntryHead {
@@ -471,10 +457,7 @@ mod tests {
             instanced_ability_id: 21,
             ..AbilityInvokeEntryHead::default()
         };
-        let logged = AbilityInvokeEntryHead {
-            local_id: 131_603,
-            ..cooldown.clone()
-        };
+        let logged = AbilityInvokeEntryHead { local_id: 131_603, ..cooldown.clone() };
         let none = AbilityData::Raw {
             argument: AbilityInvokeArgument::ABILITY_NONE,
             origin: 0,
@@ -490,10 +473,7 @@ mod tests {
             ],
         );
 
-        let started = AvatarSkillStarted {
-            avatar,
-            skill_id: SkillId(10_067),
-        };
+        let started = AvatarSkillStarted { avatar, skill_id: SkillId(10_067) };
         assert_eq!(harness.events::<AvatarSkillStarted>(), [started]);
     }
 
@@ -509,18 +489,12 @@ mod tests {
         let spec = SpawnSpec {
             scene,
             category: EntityCategory::Monster,
-            transform: Transform {
-                pos: AT,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos: AT, rot: Vec3::ZERO },
             visibility: Visibility::Always,
             authority: AuthorityRule::Owner(OWNER),
             id: SpawnId::Allocate,
         };
-        let meet = VisionContext {
-            kind: VisionType::MEET,
-            param: 0,
-        };
+        let meet = VisionContext { kind: VisionType::MEET, param: 0 };
         let monster = spawn_entities(&mut harness.world, vec![(None, spec)], meet).unwrap()[0];
         let (avatar_id, monster_id) = (
             harness.entity_id(avatar).raw(),
@@ -536,12 +510,7 @@ mod tests {
         };
         let generate = AbilityInvokeEntryHead {
             instanced_modifier_id: 5,
-            local_id: LocalId::ModifierAction {
-                modifier: 0,
-                config: 0,
-                action: 1,
-            }
-            .encode(),
+            local_id: LocalId::ModifierAction { modifier: 0, config: 0, action: 1 }.encode(),
             ..AbilityInvokeEntryHead::default()
         };
 
@@ -604,10 +573,7 @@ mod tests {
                 instanced_ability_id: 22,
                 ..AbilityInvokeEntryHead::default()
             };
-            let generate = AbilityInvokeEntryHead {
-                local_id: action,
-                ..head.clone()
-            };
+            let generate = AbilityInvokeEntryHead { local_id: action, ..head.clone() };
             vec![
                 only_server(add_modifier(id, head)),
                 only_server(entry(id, generate, payload(Vec3::ZERO))),

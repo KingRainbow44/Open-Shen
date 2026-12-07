@@ -225,10 +225,7 @@ const POOLS: &str = "pools = { { pool_id = 15007, monsters = {
     { config_id = 1004002, monster_id = 26050501, tag = 3, pos = { x = 0, y = 0, z = 0 },
       rot = { x = 0, y = 0, z = 0 }, level = 1 } } } }";
 
-const MEET: VisionContext = VisionContext {
-    kind: VisionType::MEET,
-    param: 0,
-};
+const MEET: VisionContext = VisionContext { kind: VisionType::MEET, param: 0 };
 
 const GROUP_8: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }";
 
@@ -265,10 +262,7 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
                 world.resource_mut::<Log>().0.push(text);
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Record", Value::Function(record))
 }
 
@@ -278,10 +272,7 @@ fn hint_place(_: &World, group: GroupId) -> Option<(SceneId, Vec3)> {
 }
 
 fn table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -314,10 +305,7 @@ fn activities() -> ActivityTables {
         activity_type: TypeName::Known(NewActivityType::SummerTime28),
         ..NewActivityRow::default()
     };
-    let tip = ActivityPushTipsRow {
-        push_tips_id: PUSH_TIP,
-        activity_id: SUMMER,
-    };
+    let tip = ActivityPushTipsRow { push_tips_id: PUSH_TIP, activity_id: SUMMER };
     let region = |id, open_day, chest_group_id| TreasureSeelieRegionRow {
         id,
         open_day,
@@ -401,11 +389,7 @@ fn activities() -> ActivityTables {
         level_ids: vec![1, 2],
         ..FindHilichurlRow::default()
     };
-    let hilichurl_level = |id, group_id| FindHilichurlLevelRow {
-        id,
-        day_index: id,
-        group_id,
-    };
+    let hilichurl_level = |id, group_id| FindHilichurlLevelRow { id, day_index: id, group_id };
     let hilichurl_levels = vec![hilichurl_level(1, GROUP), hilichurl_level(2, GroupId(8))];
     let aster = AsterMidDifficultyRow {
         id: ASTER_DIFFICULTY,
@@ -541,10 +525,7 @@ fn treasure_map_tables() -> TreasureMapTables {
         group_id: GROUP,
         ..TreasureMapBonusRegionRow::default()
     };
-    let solution = BonusTreasureSolutionRow {
-        id: 1,
-        solution: TREASURE_SOLUTION.to_vec(),
-    };
+    let solution = BonusTreasureSolutionRow { id: 1, solution: TREASURE_SOLUTION.to_vec() };
     TreasureMapTables {
         maps: ResourceTable::from_rows("maps", vec![map]).unwrap(),
         regions: ResourceTable::from_rows("regions", vec![region]).unwrap(),
@@ -581,9 +562,7 @@ fn winter_camp_tables() -> WinterCampTables {
         group_link_id,
         open_day: 1,
         priority: id,
-        drop_groups: vec![WinterCampDropGroup {
-            drop_id: vec![21_801_001],
-        }],
+        drop_groups: vec![WinterCampDropGroup { drop_id: vec![21_801_001] }],
     };
     let battle = WinterCampBattleRow {
         id: 1,
@@ -668,11 +647,8 @@ fn presents() -> Vec<VintagePresentRow> {
 }
 
 fn stages() -> Vec<LuminanceStageRow> {
-    let stage = |stage_id, bundle_id| LuminanceStageRow {
-        stage_id,
-        bundle_id,
-        day_index: stage_id,
-    };
+    let stage =
+        |stage_id, bundle_id| LuminanceStageRow { stage_id, bundle_id, day_index: stage_id };
     vec![stage(1, STAGE_BUNDLE), stage(2, STAGE_BUNDLE + 1)]
 }
 
@@ -729,10 +705,7 @@ fn effigy_tables() -> EffigyTables {
         ..EffigyV2LevelRow::default()
     };
     let difficulties = (1..=4)
-        .map(|id| EffigyV2DifficultyRow {
-            id,
-            ..EffigyV2DifficultyRow::default()
-        })
+        .map(|id| EffigyV2DifficultyRow { id, ..EffigyV2DifficultyRow::default() })
         .collect();
     EffigyTables {
         challenges: ResourceTable::from_rows("challenges", vec![challenge]).unwrap(),
@@ -830,10 +803,7 @@ fn pack() -> ResourcePack {
         materials: ResourceTable::from_rows("materials", vec![material]).unwrap(),
         ..ItemTables::default()
     });
-    let weapon = WeaponRow {
-        id: AVATAR_WEAPON,
-        ..WeaponRow::default()
-    };
+    let weapon = WeaponRow { id: AVATAR_WEAPON, ..WeaponRow::default() };
     pack.set_weapon(WeaponTables {
         weapons: ResourceTable::from_rows("weapons", vec![weapon]).unwrap(),
         ..WeaponTables::default()
@@ -845,10 +815,7 @@ fn pack() -> ResourcePack {
     };
     let overflow = RewardRow {
         reward_id: OVERFLOW_REWARD,
-        reward_item_list: vec![ItemCount {
-            item: OVERFLOW_ITEM,
-            count: 2,
-        }],
+        reward_item_list: vec![ItemCount { item: OVERFLOW_ITEM, count: 2 }],
     };
     pack.set_drops(DropTables {
         rewards: ResourceTable::from_rows("rewards", vec![reward, overflow]).unwrap(),
@@ -924,18 +891,13 @@ impl Harness {
     /// Group 7 loaded, its `action_call` running `call`; the owner restored, no calendar yet.
     pub fn new(call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
-        let sandbox = SandboxSpec {
-            constants: SANDBOX_TABLES.to_vec(),
-        };
+        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let levels = MemberLevels::default();
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[SCENE], &levels, &table(), &config);
         let pools = load_monster_pools(&mut startup);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
 
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
@@ -1102,10 +1064,7 @@ impl Harness {
         let spec = SpawnSpec {
             scene: self.scene,
             category: EntityCategory::Avatar,
-            transform: Transform {
-                pos,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos, rot: Vec3::ZERO },
             visibility: Visibility::Always,
             authority: AuthorityRule::Owner(OWNER),
             id: SpawnId::Allocate,
@@ -1176,10 +1135,7 @@ impl Harness {
 
     /// Raises `EVENT_LUA_NOTIFY` on group 7 from the owner and returns what it recorded.
     pub fn call(&mut self) -> Vec<String> {
-        let evt = ScriptEvent {
-            uid: Some(OWNER),
-            ..ScriptEvent::default()
-        };
+        let evt = ScriptEvent { uid: Some(OWNER), ..ScriptEvent::default() };
         let event = GroupEvent::new(EventType::LuaNotify, GroupTarget::Group(self.group), evt);
         raise(&mut self.world, event);
         self.settle();

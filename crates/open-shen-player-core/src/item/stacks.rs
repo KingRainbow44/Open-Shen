@@ -167,10 +167,7 @@ pub fn charge_back(
         .and_then(|stacks| stacks.stack(item));
     let held = stack.map_or(0, |stack| stack.count);
     if let Some(stack) = stack {
-        let left = Stack {
-            count: held.saturating_sub(amount),
-            ..stack
-        };
+        let left = Stack { count: held.saturating_sub(amount), ..stack };
         let mut entity = world.entity_mut(player);
         let mut stacks = entity.entry::<ItemStacks>().or_default().into_mut();
         stacks.set(item, left);
@@ -370,20 +367,8 @@ mod tests {
     #[test]
     fn guid_lookup_finds_the_stack_item() {
         let mut stacks = ItemStacks::default();
-        stacks.set(
-            ItemId(202),
-            Stack {
-                guid: Guid::new(UID, 1),
-                count: 50,
-            },
-        );
-        stacks.set(
-            ItemId(201),
-            Stack {
-                guid: Guid::new(UID, 2),
-                count: 9,
-            },
-        );
+        stacks.set(ItemId(202), Stack { guid: Guid::new(UID, 1), count: 50 });
+        stacks.set(ItemId(201), Stack { guid: Guid::new(UID, 2), count: 9 });
         assert_eq!(stacks.item_by_guid(Guid::new(UID, 1)), Some(ItemId(202)));
         assert_eq!(stacks.item_by_guid(Guid::new(UID, 2)), Some(ItemId(201)));
         assert_eq!(stacks.item_by_guid(Guid::new(UID, 3)), None);
@@ -553,10 +538,7 @@ mod tests {
     }
 
     fn give(harness: &mut Harness, currency: Currency, count: u32) -> GrantReport {
-        let item = ItemCount {
-            item: currency.item_id(),
-            count,
-        };
+        let item = ItemCount { item: currency.item_id(), count };
         let player = harness.player;
         grant(
             &mut harness.world,
@@ -688,16 +670,8 @@ mod tests {
     fn the_music_game_book_coin_is_granted_and_spent_as_its_prop() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        let coins = |count| {
-            Cost(vec![ItemCount {
-                item: ItemId(207),
-                count,
-            }])
-        };
-        let one_book = [ItemCount {
-            item: ItemId(207),
-            count: 600,
-        }];
+        let coins = |count| Cost(vec![ItemCount { item: ItemId(207), count }]);
+        let one_book = [ItemCount { item: ItemId(207), count: 600 }];
         let reason = ActionReasonType::GM;
 
         let checked = check_grant(&mut harness.world, player, &one_book, reason.into());
@@ -723,16 +697,8 @@ mod tests {
     fn the_pose_shop_coin_is_granted_and_spent_as_the_role_combat_coin_prop() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        let coins = |count| {
-            Cost(vec![ItemCount {
-                item: ItemId(206),
-                count,
-            }])
-        };
-        let three_poses = [ItemCount {
-            item: ItemId(206),
-            count: 3,
-        }];
+        let coins = |count| Cost(vec![ItemCount { item: ItemId(206), count }]);
+        let three_poses = [ItemCount { item: ItemId(206), count: 3 }];
         let reason = ActionReasonType::GM;
 
         let checked = check_grant(&mut harness.world, player, &three_poses, reason.into());
@@ -759,14 +725,8 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let coins = [
-            ItemCount {
-                item: ItemId(232),
-                count: 5,
-            },
-            ItemCount {
-                item: ItemId(234),
-                count: 7,
-            },
+            ItemCount { item: ItemId(232), count: 5 },
+            ItemCount { item: ItemId(234), count: 7 },
         ];
 
         let report = grant(
@@ -791,10 +751,7 @@ mod tests {
         give(&mut harness, Currency::Mora, 5);
         let owed = CurrencyDebt(BTreeMap::from([(Currency::Mora, 10)]));
         harness.world.entity_mut(player).insert(owed);
-        let cost = Cost(vec![ItemCount {
-            item: ItemId(202),
-            count: 1,
-        }]);
+        let cost = Cost(vec![ItemCount { item: ItemId(202), count: 1 }]);
         let checked = check_cost(
             &harness.world,
             harness.player,

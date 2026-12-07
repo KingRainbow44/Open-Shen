@@ -265,11 +265,7 @@ fn find(cx: &mut ScriptCx, group_id: u32) -> Result<Found, ScriptError> {
         return Err(no_battle(named));
     };
 
-    let found = Found {
-        scene: cx.frame.scene,
-        play_id,
-        group,
-    };
+    let found = Found { scene: cx.frame.scene, play_id, group };
     battle_of(cx, &found)?;
     Ok(found)
 }

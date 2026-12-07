@@ -394,11 +394,7 @@ mod tests {
         let unknown = on_anchor_op(world, player, anchor.id + 1, AnchorOp::Teleport);
         let removed = on_anchor_op(world, player, anchor.id, AnchorOp::Remove);
 
-        let transfer = WidgetEffect::Transfer {
-            scene: SCENE,
-            pos,
-            rot,
-        };
+        let transfer = WidgetEffect::Transfer { scene: SCENE, pos, rot };
         assert_eq!(used, Ok(transfer));
         assert_eq!(unknown, Err(Retcode::WIDGET_ANCHOR_POINT_NOT_FOUND));
         assert_eq!(removed, Ok(WidgetEffect::None));

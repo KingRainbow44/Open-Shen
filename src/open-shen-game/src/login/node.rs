@@ -191,12 +191,7 @@ fn on_save_event(env: &RuntimeEnv, event: SaveEvent) {
         return crate::coop::on_home_save_event(env, owner, event);
     }
     match event {
-        SaveEvent::Acked {
-            key,
-            version,
-            outcome,
-            after_ack,
-        } => {
+        SaveEvent::Acked { key, version, outcome, after_ack } => {
             let uid = key.uid();
             if outcome == AckOutcome::Written
                 && let AfterAck::TrimOfflineOps { upto } = after_ack
@@ -359,12 +354,7 @@ pub async fn start_presence(
             }
         }
     });
-    Ok(PresenceTask {
-        presence,
-        load,
-        task,
-        stop,
-    })
+    Ok(PresenceTask { presence, load, task, stop })
 }
 
 fn on_kick(env: &RuntimeEnv, notify: KickPlayerNotify) {

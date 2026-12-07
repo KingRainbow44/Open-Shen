@@ -290,11 +290,7 @@ fn register(world: &mut World, player: Entity, routine_type: u32) {
     };
 
     if !groups.is_empty() {
-        let register = GroupRequest::Register {
-            uid,
-            groups,
-            revise_level: 0,
-        };
+        let register = GroupRequest::Register { uid, groups, revise_level: 0 };
         request(world, register);
     }
 }
@@ -344,11 +340,7 @@ fn unload(world: &mut World, player: Entity, groups: Vec<GroupId>) {
     };
 
     if !groups.is_empty() {
-        let unregister = GroupRequest::Unregister {
-            uid,
-            groups,
-            force: true,
-        };
+        let unregister = GroupRequest::Unregister { uid, groups, force: true };
         request(world, unregister);
     }
 }
@@ -474,11 +466,7 @@ fn credit(
     };
 
     notify_all(world, player);
-    let finished = RoutineFinished {
-        uid,
-        routine_type,
-        routine_id: row.routine_id,
-    };
+    let finished = RoutineFinished { uid, routine_type, routine_id: row.routine_id };
     emit(world, finished);
 
     if finished_num <= type_row.reward_limit_num {
@@ -631,11 +619,7 @@ mod tests {
     fn force_unloaded(harness: &Harness) -> Vec<GroupId> {
         let requests = harness.intents_of::<GroupRequest>();
         let groups = requests.into_iter().filter_map(|request| match request {
-            GroupRequest::Unregister {
-                groups,
-                force: true,
-                ..
-            } => Some(groups),
+            GroupRequest::Unregister { groups, force: true, .. } => Some(groups),
             _ => None,
         });
         groups
@@ -705,10 +689,7 @@ mod tests {
 
         kill(&mut harness, ROUTINE_BACKUP);
 
-        let finished = RoutineProgress {
-            progress: 1,
-            finished: true,
-        };
+        let finished = RoutineProgress { progress: 1, finished: true };
         assert_eq!(unfinished(&harness), finished);
         assert_eq!(harness.sent_of::<WorldRoutineChangeNotify>().len(), 1);
     }

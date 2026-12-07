@@ -112,32 +112,19 @@ pub fn parse(row: &ProudSkillRow) -> Option<LifeEffect> {
                 target,
             })
         }
-        "PROUD_EFFECT_COOK_ADD_BONUS_PROB" => {
-            parse_targeted(params).map(|(ratio, filter, target)| LifeEffect::CookAddBonusProb {
-                ratio,
-                filter,
-                target,
-            })
-        }
+        "PROUD_EFFECT_COOK_ADD_BONUS_PROB" => parse_targeted(params)
+            .map(|(ratio, filter, target)| LifeEffect::CookAddBonusProb { ratio, filter, target }),
         "PROUD_EFFECT_COOK_PERFECT_MULTI_OUTPUT" => parse_perfect_multi_output(params),
         "PROUD_EFFECT_COOK_PROB_MULTI_OUTPUT" => parse_prob_multi_output(params),
         "PROUD_EFFECT_FORGE_REDUCE_TIME" => parse_forge_reduce_time(params),
         "PROUD_EFFECT_COMBINE_RETURN_MATERIAL" => {
             parse_combine(params).map(|(probability_per_10000, combine_types, ratio)| {
-                LifeEffect::CombineReturnMaterial {
-                    probability_per_10000,
-                    combine_types,
-                    ratio,
-                }
+                LifeEffect::CombineReturnMaterial { probability_per_10000, combine_types, ratio }
             })
         }
         "PROUD_EFFECT_COMBINE_MULTIPLY_OUTPUT" => {
             parse_combine(params).map(|(probability_per_10000, combine_types, ratio)| {
-                LifeEffect::CombineMultiplyOutput {
-                    probability_per_10000,
-                    combine_types,
-                    ratio,
-                }
+                LifeEffect::CombineMultiplyOutput { probability_per_10000, combine_types, ratio }
             })
         }
         _ => return None,
@@ -230,10 +217,7 @@ fn parse_targeted(params: &[String]) -> Option<(f32, CookFilter, EffectTarget)> 
 }
 
 fn parse_perfect_multi_output(params: &[String]) -> Option<LifeEffect> {
-    let filter = CookFilter {
-        foods: foods(params, 1)?,
-        methods: Vec::new(),
-    };
+    let filter = CookFilter { foods: foods(params, 1)?, methods: Vec::new() };
     Some(LifeEffect::CookPerfectMultiOutput {
         probability: per_10000(num(params, 0)?),
         filter,
@@ -242,10 +226,7 @@ fn parse_perfect_multi_output(params: &[String]) -> Option<LifeEffect> {
 }
 
 fn parse_prob_multi_output(params: &[String]) -> Option<LifeEffect> {
-    let filter = CookFilter {
-        foods: foods(params, 1)?,
-        methods: Vec::new(),
-    };
+    let filter = CookFilter { foods: foods(params, 1)?, methods: Vec::new() };
     Some(LifeEffect::CookProbMultiOutput {
         probability: per_10000(num(params, 0)?),
         filter,
@@ -323,10 +304,7 @@ mod tests {
             ["1", "0.2", "", "", ""],
         );
 
-        let expected = LifeEffect::ForgeReduceTime {
-            forge_types: vec![1],
-            ratio: 0.2,
-        };
+        let expected = LifeEffect::ForgeReduceTime { forge_types: vec![1], ratio: 0.2 };
         assert_eq!(parse(&row), Some(expected));
     }
 

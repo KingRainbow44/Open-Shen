@@ -171,12 +171,7 @@ fn check_start(world: &World, ctx: &HandlerCtx, level: ArenaLevel) -> Result<Are
         return Err(Retcode::ARENA_ACTIVITY_ALREADY_STARTED);
     }
 
-    Ok(ArenaStart {
-        schedule,
-        scene,
-        gallery_id,
-        listener,
-    })
+    Ok(ArenaStart { schedule, scene, gallery_id, listener })
 }
 
 /// Not official: 3.4 raises on the control group, which gallery 5001 lacks; its selector listens.
@@ -320,11 +315,7 @@ fn arena_gadget(world: &mut World, scene: Entity, center: Vec3) -> Option<ArenaG
 fn gadget_by_id(world: &World, scene: Entity, id: EntityId) -> Option<ArenaGadget> {
     let entity = world.resource::<EntityIndex>().get(scene, id)?;
     let from = world.get::<FromGroup>(entity)?;
-    let gadget = ArenaGadget {
-        id,
-        config: from.config_id,
-        group: from.group,
-    };
+    let gadget = ArenaGadget { id, config: from.config_id, group: from.group };
 
     (from.kind == MemberKind::Gadget).then_some(gadget)
 }
@@ -354,10 +345,7 @@ mod tests {
 
     #[test]
     fn only_the_requesters_own_big_world_out_of_co_op_starts_a_level() {
-        let owner = |uid, kind| WorldOwner {
-            uid: Uid(uid),
-            kind,
-        };
+        let owner = |uid, kind| WorldOwner { uid: Uid(uid), kind };
         let start = |owned, mode| in_own_single_world(owned, mode, Uid(1));
 
         assert_eq!(start(owner(1, WorldKind::Big), WorldMode::Single), Ok(()));
@@ -392,11 +380,8 @@ mod tests {
 
     #[test]
     fn a_gallery_without_a_control_group_is_heard_by_its_selectors_group() {
-        let gallery = |id, control_group_id| GalleryRow {
-            id,
-            control_group_id,
-            ..GalleryRow::default()
-        };
+        let gallery =
+            |id, control_group_id| GalleryRow { id, control_group_id, ..GalleryRow::default() };
         let galleries = vec![
             gallery(5001, GroupId(0)),
             gallery(5006, GroupId(133_209_014)),

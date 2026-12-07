@@ -81,11 +81,7 @@ pub(crate) fn material_deletes(
 ) -> Result<Table<MaterialDeleteRow>, PackError> {
     let mut checked = Vec::with_capacity(rows.len());
     for (row, json) in rows.into_iter().enumerate() {
-        let invalid = |message: String| PackError::Invalid {
-            path: path.to_owned(),
-            row,
-            message,
-        };
+        let invalid = |message: String| PackError::Invalid { path: path.to_owned(), row, message };
         checked.push(check_row(materials, json).map_err(invalid)?);
     }
 
@@ -192,10 +188,7 @@ mod tests {
         let crystal = table.get(ItemId(CRYSTAL)).unwrap();
         assert_eq!(
             crystal.rule,
-            ExpireRule::DelayWeekCountDown {
-                weeks: 2,
-                secs: 3600
-            }
+            ExpireRule::DelayWeekCountDown { weeks: 2, secs: 3600 }
         );
         assert_eq!(crystal.returns, [(ItemId(MORA), 1.5)]);
         assert_eq!(crystal.round, RoundType::Ceil);

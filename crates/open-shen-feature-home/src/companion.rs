@@ -229,10 +229,7 @@ pub(crate) fn on_talk(
             avatar_talk_info: Some(info),
             ..HomeAvatarTalkRsp::default()
         },
-        Err(retcode) => HomeAvatarTalkRsp {
-            retcode: retcode.0,
-            ..HomeAvatarTalkRsp::default()
-        },
+        Err(retcode) => HomeAvatarTalkRsp { retcode: retcode.0, ..HomeAvatarTalkRsp::default() },
     }
 }
 

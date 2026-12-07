@@ -60,11 +60,7 @@ pub enum EquipInit {
 
 impl EquipInit {
     /// Official `createItem` for a weapon.
-    pub const NEW_WEAPON: Self = Self::Weapon {
-        level: 1,
-        promote_level: 0,
-        refinement: 0,
-    };
+    pub const NEW_WEAPON: Self = Self::Weapon { level: 1, promote_level: 0, refinement: 0 };
 
     /// Official `Reliquary::init` on first create.
     pub const NEW_RELIQUARY: Self = Self::Reliquary { level: 1 };
@@ -72,11 +68,7 @@ impl EquipInit {
     /// Level and promote level; an artifact has no promote level, so 0.
     pub const fn levels(self) -> (u32, u32) {
         match self {
-            Self::Weapon {
-                level,
-                promote_level,
-                ..
-            } => (level, promote_level),
+            Self::Weapon { level, promote_level, .. } => (level, promote_level),
             Self::Reliquary { level } => (level, 0),
         }
     }
@@ -105,18 +97,8 @@ pub(super) fn spawn_equipment(
     init: EquipInit,
 ) -> Result<Entity, ItemError> {
     match init {
-        EquipInit::Weapon {
-            level,
-            promote_level,
-            refinement,
-        } => {
-            let weapon = Weapon {
-                item_id,
-                level,
-                exp: 0,
-                promote_level,
-                refinement,
-            };
+        EquipInit::Weapon { level, promote_level, refinement } => {
+            let weapon = Weapon { item_id, level, exp: 0, promote_level, refinement };
             spawn_weapon(world, player, weapon)
         }
         EquipInit::Reliquary { level } => spawn_reliquary(world, player, item_id, level),
@@ -176,13 +158,7 @@ fn spawn_reliquary(
     if guarantee::guarantee_depot(data.item(), row).is_some() {
         world.entity_mut(player).insert(guarantees);
     }
-    let relic = Reliquary {
-        item_id,
-        level,
-        exp: 0,
-        main_prop,
-        append_props,
-    };
+    let relic = Reliquary { item_id, level, exp: 0, main_prop, append_props };
     let summary = relic_summary(&relic);
     world
         .entity_mut(entity)
@@ -517,10 +493,7 @@ mod tests {
         let worn = worn.unwrap();
         let relic = TrialGear::Reliquary(relic);
         let relic = spawn_trial_equip(&mut harness.world, player, holder, relic).unwrap();
-        let unknown = Weapon {
-            item_id: ItemId(42),
-            ..weapon
-        };
+        let unknown = Weapon { item_id: ItemId(42), ..weapon };
         let unknown = spawn_trial_equip(
             &mut harness.world,
             player,

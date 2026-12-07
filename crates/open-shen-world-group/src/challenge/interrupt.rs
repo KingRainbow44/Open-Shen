@@ -116,11 +116,7 @@ fn trans_back(world: &mut World, player: Entity, group: Entity) {
     let rot = world
         .get::<PlayerLocation>(player)
         .map(|location| location.last_valid_rot);
-    let dest = TransferDest::Pos {
-        scene_id: held.scene_id,
-        pos: held.entry.pos,
-        rot,
-    };
+    let dest = TransferDest::Pos { scene_id: held.scene_id, pos: held.entry.pos, rot };
 
     let reason = TransferReason::ChallengeInterruptBack;
     if let Err(retcode) = begin_transfer(world, player, dest, reason) {

@@ -243,11 +243,7 @@ pub fn duel_deck(
             Some(current) if is_valid(current, tables, limits) => {
                 dressed(sys, current, characters, cards)
             }
-            _ => GcgDeck {
-                characters,
-                cards,
-                ..GcgDeck::default()
-            },
+            _ => GcgDeck { characters, cards, ..GcgDeck::default() },
         };
         return Ok(DuelDeck { deck, fixed: true });
     }
@@ -607,14 +603,8 @@ pub(crate) mod tests {
     use crate::model::OwnedCard;
 
     pub(crate) fn tables() -> GcgTables {
-        let characters = (1..=4).map(|id| GcgCharRow {
-            id,
-            ..GcgCharRow::default()
-        });
-        let cards = (101..=120).map(|id| GcgCardRow {
-            id,
-            ..GcgCardRow::default()
-        });
+        let characters = (1..=4).map(|id| GcgCharRow { id, ..GcgCharRow::default() });
+        let cards = (101..=120).map(|id| GcgCardRow { id, ..GcgCardRow::default() });
         let fixed = GcgDeckRow {
             id: 9,
             character_list: vec![1],
@@ -663,10 +653,7 @@ pub(crate) mod tests {
     pub(crate) fn owner() -> GcgDeckSystem {
         let mut sys = GcgDeckSystem::default();
         for id in (1..=4).chain(101..=120) {
-            let owned = OwnedCard {
-                count: 2,
-                ..OwnedCard::default()
-            };
+            let owned = OwnedCard { count: 2, ..OwnedCard::default() };
             sys.cards.insert(GcgCardId(id), owned);
         }
         sys.unlocked_slots.insert(DeckSlot(1));
@@ -729,10 +716,7 @@ pub(crate) mod tests {
 
     #[test]
     fn deck_limits_read_the_save_and_rename_cooldowns_as_milliseconds() {
-        let row = |name: &str| ConstValueRow {
-            name: name.into(),
-            value: vec!["300".into()],
-        };
+        let row = |name: &str| ConstValueRow { name: name.into(), value: vec!["300".into()] };
         let rows = vec![row(SAVE_CD), row(RENAME_CD)];
         let values = ConstValues::from_rows("const", rows).unwrap();
 
@@ -775,10 +759,7 @@ pub(crate) mod tests {
     #[test]
     fn saving_refuses_a_locked_slot_a_long_name_and_a_card_of_the_wrong_kind() {
         let now = UnixMillis(0);
-        let named = Deck {
-            name: "abcde".into(),
-            ..deck(&[1], &[])
-        };
+        let named = Deck { name: "abcde".into(), ..deck(&[1], &[]) };
 
         let locked = check_save(
             &owner(),
@@ -815,15 +796,8 @@ pub(crate) mod tests {
 
     #[test]
     fn duel_deck_uses_the_games_fixed_deck_when_it_names_one() {
-        let fixed_game = GcgGameRow {
-            id: 5,
-            card_group_id: 9,
-            ..GcgGameRow::default()
-        };
-        let open_game = GcgGameRow {
-            id: 6,
-            ..GcgGameRow::default()
-        };
+        let fixed_game = GcgGameRow { id: 5, card_group_id: 9, ..GcgGameRow::default() };
+        let open_game = GcgGameRow { id: 6, ..GcgGameRow::default() };
         let mut sys = owner();
 
         let fixed = duel_deck(&sys, &fixed_game, &tables(), &limits()).unwrap();
@@ -953,15 +927,8 @@ pub(crate) mod tests {
         sys.current = Some(DeckSlot(1));
         sys.cards.get_mut(&GcgCardId(2)).unwrap().face = 1;
         sys.cards.get_mut(&GcgCardId(105)).unwrap().face = 1;
-        let open_game = GcgGameRow {
-            id: 6,
-            ..GcgGameRow::default()
-        };
-        let fixed_game = GcgGameRow {
-            id: 5,
-            card_group_id: 9,
-            ..GcgGameRow::default()
-        };
+        let open_game = GcgGameRow { id: 6, ..GcgGameRow::default() };
+        let fixed_game = GcgGameRow { id: 5, card_group_id: 9, ..GcgGameRow::default() };
 
         let built = duel_deck(&sys, &open_game, &tables(), &limits())
             .unwrap()

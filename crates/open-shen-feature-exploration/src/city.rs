@@ -32,10 +32,7 @@ pub struct CityRecord {
 
 impl Default for CityRecord {
     fn default() -> Self {
-        Self {
-            level: 1,
-            crystals: 0,
-        }
+        Self { level: 1, crystals: 0 }
     }
 }
 
@@ -117,21 +114,13 @@ fn check(world: &World, player: Entity, req: &LevelupCityReq) -> Result<Offer, R
     }
 
     let item = next.consume_item.item_id;
-    let line = ItemCount {
-        item,
-        count: req.item_num,
-    };
+    let line = ItemCount { item, count: req.item_num };
     let reason = ActionReasonType::CITY_LEVELUP;
     // Official answers 609 whatever `checkSubItem` refused for.
     let cost = item::check_cost(world, player, &Cost(vec![line]), reason)
         .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
 
-    Ok(Offer {
-        city,
-        scene,
-        item,
-        cost,
-    })
+    Ok(Offer { city, scene, item, cost })
 }
 
 pub(crate) fn on_levelup(
@@ -142,26 +131,15 @@ pub(crate) fn on_levelup(
     let offer = match check(world, ctx.player, &req) {
         Ok(offer) => offer,
         Err(retcode) => {
-            return LevelupCityRsp {
-                retcode: retcode.0,
-                ..LevelupCityRsp::default()
-            };
+            return LevelupCityRsp { retcode: retcode.0, ..LevelupCityRsp::default() };
         }
     };
 
-    let Offer {
-        city,
-        scene,
-        item,
-        cost,
-    } = offer;
+    let Offer { city, scene, item, cost } = offer;
     item::pay(world, cost);
     let leftover = add_crystals(world, ctx.player, city, scene, req.item_num);
     if leftover > 0 {
-        let line = ItemCount {
-            item,
-            count: leftover,
-        };
+        let line = ItemCount { item, count: leftover };
         let reason = ActionReason::limited(
             ActionReasonType::CITY_LEVELUP_RETURN,
             ItemLimitType::CITY_UPGRADE,
@@ -209,11 +187,7 @@ fn on_level(world: &mut World, player: Entity, city: CityId, scene: SceneId, row
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    let changed = CityLevelChanged {
-        uid,
-        city_id: city,
-        level: row.level,
-    };
+    let changed = CityLevelChanged { uid, city_id: city, level: row.level };
     emit(world, changed);
 
     if row.reward_id.0 != 0 {
@@ -254,12 +228,8 @@ fn on_level(world: &mut World, player: Entity, city: CityId, scene: SceneId, row
                     );
                     continue;
                 };
-                let swap = CityActionRequested {
-                    uid,
-                    city_id: city,
-                    scene_id: scene,
-                    old_gadget_id,
-                };
+                let swap =
+                    CityActionRequested { uid, city_id: city, scene_id: scene, old_gadget_id };
                 request(world, swap);
             }
             WorldAreaAction::UnlockDynamicHard | WorldAreaAction::None => {}
@@ -334,13 +304,7 @@ mod tests {
         assert_eq!((rsp.scene_id, rsp.area_id), (CITY_SCENE, AREA_1));
         let info = rsp.city_info.unwrap();
         assert_eq!((info.city_id, info.level, info.crystal_num), (CITY, 2, 1));
-        assert_eq!(
-            record(&harness),
-            CityRecord {
-                level: 2,
-                crystals: 1
-            }
-        );
+        assert_eq!(record(&harness), CityRecord { level: 2, crystals: 1 });
         assert_eq!(harness.count(OCULUS), 0);
         assert_eq!(harness.count(GEM), CITY_LEVEL_2_GEMS);
     }
@@ -354,13 +318,7 @@ mod tests {
         let rsp = harness.levelup_city(3);
 
         assert_eq!(rsp.city_info.unwrap().level, 3);
-        assert_eq!(
-            record(&harness),
-            CityRecord {
-                level: 3,
-                crystals: 0
-            }
-        );
+        assert_eq!(record(&harness), CityRecord { level: 3, crystals: 0 });
     }
 
     #[test]
@@ -372,13 +330,7 @@ mod tests {
         let rsp = harness.levelup_city(10);
 
         assert_eq!(rsp.city_info.unwrap().level, 4);
-        assert_eq!(
-            record(&harness),
-            CityRecord {
-                level: 4,
-                crystals: 0
-            }
-        );
+        assert_eq!(record(&harness), CityRecord { level: 4, crystals: 0 });
         assert_eq!(harness.count(OCULUS), 3);
     }
 
@@ -434,10 +386,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.unlock_city_area();
         harness.give(OCULUS, 1);
-        let guest = WorldFacts {
-            in_own_world: false,
-            ..WorldFacts::default()
-        };
+        let guest = WorldFacts { in_own_world: false, ..WorldFacts::default() };
         harness.world.entity_mut(harness.player).insert(guest);
 
         let rsp = harness.levelup_city(1);
@@ -505,10 +454,7 @@ mod tests {
         harness.unlock_city_area();
         harness.give(OCULUS, 2);
         harness.levelup_city(2);
-        let mut rsp = GetSceneAreaRsp {
-            scene_id: CITY_SCENE,
-            ..GetSceneAreaRsp::default()
-        };
+        let mut rsp = GetSceneAreaRsp { scene_id: CITY_SCENE, ..GetSceneAreaRsp::default() };
 
         fill_scene_area_rsp(&harness.world, harness.player, &mut rsp);
 

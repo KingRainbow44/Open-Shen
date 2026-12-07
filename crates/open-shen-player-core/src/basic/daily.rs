@@ -26,10 +26,7 @@ pub struct DailyRules {
 
 impl Default for DailyRules {
     fn default() -> Self {
-        Self {
-            reset_hour: 4,
-            timezone: TimeZone::default(),
-        }
+        Self { reset_hour: 4, timezone: TimeZone::default() }
     }
 }
 
@@ -187,10 +184,7 @@ fn announce_refresh(world: &mut World, player: Entity) {
         return;
     };
     let server_time = world.resource::<WallClock>().now().0;
-    let notify = ServerTimeNotify {
-        server_time,
-        ..Default::default()
-    };
+    let notify = ServerTimeNotify { server_time, ..Default::default() };
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -355,9 +349,10 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let future = hours(MIDNIGHT, 4 + 10 * 24);
-        harness.world.entity_mut(player).insert(DailyReset {
-            last_boundary: future,
-        });
+        harness
+            .world
+            .entity_mut(player)
+            .insert(DailyReset { last_boundary: future });
         let envelope = harness.snapshot();
 
         let mut harness = Harness::restored(&envelope, NOW, false);
@@ -376,9 +371,10 @@ mod tests {
         let player = harness.player;
         harness.settle();
         let future = hours(MIDNIGHT, 4 + 2 * 24);
-        harness.world.entity_mut(player).insert(DailyReset {
-            last_boundary: future,
-        });
+        harness
+            .world
+            .entity_mut(player)
+            .insert(DailyReset { last_boundary: future });
 
         let mut seen = Vec::new();
         for at in [28, 52, 76] {
@@ -427,9 +423,10 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let future = hours(MIDNIGHT, 4 + 10 * 24);
-        harness.world.entity_mut(player).insert(DailyReset {
-            last_boundary: future,
-        });
+        harness
+            .world
+            .entity_mut(player)
+            .insert(DailyReset { last_boundary: future });
         let mut resin = harness.world.get_mut::<ResinRecord>(player).unwrap();
         resin.bought_today = 2;
         harness.settle();
@@ -534,9 +531,10 @@ mod tests {
         audits.nickname.submit_count = 3;
         audits.signature.submit_count = 2;
         let october = hours(MIDNIGHT, 4 - 30 * 24);
-        harness.world.entity_mut(player).insert(DailyReset {
-            last_boundary: october,
-        });
+        harness
+            .world
+            .entity_mut(player)
+            .insert(DailyReset { last_boundary: october });
         let envelope = harness.snapshot();
 
         let harness = Harness::restored(&envelope, NOW, false);

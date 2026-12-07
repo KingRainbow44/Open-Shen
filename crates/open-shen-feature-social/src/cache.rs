@@ -80,9 +80,7 @@ pub(crate) fn fetch(world: &mut World, player: Entity, ctx: Option<HandlerCtx>) 
         cache.state = CacheState::Loading;
     }
 
-    let request = SocialRequest::FetchRecord {
-        generation: cache.generation,
-    };
+    let request = SocialRequest::FetchRecord { generation: cache.generation };
     open_shen_ecs::prelude::request(world, SocialCall { uid, ctx, request });
 }
 

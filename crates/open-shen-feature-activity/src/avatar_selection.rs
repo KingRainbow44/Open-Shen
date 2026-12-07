@@ -236,10 +236,7 @@ mod tests {
     fn a_pick_priced_in_an_activity_token_takes_the_tokens() {
         let mut harness = harness(priced_row(vec![ACTIVITY_TOKEN], vec![3]));
         let short = pick(&mut harness, FIVE_GEMS);
-        let tokens = [ItemCount {
-            item: ACTIVITY_TOKEN,
-            count: 4,
-        }];
+        let tokens = [ItemCount { item: ACTIVITY_TOKEN, count: 4 }];
         let reason = ActionReason::new(ActionReasonType::GM);
         item::grant(&mut harness.world, harness.player, &tokens, reason);
         harness.settle();

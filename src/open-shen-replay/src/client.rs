@@ -77,10 +77,7 @@ pub(crate) async fn sdk_login(
     let data = post(http, &url, &combo).await?;
     let combo_token = data["combo_token"].as_str().unwrap_or_default().to_owned();
 
-    Ok(Login {
-        account_id,
-        combo_token,
-    })
+    Ok(Login { account_id, combo_token })
 }
 
 async fn post(http: &reqwest::Client, url: &str, body: &Json) -> Result<Json, ClientError> {
@@ -94,10 +91,7 @@ async fn post(http: &reqwest::Client, url: &str, body: &Json) -> Result<Json, Cl
         .json()
         .await?;
     if answer["retcode"].as_i64() != Some(0) {
-        return Err(ClientError::Refused {
-            step: "sdk",
-            answer: answer.to_string(),
-        });
+        return Err(ClientError::Refused { step: "sdk", answer: answer.to_string() });
     }
     Ok(answer["data"].clone())
 }
@@ -179,10 +173,7 @@ pub(crate) struct GateSession {
 impl GateSession {
     pub async fn connect(gate: SocketAddr, region: XorPad) -> Result<Self, ClientError> {
         let socket = UdpSocket::bind("127.0.0.1:0").await?;
-        let connect = Handshake::Connect {
-            token: 0,
-            data: CONNECT_DATA,
-        };
+        let connect = Handshake::Connect { token: 0, data: CONNECT_DATA };
         socket.send_to(&connect.encode(), gate).await?;
 
         let mut buffer = [0; RECV_BUFFER];

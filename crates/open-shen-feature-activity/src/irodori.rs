@@ -256,11 +256,7 @@ pub fn enter_irodori_chess(
 
     Ok(DungeonStart {
         dungeon_id: DungeonId(map.dungeon_id),
-        context: ActivityDungeon::IrodoriChess {
-            level_id,
-            is_hard_map,
-            card_ids,
-        },
+        context: ActivityDungeon::IrodoriChess { level_id, is_hard_map, card_ids },
         revise_level: None,
     })
 }
@@ -552,11 +548,7 @@ pub fn start_irodori_chess(
 
     Ok(DungeonStart {
         dungeon_id: DungeonId(map.dungeon_id),
-        context: ActivityDungeon::IrodoriChess {
-            level_id,
-            is_hard_map,
-            card_ids,
-        },
+        context: ActivityDungeon::IrodoriChess { level_id, is_hard_map, card_ids },
         revise_level: None,
     })
 }
@@ -722,11 +714,7 @@ pub fn fill_poetry(
     }
     let line = poetry.lines.get(line_id);
     let line = line.ok_or(Retcode::IRODORI_POETRY_INVALID_LINE_ID)?;
-    let write = VarWrite {
-        index: 1,
-        value: line.var,
-        op: VarOp::Set,
-    };
+    let write = VarWrite { index: 1, value: line.var, op: VarOp::Set };
     write_quest_vars(world, player, row.main_quest_id, &[write]).map_err(|_| Retcode::FAIL)?;
 
     theme.selected_line = line_id;
@@ -757,10 +745,7 @@ fn theme_bin(detail: &mut IrodoriDetailBin, theme_id: u32) -> &mut IrodoriPoetry
     let themes = &mut detail.poetry_themes;
     let at = themes.iter().position(|theme| theme.theme_id == theme_id);
     let at = at.unwrap_or_else(|| {
-        themes.push(IrodoriPoetryThemeBin {
-            theme_id,
-            ..IrodoriPoetryThemeBin::default()
-        });
+        themes.push(IrodoriPoetryThemeBin { theme_id, ..IrodoriPoetryThemeBin::default() });
         themes.len() - 1
     });
     &mut themes[at]
@@ -855,11 +840,7 @@ fn used_flowers(detail: &IrodoriDetailBin) -> Vec<ItemParam> {
         let total = used.entry(item_id).or_default();
         *total = total.saturating_add(count);
     }
-    let param = |(item_id, count)| ItemParam {
-        item_id,
-        count,
-        ..ItemParam::default()
-    };
+    let param = |(item_id, count)| ItemParam { item_id, count, ..ItemParam::default() };
     used.into_iter().map(param).collect()
 }
 
@@ -1046,10 +1027,7 @@ mod tests {
         assert_eq!(second.scanned_index_list, [701, 702]);
         assert_eq!((second.min_progress, second.max_progress), (2, 3));
         assert_eq!(third.line_id_list, [111, 112]);
-        let reached = IrodoriPoetryMinReached {
-            uid: UID,
-            theme_id: 1,
-        };
+        let reached = IrodoriPoetryMinReached { uid: UID, theme_id: 1 };
         assert_eq!(harness.caught().poetry_minimums, [reached]);
         let infos = harness.sent_of::<ActivityInfoNotify>();
         assert_eq!(infos.len(), 3, "one info per recorded scan");
@@ -1508,15 +1486,9 @@ mod tests {
         let again = arrange(&mut harness, 1, &right);
 
         assert_eq!(missed, Ok(FlowerEdit::default()));
-        let reward = FlowerEdit {
-            is_can_take_reward: true,
-            ..FlowerEdit::default()
-        };
+        let reward = FlowerEdit { is_can_take_reward: true, ..FlowerEdit::default() };
         assert_eq!(met, Ok(reward));
-        let finished = FlowerEdit {
-            is_already_finished: true,
-            ..FlowerEdit::default()
-        };
+        let finished = FlowerEdit { is_already_finished: true, ..FlowerEdit::default() };
         assert_eq!(again, Ok(finished));
         assert_eq!(satisfied(&harness), [1]);
         assert_eq!(harness.caught().flower_themes.len(), 1);
@@ -1553,10 +1525,7 @@ mod tests {
         assert_eq!((edited, notified), (Err(Retcode::FAIL), 0));
         let used = info(&harness).flower_data.unwrap().used_flower_list;
         assert_eq!(used.iter().map(|used| used.count).sum::<u32>(), 1);
-        let finished = FlowerEdit {
-            is_already_finished: true,
-            ..FlowerEdit::default()
-        };
+        let finished = FlowerEdit { is_already_finished: true, ..FlowerEdit::default() };
         assert_eq!(arrange(&mut harness, 5, &using), Ok(finished));
     }
 
@@ -1580,11 +1549,7 @@ mod tests {
         let used = info(&harness).flower_data.unwrap().used_flower_list;
         assert_eq!(
             used,
-            [ItemParam {
-                item_id: GEM.0,
-                count: 3,
-                ..ItemParam::default()
-            }]
+            [ItemParam { item_id: GEM.0, count: 3, ..ItemParam::default() }]
         );
     }
 

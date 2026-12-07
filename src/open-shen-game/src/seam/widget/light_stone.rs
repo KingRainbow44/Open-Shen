@@ -34,13 +34,7 @@ pub(super) fn slot_changed(world: &mut World, event: &LightStoneSlotChanged) {
     };
 
     if let Some(effect) = group_effect(&config, event.slotted, enabled) {
-        request(
-            world,
-            ApplyWidgetEffect {
-                uid: event.uid,
-                effect,
-            },
-        );
+        request(world, ApplyWidgetEffect { uid: event.uid, effect });
     }
 }
 
@@ -271,10 +265,7 @@ mod tests {
         let player = registry
             .restore_player(&mut world, UID, &save, WorldRole::Owner)
             .unwrap();
-        let stone = ItemCount {
-            item: LIGHT_STONE,
-            count: 1,
-        };
+        let stone = ItemCount { item: LIGHT_STONE, count: 1 };
         let reason = ActionReason::new(ActionReasonType::GM);
         item::grant(&mut world, player, &[stone], reason);
         let slots = WidgetSlots {

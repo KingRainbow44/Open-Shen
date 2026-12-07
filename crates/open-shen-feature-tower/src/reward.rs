@@ -211,10 +211,7 @@ mod tests {
             .zip(1..)
             .map(|(&mask, index)| (index, StarMask(mask)))
             .collect();
-        let record = FloorRecord {
-            levels,
-            star_reward_progress: 0,
-        };
+        let record = FloorRecord { levels, star_reward_progress: 0 };
         let mut records = harness
             .world
             .get_mut::<TowerRecords>(harness.player)

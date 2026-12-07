@@ -113,10 +113,7 @@ pub fn apply_exp(
     max_level: u32,
     gain: u32,
 ) -> ExpApplied {
-    let mut applied = ExpApplied {
-        level,
-        exp: exp.saturating_add(gain),
-    };
+    let mut applied = ExpApplied { level, exp: exp.saturating_add(gain) };
     while applied.level < max_level {
         let Some(need) = required(applied.level) else {
             break;
@@ -152,10 +149,7 @@ pub fn return_ores(leftover: u32, ores: &[(ItemId, u32)]) -> Vec<ItemCount> {
         if exp == 0 || left < exp {
             continue;
         }
-        returned.push(ItemCount {
-            item,
-            count: left / exp,
-        });
+        returned.push(ItemCount { item, count: left / exp });
         left %= exp;
     }
 
@@ -290,10 +284,7 @@ pub fn check_upgrade(
 
     let remain = cap.saturating_sub(held);
     let mora = upgrade_mora(mora_exp(&food_weapons, &ores), rate);
-    let mora_cost = Cost(vec![ItemCount {
-        item: MORA,
-        count: mora,
-    }]);
+    let mora_cost = Cost(vec![ItemCount { item: MORA, count: mora }]);
     let mora_cost = check_cost(world, player, &mora_cost, reason)?;
     let leftover = leftover_exp(total, remain, ratio);
     let returns = return_ores(leftover, &return_ore_exps(&data));
@@ -380,13 +371,7 @@ fn return_ore_exps(data: &ResourcePack) -> Vec<(ItemId, u32)> {
 
 /// Pays, levels the weapon and grants the returned ores that fit; answers them with the levels.
 pub fn upgrade(world: &mut World, plan: UpgradePlan) -> (u32, u32, Vec<ItemCount>) {
-    let UpgradePlan {
-        weapon: entity,
-        exp,
-        cost,
-        returns,
-        ..
-    } = plan;
+    let UpgradePlan { weapon: entity, exp, cost, returns, .. } = plan;
     let Some(before) = world.get::<Weapon>(entity).copied() else {
         return (0, 0, Vec::new());
     };
@@ -407,11 +392,7 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> (u32, u32, Vec<ItemCount
         max,
         exp,
     );
-    let after = Weapon {
-        level: applied.level,
-        exp: applied.exp,
-        ..before
-    };
+    let after = Weapon { level: applied.level, exp: applied.exp, ..before };
     changed(world, player, entity, after);
 
     let returns = clip_to_stack_room(world, player, &returns);
@@ -437,10 +418,7 @@ fn clip_to_stack_room(world: &World, player: Entity, items: &[ItemCount]) -> Vec
     for item in items {
         let room = stack_limit(&data, item.item).saturating_sub(count(world, player, item.item));
         if room > 0 {
-            clipped.push(ItemCount {
-                item: item.item,
-                count: item.count.min(room),
-            });
+            clipped.push(ItemCount { item: item.item, count: item.count.min(room) });
         }
     }
 
@@ -536,41 +514,26 @@ pub fn check_promote(world: &World, player: Entity, target: Guid) -> Result<Prom
     let mora = promote_mora(world, player, weapon_type, next.coin_cost);
     let mut cost = Cost(next.cost_items.clone());
     if mora > 0 {
-        cost.0.push(ItemCount {
-            item: MORA,
-            count: mora,
-        });
+        cost.0.push(ItemCount { item: MORA, count: mora });
     }
     let cost = check_cost(world, player, &cost, ActionReasonType::WEAPON_PROMOTE)?;
 
-    Ok(PromotePlan {
-        weapon: entity,
-        cost,
-    })
+    Ok(PromotePlan { weapon: entity, cost })
 }
 
 /// Pays and raises the promote level; answers the old and new promote level.
 pub fn promote(world: &mut World, plan: PromotePlan) -> (u32, u32) {
-    let PromotePlan {
-        weapon: entity,
-        cost,
-    } = plan;
+    let PromotePlan { weapon: entity, cost } = plan;
     let Some(before) = world.get::<Weapon>(entity).copied() else {
         return (0, 0);
     };
     let player = cost.player();
     pay(world, cost);
 
-    let after = Weapon {
-        promote_level: before.promote_level + 1,
-        ..before
-    };
+    let after = Weapon { promote_level: before.promote_level + 1, ..before };
     changed(world, player, entity, after);
     if let Some(guid) = world.get::<ObjectGuid>(entity).map(|guid| guid.0) {
-        let kind = PlayerEventKind::WeaponPromoted {
-            guid,
-            promote_level: after.promote_level,
-        };
+        let kind = PlayerEventKind::WeaponPromoted { guid, promote_level: after.promote_level };
         emit_player(world, player, kind);
     }
 
@@ -591,10 +554,7 @@ fn item_params(items: &[ItemCount]) -> Vec<ItemParam> {
 fn item_counts(params: &[ItemParam]) -> Vec<ItemCount> {
     params
         .iter()
-        .map(|param| ItemCount {
-            item: ItemId(param.item_id),
-            count: param.count,
-        })
+        .map(|param| ItemCount { item: ItemId(param.item_id), count: param.count })
         .collect()
 }
 
@@ -745,13 +705,7 @@ mod tests {
     #[test]
     fn three_mystic_ores_take_a_five_star_weapon_to_level_11_with_1675_exp() {
         let applied = apply_exp(&required, 1, 0, 20, 30000);
-        assert_eq!(
-            applied,
-            ExpApplied {
-                level: 11,
-                exp: 1675
-            }
-        );
+        assert_eq!(applied, ExpApplied { level: 11, exp: 1675 });
     }
 
     #[test]
@@ -762,15 +716,9 @@ mod tests {
 
     #[test]
     fn food_weapon_exp_is_base_plus_four_fifths_of_its_total_rounded_up() {
-        let fed = FoodWeapon {
-            base_exp: 600,
-            total_exp: 1001,
-        };
+        let fed = FoodWeapon { base_exp: 600, total_exp: 1001 };
         assert_eq!(food_exp(fed, 0.8), 1401);
-        let fresh = FoodWeapon {
-            base_exp: 50,
-            total_exp: 0,
-        };
+        let fresh = FoodWeapon { base_exp: 50, total_exp: 0 };
         assert_eq!(
             upgrade_exp(&[fed, fresh], &[(400, 3)], 0.8),
             1401 + 50 + 1200
@@ -779,10 +727,7 @@ mod tests {
 
     #[test]
     fn upgrade_mora_is_one_tenth_of_base_and_ore_exp_and_at_least_one() {
-        let fed = FoodWeapon {
-            base_exp: 600,
-            total_exp: 5000,
-        };
+        let fed = FoodWeapon { base_exp: 600, total_exp: 5000 };
         assert_eq!(mora_exp(&[fed], &[(10000, 2)]), 20600);
         assert_eq!(upgrade_mora(20600, 0.1), 2060);
         assert_eq!(upgrade_mora(5, 0.1), 1);
@@ -841,14 +786,8 @@ mod tests {
 
     #[test]
     fn a_sale_multiplies_each_food_and_ore_before_the_sum_and_keeps_the_fraction() {
-        let fresh = FoodWeapon {
-            base_exp: 50,
-            total_exp: 0,
-        };
-        let tiny = FoodWeapon {
-            base_exp: 1,
-            total_exp: 0,
-        };
+        let fresh = FoodWeapon { base_exp: 50, total_exp: 0 };
+        let tiny = FoodWeapon { base_exp: 1, total_exp: 0 };
 
         assert_eq!(feed_exp(&[fresh], &[(400, 3)], 0.8, 1.5), 75.0 + 1800.0);
         assert_eq!(feed_exp(&[tiny], &[], 0.8, 1.5), 1.5);

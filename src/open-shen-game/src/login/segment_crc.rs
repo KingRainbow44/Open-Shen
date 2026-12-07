@@ -122,10 +122,7 @@ impl SegmentTree {
             }
         }
 
-        Ok(Self {
-            root: segments[0],
-            nodes,
-        })
+        Ok(Self { root: segments[0], nodes })
     }
 
     /// Official `checkCRCIsValid`; a segment the tree lacks is a mismatch with no halves.
@@ -157,10 +154,7 @@ fn is_half(segments: &[Segment], index: usize, child: Segment) -> bool {
 
 /// Each `<module>.json` in `dir`; one bad tree, or none at all, refuses the whole set.
 pub fn load(dir: &Path) -> Result<SegmentTrees, TreeFileError> {
-    let in_dir = |error: io::Error| TreeFileError {
-        path: dir.to_owned(),
-        error: error.into(),
-    };
+    let in_dir = |error: io::Error| TreeFileError { path: dir.to_owned(), error: error.into() };
 
     let mut trees = BTreeMap::new();
     for entry in fs::read_dir(dir).map_err(in_dir)? {
@@ -172,10 +166,7 @@ pub fn load(dir: &Path) -> Result<SegmentTrees, TreeFileError> {
         trees.insert(module, tree);
     }
     if trees.is_empty() {
-        return Err(TreeFileError {
-            path: dir.to_owned(),
-            error: TreeError::NoTrees,
-        });
+        return Err(TreeFileError { path: dir.to_owned(), error: TreeError::NoTrees });
     }
 
     Ok(SegmentTrees(Arc::new(trees)))
@@ -207,10 +198,7 @@ pub(crate) fn start(world: &mut World, player: Entity, uid: Uid) {
     }
 
     world.entity_mut(player).insert(SegmentCrcCount(0));
-    let notify = CheckSegmentCRCNotify {
-        info_list,
-        ..CheckSegmentCRCNotify::default()
-    };
+    let notify = CheckSegmentCRCNotify { info_list, ..CheckSegmentCRCNotify::default() };
     world
         .resource_mut::<Outbox>()
         .send(Recipient::Player(uid), notify);
@@ -243,10 +231,7 @@ pub(crate) fn on_check_segment_crc(world: &mut World, ctx: &HandlerCtx, req: Che
 
     let info_list = answer(&trees, ctx.uid, &req.info_list);
     if !info_list.is_empty() {
-        let notify = CheckSegmentCRCNotify {
-            info_list,
-            ..CheckSegmentCRCNotify::default()
-        };
+        let notify = CheckSegmentCRCNotify { info_list, ..CheckSegmentCRCNotify::default() };
         world
             .resource_mut::<Outbox>()
             .send(Recipient::Player(ctx.uid), notify);
@@ -272,10 +257,7 @@ fn answer(trees: &SegmentTrees, uid: Uid, infos: &[SegmentCRCInfo]) -> Vec<Segme
             continue;
         };
 
-        let segment = Segment {
-            offset: info.offset,
-            size: info.size,
-        };
+        let segment = Segment { offset: info.offset, size: info.size };
         let Verdict::Mismatch(halves) = tree.check(segment, &info.crc) else {
             continue;
         };
@@ -349,12 +331,7 @@ mod tests {
     }
 
     fn asked(module: u32, offset: u32, size: u32) -> SegmentInfo {
-        SegmentInfo {
-            offset,
-            module,
-            size,
-            ..SegmentInfo::default()
-        }
+        SegmentInfo { offset, module, size, ..SegmentInfo::default() }
     }
 
     fn world_with(trees: SegmentTrees) -> (World, HandlerCtx) {
@@ -471,10 +448,7 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
         assert!(matches!(
             loaded,
-            Err(TreeFileError {
-                error: TreeError::NoTrees,
-                ..
-            })
+            Err(TreeFileError { error: TreeError::NoTrees, .. })
         ));
     }
 
@@ -510,10 +484,7 @@ mod tests {
 
     #[test]
     fn entries_with_a_retcode_or_an_unknown_module_are_skipped() {
-        let failed = SegmentCRCInfo {
-            retcode: -1,
-            ..info(2, 0, 0x20, "patched")
-        };
+        let failed = SegmentCRCInfo { retcode: -1, ..info(2, 0, 0x20, "patched") };
         let infos = [failed, info(3, 0, 0x20, "patched")];
 
         assert!(answer(&trees(2), UID, &infos).is_empty());

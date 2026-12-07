@@ -194,10 +194,7 @@ pub fn kill(
     let hp = world
         .get::<FightProps>(entity)
         .map_or(0.0, FightProps::cur_hp);
-    let change = HpChange {
-        source: killer,
-        ..HpChange::new(-hp, reason)
-    };
+    let change = HpChange { source: killer, ..HpChange::new(-hp, reason) };
     change_hp(world, entity, change)
 }
 
@@ -296,10 +293,7 @@ pub fn all_avatar_die(world: &mut World, player: Entity, reason: HpReason) -> Re
 
     let die_type = forced_die_type(reason).unwrap_or_default();
     // Official's context has reason `NONE`, which `HpReason` lacks.
-    let change = HpChange {
-        die_type,
-        ..HpChange::new(0.0, reason)
-    };
+    let change = HpChange { die_type, ..HpChange::new(0.0, reason) };
     for avatar in living {
         let info = die_info(world, avatar, &change);
         if set_dead_keeping_hp(world, avatar, info).is_ok() {
@@ -307,10 +301,7 @@ pub fn all_avatar_die(world: &mut World, player: Entity, reason: HpReason) -> Re
         }
     }
 
-    let last = LastDeath {
-        die_type,
-        murderer: None,
-    };
+    let last = LastDeath { die_type, murderer: None };
     world.entity_mut(player).insert(last);
 
     Ok(())
@@ -863,10 +854,7 @@ mod tests {
             assert_eq!(scene.world.get::<FightProps>(avatar).unwrap().cur_hp(), hp);
         }
         let last = scene.world.get::<LastDeath>(scene.player).copied();
-        let expected = LastDeath {
-            die_type: PlayerDieType::Abyss,
-            murderer: None,
-        };
+        let expected = LastDeath { die_type: PlayerDieType::Abyss, murderer: None };
         assert_eq!(last, Some(expected));
     }
 

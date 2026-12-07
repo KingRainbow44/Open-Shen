@@ -72,12 +72,7 @@ pub(crate) fn reaction_target(row: &RoleCombatExtraLevelTargetRow) -> Option<Rea
         .collect::<Option<Vec<_>>>()?;
     let count = count.parse().ok().filter(|count| *count > 0)?;
 
-    Some(ReactionTarget {
-        id: row.id,
-        kinds,
-        count,
-        coin: row.coin,
-    })
+    Some(ReactionTarget { id: row.id, kinds, count, coin: row.coin })
 }
 
 /// One act target and the reactions counted toward it in this attempt.
@@ -200,12 +195,7 @@ mod tests {
     }
 
     fn reaction(id: u32, kinds: &[ReactionKind], count: u32) -> ReactionTarget {
-        ReactionTarget {
-            id,
-            kinds: kinds.to_vec(),
-            count,
-            coin: ROW_COIN,
-        }
+        ReactionTarget { id, kinds: kinds.to_vec(), count, coin: ROW_COIN }
     }
 
     #[test]
@@ -264,10 +254,7 @@ mod tests {
     }
 
     fn act_of_level(level_id: u32) -> RoleCombatActRow {
-        RoleCombatActRow {
-            level_id,
-            ..RoleCombatActRow::default()
-        }
+        RoleCombatActRow { level_id, ..RoleCombatActRow::default() }
     }
 
     #[test]

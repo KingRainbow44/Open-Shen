@@ -42,11 +42,7 @@ pub(crate) struct ServerCalls {
 
 impl ServerCalls {
     pub(crate) fn new(broker: Broker, world: WorldHandle, tasks: TaskTracker) -> Self {
-        Self {
-            broker,
-            world,
-            tasks,
-        }
+        Self { broker, world, tasks }
     }
 
     /// Sends now to `owner`'s partition, then runs `then` on this world with the reply.

@@ -231,9 +231,7 @@ fn start(world: &mut World) {
         Some(quest_rules) => world.insert_resource(quest_rules),
         None => debug!("no readable {QUEST}, so no random quest is met"),
     }
-    world.insert_resource(RandTaskHooks {
-        finish: Some(finish_from_script),
-    });
+    world.insert_resource(RandTaskHooks { finish: Some(finish_from_script) });
 
     let spec = TimerSpec {
         clock: Clock::Wall,
@@ -480,11 +478,7 @@ fn enter_quest_zone(world: &mut World, scene: Entity, player: Entity, zone: &Env
         return;
     };
 
-    let info = RandQuestInfo {
-        zone_level: zone.level,
-        parent,
-        template_id,
-    };
+    let info = RandQuestInfo { zone_level: zone.level, parent, template_id };
     let count = world.get_mut::<RandTaskEncounter>(scene).map(|mut held| {
         held.quests.push(info);
         held.quests.len() as u32
@@ -635,13 +629,7 @@ fn spawn(
         }
     };
 
-    RandTaskInfo {
-        rand_task_id,
-        zone_level,
-        group,
-        uid,
-        pos,
-    }
+    RandTaskInfo { rand_task_id, zone_level, group, uid, pos }
 }
 
 /// Official `destroyRemoteRandTask`: tasks and leftover groups no avatar is near go.
@@ -900,14 +888,7 @@ fn notify_added(world: &mut World, scene: Entity, task: &RandTaskInfo) {
         pos: Some(vector(task.pos)),
         ..AddRandTaskInfoNotify::default()
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
+    send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
 fn notify_removed(
@@ -923,23 +904,11 @@ fn notify_removed(
         reason,
         ..RemoveRandTaskInfoNotify::default()
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
+    send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
 fn vector(at: Vec3) -> Vector {
-    Vector {
-        x: at.x,
-        y: at.y,
-        z: at.z,
-        ..Vector::default()
-    }
+    Vector { x: at.x, y: at.y, z: at.z, ..Vector::default() }
 }
 
 #[cfg(test)]

@@ -448,11 +448,7 @@ mod tests {
             load_rx,
             INTERVAL,
         );
-        Started {
-            presence,
-            events,
-            load,
-        }
+        Started { presence, events, load }
     }
 
     #[tokio::test(start_paused = true)]
@@ -465,10 +461,7 @@ mod tests {
         let registered = Instant::now();
         let event = started.events.recv().await;
         let report = LoadReport {
-            load: Load {
-                current: 3,
-                max: 50,
-            },
+            load: Load { current: 3, max: 50 },
             state: ServerState::Draining,
         };
         started.load.send(report).unwrap();
@@ -481,9 +474,7 @@ mod tests {
         assert_eq!((sender.kind, sender.id.get()), (ServiceKind::Game, 1));
         assert_eq!(
             event,
-            Some(PresenceEvent::Registered {
-                node: incarnation(11)
-            })
+            Some(PresenceEvent::Registered { node: incarnation(11) })
         );
         assert_eq!(
             (first_at - registered, second_at - first_at),
@@ -508,9 +499,7 @@ mod tests {
 
         assert_eq!(
             event,
-            Some(PresenceEvent::NodeRestarted {
-                node: incarnation(22)
-            })
+            Some(PresenceEvent::NodeRestarted { node: incarnation(22) })
         );
         started.presence.stop().await;
     }
@@ -529,9 +518,7 @@ mod tests {
 
         assert_eq!(
             started.events.try_recv(),
-            Ok(PresenceEvent::NodeRestarted {
-                node: incarnation(11)
-            })
+            Ok(PresenceEvent::NodeRestarted { node: incarnation(11) })
         );
         started.presence.stop().await;
     }
@@ -576,9 +563,7 @@ mod tests {
 
         assert_eq!(
             event,
-            Ok(Some(PresenceEvent::NodeRestarted {
-                node: incarnation(22)
-            }))
+            Ok(Some(PresenceEvent::NodeRestarted { node: incarnation(22) }))
         );
         started.presence.stop().await;
     }
@@ -655,9 +640,7 @@ mod tests {
         assert!(Instant::now() - before < INTERVAL);
         assert_eq!(
             event,
-            Some(PresenceEvent::NodeRestarted {
-                node: incarnation(22)
-            })
+            Some(PresenceEvent::NodeRestarted { node: incarnation(22) })
         );
         started.presence.stop().await;
     }
@@ -675,9 +658,7 @@ mod tests {
 
         assert_eq!(
             event,
-            Some(PresenceEvent::Registered {
-                node: incarnation(11)
-            })
+            Some(PresenceEvent::Registered { node: incarnation(11) })
         );
         started.presence.stop().await;
     }
@@ -771,15 +752,11 @@ mod tests {
         }
         assert_eq!(
             dev_event,
-            Some(PresenceEvent::Registered {
-                node: incarnation(11)
-            })
+            Some(PresenceEvent::Registered { node: incarnation(11) })
         );
         assert_eq!(
             eu_event,
-            Some(PresenceEvent::Registered {
-                node: incarnation(22)
-            })
+            Some(PresenceEvent::Registered { node: incarnation(22) })
         );
         in_dev.presence.stop().await;
         in_eu.presence.stop().await;

@@ -1074,9 +1074,7 @@ where
     ) -> Result<SaveOutcome, DataError> {
         let row = version.fetch_one(&self.pool).await?;
         let stored = Columns::new(&row, table, key).u32("data_version")?;
-        Ok(SaveOutcome::Stale {
-            stored: DataVersion(stored),
-        })
+        Ok(SaveOutcome::Stale { stored: DataVersion(stored) })
     }
 
     pub async fn find_players_by_nickname(
@@ -1402,11 +1400,7 @@ where
     for<'a> Vec<u8>: Decode<'a, R::Database> + Type<R::Database>,
 {
     pub(crate) fn new(row: &'r R, table: &'static str, key: impl Display) -> Self {
-        Self {
-            row,
-            table,
-            key: key.to_string(),
-        }
+        Self { row, table, key: key.to_string() }
     }
 
     pub(crate) fn corrupt(&self, column: &'static str, detail: impl Display) -> DataError {

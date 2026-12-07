@@ -26,11 +26,7 @@ pub const MAX_WORLD_PLAYERS: usize = 4;
 /// The game's burst rank of official `PlayerScenePlayComp`; a test pins it to the table.
 const RANK_SCENE_PLAY: LoginRank = LoginRank(4200);
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-match",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-match", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);

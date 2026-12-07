@@ -86,22 +86,14 @@ impl FrigidMeter {
         let energy = |energy: f32| energy.clamp(0.0, limits.energy);
         let frigid = |frigid: f32| frigid.clamp(0.0, limits.frigid);
         match cost {
-            FrigidCostType::Add => Self {
-                energy: energy(self.energy + speed),
-                ..self
-            },
-            FrigidCostType::Set => Self {
-                energy: energy(speed),
-                ..self
-            },
-            FrigidCostType::Cost if speed < 0.0 => Self {
-                frigid: frigid(self.frigid + speed),
-                ..self
-            },
-            FrigidCostType::Cost if self.energy > 0.0 => Self {
-                energy: energy(self.energy - speed),
-                ..self
-            },
+            FrigidCostType::Add => Self { energy: energy(self.energy + speed), ..self },
+            FrigidCostType::Set => Self { energy: energy(speed), ..self },
+            FrigidCostType::Cost if speed < 0.0 => {
+                Self { frigid: frigid(self.frigid + speed), ..self }
+            }
+            FrigidCostType::Cost if self.energy > 0.0 => {
+                Self { energy: energy(self.energy - speed), ..self }
+            }
             FrigidCostType::Cost => Self {
                 frigid: frigid(self.frigid + speed * resist),
                 ..self
@@ -136,11 +128,7 @@ impl FrigidWindow {
     ) -> Option<(FrigidMeter, Self)> {
         let open = window.filter(|window| now.saturating_since(window.opened) < TICK_WINDOW);
         let Some(window) = open else {
-            let window = Self {
-                opened: now,
-                priority,
-                before: held,
-            };
+            let window = Self { opened: now, priority, before: held };
             return Some((held, window));
         };
 
@@ -236,10 +224,7 @@ fn held_meter(world: &World, player: Entity, limits: Limits) -> FrigidMeter {
     world
         .get::<FrigidMeter>(player)
         .copied()
-        .unwrap_or(FrigidMeter {
-            frigid: 0.0,
-            energy: limits.init_energy,
-        })
+        .unwrap_or(FrigidMeter { frigid: 0.0, energy: limits.init_energy })
 }
 
 /// Holds `meter` and writes each value a team entity of the player does not show yet.
@@ -451,10 +436,7 @@ fn empty_on_leaving(
         return Ok(());
     };
 
-    let empty = FrigidMeter {
-        frigid: 0.0,
-        ..meter
-    };
+    let empty = FrigidMeter { frigid: 0.0, ..meter };
     show(world, player, empty, &consts);
 
     Ok(())
@@ -486,17 +468,9 @@ mod tests {
     const FRIGID_KEY: &str = "SGV_SnezhnayaFrigid";
     const ENERGY_KEY: &str = "SGV_SnezhnayaEnergy";
 
-    const LIMITS: Limits = Limits {
-        frigid: 100.0,
-        energy: 500.0,
-        init_energy: 250.0,
-    };
+    const LIMITS: Limits = Limits { frigid: 100.0, energy: 500.0, init_energy: 250.0 };
 
-    const SITE: LocalId = LocalId::AbilityMixin {
-        mixin: 0,
-        config: 0,
-        action: 0,
-    };
+    const SITE: LocalId = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
 
     fn meter(frigid: f32, energy: f32) -> FrigidMeter {
         FrigidMeter { frigid, energy }
@@ -624,9 +598,7 @@ mod tests {
     }
 
     fn resist(ratio: f32) -> Site {
-        let params = ResistFrigidParams {
-            ratio: DynamicFloat::Const(ratio),
-        };
+        let params = ResistFrigidParams { ratio: DynamicFloat::Const(ratio) };
         mixin(
             MixinKind::ResistSnezhnayaFrigid,
             MixinParams::ResistFrigid(params),
@@ -723,18 +695,10 @@ mod tests {
         assert_eq!(shown(&stage, team, FRIGID_KEY), Some(0.0));
     }
 
-    const OTHER_SITE: LocalId = LocalId::AbilityMixin {
-        mixin: 1,
-        config: 0,
-        action: 0,
-    };
+    const OTHER_SITE: LocalId = LocalId::AbilityMixin { mixin: 1, config: 0, action: 0 };
 
-    const MODIFIER_SITE: LocalId = LocalId::ModifierMixin {
-        modifier: 0,
-        mixin: 0,
-        config: 0,
-        action: 0,
-    };
+    const MODIFIER_SITE: LocalId =
+        LocalId::ModifierMixin { modifier: 0, mixin: 0, config: 0, action: 0 };
 
     fn hold(stage: &mut Stage, player: Entity, held: FrigidMeter) {
         stage.harness.world.entity_mut(player).insert(held);

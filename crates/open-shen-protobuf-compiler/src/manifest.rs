@@ -68,10 +68,7 @@ impl VersionSection {
 }
 
 pub(crate) fn parse_manifest(text: &str, path: &Path) -> Result<Manifest, CompileError> {
-    toml::from_str(text).map_err(|source| CompileError::Manifest {
-        path: path.to_owned(),
-        source,
-    })
+    toml::from_str(text).map_err(|source| CompileError::Manifest { path: path.to_owned(), source })
 }
 
 /// Everything checkable without the schema or the file system.
@@ -180,10 +177,8 @@ pub(crate) fn parse_client_codes(
     path: &Path,
     diags: &mut Diagnostics,
 ) -> Result<Vec<ClientCode>, CompileError> {
-    let file: ClientCodesFile = toml::from_str(text).map_err(|source| CompileError::Manifest {
-        path: path.to_owned(),
-        source,
-    })?;
+    let file: ClientCodesFile = toml::from_str(text)
+        .map_err(|source| CompileError::Manifest { path: path.to_owned(), source })?;
     let location = path.display().to_string();
     let mut seen: BTreeMap<(&str, u32), &str> = BTreeMap::new();
     for code in &file.code {

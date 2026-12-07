@@ -126,10 +126,7 @@ fn details<'de, D: Deserializer<'de>>(
         };
         let open_time = LocalTime::parse(&text)
             .ok_or_else(|| serde::de::Error::custom(format!("unparsable time {text:?}")))?;
-        details.push(TowerScheduleDetail {
-            floor_list: slot.floor_list,
-            open_time,
-        });
+        details.push(TowerScheduleDetail { floor_list: slot.floor_list, open_time });
     }
 
     Ok(details)

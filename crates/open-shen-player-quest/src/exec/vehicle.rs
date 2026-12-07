@@ -26,13 +26,7 @@ fn spawn(cx: &mut ExecCx, exec: &QuestExec, boarding: Boarding) -> Result<(), Ex
     let (scene_id, point) = scene_point(cx.world, params, 1, 2)?;
     own_world(cx)?;
 
-    let spawn = SpawnVehicle {
-        uid: cx.uid,
-        scene_id,
-        gadget_id,
-        point,
-        boarding,
-    };
+    let spawn = SpawnVehicle { uid: cx.uid, scene_id, gadget_id, point, boarding };
     request(cx.world, spawn);
     Ok(())
 }
@@ -77,11 +71,7 @@ pub(super) fn clear_feature_tag_vehicle(
     own_world(cx)?;
 
     for gadget_id in vehicles_holding(cx.world, tag) {
-        let clear = ClearVehicle {
-            uid: cx.uid,
-            scene_id,
-            gadget_id,
-        };
+        let clear = ClearVehicle { uid: cx.uid, scene_id, gadget_id };
         request(cx.world, clear);
     }
     Ok(())
@@ -199,10 +189,9 @@ mod tests {
         );
         let short = run_exec(&mut harness, QUEST, MAIN, run, &["45003021", "3"]);
         let bad = run_exec(&mut harness, QUEST, MAIN, run, &["skiff", "3", PLACED]);
-        harness.world.insert_resource(WorldReads {
-            own_world: |_, _| false,
-            ..WorldReads::default()
-        });
+        harness
+            .world
+            .insert_resource(WorldReads { own_world: |_, _| false, ..WorldReads::default() });
         let guest = run_exec(&mut harness, QUEST, MAIN, run, &["45003021", "3", PLACED]);
 
         assert!(matches!(unknown, Err(ExecError::BadParam { index: 2, .. })));
@@ -220,15 +209,7 @@ mod tests {
         run_exec(&mut harness, QUEST, MAIN, exit_vehicle, &["0"]).unwrap();
         run_exec(&mut harness, QUEST, MAIN, exit_vehicle, &[]).unwrap();
 
-        let exit = |gadget_id| {
-            format!(
-                "{:?}",
-                ExitVehicle {
-                    uid: UID,
-                    gadget_id
-                }
-            )
-        };
+        let exit = |gadget_id| format!("{:?}", ExitVehicle { uid: UID, gadget_id });
         let wanted = [exit(Some(GadgetId(45004103))), exit(None), exit(None)];
         assert_eq!(harness.intents(), wanted);
     }
@@ -236,10 +217,9 @@ mod tests {
     #[test]
     fn exit_and_clear_vehicle_outside_the_own_world_ask_for_nothing() {
         let mut harness = Harness::new();
-        harness.world.insert_resource(WorldReads {
-            own_world: |_, _| false,
-            ..WorldReads::default()
-        });
+        harness
+            .world
+            .insert_resource(WorldReads { own_world: |_, _| false, ..WorldReads::default() });
 
         let exit = run_exec(&mut harness, QUEST, MAIN, exit_vehicle, &["0"]);
         let clear = run_exec(&mut harness, QUEST, MAIN, clear_vehicle, &["3", "45004103"]);
@@ -303,10 +283,9 @@ mod tests {
 
         let padding = run_exec(&mut harness, QUEST, MAIN, run, &["0", "20238"]);
         let short = run_exec(&mut harness, QUEST, MAIN, run, &["30010"]);
-        harness.world.insert_resource(WorldReads {
-            own_world: |_, _| false,
-            ..WorldReads::default()
-        });
+        harness
+            .world
+            .insert_resource(WorldReads { own_world: |_, _| false, ..WorldReads::default() });
         let guest = run_exec(&mut harness, QUEST, MAIN, run, &["30010", "20238"]);
 
         assert!(padding.is_ok());

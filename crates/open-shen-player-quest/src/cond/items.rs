@@ -79,10 +79,7 @@ mod tests {
     }
 
     fn line(count: u32) -> ItemCount {
-        ItemCount {
-            item: MATERIAL,
-            count,
-        }
+        ItemCount { item: MATERIAL, count }
     }
 
     #[test]
@@ -95,12 +92,7 @@ mod tests {
             ActionReasonType::GM.into(),
         );
         let (world, player) = (&harness.world, harness.player);
-        let cx = CondCx {
-            world,
-            player,
-            quest: QUEST,
-            main: MAIN,
-        };
+        let cx = CondCx { world, player, quest: QUEST, main: MAIN };
         let item = i64::from(MATERIAL.0);
 
         assert!(pack_have_item(
@@ -189,12 +181,7 @@ mod tests {
             ActionReasonType::GM.into(),
         );
         let (world, player) = (&harness.world, harness.player);
-        let cx = CondCx {
-            world,
-            player,
-            quest: QUEST,
-            main: MAIN,
-        };
+        let cx = CondCx { world, player, quest: QUEST, main: MAIN };
         let item = i64::from(MATERIAL.0);
         let equal = |count| item_num_equal(&cx, &cond(QuestCondType::ItemNumEqual, &[item, count]));
         let greater =
@@ -234,12 +221,7 @@ mod tests {
         .unwrap();
         pay(&mut harness.world, token);
         let (world, player) = (&harness.world, harness.player);
-        let cx = CondCx {
-            world,
-            player,
-            quest: QUEST,
-            main: MAIN,
-        };
+        let cx = CondCx { world, player, quest: QUEST, main: MAIN };
 
         assert_eq!(item::count(world, player, MATERIAL), 0);
         let any = cond(

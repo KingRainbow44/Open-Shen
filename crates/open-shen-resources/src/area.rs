@@ -943,10 +943,7 @@ struct AreaLoad<'a> {
 
 impl<'a> AreaLoad<'a> {
     fn new(pack: &'a PackDir) -> Self {
-        Self {
-            pack,
-            errors: Vec::new(),
-        }
+        Self { pack, errors: Vec::new() }
     }
 
     fn rows<R: DeserializeOwned>(&mut self, path: &str) -> Vec<R> {
@@ -1607,9 +1604,7 @@ impl NpcTables {
         if let Err(error) = check_first_mets(NPC_EXCEL, &npcs, &first_mets) {
             load.errors.push(error);
         }
-        let tables = Self {
-            npcs: load.table(NPC_EXCEL, npcs),
-        };
+        let tables = Self { npcs: load.table(NPC_EXCEL, npcs) };
         load.finish(tables)
     }
 
@@ -1651,9 +1646,7 @@ impl CraftTables {
 impl WorldSpawnTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
-        let tables = Self {
-            spawns: load.read_table(WORLD_SPAWNS_OVERLAY),
-        };
+        let tables = Self { spawns: load.read_table(WORLD_SPAWNS_OVERLAY) };
         load.finish(tables)
     }
 

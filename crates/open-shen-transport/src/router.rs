@@ -137,15 +137,8 @@ impl Router {
         self.next_conn += 1;
         self.inboxes.insert(inbox.clone(), conn);
         let subs = HashMap::new();
-        self.conns.insert(
-            conn,
-            Conn {
-                sink,
-                inbox,
-                subs,
-                dropped: 0,
-            },
-        );
+        self.conns
+            .insert(conn, Conn { sink, inbox, subs, dropped: 0 });
         Ok(conn)
     }
 
@@ -180,11 +173,9 @@ impl Router {
         };
         match routes.groups.iter_mut().find(|routes| routes.name == name) {
             Some(routes) => routes.members.push(key),
-            None => routes.groups.push(GroupRoutes {
-                name,
-                members: vec![key],
-                next: 0,
-            }),
+            None => routes
+                .groups
+                .push(GroupRoutes { name, members: vec![key], next: 0 }),
         }
         Ok(())
     }
@@ -269,14 +260,8 @@ impl Router {
             return PublishOutcome::default();
         };
         match self.send(conn, delivery) {
-            SendResult::Sent => PublishOutcome {
-                delivered: 1,
-                dropped: 0,
-            },
-            SendResult::Full => PublishOutcome {
-                delivered: 0,
-                dropped: 1,
-            },
+            SendResult::Sent => PublishOutcome { delivered: 1, dropped: 0 },
+            SendResult::Full => PublishOutcome { delivered: 0, dropped: 1 },
             SendResult::Closed => {
                 self.detach(conn);
                 PublishOutcome::default()
@@ -401,13 +386,7 @@ mod tests {
 
         let outcome = publish(&mut router, "a", b"x");
 
-        assert_eq!(
-            outcome,
-            PublishOutcome {
-                delivered: 3,
-                dropped: 0
-            }
-        );
+        assert_eq!(outcome, PublishOutcome { delivered: 3, dropped: 0 });
         let body = Bytes::from_static(b"x");
         assert_eq!(drain(&mut first_rx), [(1, body.clone()), (2, body.clone())]);
         assert_eq!(drain(&mut second_rx), [(1, body)]);
@@ -516,13 +495,7 @@ mod tests {
             .publish(subject("a").as_str(), Some(reply), Bytes::new())
             .unwrap();
 
-        assert_eq!(
-            outcome,
-            PublishOutcome {
-                delivered: 0,
-                dropped: 1
-            }
-        );
+        assert_eq!(outcome, PublishOutcome { delivered: 0, dropped: 1 });
         assert!(requester_rx.try_recv().is_err());
     }
 
@@ -536,17 +509,11 @@ mod tests {
 
         assert_eq!(
             publish(&mut router, "a", b"1"),
-            PublishOutcome {
-                delivered: 2,
-                dropped: 0
-            }
+            PublishOutcome { delivered: 2, dropped: 0 }
         );
         assert_eq!(
             publish(&mut router, "a", b"2"),
-            PublishOutcome {
-                delivered: 1,
-                dropped: 1
-            }
+            PublishOutcome { delivered: 1, dropped: 1 }
         );
 
         assert_eq!(drain(&mut slow_rx), [(1, Bytes::from_static(b"1"))]);

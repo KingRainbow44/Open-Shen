@@ -267,18 +267,12 @@ mod tests {
         let spec = SpawnSpec {
             scene,
             category: EntityCategory::Avatar,
-            transform: Transform {
-                pos: AT,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos: AT, rot: Vec3::ZERO },
             visibility: Visibility::Always,
             authority: AuthorityRule::Owner(OWNER),
             id: SpawnId::Allocate,
         };
-        let meet = VisionContext {
-            kind: VisionType::MEET,
-            param: 0,
-        };
+        let meet = VisionContext { kind: VisionType::MEET, param: 0 };
         spawn_entities(&mut harness.world, vec![(Some(object), spec)], meet).unwrap()[0]
     }
 
@@ -299,11 +293,7 @@ mod tests {
             .iter()
             .map(|monster| harness.entity_id(*monster))
             .collect();
-        let sync = AiSyncAlerts {
-            player,
-            scene,
-            monsters,
-        };
+        let sync = AiSyncAlerts { player, scene, monsters };
         emit(&mut harness.world, sync);
         harness.settle();
     }
@@ -477,13 +467,7 @@ mod tests {
         let scene_id = harness.world.get::<ScenePresence>(owner).unwrap().scene_id;
         alert(&mut harness, OWNER, avatar, monster, true);
 
-        emit(
-            &mut harness.world,
-            LeftScene {
-                uid: OWNER,
-                scene_id,
-            },
-        );
+        emit(&mut harness.world, LeftScene { uid: OWNER, scene_id });
         harness.settle();
 
         assert!(!player_in_alert(&harness.world, owner));
@@ -498,10 +482,7 @@ mod tests {
 
         emit(
             &mut harness.world,
-            SceneInitFinished {
-                uid: OWNER,
-                scene_id,
-            },
+            SceneInitFinished { uid: OWNER, scene_id },
         );
         harness.settle();
 

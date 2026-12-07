@@ -256,11 +256,7 @@ fn member(world: &World, avatar: Entity) -> Option<TeamMember> {
         world.get::<TrialAvatar>(avatar).is_some() || world.get::<MirrorAvatar>(avatar).is_some();
     let alive = avatar::life_state(world, avatar) == LifeState::Alive;
 
-    Some(TeamMember {
-        avatar_id,
-        borrowed,
-        alive,
-    })
+    Some(TeamMember { avatar_id, borrowed, alive })
 }
 
 /// Whether a member of the team on the field matches; None with no team.
@@ -292,11 +288,7 @@ pub(super) fn player_have_avatar(cx: &CondCx, cond: &QuestCond) -> bool {
     let data = tables(cx.world);
     let formal = avatar::ids(cx.world, cx.player)
         .into_iter()
-        .map(|avatar_id| TeamMember {
-            avatar_id,
-            borrowed: false,
-            alive: true,
-        });
+        .map(|avatar_id| TeamMember { avatar_id, borrowed: false, alive: true });
     let trials = trial_avatars(cx.world, cx.player).into_iter();
     let mirrors = mirror::mirrors(cx.world, cx.player).into_iter();
     let lent = trials
@@ -356,15 +348,9 @@ mod tests {
     }
 
     fn field(harness: &mut Harness, avatar_id: AvatarId, depot: SkillDepotId) {
-        let depots = AvatarDepots {
-            current: depot,
-            depots: BTreeMap::new(),
-        };
+        let depots = AvatarDepots { current: depot, depots: BTreeMap::new() };
         let avatar = harness.world.spawn((Avatar { avatar_id }, depots)).id();
-        let team = ActiveTeam {
-            avatars: vec![avatar],
-            current: avatar,
-        };
+        let team = ActiveTeam { avatars: vec![avatar], current: avatar };
         harness.world.entity_mut(harness.player).insert(team);
     }
 
@@ -506,12 +492,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.set_level(20);
         let (world, player) = (&harness.world, harness.player);
-        let cx = CondCx {
-            world,
-            player,
-            quest: QUEST,
-            main: MAIN,
-        };
+        let cx = CondCx { world, player, quest: QUEST, main: MAIN };
         let level = |at| cond(QuestCondType::PlayerLevelEqualGreater, &[at]);
 
         assert!(player_level_equal_greater(&cx, &level(20)));
@@ -526,12 +507,7 @@ mod tests {
     fn an_open_state_the_pack_lacks_reads_open() {
         let harness = Harness::new();
         let (world, player) = (&harness.world, harness.player);
-        let cx = CondCx {
-            world,
-            player,
-            quest: QUEST,
-            main: MAIN,
-        };
+        let cx = CondCx { world, player, quest: QUEST, main: MAIN };
 
         assert!(open_state_equal(
             &cx,
@@ -651,12 +627,7 @@ mod tests {
     fn no_born_avatar_is_neither_male_nor_female() {
         let harness = Harness::new();
         let (world, player) = (&harness.world, harness.player);
-        let cx = CondCx {
-            world,
-            player,
-            quest: QUEST,
-            main: MAIN,
-        };
+        let cx = CondCx { world, player, quest: QUEST, main: MAIN };
 
         assert!(!player_choose_male(
             &cx,
@@ -697,18 +668,11 @@ mod tests {
     }
 
     fn formal(avatar_id: AvatarId) -> TeamMember {
-        TeamMember {
-            avatar_id,
-            borrowed: false,
-            alive: true,
-        }
+        TeamMember { avatar_id, borrowed: false, alive: true }
     }
 
     fn lent(avatar_id: AvatarId) -> TeamMember {
-        TeamMember {
-            borrowed: true,
-            ..formal(avatar_id)
-        }
+        TeamMember { borrowed: true, ..formal(avatar_id) }
     }
 
     /// Marks a spawned team member not alive for the test's `WorldAvatarView`.
@@ -722,24 +686,16 @@ mod tests {
         });
         let mut avatars = Vec::new();
         for member in members {
-            let mut avatar = harness.world.spawn(Avatar {
-                avatar_id: member.avatar_id,
-            });
+            let mut avatar = harness.world.spawn(Avatar { avatar_id: member.avatar_id });
             if member.borrowed {
-                avatar.insert(TrialAvatar {
-                    trial_id: TRIAL,
-                    grant: TrialGrant::Activity,
-                });
+                avatar.insert(TrialAvatar { trial_id: TRIAL, grant: TrialGrant::Activity });
             }
             if !member.alive {
                 avatar.insert(Fallen);
             }
             avatars.push(avatar.id());
         }
-        let team = ActiveTeam {
-            current: avatars[0],
-            avatars,
-        };
+        let team = ActiveTeam { current: avatars[0], avatars };
         harness.world.entity_mut(harness.player).insert(team);
     }
 
@@ -754,10 +710,7 @@ mod tests {
             fallen: false,
         };
         assert_eq!(read(&[10000119, 0, 0, 0]), lyney);
-        let both = AvatarCond {
-            tag: Some(2201),
-            ..lyney
-        };
+        let both = AvatarCond { tag: Some(2201), ..lyney };
         assert_eq!(read(&[10000119, 2201]), both);
         let flags = AvatarCond {
             id: None,
@@ -934,10 +887,7 @@ mod tests {
     #[test]
     fn a_fallen_team_member_counts_only_with_a_positive_fourth_param() {
         let mut harness = Harness::new();
-        let fallen = TeamMember {
-            alive: false,
-            ..formal(AMBER)
-        };
+        let fallen = TeamMember { alive: false, ..formal(AMBER) };
         spawn_team(&mut harness, &[formal(TRAVELER), fallen]);
         let contains = |params: &[i64]| cond(QuestCondType::PlayerTeamContainsAvatar, params);
         let lacks = |params: &[i64]| cond(QuestCondType::PlayerTeamNotContainsAvatar, params);

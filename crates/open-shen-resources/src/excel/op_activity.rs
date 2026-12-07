@@ -345,11 +345,7 @@ fn check_window(
         return Ok(());
     }
     let message = format!("ends at {}, not after its begin {}", end.0, begin.0);
-    Err(PackError::Invalid {
-        path: path.to_owned(),
-        row,
-        message,
-    })
+    Err(PackError::Invalid { path: path.to_owned(), row, message })
 }
 
 /// A schedule id given twice is left to `Table::from_rows`, which reports it as a duplicate.
@@ -392,10 +388,7 @@ mod tests {
     }
 
     fn conds() -> Table<SignInCondRow> {
-        let row = SignInCondRow {
-            config_id: 1001,
-            ..SignInCondRow::default()
-        };
+        let row = SignInCondRow { config_id: 1001, ..SignInCondRow::default() };
         Table::from_rows("conds", vec![row]).unwrap()
     }
 
@@ -581,10 +574,7 @@ mod tests {
     }
 
     fn bonus_activities() -> Table<BonusActivityRow> {
-        let row = |id| BonusActivityRow {
-            id,
-            ..BonusActivityRow::default()
-        };
+        let row = |id| BonusActivityRow { id, ..BonusActivityRow::default() };
         Table::from_rows("bonus", vec![row(50_001), row(50_002)]).unwrap()
     }
 
@@ -670,10 +660,7 @@ mod tests {
         };
         assert_eq!((row.id, row.cond_list), (50_001, vec![level]));
         assert_eq!((row.trigger_config, row.progress), (trigger, 1));
-        let ticket = ItemCount {
-            item: ItemId(1023),
-            count: 1,
-        };
+        let ticket = ItemCount { item: ItemId(1023), count: 1 };
         assert_eq!(row.reward_item_list, [ticket]);
     }
 
@@ -692,10 +679,7 @@ mod tests {
             param_list: vec![10, 0],
         };
         assert_eq!(cond.cond_list, [level]);
-        let reward = ItemCount {
-            item: open_shen_types::ItemId(104_012),
-            count: 10,
-        };
+        let reward = ItemCount { item: open_shen_types::ItemId(104_012), count: 10 };
         assert_eq!((day.config_id, day.day_count), (1001, 2));
         assert_eq!(day.reward_item_list, [reward]);
     }

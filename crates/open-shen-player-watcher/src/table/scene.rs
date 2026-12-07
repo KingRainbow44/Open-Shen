@@ -33,11 +33,7 @@ pub(super) fn kill_group_specific(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::MonsterKilled {
-        group_id,
-        config_id,
-    } = *event
-    else {
+    let WatcherEvent::MonsterKilled { group_id, config_id } = *event else {
         return None;
     };
     let matches = config.param(0) == Some(group_id.0) && config.param(1) == Some(config_id.0);
@@ -278,10 +274,7 @@ pub(super) fn mp_play_battle_win(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::ScenePlayBattleSettled {
-        play_type, is_win, ..
-    } = *event
-    else {
+    let WatcherEvent::ScenePlayBattleSettled { play_type, is_win, .. } = *event else {
         return None;
     };
     (is_win && config.param(0) == Some(play_type)).then_some(Step::Add(1))
@@ -316,12 +309,8 @@ pub(super) fn reach_mp_play_score(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::ScenePlayBattleSettleResult {
-        is_win,
-        score,
-        battle_world_level,
-        ..
-    } = *event
+    let WatcherEvent::ScenePlayBattleSettleResult { is_win, score, battle_world_level, .. } =
+        *event
     else {
         return None;
     };
@@ -337,12 +326,7 @@ pub(super) fn reach_mp_play_record(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::ScenePlayBattleSettleResult {
-        is_win,
-        finished_watchers,
-        ..
-    } = event
-    else {
+    let WatcherEvent::ScenePlayBattleSettleResult { is_win, finished_watchers, .. } = event else {
         return None;
     };
     let finished = finished_watchers.contains(&config.param(1)?);
@@ -359,10 +343,7 @@ pub(super) fn crucible_element_score(
     _: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::MpPlayBattleSettled {
-        play_type, score, ..
-    } = *event
-    else {
+    let WatcherEvent::MpPlayBattleSettled { play_type, score, .. } = *event else {
         return None;
     };
     (play_type == CRUCIBLE_PLAY_TYPE).then_some(Step::Add(score))
@@ -374,12 +355,7 @@ pub(super) fn crucible_world_level_score(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::MpPlayBattleSettled {
-        is_win,
-        team_score,
-        battle_world_level,
-        ..
-    } = *event
+    let WatcherEvent::MpPlayBattleSettled { is_win, team_score, battle_world_level, .. } = *event
     else {
         return None;
     };
@@ -428,11 +404,7 @@ pub(super) fn vehicle_duration(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::VehicleExited {
-        vehicle_type,
-        seated_s,
-    } = *event
-    else {
+    let WatcherEvent::VehicleExited { vehicle_type, seated_s } = *event else {
         return None;
     };
     let long_enough = seated_s >= config.param(1).unwrap_or(0);
@@ -453,11 +425,7 @@ pub(super) fn vehicle_friends(
 
 /// Official `VehicleDashWatcher`: p0 the vehicle type, p1 the fewest seconds of one dash.
 pub(super) fn vehicle_dash(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
-    let WatcherEvent::VehicleDashed {
-        vehicle_type,
-        dash_s,
-    } = *event
-    else {
+    let WatcherEvent::VehicleDashed { vehicle_type, dash_s } = *event else {
         return None;
     };
     let long_enough = dash_s >= config.param(1).unwrap_or(0);
@@ -470,11 +438,7 @@ pub(super) fn vehicle_killed_by_monster(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::VehicleKilled {
-        vehicle_type,
-        by_monster,
-    } = *event
-    else {
+    let WatcherEvent::VehicleKilled { vehicle_type, by_monster } = *event else {
         return None;
     };
     (config.param(0) == Some(vehicle_type) && by_monster).then_some(Step::Add(1))
@@ -583,13 +547,7 @@ pub(super) fn open_world_chest(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::ChestOpened {
-        scene_id,
-        gadget_id,
-        area_id,
-        ..
-    } = *event
-    else {
+    let WatcherEvent::ChestOpened { scene_id, gadget_id, area_id, .. } = *event else {
         return None;
     };
     let data = &cx.world.resource::<GameData>().0;
@@ -652,10 +610,7 @@ mod tests {
         harness.add(ID, &scene_point_watcher(TEYVAT, &[DOMAIN, WAYPOINT]));
 
         harness.unlock_point(TEYVAT, WAYPOINT);
-        harness.feed(WatcherEvent::PointUnlocked {
-            scene_id: ISLAND,
-            point_id: DOMAIN,
-        });
+        harness.feed(WatcherEvent::PointUnlocked { scene_id: ISLAND, point_id: DOMAIN });
         assert_eq!(harness.progress(ID).unwrap().cur, 0);
 
         harness.unlock_point(TEYVAT, DOMAIN);
@@ -721,9 +676,7 @@ mod tests {
     const SECOND_BOSS: u32 = 22_010_101;
 
     fn hate_kill(harness: &mut Harness, monster_id: u32) {
-        harness.feed(WatcherEvent::BossKilledByHate {
-            monster_id: MonsterId(monster_id),
-        });
+        harness.feed(WatcherEvent::BossKilledByHate { monster_id: MonsterId(monster_id) });
     }
 
     #[test]
@@ -897,13 +850,9 @@ mod tests {
         );
         harness.add(ID, &watcher);
 
-        harness.feed(WatcherEvent::SceneEntered {
-            scene: SceneClass::Dungeon,
-        });
+        harness.feed(WatcherEvent::SceneEntered { scene: SceneClass::Dungeon });
         assert_eq!(harness.progress(ID).unwrap().cur, 0);
-        harness.feed(WatcherEvent::SceneEntered {
-            scene: SceneClass::Other,
-        });
+        harness.feed(WatcherEvent::SceneEntered { scene: SceneClass::Other });
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
@@ -1142,10 +1091,7 @@ mod tests {
 
         harness.feed(WatcherEvent::VehicleEntered { vehicle_type: 2 });
         harness.feed(WatcherEvent::VehicleEntered { vehicle_type: 1 });
-        harness.feed(WatcherEvent::VehicleExited {
-            vehicle_type: 2,
-            seated_s: 600,
-        });
+        harness.feed(WatcherEvent::VehicleExited { vehicle_type: 2, seated_s: 600 });
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
@@ -1159,10 +1105,8 @@ mod tests {
             5,
         );
         harness.add(ID, &watcher);
-        let exited = |vehicle_type, seated_s| WatcherEvent::VehicleExited {
-            vehicle_type,
-            seated_s,
-        };
+        let exited =
+            |vehicle_type, seated_s| WatcherEvent::VehicleExited { vehicle_type, seated_s };
 
         harness.feed(exited(2, 179));
         harness.feed(exited(1, 600));
@@ -1197,10 +1141,7 @@ mod tests {
         let mut harness = Harness::new();
         let watcher = config(WatcherTriggerType::VehicleDash, ["2", "15", "", "", ""], 2);
         harness.add(ID, &watcher);
-        let dashed = |vehicle_type, dash_s| WatcherEvent::VehicleDashed {
-            vehicle_type,
-            dash_s,
-        };
+        let dashed = |vehicle_type, dash_s| WatcherEvent::VehicleDashed { vehicle_type, dash_s };
 
         harness.feed(dashed(2, 14));
         harness.feed(dashed(3, 20));
@@ -1219,10 +1160,8 @@ mod tests {
             2,
         );
         harness.add(ID, &watcher);
-        let killed = |vehicle_type, by_monster| WatcherEvent::VehicleKilled {
-            vehicle_type,
-            by_monster,
-        };
+        let killed =
+            |vehicle_type, by_monster| WatcherEvent::VehicleKilled { vehicle_type, by_monster };
 
         harness.feed(killed(2, false));
         harness.feed(killed(3, true));
@@ -1275,10 +1214,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.add(ID, &area_watcher("600"));
 
-        harness.feed(WatcherEvent::AreaUnlocked {
-            scene_id: ISLAND,
-            area_id: 600,
-        });
+        harness.feed(WatcherEvent::AreaUnlocked { scene_id: ISLAND, area_id: 600 });
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }

@@ -450,17 +450,12 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
     pack.set_dungeon(crate::scene_progress::tests::dungeon_tables());
     pack.set_monster(crate::scene_progress::tests::monster_tables());
     pack.set_quest(QuestTables::default());
-    let suite = FurnitureSuiteRow {
-        suite_id: KNOWN_SUITE,
-    };
+    let suite = FurnitureSuiteRow { suite_id: KNOWN_SUITE };
     pack.set_home(HomeTables {
         suites: Table::from_rows("suites", vec![suite]).unwrap(),
         ..HomeTables::default()
     });
-    let forge = ForgeRow {
-        id: KNOWN_FORGE,
-        ..ForgeRow::default()
-    };
+    let forge = ForgeRow { id: KNOWN_FORGE, ..ForgeRow::default() };
     pack.set_craft(CraftTables {
         forges: Table::from_rows("forges", vec![forge]).unwrap(),
         reliquary_decomposes: Table::from_rows("strongbox", strongbox_rows()).unwrap(),
@@ -537,10 +532,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
 // Not needless: the hero row has one field today and gains more on other branches.
 #[allow(clippy::needless_update)]
 pub(crate) fn avatar_tables() -> AvatarTables {
-    let hero = |avatar_id: AvatarId| AvatarHeroEntityRow {
-        avatar_id,
-        ..Default::default()
-    };
+    let hero = |avatar_id: AvatarId| AvatarHeroEntityRow { avatar_id, ..Default::default() };
     AvatarTables {
         avatars: Table::from_rows("avatars", avatar_rows()).unwrap(),
         skill_depots: Table::from_rows("depots", depot_rows()).unwrap(),
@@ -593,11 +585,7 @@ fn counted_drop_rows() -> Vec<DropRow> {
         count_limits,
         ..DropRow::default()
     };
-    let limits = |everyday, history, activity| DropCountLimits {
-        everyday,
-        history,
-        activity,
-    };
+    let limits = |everyday, history, activity| DropCountLimits { everyday, history, activity };
     vec![
         row(EVERYDAY_DROP, limits(Some(1), None, None)),
         row(HISTORY_DROP, limits(None, Some(2), None)),
@@ -625,14 +613,8 @@ fn counted_drop_rows() -> Vec<DropRow> {
 }
 
 fn item_limits() -> ItemLimits {
-    let material = |item: ItemId| ItemLimitKey {
-        item_type: ItemType::Material,
-        index: item.0,
-    };
-    let rank_1_weapon = ItemLimitKey {
-        item_type: ItemType::Weapon,
-        index: 1,
-    };
+    let material = |item: ItemId| ItemLimitKey { item_type: ItemType::Material, index: item.0 };
+    let rank_1_weapon = ItemLimitKey { item_type: ItemType::Weapon, index: 1 };
     let persistent = OutputLimit {
         refresh: ItemLimitRefresh::Persistent,
         caps: HashMap::from([
@@ -688,21 +670,13 @@ fn strongbox_rows() -> Vec<ReliquaryDecomposeRow> {
         drop_id: STRONGBOX_DROP,
     };
     vec![
-        ReliquaryDecomposeRow {
-            id: DROPLESS_RECIPE,
-            drop_id: DropId(0),
-            ..recipe
-        },
+        ReliquaryDecomposeRow { id: DROPLESS_RECIPE, drop_id: DropId(0), ..recipe },
         ReliquaryDecomposeRow {
             id: RANK_SIX_RECIPE,
             need_reliquary_rank_level: 6,
             ..recipe
         },
-        ReliquaryDecomposeRow {
-            id: ORE_RECIPE,
-            drop_id: LOOT_CHEST_DROP,
-            ..recipe
-        },
+        ReliquaryDecomposeRow { id: ORE_RECIPE, drop_id: LOOT_CHEST_DROP, ..recipe },
         ReliquaryDecomposeRow {
             id: ONE_PIECE_RECIPE,
             need_reliquary_count: 1,
@@ -1260,10 +1234,7 @@ fn material_delete_rows() -> Vec<MaterialDeleteRow> {
         round: RoundType::Floor,
     };
     let count_down = ExpireRule::CountDown { secs: 60 };
-    let weekly = ExpireRule::DelayWeekCountDown {
-        weeks: 1,
-        secs: 3600,
-    };
+    let weekly = ExpireRule::DelayWeekCountDown { weeks: 1, secs: 3600 };
     vec![
         row(EXPIRING, count_down, &[(ItemId(202), 1.5), (ORE, 0.1)]),
         row(WEEKLY, weekly, &[]),
@@ -1295,10 +1266,7 @@ fn costume_rows() -> Vec<AvatarCostumeRow> {
 fn extra_prop_row() -> AvatarExtraPropRow {
     AvatarExtraPropRow {
         id: EXTRA_PROP,
-        extra_props: vec![ExtraProp {
-            prop_type: FightProp::BaseAttack,
-            prop_value: 3.0,
-        }],
+        extra_props: vec![ExtraProp { prop_type: FightProp::BaseAttack, prop_value: 3.0 }],
         max_count: 2,
     }
 }
@@ -1312,15 +1280,9 @@ fn lumine_replace_costume() -> AvatarReplaceCostumeRow {
 
 /// Made up: `OTHER_AVATAR`'s skill order on depot 9901, its sands and weapons plain and for 7.
 fn recommendation() -> GameplayRecommendationRow {
-    let share = |main_prop_id, permillage| MainPropShare {
-        main_prop_id,
-        permillage,
-    };
-    let sands = |element_type, main_props| RecommendedMainProps {
-        element_type,
-        equip_type: 4,
-        main_props,
-    };
+    let share = |main_prop_id, permillage| MainPropShare { main_prop_id, permillage };
+    let sands =
+        |element_type, main_props| RecommendedMainProps { element_type, equip_type: 4, main_props };
     let weapon = |element_type, use_weapon_id, weapon_tier| RecommendedWeapon {
         element_type,
         use_weapon_id,
@@ -1328,10 +1290,7 @@ fn recommendation() -> GameplayRecommendationRow {
     };
     GameplayRecommendationRow {
         avatar_id: OTHER_AVATAR,
-        skills: vec![RecommendedSkills {
-            skill_depot_id: 9901,
-            skill_id_list: vec![3, 1, 2],
-        }],
+        skills: vec![RecommendedSkills { skill_depot_id: 9901, skill_id_list: vec![3, 1, 2] }],
         reliquaries: vec![sands(0, vec![share(10004, 700), share(10007, 300)])],
         element_reliquaries: vec![sands(7, vec![share(10007, 1000)])],
         weapons: vec![
@@ -1366,10 +1325,7 @@ fn flycloak_rows() -> Vec<AvatarFlycloakRow> {
 fn fetter_level_rows() -> Vec<FetterLevelRow> {
     (1..=10)
         .zip(FETTER_EXP_7_2)
-        .map(|(fetter_level, need_exp)| FetterLevelRow {
-            fetter_level,
-            need_exp,
-        })
+        .map(|(fetter_level, need_exp)| FetterLevelRow { fetter_level, need_exp })
         .collect()
 }
 
@@ -1382,10 +1338,7 @@ fn fetter_card_rows() -> Vec<FetterCardRow> {
 }
 
 fn fetter_rows() -> Vec<FetterRow> {
-    let cond = |cond_type, param_list: Vec<u32>| FetterCond {
-        cond_type,
-        param_list,
-    };
+    let cond = |cond_type, param_list: Vec<u32>| FetterCond { cond_type, param_list };
     let fetter = |fetter_id, open_conds, finish_conds| FetterRow {
         fetter_id,
         avatar_id: OTHER_AVATAR,
@@ -1442,10 +1395,7 @@ fn fetter_rows() -> Vec<FetterRow> {
 }
 
 fn expedition_rows() -> Vec<ExpeditionRow> {
-    let reward = |htime| ExpeditionTimeReward {
-        htime,
-        reward_drop_id: LOOT_CHEST_DROP,
-    };
+    let reward = |htime| ExpeditionTimeReward { htime, reward_drop_id: LOOT_CHEST_DROP };
     let level = ExpeditionOpenCond {
         cond_type: ExpeditionOpenCondType::Level,
         para: 14,
@@ -1520,10 +1470,7 @@ fn promote_rows() -> Vec<AvatarPromoteRow> {
     let second = AvatarPromoteRow {
         avatar_promote_id: 12,
         promote_level: 1,
-        cost_items: vec![ItemCount {
-            item: GEM,
-            count: 1,
-        }],
+        cost_items: vec![ItemCount { item: GEM, count: 1 }],
         scoin_cost: 20000,
         unlock_max_level: 40,
         required_player_level: 15,
@@ -1537,10 +1484,7 @@ fn extra_level_rows() -> Vec<AvatarExtraLevelRow> {
     let step = |from_level, count| AvatarExtraLevelRow {
         from_level,
         to_level: from_level + 5,
-        cost_items: vec![ItemCount {
-            item: STELLA,
-            count,
-        }],
+        cost_items: vec![ItemCount { item: STELLA, count }],
     };
     vec![step(35, 1), step(40, 1), step(45, 2)]
 }
@@ -1727,10 +1671,7 @@ fn proud_rows() -> Vec<ProudSkillRow> {
         proud(930_101, 9301, 1),
         ProudSkillRow {
             coin_cost: 125,
-            cost_items: vec![ItemCount {
-                item: GEM,
-                count: 1,
-            }],
+            cost_items: vec![ItemCount { item: GEM, count: 1 }],
             open_config: SKILL_LEVEL_ABILITY.to_owned(),
             param_list: vec![1.5],
             ..proud(930_102, 9301, 2)
@@ -1739,10 +1680,7 @@ fn proud_rows() -> Vec<ProudSkillRow> {
             open_config: OTHER_SKILL_LEVEL_ABILITY.to_owned(),
             ..proud(990_102, 9021, 2)
         },
-        ProudSkillRow {
-            break_level: 1,
-            ..proud(930_103, 9301, 3)
-        },
+        ProudSkillRow { break_level: 1, ..proud(930_103, 9301, 3) },
         ProudSkillRow {
             life_effect_type: "PROUD_EFFECT_WEAPON_PROMOTE_REDUCE_SCOIN".to_owned(),
             life_effect_params: vec!["1,13".to_owned(), "0.5".to_owned()],
@@ -1806,14 +1744,10 @@ fn open_configs() -> OpenConfigTable {
             extra_level: 3,
         }]
     };
-    let add = |ability_name: &str| TalentMixin::AddAbility {
-        ability_name: ability_name.to_owned(),
-    };
+    let add =
+        |ability_name: &str| TalentMixin::AddAbility { ability_name: ability_name.to_owned() };
     let mut third = extra(9);
-    third.push(TalentMixin::ModifySkillPoint {
-        skill_id: SkillId(90032),
-        point_delta: 1,
-    });
+    third.push(TalentMixin::ModifySkillPoint { skill_id: SkillId(90032), point_delta: 1 });
     let file = [
         (
             TALENT_ABILITY.to_owned(),
@@ -1857,10 +1791,7 @@ fn curve_row(curves: &[&str]) -> AvatarCurveRow {
         level: 1,
         curve_infos: curves
             .iter()
-            .map(|grow_curve| CurveInfo {
-                grow_curve: (*grow_curve).to_owned(),
-                value: 1.0,
-            })
+            .map(|grow_curve| CurveInfo { grow_curve: (*grow_curve).to_owned(), value: 1.0 })
             .collect(),
     }
 }
@@ -1946,10 +1877,7 @@ fn weapon_tables() -> WeaponTables {
     let aquila_first = WeaponPromoteRow {
         weapon_promote_id: 11501,
         promote_level: 1,
-        cost_items: vec![ItemCount {
-            item: PROMOTE_ORE,
-            count: 5,
-        }],
+        cost_items: vec![ItemCount { item: PROMOTE_ORE, count: 5 }],
         coin_cost: 10000,
         unlock_max_level: 40,
         required_player_level: 15,
@@ -1957,10 +1885,7 @@ fn weapon_tables() -> WeaponTables {
     };
     let levels = (1..=40)
         .zip(WEAPON_EXP_5_STAR_7_2)
-        .map(|(level, exp)| WeaponLevelRow {
-            level,
-            required_exps: vec![0, 0, 0, 0, exp],
-        })
+        .map(|(level, exp)| WeaponLevelRow { level, required_exps: vec![0, 0, 0, 0, exp] })
         .collect();
     let weapons = vec![dull_blade, aquila, favonius, psn_sword, bow, unfeedable];
     WeaponTables {
@@ -2053,10 +1978,7 @@ fn reward_control_rows() -> Vec<RewardControlRow> {
     vec![
         RewardControlRow {
             reward_id: ONCE_REWARD,
-            count_limits: DropCountLimits {
-                history: Some(1),
-                ..DropCountLimits::default()
-            },
+            count_limits: DropCountLimits { history: Some(1), ..DropCountLimits::default() },
             ..RewardControlRow::default()
         },
         RewardControlRow {
@@ -2068,11 +1990,7 @@ fn reward_control_rows() -> Vec<RewardControlRow> {
 }
 
 fn mail_rows() -> Vec<MailRow> {
-    let row = |id, reward_id| MailRow {
-        id,
-        reward_id,
-        ..MailRow::default()
-    };
+    let row = |id, reward_id| MailRow { id, reward_id, ..MailRow::default() };
     vec![
         row(ONCE_REWARD_MAIL, ONCE_REWARD),
         row(MISSING_REWARD_MAIL, MISSING_REWARD),
@@ -2119,11 +2037,7 @@ fn level_lock_rows() -> Vec<LevelLockRow> {
 
 /// 7.2 rows 1, 3, 7, 30, 31, 45 (shut here), 1002, 1404, 1600; made-up 9001, client-opened.
 fn open_state_rows() -> Vec<OpenStateRow> {
-    let cond = |cond_type, param| OpenStateCond {
-        cond_type,
-        param,
-        param2: 0,
-    };
+    let cond = |cond_type, param| OpenStateCond { cond_type, param, param2: 0 };
     let reputation = OpenStateCond {
         cond_type: OpenStateCondType::CityReputationLevel,
         param: 1,
@@ -2193,10 +2107,7 @@ fn exp_overflow_row() -> OverflowTransformRow {
     OverflowTransformRow {
         transform_id: ItemId(102),
         transform_base_count: 1,
-        transform_results: vec![ItemCount {
-            item: ItemId(202),
-            count: 10,
-        }],
+        transform_results: vec![ItemCount { item: ItemId(202), count: 10 }],
     }
 }
 

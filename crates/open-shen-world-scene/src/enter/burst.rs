@@ -135,10 +135,7 @@ fn world_data(world: &World) -> WorldDataNotify {
         .into()
     };
 
-    WorldDataNotify {
-        world_prop_map,
-        ..WorldDataNotify::default()
-    }
+    WorldDataNotify { world_prop_map, ..WorldDataNotify::default() }
 }
 
 /// Official `notifySceneAndHostData` ends with each scene team avatar's own rows.
@@ -325,10 +322,7 @@ mod tests {
 
     fn guid_row(world: &World, avatar: Entity) -> Option<Packet> {
         let guid = world.get::<ObjectGuid>(avatar)?.0;
-        let notify = AvatarSkillInfoNotify {
-            guid: guid.0,
-            ..AvatarSkillInfoNotify::default()
-        };
+        let notify = AvatarSkillInfoNotify { guid: guid.0, ..AvatarSkillInfoNotify::default() };
         Some(notify.into())
     }
 
@@ -464,10 +458,7 @@ mod tests {
         let mut harness = testing::harness();
         let owner = harness.initialized_owner();
         harness.world.resource_mut::<WorldOwner>().kind = WorldKind::Home;
-        let added = SceneTagOp {
-            tag: testing::OPTIONAL_TAG,
-            op: TagOp::Add,
-        };
+        let added = SceneTagOp { tag: testing::OPTIONAL_TAG, op: TagOp::Add };
         let mut owned = crate::world::owned_world_mut(&mut harness.world).unwrap();
         owned
             .scenes

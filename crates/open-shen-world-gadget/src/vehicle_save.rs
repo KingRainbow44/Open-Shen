@@ -163,11 +163,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
 fn saved_vehicle(world: &World, vehicle: Entity) -> Option<SavedVehicle> {
     let gadget_id = world.get::<Gadget>(vehicle)?.gadget_id;
     let at = world.get::<Transform>(vehicle)?;
-    Some(SavedVehicle {
-        gadget_id,
-        pos: at.pos,
-        rot: at.rot,
-    })
+    Some(SavedVehicle { gadget_id, pos: at.pos, rot: at.rot })
 }
 
 fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
@@ -243,11 +239,7 @@ mod tests {
     }
 
     fn sailed_skiff() -> SavedVehicle {
-        SavedVehicle {
-            gadget_id: SKIFF,
-            pos: SAILED_TO,
-            rot: SAILED_ROT,
-        }
+        SavedVehicle { gadget_id: SKIFF, pos: SAILED_TO, rot: SAILED_ROT }
     }
 
     fn vehicles(harness: &mut Harness) -> Vec<(Entity, Vehicle)> {

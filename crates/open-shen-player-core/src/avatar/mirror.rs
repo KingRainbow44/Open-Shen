@@ -250,10 +250,7 @@ pub(super) fn despawn_removed(
     }
     for (uid, mut avatar_guid_list) in by_owner {
         avatar_guid_list.sort_unstable();
-        let notify = AvatarDelNotify {
-            avatar_guid_list,
-            ..Default::default()
-        };
+        let notify = AvatarDelNotify { avatar_guid_list, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
 }

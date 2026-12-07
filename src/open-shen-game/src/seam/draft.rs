@@ -48,11 +48,7 @@ fn move_to_draft_positions(world: &mut World, intent: MoveToDraftPositions) {
             place_player(world, player, host_scene.scene, pos, rot);
         }
 
-        let dest = TransferDest::Pos {
-            scene_id: host_scene.scene_id,
-            pos,
-            rot: Some(rot),
-        };
+        let dest = TransferDest::Pos { scene_id: host_scene.scene_id, pos, rot: Some(rot) };
         match begin_transfer(world, player, dest, TransferReason::DraftTransfer) {
             Ok(_) => next += 1,
             Err(retcode) => warn!("{intent:?}: {uid} not moved: {retcode:?}"),

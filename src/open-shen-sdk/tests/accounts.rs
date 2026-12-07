@@ -109,9 +109,7 @@ async fn repeated_wrong_passwords_throttle_the_account_before_the_password_is_ch
         .await;
     assert!(matches!(
         result,
-        Err(AccountError::Throttled {
-            retry_after_secs: 900
-        })
+        Err(AccountError::Throttled { retry_after_secs: 900 })
     ));
     let later = NOW.saturating_add(open_shen_sdk::accounts::LOGIN_WINDOW);
     let login = accounts
@@ -796,10 +794,7 @@ async fn older_database(last: &str, seed: &'static str) -> (String, PathBuf, Pat
 }
 
 async fn open(url: &str) -> Store {
-    let config = DatabaseConfig {
-        url: url.into(),
-        ..DatabaseConfig::default()
-    };
+    let config = DatabaseConfig { url: url.into(), ..DatabaseConfig::default() };
     Store::connect(&config).await.unwrap()
 }
 

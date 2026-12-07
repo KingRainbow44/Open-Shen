@@ -18,10 +18,7 @@ pub(crate) struct AreaKey {
 
 impl AreaKey {
     fn of(area: &CurrentArea) -> Self {
-        Self {
-            scene: area.scene,
-            level1: area.level1,
-        }
+        Self { scene: area.scene, level1: area.level1 }
     }
 }
 
@@ -91,11 +88,7 @@ fn swap_groups(world: &mut World, player: Entity, now: Option<AreaKey>) {
     });
 
     if let Some(area) = now {
-        let held = HeldArea {
-            area,
-            team,
-            avatars,
-        };
+        let held = HeldArea { area, team, avatars };
         world.entity_mut(player).insert(held);
     }
 }
@@ -190,12 +183,7 @@ mod tests {
         init_server_entity_abilities(&mut harness.world, team, ServerEntity::Team);
         let player = harness.player(OWNER);
 
-        Standing {
-            harness,
-            player,
-            avatar,
-            team,
-        }
+        Standing { harness, player, avatar, team }
     }
 
     fn stand_in(standing: &mut Standing, level1: u32) {
@@ -378,10 +366,7 @@ mod tests {
                 pos: Vec3::ZERO,
                 same_scene: SameScene::No,
             },
-            vision: VisionContext {
-                kind: VisionType::MEET,
-                param: 0,
-            },
+            vision: VisionContext { kind: VisionType::MEET, param: 0 },
         };
         world.entity_mut(standing.player).insert(entering);
 

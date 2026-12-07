@@ -342,10 +342,7 @@ mod tests {
         .unwrap();
 
         assert_eq!((row.key(), row.city_id), (1006, 6));
-        let cost = ItemCount {
-            item: ItemId(101250),
-            count: 5,
-        };
+        let cost = ItemCount { item: ItemId(101250), count: 5 };
         assert_eq!(row.cost_item_list, [cost]);
     }
 

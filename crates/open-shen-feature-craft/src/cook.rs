@@ -212,10 +212,7 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
         .get::<Cooking>(player)
         .map_or(0, |cooking| cooking.proficiency(recipe.id));
 
-    let report = CookReport {
-        quality: qte_quality,
-        count,
-    };
+    let report = CookReport { quality: qte_quality, count };
     watchers::cooked(world, player, &report);
     publish_pot_cook(world, player, req, &outputs.items);
 
@@ -240,12 +237,7 @@ fn publish_pot_cook(world: &mut World, player: Entity, req: &PlayerCookReq, dish
     };
 
     for dish in dishes {
-        let cooked = FoodCooked {
-            uid,
-            group_id,
-            config_id,
-            item_id: dish.item,
-        };
+        let cooked = FoodCooked { uid, group_id, config_id, item_id: dish.item };
         emit(world, cooked);
     }
 }
@@ -401,11 +393,9 @@ fn extra_on_quality(
 ) {
     for effect in effects {
         match effect {
-            LifeEffect::CookPerfectMultiOutput {
-                probability,
-                extra_ratio,
-                ..
-            } if quality == PERFECT => {
+            LifeEffect::CookPerfectMultiOutput { probability, extra_ratio, .. }
+                if quality == PERFECT =>
+            {
                 for line in output {
                     let hits = roll::binomial(rng, line.count, f64::from(*probability));
                     let count = (hits as f32 * (extra_ratio + EXTRA_EPSILON)) as u32;
@@ -538,10 +528,7 @@ pub(crate) fn on_player_cook(
             qte_quality: result.qte_quality,
             ..PlayerCookRsp::default()
         },
-        Err(retcode) => PlayerCookRsp {
-            retcode: retcode.0,
-            ..PlayerCookRsp::default()
-        },
+        Err(retcode) => PlayerCookRsp { retcode: retcode.0, ..PlayerCookRsp::default() },
     }
 }
 
@@ -551,14 +538,10 @@ pub(crate) fn on_player_cook_args(
     req: PlayerCookArgsReq,
 ) -> PlayerCookArgsRsp {
     match qte_range_ratio(world, ctx.player, &req) {
-        Ok(qte_range_ratio) => PlayerCookArgsRsp {
-            qte_range_ratio,
-            ..PlayerCookArgsRsp::default()
-        },
-        Err(retcode) => PlayerCookArgsRsp {
-            retcode: retcode.0,
-            ..PlayerCookArgsRsp::default()
-        },
+        Ok(qte_range_ratio) => {
+            PlayerCookArgsRsp { qte_range_ratio, ..PlayerCookArgsRsp::default() }
+        }
+        Err(retcode) => PlayerCookArgsRsp { retcode: retcode.0, ..PlayerCookArgsRsp::default() },
     }
 }
 
@@ -583,10 +566,9 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         .recipes
         .iter()
         .filter(|row| row.is_default_unlocked && !cooking.recipes.contains_key(&row.id));
-    recipe_data_list.extend(defaults.map(|row| CookRecipeData {
-        recipe_id: row.id,
-        ..CookRecipeData::default()
-    }));
+    recipe_data_list.extend(
+        defaults.map(|row| CookRecipeData { recipe_id: row.id, ..CookRecipeData::default() }),
+    );
 
     let notify = CookDataNotify {
         recipe_data_list,
@@ -650,10 +632,7 @@ fn count_cook(world: &mut World, player: Entity) {
     let mut entity = world.entity_mut(player);
     let mut counted = entity.entry::<EscoffierCooks>().or_default().into_mut();
 
-    *counted = EscoffierCooks {
-        last_cook: counted.last_cook.max(now),
-        cooks,
-    };
+    *counted = EscoffierCooks { last_cook: counted.last_cook.max(now), cooks };
 }
 
 /// The local day of the Monday whose daily reset opens `at`'s week.
@@ -982,10 +961,7 @@ mod tests {
         };
 
         let off_team = percent(&harness.world, cook_avatar);
-        let team = ActiveTeam {
-            avatars: vec![no_cook, doubler],
-            current: no_cook,
-        };
+        let team = ActiveTeam { avatars: vec![no_cook, doubler], current: no_cook };
         harness.world.entity_mut(harness.player).insert(team);
         let in_team = percent(&harness.world, cook_avatar);
         let solo_on_assist = percent(&harness.world, doubler);
@@ -1049,10 +1025,7 @@ mod tests {
             assist_avatar: COOK.0,
             ..PlayerCookArgsReq::default()
         };
-        let missing = PlayerCookArgsReq {
-            recipe_id: 42,
-            ..args.clone()
-        };
+        let missing = PlayerCookArgsReq { recipe_id: 42, ..args.clone() };
 
         assert_eq!(
             qte_range_ratio(&harness.world, harness.player, &args),
@@ -1104,9 +1077,7 @@ mod tests {
     }
 
     fn cap_cooks(harness: &mut Harness, cap: u32) {
-        let rules = CookRules {
-            escoffier_weekly_cap: cap,
-        };
+        let rules = CookRules { escoffier_weekly_cap: cap };
         harness.world.insert_resource(rules);
     }
 

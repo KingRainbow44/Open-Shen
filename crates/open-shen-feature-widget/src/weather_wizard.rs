@@ -57,13 +57,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 
     if let Some(effect) = level_value(world, event.player, &config) {
-        request(
-            world,
-            ApplyWidgetEffect {
-                uid: event.uid,
-                effect,
-            },
-        );
+        request(world, ApplyWidgetEffect { uid: event.uid, effect });
     }
 }
 
@@ -84,24 +78,13 @@ mod tests {
     }
 
     fn changed(harness: &mut Harness, chain_id: u32) {
-        let kind = PlayerEventKind::GadgetChainLevelChanged {
-            chain_id,
-            old_level: 1,
-            level: 2,
-        };
-        let event = PlayerEvent {
-            uid: UID,
-            player: harness.player,
-            kind,
-        };
+        let kind = PlayerEventKind::GadgetChainLevelChanged { chain_id, old_level: 1, level: 2 };
+        let event = PlayerEvent { uid: UID, player: harness.player, kind };
         emit(&mut harness.world, event);
     }
 
     fn level(value: f32) -> WidgetEffect {
-        WidgetEffect::SetTeamGlobalValue {
-            key: WEATHER_SGV.to_owned(),
-            value,
-        }
+        WidgetEffect::SetTeamGlobalValue { key: WEATHER_SGV.to_owned(), value }
     }
 
     fn attach_wizard(harness: &mut Harness) {

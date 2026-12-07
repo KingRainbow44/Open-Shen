@@ -69,10 +69,7 @@ pub(crate) struct Dying {
 impl Dying {
     pub(crate) fn now(world: &World) -> Self {
         let clears = world.resource::<SignalQueue>().clears();
-        Self {
-            clears,
-            retried: false,
-        }
+        Self { clears, retried: false }
     }
 }
 
@@ -158,10 +155,7 @@ pub(crate) fn finish_stranded(world: &mut World, dying: &mut QueryState<(Entity,
             world.entity_mut(entity).remove::<Dying>();
             continue;
         }
-        *dying = Dying {
-            clears,
-            retried: true,
-        };
+        *dying = Dying { clears, retried: true };
 
         if world.get::<Monster>(entity).is_some() {
             crate::monster::death::finish_dying(world, entity);

@@ -69,10 +69,7 @@ pub fn advance(
     got: u32,
 ) -> Result<Advanced, EnterError> {
     if got != token.0 {
-        return Err(EnterError::TokenMismatch {
-            expected: token,
-            got,
-        });
+        return Err(EnterError::TokenMismatch { expected: token, got });
     }
     match (state, step) {
         (EnterState::Notified, EnterStep::Ready) => Ok(Advanced::To(EnterState::Ready)),
@@ -118,10 +115,7 @@ mod tests {
     fn a_wrong_token_is_reported_before_the_state() {
         assert_eq!(
             advance(EnterState::Notified, TOKEN, EnterStep::Post, 7),
-            Err(EnterError::TokenMismatch {
-                expected: TOKEN,
-                got: 7
-            })
+            Err(EnterError::TokenMismatch { expected: TOKEN, got: 7 })
         );
     }
 
@@ -129,20 +123,14 @@ mod tests {
     fn a_repeated_step_is_out_of_order() {
         assert_eq!(
             advance(EnterState::Ready, TOKEN, EnterStep::Ready, TOKEN.0),
-            Err(EnterError::OutOfOrder {
-                state: EnterState::Ready,
-                step: EnterStep::Ready
-            })
+            Err(EnterError::OutOfOrder { state: EnterState::Ready, step: EnterStep::Ready })
         );
         assert!(advance(EnterState::Notified, TOKEN, EnterStep::Done, TOKEN.0).is_err());
     }
 
     #[test]
     fn token_mismatch_maps_to_enter_scene_token_invalid() {
-        let mismatch = EnterError::TokenMismatch {
-            expected: TOKEN,
-            got: 1,
-        };
+        let mismatch = EnterError::TokenMismatch { expected: TOKEN, got: 1 };
         assert_eq!(mismatch.retcode(), Retcode::ENTER_SCENE_TOKEN_INVALID);
         assert_eq!(EnterError::NotEntering.retcode(), Retcode::FAIL);
     }

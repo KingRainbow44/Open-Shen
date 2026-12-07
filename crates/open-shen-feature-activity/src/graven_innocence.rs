@@ -60,10 +60,7 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
             if saved.camp_stages.contains_key(&stage) {
                 return;
             }
-            let bin = GravenCampStageBin {
-                level_id,
-                ..GravenCampStageBin::default()
-            };
+            let bin = GravenCampStageBin { level_id, ..GravenCampStageBin::default() };
             saved.camp_stages.insert(stage, bin);
             camp_bundle(&data, level_id)
         }
@@ -100,11 +97,7 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
     if let (GravenExec::PhotoStage(stage_id), Some(&PlayerUid(uid))) =
         (exec, world.get::<PlayerUid>(player))
     {
-        let mark = MarkPhotoStage {
-            uid,
-            activity,
-            stage_id,
-        };
+        let mark = MarkPhotoStage { uid, activity, stage_id };
         request(world, mark);
     }
 }

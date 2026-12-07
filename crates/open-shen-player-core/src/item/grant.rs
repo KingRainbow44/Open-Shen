@@ -161,15 +161,9 @@ pub fn clip_to_stacks(
             "item {} clipped from {} to {room} at its stack limit",
             line.item, line.count
         );
-        dropped.push(ItemCount {
-            item: line.item,
-            count: line.count - room,
-        });
+        dropped.push(ItemCount { item: line.item, count: line.count - room });
         if room > 0 {
-            kept.push(ItemCount {
-                item: line.item,
-                count: room,
-            });
+            kept.push(ItemCount { item: line.item, count: room });
         }
     }
 
@@ -591,10 +585,7 @@ pub(super) fn merge(items: &[ItemCount]) -> (Vec<ItemCount>, Vec<ItemCount>) {
         };
         let room = u32::MAX - kept.count;
         if line.count > room {
-            past_u32.push(ItemCount {
-                item: line.item,
-                count: line.count - room,
-            });
+            past_u32.push(ItemCount { item: line.item, count: line.count - room });
         }
         kept.count = kept.count.saturating_add(line.count);
     }
@@ -645,10 +636,9 @@ fn add_currency(
 ) {
     if currency == Currency::Genesis {
         warn!("{wanted} genesis crystals lost: official `addVirtualItem` never adds them");
-        report.lost.push(ItemCount {
-            item: currency.item_id(),
-            count: wanted,
-        });
+        report
+            .lost
+            .push(ItemCount { item: currency.item_id(), count: wanted });
         return;
     }
     store_currency(world, player, currency, wanted, report);
@@ -681,10 +671,7 @@ fn store_currency(
     let old = count(world, player, item);
     let stored = added - repay_debt(world, player, currency, added);
     if stored > 0 && !add_to_stack(world, player, item, stored) {
-        report.lost.push(ItemCount {
-            item,
-            count: stored,
-        });
+        report.lost.push(ItemCount { item, count: stored });
         return;
     }
     queue_currency_notify(world, player, currency.prop(), i64::from(old));
@@ -728,10 +715,7 @@ pub(crate) fn add_to_stack(world: &mut World, player: Entity, item: ItemId, adde
         .get::<ItemStacks>(player)
         .and_then(|stacks| stacks.stack(item));
     let stack = match existing {
-        Some(stack) => Stack {
-            count: stack.count.saturating_add(added),
-            ..stack
-        },
+        Some(stack) => Stack { count: stack.count.saturating_add(added), ..stack },
         None => {
             let Some(guid) = next_guid(world, player) else {
                 return false;
@@ -1267,10 +1251,7 @@ mod tests {
 
     fn items(list: &[(ItemId, u32)]) -> Vec<ItemCount> {
         list.iter()
-            .map(|(item, count)| ItemCount {
-                item: *item,
-                count: *count,
-            })
+            .map(|(item, count)| ItemCount { item: *item, count: *count })
             .collect()
     }
 
@@ -1504,10 +1485,9 @@ mod tests {
     #[test]
     fn resin_is_capped_at_the_hard_max() {
         let mut harness = Harness::spawned();
-        harness.world.insert_resource(ResinRules {
-            hard_max: 300,
-            ..ResinRules::default()
-        });
+        harness
+            .world
+            .insert_resource(ResinRules { hard_max: 300, ..ResinRules::default() });
         give(&mut harness, &[(RESIN, 200)]);
         let report = give(&mut harness, &[(RESIN, 160)]);
         assert_eq!(report.obtained[0].count, 100);
@@ -1715,10 +1695,7 @@ mod tests {
         let by = |avatar_id| by_id(&harness.world, player, avatar_id).unwrap();
         let party = [by(OTHER_AVATAR), by(CAND_DEPOT_AVATAR), by(AETHER)];
 
-        let team = ActiveTeam {
-            avatars: party.to_vec(),
-            current: party[0],
-        };
+        let team = ActiveTeam { avatars: party.to_vec(), current: party[0] };
         harness.world.entity_mut(player).insert(team);
 
         party
@@ -1772,10 +1749,10 @@ mod tests {
         let mut harness = Harness::spawned();
         let [led, ..] = party_of_three(&mut harness);
         in_co_op(&mut harness, &[led]);
-        harness.world.entity_mut(harness.player).insert(WorldFacts {
-            world_mp: true,
-            ..WorldFacts::default()
-        });
+        harness
+            .world
+            .entity_mut(harness.player)
+            .insert(WorldFacts { world_mp: true, ..WorldFacts::default() });
 
         let report = give(&mut harness, &[(ItemId(105), 1200)]);
 
@@ -1821,10 +1798,7 @@ mod tests {
             &mut harness.world,
             player,
             LUMINE_TRIAL,
-            avatar::TrialGrant::Quest {
-                main: MainQuestId(306),
-                quest: QuestId(30602),
-            },
+            avatar::TrialGrant::Quest { main: MainQuestId(306), quest: QuestId(30602) },
             avatar::GrantMode::Force,
         )
         .unwrap()
@@ -2469,10 +2443,7 @@ mod tests {
         assert_eq!(obtained(&report), [(BOOK, 5)]);
         assert_eq!(report.lost, items(&[(BOOK, 1)]));
         assert_eq!(count(&harness.world, player, BOOK), 0);
-        let used = PlayerEventKind::ItemUsed {
-            item: BOOK,
-            count: 5,
-        };
+        let used = PlayerEventKind::ItemUsed { item: BOOK, count: 5 };
         assert!(harness.events().contains(&used));
     }
 
@@ -2490,10 +2461,7 @@ mod tests {
         assert_eq!(obtained(&report), [(GCG_CARD, 1)]);
         assert_eq!(report.lost, items(&[(GCG_CARD, 1)]));
         assert_eq!(count(&harness.world, player, GCG_CARD), 0);
-        let used = PlayerEventKind::ItemUsed {
-            item: GCG_CARD,
-            count: 1,
-        };
+        let used = PlayerEventKind::ItemUsed { item: GCG_CARD, count: 1 };
         assert!(harness.events().contains(&used));
     }
 
@@ -2589,10 +2557,7 @@ mod tests {
         assert_eq!(card.map(|line| line.count), Some(1));
         assert_eq!(crate::avatar::count(&harness.world, player), 1);
         assert_eq!(count(&harness.world, player, CONSTELLATION), 0);
-        let used = PlayerEventKind::ItemUsed {
-            item: OTHER_CARD,
-            count: 1,
-        };
+        let used = PlayerEventKind::ItemUsed { item: OTHER_CARD, count: 1 };
         assert!(harness.events().contains(&used));
     }
 
@@ -2603,10 +2568,7 @@ mod tests {
         harness.settle();
 
         assert_eq!(report.lost, items(&[(PICTURE_ITEM, 1)]));
-        let used = PlayerEventKind::ItemUsed {
-            item: PICTURE_ITEM,
-            count: 1_000,
-        };
+        let used = PlayerEventKind::ItemUsed { item: PICTURE_ITEM, count: 1_000 };
         assert!(harness.events().contains(&used));
     }
 
@@ -2635,10 +2597,7 @@ mod tests {
 
         assert!(report.lost.is_empty());
         assert_eq!(count(&harness.world, player, LIGHT_STONE_ENERGY), 0);
-        let used = PlayerEventKind::ItemUsed {
-            item: LIGHT_STONE_ENERGY,
-            count: 3,
-        };
+        let used = PlayerEventKind::ItemUsed { item: LIGHT_STONE_ENERGY, count: 3 };
         assert!(harness.events().contains(&used));
     }
 
@@ -2660,10 +2619,7 @@ mod tests {
         assert_eq!(ores, 2);
         assert_eq!(count(&harness.world, player, ORE), 2);
         assert_eq!(count(&harness.world, player, GAIN_CHEST), 0);
-        let used = PlayerEventKind::ItemUsed {
-            item: GAIN_CHEST,
-            count: 2,
-        };
+        let used = PlayerEventKind::ItemUsed { item: GAIN_CHEST, count: 2 };
         assert!(harness.events().contains(&used));
     }
 
@@ -2718,10 +2674,7 @@ mod tests {
         assert!(report.unknown.is_empty());
         assert_eq!(obtained(&report), [(BOOK_THEME, 1)]);
         assert_eq!(count(&harness.world, player, BOOK_THEME), 0);
-        let used = PlayerEventKind::ItemUsed {
-            item: BOOK_THEME,
-            count: 1,
-        };
+        let used = PlayerEventKind::ItemUsed { item: BOOK_THEME, count: 1 };
         assert!(harness.events().contains(&used));
     }
 
@@ -2977,10 +2930,7 @@ mod tests {
         harness.settle();
         let changes = store_changes(&mut harness);
         let detail = changes[0].item_list[0].detail.clone();
-        let expected = item::Detail::Furniture(Furniture {
-            count: 2,
-            ..Default::default()
-        });
+        let expected = item::Detail::Furniture(Furniture { count: 2, ..Default::default() });
         assert_eq!(detail, Some(expected));
     }
 

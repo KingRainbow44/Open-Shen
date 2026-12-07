@@ -88,10 +88,7 @@ fn preload_pack() -> Option<(Arc<ScriptCache>, Vec<String>)> {
 }
 
 fn pack_vm(cache: &Arc<ScriptCache>, spec: &SandboxSpec) -> Vm {
-    let limits = VmLimits {
-        memory_bytes: 1 << 30,
-        ..VmLimits::default()
-    };
+    let limits = VmLimits { memory_bytes: 1 << 30, ..VmLimits::default() };
     Vm::new(cache.clone(), spec, limits).unwrap()
 }
 

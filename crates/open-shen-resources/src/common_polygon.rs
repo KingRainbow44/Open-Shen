@@ -82,9 +82,7 @@ impl From<Vec<PolygonEntry>> for CommonPolygons {
                 .then_some((entry.bottom, entry.top)),
         });
 
-        Self {
-            polygons: polygons.collect(),
-        }
+        Self { polygons: polygons.collect() }
     }
 }
 

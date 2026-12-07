@@ -274,10 +274,8 @@ mod tests {
             row(13, "GCG_CHALLENGE_ROUND_NUM", 4, true),
             row(902, "GCG_CHALLENGE_ONE_HIT_DAMAGE_TIMES", 1, false),
         ];
-        let reward = |challenge_id, reward| GcgChallengeReward {
-            challenge_id,
-            reward_id: RewardId(reward),
-        };
+        let reward =
+            |challenge_id, reward| GcgChallengeReward { challenge_id, reward_id: RewardId(reward) };
         let level = GcgGameRewardRow {
             level_id: 11002,
             challenge_reward_list: vec![reward(1, 41), reward(13, 42), reward(902, 43)],
@@ -307,10 +305,7 @@ mod tests {
 
     #[test]
     fn a_level_a_weekly_guest_names_rewards_as_repeatable_and_any_other_as_a_challenge() {
-        let cond = |gcg_level, level_id| GcgWeekLevelCond {
-            gcg_level,
-            level_id,
-        };
+        let cond = |gcg_level, level_id| GcgWeekLevelCond { gcg_level, level_id };
         let guest = GcgWeekLevelRow {
             id: 201,
             level_cond_list: vec![cond(1, 2011), cond(3, 2012)],
@@ -371,11 +366,7 @@ mod tests {
 
     #[test]
     fn a_won_pick_mode_match_gains_no_proficiency_for_the_drafted_deck() {
-        let pick = |id, mode_type| GcgGameRow {
-            id,
-            mode_type,
-            ..GcgGameRow::default()
-        };
+        let pick = |id, mode_type| GcgGameRow { id, mode_type, ..GcgGameRow::default() };
         let games = vec![
             pick(24, GcgFestivalMode::Pick),
             pick(25, GcgFestivalMode::RushPick),
@@ -447,14 +438,7 @@ mod tests {
         let mut ch = GcgChallenges::default();
 
         let result = proficiency(&mut ch, &won(3), &tables());
-        let lost = proficiency(
-            &mut ch,
-            &Settle {
-                is_win: false,
-                ..won(3)
-            },
-            &tables(),
-        );
+        let lost = proficiency(&mut ch, &Settle { is_win: false, ..won(3) }, &tables());
 
         assert_eq!(result.proficiency, [GcgCardId(1301)]);
         assert!(result.newly_finished.is_empty() && result.rewards.is_empty());
@@ -495,10 +479,7 @@ mod tests {
     #[test]
     fn a_lost_duel_finishes_nothing_and_gains_no_proficiency() {
         let mut ch = GcgChallenges::default();
-        let lost = Settle {
-            is_win: false,
-            ..won(1)
-        };
+        let lost = Settle { is_win: false, ..won(1) };
 
         let result = settle(&mut ch, &lost, &tables());
 
@@ -521,10 +502,8 @@ mod tests {
 
     #[test]
     fn a_condition_type_without_a_check_keeps_the_level_locked() {
-        let cond = |kind: &str, level| GcgLevelCond {
-            cond_type: kind.into(),
-            param_list: vec![level, 0],
-        };
+        let cond =
+            |kind: &str, level| GcgLevelCond { cond_type: kind.into(), param_list: vec![level, 0] };
         let gated = GcgGameRewardRow {
             cond_list: vec![cond("GCG_LEVEL", 2)],
             ..GcgGameRewardRow::default()
@@ -533,10 +512,7 @@ mod tests {
             cond_list: vec![cond("GCG_LEVEL_UNKNOWN", 1)],
             ..GcgGameRewardRow::default()
         };
-        let at = |level| GcgProgress {
-            level,
-            ..GcgProgress::default()
-        };
+        let at = |level| GcgProgress { level, ..GcgProgress::default() };
         let ch = GcgChallenges::default();
 
         assert!(!is_unlocked(&gated, &at(1), &ch));

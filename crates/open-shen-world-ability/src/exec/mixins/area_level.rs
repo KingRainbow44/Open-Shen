@@ -67,11 +67,7 @@ fn list_override(
         return Ok(());
     }
 
-    let listed = AreaLevelOverride {
-        holder: ctx.entity,
-        slot,
-        params: *params,
-    };
+    let listed = AreaLevelOverride { holder: ctx.entity, slot, params: *params };
     let mut overrides = world
         .remove_resource::<AreaLevelOverrides>()
         .unwrap_or_default();
@@ -108,11 +104,7 @@ mod tests {
     use crate::exec::mixins::detach_ability;
     use crate::exec::testing::{Stage, mixin};
 
-    const SITE: LocalId = LocalId::AbilityMixin {
-        mixin: 0,
-        config: 0,
-        action: 0,
-    };
+    const SITE: LocalId = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
 
     fn override_site(level: u32, listed: bool) -> (LocalId, Site) {
         let params = AreaLevelOverrideParams {
@@ -226,10 +218,7 @@ mod tests {
         assert_eq!(held(&stage).world_level, None);
 
         stage.ability(monster, vec![world_level_site(0)], &[]);
-        let expected = HeldAreaLevel {
-            level: Some(35),
-            world_level: Some(0),
-        };
+        let expected = HeldAreaLevel { level: Some(35), world_level: Some(0) };
         assert_eq!(held(&stage), expected);
     }
 
@@ -267,10 +256,9 @@ mod tests {
         let world = &mut stage.harness.world;
         let left = *world.get::<InScene>(avatar).unwrap();
         let entered = world.spawn_empty().id();
-        world.entity_mut(avatar).insert(InScene {
-            scene: entered,
-            ..left
-        });
+        world
+            .entity_mut(avatar)
+            .insert(InScene { scene: entered, ..left });
 
         assert_eq!(held_area_level(world, left.scene).level, None);
         assert_eq!(held_area_level(world, entered).level, Some(20));

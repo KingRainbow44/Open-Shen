@@ -101,11 +101,7 @@ fn write_value(
             }
             out.push('}');
         }
-        Value::Payload {
-            argument,
-            origin,
-            body,
-        } => {
+        Value::Payload { argument, origin, body } => {
             write_payload(set, siblings, field, *argument, *origin, body, out);
         }
     }
@@ -341,10 +337,7 @@ mod tests {
     }
 
     fn render_with(values: &[(usize, Value)], unknown_fields: UnknownFields) -> String {
-        let mut m = DynamicMessage {
-            fields: vec![None; 10],
-            unknown_fields,
-        };
+        let mut m = DynamicMessage { fields: vec![None; 10], unknown_fields };
         for (index, value) in values {
             m.fields[*index] = Some(value.clone());
         }
@@ -427,18 +420,12 @@ mod tests {
     #[test]
     fn json_lists_unknown_fields_as_base64_in_wire_order() {
         let mut unknown = UnknownFields::default();
-        unknown.push(UnknownField {
-            field: 986,
-            value: UnknownValue::Varint(150),
-        });
+        unknown.push(UnknownField { field: 986, value: UnknownValue::Varint(150) });
         unknown.push(UnknownField {
             field: 3,
             value: UnknownValue::LengthDelimited(b"foo".into()),
         });
-        unknown.push(UnknownField {
-            field: 2,
-            value: UnknownValue::Fixed32(1),
-        });
+        unknown.push(UnknownField { field: 2, value: UnknownValue::Fixed32(1) });
         assert_eq!(
             render_with(&[(SEQ, Value::U32(1))], unknown),
             concat!(

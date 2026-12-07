@@ -263,10 +263,7 @@ pub fn take(
         }
         (false, true) => None,
     };
-    let output = vec![ItemCount {
-        item: row.furniture_item_id,
-        count: row.count,
-    }];
+    let output = vec![ItemCount { item: row.furniture_item_id, count: row.count }];
     let take_reason = ActionReason::limited(
         ActionReasonType::FURNITURE_MAKE_TAKE,
         ItemLimitType::FURNITURE_MAKE,
@@ -326,11 +323,7 @@ pub fn take(
     watchers::furniture_made(world, player);
     check_finish(world, player);
     announce_slots(world, player);
-    Ok(Taken {
-        output,
-        returned,
-        make_ids: vec![make_id],
-    })
+    Ok(Taken { output, returned, make_ids: vec![make_id] })
 }
 
 /// 7.2's batch take, highest index first so no take shifts a later slot; a refusal stops it.
@@ -877,11 +870,7 @@ mod tests {
     }
 
     fn entry(make_id: u32, index: u32, fast: bool) -> TakeEntry {
-        TakeEntry {
-            make_id,
-            index,
-            fast,
-        }
+        TakeEntry { make_id, index, fast }
     }
 
     /// Two slots, the chair at 0 and the table at 1, both finished.
@@ -1132,11 +1121,7 @@ mod tests {
         };
         let rsp = on_take_all(&mut harness.world, &ctx, req);
 
-        let chair = ItemParam {
-            item_id: CHAIR.0,
-            count: 1,
-            ..ItemParam::default()
-        };
+        let chair = ItemParam { item_id: CHAIR.0, count: 1, ..ItemParam::default() };
         assert_eq!(rsp.retcode, 0);
         assert_eq!(rsp.output_item_list, [chair]);
         assert_eq!(rsp.make_id_list, [CHAIR_MAKE]);
@@ -1232,10 +1217,7 @@ mod tests {
     }
 
     fn running(make_id: u32, accelerated_secs: u32) -> MakeSlot {
-        MakeSlot {
-            make_id,
-            ..slot(1000, accelerated_secs)
-        }
+        MakeSlot { make_id, ..slot(1000, accelerated_secs) }
     }
 
     fn facts(copy: &[MakeSlot], given: u32) -> HelpFacts<'_> {
@@ -1293,14 +1275,8 @@ mod tests {
         let capped = [running(CHAIR_MAKE, MAX_ACCELERATE_SECS)];
         let check = |facts: HelpFacts| check_help(&facts, row_max);
 
-        let outside = HelpFacts {
-            owner: None,
-            ..facts(&[], 1)
-        };
-        let own = HelpFacts {
-            owner: Some(UID),
-            ..facts(&[], 1)
-        };
+        let outside = HelpFacts { owner: None, ..facts(&[], 1) };
+        let own = HelpFacts { owner: Some(UID), ..facts(&[], 1) };
 
         assert_eq!(check(outside), Err(Retcode::HOME_PLAYER_NOT_IN_HOME_WORLD));
         assert_eq!(check(own), Err(Retcode::FURNITURE_MAKE_NOT_IN_CORRECT_HOME));
@@ -1319,9 +1295,7 @@ mod tests {
     /// The helper in `OWNER`'s home, whose root holds a copy of one running chair.
     fn visiting() -> (Harness, Entity) {
         let mut harness = Harness::in_home_of(OWNER);
-        let copy = HomeMakeCopy {
-            slots: vec![slot(harness.now_secs() - 10, 0)],
-        };
+        let copy = HomeMakeCopy { slots: vec![slot(harness.now_secs() - 10, 0)] };
         let root = harness.world.spawn(copy).id();
         (harness, root)
     }

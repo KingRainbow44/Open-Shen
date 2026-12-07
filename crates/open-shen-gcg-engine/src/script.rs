@@ -632,9 +632,7 @@ impl Effect {
     /// The effects a `Conditional` or `ForEach` runs.
     fn inner(&self) -> impl Iterator<Item = &Effect> {
         let (first, second): (&[Effect], &[Effect]) = match self {
-            Self::Conditional {
-                then, otherwise, ..
-            } => (then, otherwise),
+            Self::Conditional { then, otherwise, .. } => (then, otherwise),
             Self::ForEach { then, .. }
             | Self::DiscardDeckTop { then, .. }
             | Self::Chance { then, .. }
@@ -696,14 +694,7 @@ impl Effect {
             Self::ChangeCardVar { value, max, .. } => out.extend(max.iter().chain([value])),
             Self::DamageRevise { delta } => out.push(*delta),
             Self::DamageBonus { times } => out.push(*times),
-            Self::CreateCard {
-                max_stack,
-                duration,
-                counter,
-                usage,
-                shield,
-                ..
-            } => {
+            Self::CreateCard { max_stack, duration, counter, usage, shield, .. } => {
                 let starts = [max_stack, duration, counter, usage, shield];
                 out.extend(starts.into_iter().flatten());
             }
@@ -712,11 +703,7 @@ impl Effect {
             Self::SetHp { hp, .. } => out.push(*hp),
             Self::HandToDeckBottom { count, .. } => out.push(*count),
             Self::MarkCards { count, .. } => out.push(*count),
-            Self::DiscardHand {
-                highest,
-                random,
-                cost,
-            } => {
+            Self::DiscardHand { highest, random, cost } => {
                 out.extend(highest.iter().chain(random).chain(cost).copied());
             }
             Self::ConvertDice { count, .. } => out.extend(count.iter().copied()),
@@ -929,10 +916,7 @@ impl Modifier {
             Self::AddShield { points, .. } => out.extend(*points),
             Self::BeingHitDamageRevise { delta, when, .. }
             | Self::DamageRevise { delta, when, .. }
-            | Self::DamageMultiply {
-                factor: delta,
-                when,
-            } => {
+            | Self::DamageMultiply { factor: delta, when } => {
                 out.push(*delta);
                 when.values(out);
             }
@@ -1796,10 +1780,7 @@ mod tests {
 
         assert_eq!(
             script.usage,
-            Some(Usage {
-                count: Value::Const(2),
-                token: None,
-            })
+            Some(Usage { count: Value::Const(2), token: None })
         );
         let trigger = &script.triggers[0];
         assert_eq!(
@@ -1811,9 +1792,7 @@ mod tests {
             trigger.then,
             [Effect::Damage {
                 element: DamageElement::Of(Element::Anemo),
-                amount: Value::Declared {
-                    declared: -2_060_930_438
-                },
+                amount: Value::Declared { declared: -2_060_930_438 },
                 target: Target::OpponentActive,
             }]
         );
@@ -1846,9 +1825,7 @@ mod tests {
             Effect::ChangeCardVar {
                 token: TokenKey::LIFE,
                 op: VarOp::Add,
-                value: Value::Var {
-                    token: TokenKey::SHIELD
-                },
+                value: Value::Var { token: TokenKey::SHIELD },
                 target: Target::This,
                 card: None,
                 tag: None,
@@ -1947,15 +1924,11 @@ mod tests {
         assert_eq!(script.declared_keys(), [9]);
         assert_eq!(
             script.triggers[0].then[1],
-            Effect::ChangeOnstage {
-                to: SwitchTo::Character(CardId(1403))
-            }
+            Effect::ChangeOnstage { to: SwitchTo::Character(CardId(1403)) }
         );
         assert_eq!(
             script.modifiers[0],
-            Modifier::ChangeCharacterSetQuick {
-                when: Condition::Always
-            }
+            Modifier::ChangeCharacterSetQuick { when: Condition::Always }
         );
     }
 
@@ -2032,9 +2005,7 @@ mod tests {
         assert!(matches!(
             then[6],
             Effect::ChangeCardVar {
-                value: Value::Event {
-                    event: EventValue::Card
-                },
+                value: Value::Event { event: EventValue::Card },
                 target: Target::ShieldCombatStatus,
                 ..
             }

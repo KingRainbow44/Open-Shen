@@ -42,36 +42,24 @@ pub(crate) fn report_unhurt(
     level_index: u32,
     settle: &TowerSettle,
 ) {
-    let level = LevelPassed {
-        floor_index,
-        level_index,
-    };
+    let level = LevelPassed { floor_index, level_index };
     if !settle.hurt {
         let kind = WatcherTriggerType::DoneTowerUnhurt;
         report_with(world, player, kind, &level, finish_tower_level);
     }
 
-    let unhurt = GadgetsUnhurt {
-        level,
-        hurt: &settle.hurt_gadgets,
-    };
+    let unhurt = GadgetsUnhurt { level, hurt: &settle.hurt_gadgets };
     let kind = WatcherTriggerType::DoneTowerGadgetUnhurt;
     report_with(world, player, kind, &unhurt, done_tower_gadget_unhurt);
 }
 
 /// Official `FinishTowerLevelEvent`, heard by the watchers and the quests.
 pub(crate) fn report_finish(world: &mut World, player: Entity, floor_index: u32, level_index: u32) {
-    let passed = LevelPassed {
-        floor_index,
-        level_index,
-    };
+    let passed = LevelPassed { floor_index, level_index };
     let kind = WatcherTriggerType::FinishTowerLevel;
     report_with(world, player, kind, &passed, finish_tower_level);
 
-    let finished = QuestTrigger::FinishTowerLevel {
-        floor_index,
-        level_index,
-    };
+    let finished = QuestTrigger::FinishTowerLevel { floor_index, level_index };
     trigger(world, player, finished);
 }
 
@@ -182,10 +170,7 @@ mod tests {
         let zero = config(WatcherTriggerType::FinishTowerLevel, ["0", "3"]);
 
         let step = |config, floor_index, level_index| {
-            let passed = LevelPassed {
-                floor_index,
-                level_index,
-            };
+            let passed = LevelPassed { floor_index, level_index };
             finish_tower_level(config, &passed)
         };
         assert_eq!(step(&floor_4_level_3, 4, 3), Some(Step::Add(1)));
@@ -207,10 +192,7 @@ mod tests {
         let other = BTreeSet::from([GadgetId(70350036)]);
 
         let step = |config, floor_index, level_index, hurt| {
-            let level = LevelPassed {
-                floor_index,
-                level_index,
-            };
+            let level = LevelPassed { floor_index, level_index };
             done_tower_gadget_unhurt(config, &GadgetsUnhurt { level, hurt })
         };
         assert_eq!(step(&watcher, 2, 2, &other), Some(Step::Add(1)));

@@ -634,18 +634,12 @@ mod tests {
         let normal = try_plan(&harness, OWNER, gadget, ResinCostType::NORMAL).unwrap();
         let condensed = try_plan(&harness, OWNER, gadget, ResinCostType::CONDENSE).unwrap();
 
-        let resin = ItemCount {
-            item: ItemId(106),
-            count: 20,
-        };
+        let resin = ItemCount { item: ItemId(106), count: 20 };
         assert_eq!(
             (normal.cost, normal.drop, normal.drop_count),
             (Some(ClaimCost::Items(resin)), DROP, 1)
         );
-        let one = ItemCount {
-            item: CONDENSED_RESIN,
-            count: 1,
-        };
+        let one = ItemCount { item: CONDENSED_RESIN, count: 1 };
         let condensed_cost = Some(ClaimCost::Items(one));
         assert_eq!((condensed.cost, condensed.drop_count), (condensed_cost, 3));
     }
@@ -691,10 +685,7 @@ mod tests {
         let planned = try_plan(&harness, OWNER, gadget, reunion).unwrap();
         let twice = plan(&harness.world, harness.player(OWNER), gadget, reunion, 2);
 
-        let resin = ItemCount {
-            item: ItemId(106),
-            count: 20,
-        };
+        let resin = ItemCount { item: ItemId(106), count: 20 };
         assert_eq!(
             (planned.cost, planned.drop_count),
             (Some(ClaimCost::Items(resin)), 2)
@@ -720,10 +711,7 @@ mod tests {
 
         let planned = try_plan(&harness, OWNER, gadget, ResinCostType::OP_ACTIVITY).unwrap();
 
-        let resin = ItemCount {
-            item: ItemId(106),
-            count: 20,
-        };
+        let resin = ItemCount { item: ItemId(106), count: 20 };
         assert_eq!(planned.cost, Some(ClaimCost::Items(resin)));
         assert_eq!(planned.refresh_id, 1);
     }
@@ -736,10 +724,7 @@ mod tests {
         let double = plan(&harness.world, player, gadget, ResinCostType::NORMAL, 2).unwrap();
         let triple = plan(&harness.world, player, gadget, ResinCostType::NORMAL, 3);
 
-        let resin = ItemCount {
-            item: ItemId(106),
-            count: 40,
-        };
+        let resin = ItemCount { item: ItemId(106), count: 40 };
         assert_eq!(
             (double.cost, double.drop_count),
             (Some(ClaimCost::Items(resin)), 2)
@@ -754,10 +739,7 @@ mod tests {
         let transient = try_plan(&harness, OWNER, gadget, ResinCostType::TIMING).unwrap();
         let primogems = try_plan(&harness, OWNER, gadget, ResinCostType::HCOIN).unwrap();
 
-        let one = ItemCount {
-            item: TRANSIENT_RESIN,
-            count: 1,
-        };
+        let one = ItemCount { item: TRANSIENT_RESIN, count: 1 };
         let transient_cost = Some(ClaimCost::Items(one));
         assert_eq!((transient.cost, transient.drop_count), (transient_cost, 3));
         let primogem_cost = Some(ClaimCost::Primogems);

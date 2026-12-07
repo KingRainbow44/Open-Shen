@@ -158,10 +158,7 @@ const STEP_CAP: usize = 2000;
 
 fn catalog() -> Option<(CardCatalog, GcgTables)> {
     let path = std::env::var_os("OPEN_SHEN_TEST_PACK")?;
-    let pack = PackDir::open(&ResourcesConfig {
-        path: PathBuf::from(path),
-    })
-    .unwrap();
+    let pack = PackDir::open(&ResourcesConfig { path: PathBuf::from(path) }).unwrap();
     let tables = GcgTables::load(&pack).unwrap();
 
     Some((CardCatalog::load(&tables).unwrap(), tables))
@@ -532,17 +529,11 @@ fn every_reserve_deck_seats_its_reserve_and_each_reserve_character_loads_with_it
             .reserve
             .iter()
             .filter(|entry| entry.id != 0)
-            .map(|entry| ReserveCard {
-                id: CardId(entry.id),
-                cond_count: entry.cond_count,
-            })
+            .map(|entry| ReserveCard { id: CardId(entry.id), cond_count: entry.cond_count })
             .collect();
         assert!(!reserve.is_empty(), "deck {deck}");
         let characters = reserve.iter().map(|card| card.id).collect();
-        let lineup = DeckList {
-            characters,
-            cards: Vec::new(),
-        };
+        let lineup = DeckList { characters, cards: Vec::new() };
         for card in catalog.unplayable(&lineup) {
             unplayable.push((deck, card.0));
         }
@@ -555,10 +546,7 @@ fn every_reserve_deck_seats_its_reserve_and_each_reserve_character_loads_with_it
         }
 
         let enemy = catalog.deck(DeckId(deck)).unwrap().clone();
-        let ai = SeatSetup {
-            reserve,
-            ..seat(SeatKind::Fixed, enemy)
-        };
+        let ai = SeatSetup { reserve, ..seat(SeatKind::Fixed, enemy) };
         let duel = DuelSetup {
             rule: RuleId(1),
             first: FirstHand::Random,

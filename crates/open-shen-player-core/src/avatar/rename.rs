@@ -76,10 +76,7 @@ pub(crate) fn check_item_rename(
     if row.rename_item_id == ItemId(0) {
         return Err(Retcode::FAIL);
     }
-    let one_item = Cost(vec![ItemCount {
-        item: row.rename_item_id,
-        count: 1,
-    }]);
+    let one_item = Cost(vec![ItemCount { item: row.rename_item_id, count: 1 }]);
     let cost = check_cost(world, player, &one_item, ActionReasonType::AVATAR_RENAME)?;
 
     let name = name.trim();
@@ -104,12 +101,7 @@ pub(crate) fn check_item_rename(
         return Err(Retcode::AVATAR_RENAME_IN_IP_BLACK_LIST);
     }
 
-    Ok(ItemRenamePlan {
-        rename_id,
-        avatar,
-        name: name.to_owned(),
-        cost,
-    })
+    Ok(ItemRenamePlan { rename_id, avatar, name: name.to_owned(), cost })
 }
 
 fn rename_of(world: &World, player: Entity, avatar: AvatarId) -> Option<&AvatarRename> {
@@ -146,10 +138,7 @@ pub(crate) fn on_item_rename(
     req: ItemRenameAvatarReq,
 ) -> ItemRenameAvatarRsp {
     let now = world.resource::<WallClock>().now();
-    let mut rsp = ItemRenameAvatarRsp {
-        rename_id: req.rename_id,
-        ..Default::default()
-    };
+    let mut rsp = ItemRenameAvatarRsp { rename_id: req.rename_id, ..Default::default() };
     if let Some(next_rename) = rename_audit::cooling_until(world, ctx.player, now) {
         rsp.cd_time = u32::try_from(next_rename.as_secs()).unwrap_or(u32::MAX);
         rsp.retcode = Retcode::AVATAR_RENAME_IN_CD.0;
@@ -245,10 +234,7 @@ mod tests {
 
     fn hold_ore(harness: &mut Harness) {
         let player = harness.player;
-        let line = ItemCount {
-            item: ORE,
-            count: 1,
-        };
+        let line = ItemCount { item: ORE, count: 1 };
         let reason = ActionReason::new(ActionReasonType::GM);
         grant(&mut harness.world, player, &[line], reason);
         harness.settle();

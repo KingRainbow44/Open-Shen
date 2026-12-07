@@ -166,12 +166,7 @@ fn apply_reward_row(world: &mut World, owner: Entity, uid: Uid, scene: SceneId, 
     };
 
     for &group_id in &row.group_id_vec {
-        let notify = NotifyTransPointGroup {
-            uid,
-            scene_id: scene,
-            point_id: point,
-            group_id,
-        };
+        let notify = NotifyTransPointGroup { uid, scene_id: scene, point_id: point, group_id };
         request(world, notify);
     }
     for &area in &row.unlock_area_id_vec {
@@ -382,11 +377,7 @@ mod tests {
     use crate::testing::*;
 
     fn total(area_id: u32, total_exp: u32, reputation_ratio: f32) -> ExploreAreaTotalRow {
-        ExploreAreaTotalRow {
-            area_id,
-            total_exp,
-            reputation_ratio,
-        }
+        ExploreAreaTotalRow { area_id, total_exp, reputation_ratio }
     }
 
     fn tables(totals: Vec<ExploreAreaTotalRow>) -> ExplorationTables {
@@ -398,11 +389,7 @@ mod tests {
 
     fn explore(points: &[(u32, u32)]) -> AreaExplore {
         let areas = points.iter().map(|&(area, points)| {
-            let record = AreaPoints {
-                points,
-                events: 1,
-                ..AreaPoints::default()
-            };
+            let record = AreaPoints { points, events: 1, ..AreaPoints::default() };
             (area, record)
         });
         AreaExplore(areas.collect())

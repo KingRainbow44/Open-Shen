@@ -259,10 +259,7 @@ fn fill(world: &mut World, group: Entity, index: u32) {
             spawned_all = false;
             continue;
         };
-        let source = SpawnSource::TideMonster {
-            script: monster,
-            tide: index,
-        };
+        let source = SpawnSource::TideMonster { script: monster, tide: index };
         let spawned = spawn_member(
             world,
             scene,

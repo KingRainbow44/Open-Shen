@@ -161,11 +161,7 @@ pub(crate) struct SessionTask {
 
 impl SessionTask {
     pub fn new(core: SessionCore, inbox: mpsc::Receiver<SessionInput>, routing: Routing) -> Self {
-        Self {
-            core,
-            inbox,
-            routing,
-        }
+        Self { core, inbox, routing }
     }
 
     /// Ends on a close from either side or `shutdown`; dropping the lease leaves the table.
@@ -252,10 +248,7 @@ impl SessionTask {
             return;
         }
         debug!("closing: {reason:?}");
-        let close = DriverCmd::Close {
-            conv: self.core.handle.conv,
-            reason,
-        };
+        let close = DriverCmd::Close { conv: self.core.handle.conv, reason };
         if self.core.shared.driver.send(close).await.is_err() {
             debug!("udp task is gone, the close goes with it");
         }
@@ -360,11 +353,7 @@ mod tests {
         tokio::time::advance(Duration::from_millis(29_000)).await;
         assert!(commands.try_recv().is_err());
         task.await.unwrap();
-        let Ok(DriverCmd::Close {
-            conv: closed,
-            reason,
-        }) = commands.try_recv()
-        else {
+        let Ok(DriverCmd::Close { conv: closed, reason }) = commands.try_recv() else {
             panic!("no close");
         };
         assert_eq!((closed, reason), (conv, CloseReason::LoginUnfinished));
@@ -404,11 +393,7 @@ mod tests {
         let table = Arc::new(SessionTable::default());
         let mut core = core_on(&table, &shared);
         let (id, conv) = (core.handle.id, core.handle.conv);
-        let filler = || DriverCmd::Send {
-            conv,
-            message: Vec::new(),
-            flush: Flush::Now,
-        };
+        let filler = || DriverCmd::Send { conv, message: Vec::new(), flush: Flush::Now };
         while shared.driver.try_send(filler()).is_ok() {}
         core.queued.push(filler());
         let (inbox, receiver) = mpsc::channel(8);
@@ -505,11 +490,7 @@ mod tests {
             tokio::spawn(SessionTask::new(core, receiver, idle_routing()).run(shutdown.clone()));
         shutdown.cancel();
         task.await.unwrap();
-        let Ok(DriverCmd::Close {
-            conv: closed,
-            reason,
-        }) = commands.try_recv()
-        else {
+        let Ok(DriverCmd::Close { conv: closed, reason }) = commands.try_recv() else {
             panic!("no close");
         };
         assert_eq!((closed, reason), (conv, CloseReason::ServerShutdown));

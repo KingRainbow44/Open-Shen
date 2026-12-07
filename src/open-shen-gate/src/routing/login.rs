@@ -74,10 +74,7 @@ impl Routing {
         self.pending = Some(Box::pin(async move {
             Step::LoginAnswered(begin_fresh_login(&deps, &context, uid, session, until).await)
         }));
-        self.login = Some(CachedLogin {
-            request,
-            client_seq,
-        });
+        self.login = Some(CachedLogin { request, client_seq });
         self.phase = Phase::LoggingIn;
         None
     }
@@ -256,10 +253,7 @@ pub(super) fn grant(answer: &LoginBeginRsp) -> Option<Grant> {
         return None;
     }
     let game = ServerId::new(answer.game_server_id)?;
-    Some(Grant {
-        game,
-        epoch: answer.login_epoch,
-    })
+    Some(Grant { game, epoch: answer.login_epoch })
 }
 
 fn send_login_refusal(out: &mut Outbound<'_>, retcode: Retcode, client_seq: ClientSeq) {
@@ -496,13 +490,8 @@ mod tests {
             next_event(&mut game).await,
             TunnelEvent::Opened { .. }
         ));
-        let TunnelEvent::Frame {
-            session,
-            kind,
-            client_seq,
-            body,
-            ..
-        } = next_event(&mut game).await
+        let TunnelEvent::Frame { session, kind, client_seq, body, .. } =
+            next_event(&mut game).await
         else {
             panic!("expected the login frame");
         };
@@ -593,10 +582,7 @@ mod tests {
         let handle = table.insert(Conv::new(5).unwrap(), peer, inbox);
         handle.uid.set(Uid(UID)).unwrap();
 
-        let grant = Grant {
-            game: GAME,
-            epoch: EPOCH,
-        };
+        let grant = Grant { game: GAME, epoch: EPOCH };
         let open = session_open(&handle, grant, None);
 
         assert!(open.protocol_version.is_empty());
@@ -1206,18 +1192,10 @@ mod tests {
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
         let target = TransferTarget::default();
-        let grant = Grant {
-            game: GAME,
-            epoch: EPOCH,
-        };
+        let grant = Grant { game: GAME, epoch: EPOCH };
         let phases = [
-            Phase::Transferring {
-                target: target.clone(),
-            },
-            Phase::Opening {
-                grant,
-                transfer: Some(target),
-            },
+            Phase::Transferring { target: target.clone() },
+            Phase::Opening { grant, transfer: Some(target) },
         ];
         for phase in phases {
             harness.routing.phase = phase;

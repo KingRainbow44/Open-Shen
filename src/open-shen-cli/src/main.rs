@@ -110,13 +110,7 @@ async fn run(cli: &Cli) -> Result<Reply, Failure> {
         }
         Command::Proto(command) => proto(&mut client, region, command).await?,
         Command::Maintenance(command) => maintenance(&mut client, command).await?,
-        Command::Audit(AuditCommand::List {
-            since,
-            until,
-            caller,
-            uid,
-            limit,
-        }) => {
+        Command::Audit(AuditCommand::List { since, until, caller, uid, limit }) => {
             let request = v1::ListAuditRequest {
                 since_ms: optional_millis(*since)?,
                 until_ms: optional_millis(*until)?,
@@ -169,11 +163,7 @@ async fn connect(cli: &Cli) -> Result<Client, Failure> {
 
 async fn account(client: &mut Client, command: &AccountCommand) -> Result<Reply, Failure> {
     let reply = match command {
-        AccountCommand::Create {
-            username,
-            email,
-            permissions,
-        } => {
+        AccountCommand::Create { username, email, permissions } => {
             let request = v1::CreateAccountRequest {
                 username: username.clone(),
                 email: email.clone().unwrap_or_default(),
@@ -192,10 +182,7 @@ async fn account(client: &mut Client, command: &AccountCommand) -> Result<Reply,
                 .get_account(v1::GetAccountRequest { by: Some(by) })
                 .await?
         }
-        AccountCommand::Permissions {
-            account_id,
-            permissions,
-        } => {
+        AccountCommand::Permissions { account_id, permissions } => {
             let request = v1::SetPermissionsRequest {
                 account_id: *account_id,
                 permissions: permissions.clone(),
@@ -203,18 +190,11 @@ async fn account(client: &mut Client, command: &AccountCommand) -> Result<Reply,
             client.set_permissions(request).await?
         }
         AccountCommand::PermissionsReplace { from, to } => {
-            let request = v1::ReplacePermissionsRequest {
-                from: from.clone(),
-                to: to.clone(),
-            };
+            let request = v1::ReplacePermissionsRequest { from: from.clone(), to: to.clone() };
             let reply = client.replace_permissions(request).await?;
             return Ok(Reply::Replaced(reply.into_inner()));
         }
-        AccountCommand::Ban {
-            account_id,
-            until,
-            reason,
-        } => {
+        AccountCommand::Ban { account_id, until, reason } => {
             let request = v1::BanAccountRequest {
                 account_id: *account_id,
                 until_ms: optional_millis(*until)?,
@@ -270,56 +250,25 @@ async fn player(
                 (_, _, Some(name)) => v1::find_players_request::By::Nickname(name.clone()),
                 _ => unreachable!("clap requires one of --uid, --account and --nickname"),
             };
-            let request = v1::FindPlayersRequest {
-                region,
-                by: Some(by),
-                limit: find.limit,
-            };
+            let request = v1::FindPlayersRequest { region, by: Some(by), limit: find.limit };
             return Ok(Reply::Players(
                 client.find_players(request).await?.into_inner(),
             ));
         }
         PlayerCommand::Status { uids } => {
-            let request = v1::PlayerStatusRequest {
-                region,
-                uids: uids.clone(),
-            };
+            let request = v1::PlayerStatusRequest { region, uids: uids.clone() };
             let reply = client.get_player_status(request).await?;
             return Ok(Reply::Status(reply.into_inner()));
         }
-        PlayerCommand::Give {
-            uid,
-            item_id,
-            count,
-        } => {
-            let items = vec![stack(ItemArg {
-                item_id: *item_id,
-                count: *count,
-            })];
+        PlayerCommand::Give { uid, item_id, count } => {
+            let items = vec![stack(ItemArg { item_id: *item_id, count: *count })];
             (*uid, Op::Give(v1::GiveItems { items }))
         }
-        PlayerCommand::Tp {
-            uid,
-            x,
-            y,
-            z,
-            scene,
-        } => {
-            let teleport = v1::Teleport {
-                scene_id: *scene,
-                x: *x,
-                y: *y,
-                z: *z,
-            };
+        PlayerCommand::Tp { uid, x, y, z, scene } => {
+            let teleport = v1::Teleport { scene_id: *scene, x: *x, y: *y, z: *z };
             (*uid, Op::Teleport(teleport))
         }
-        PlayerCommand::Spawn {
-            uid,
-            kind,
-            id,
-            count,
-            level,
-        } => {
+        PlayerCommand::Spawn { uid, kind, id, count, level } => {
             let kind = match kind {
                 args::SpawnKind::Monster => v1::spawn::Kind::Monster,
                 args::SpawnKind::Gadget => v1::spawn::Kind::Gadget,
@@ -333,18 +282,10 @@ async fn player(
             (*uid, Op::Spawn(spawn))
         }
         PlayerCommand::Setprop { uid, prop, value } => {
-            let prop = v1::SetProp {
-                prop: prop.clone(),
-                value: *value,
-            };
+            let prop = v1::SetProp { prop: prop.clone(), value: *value };
             (*uid, Op::SetProp(prop))
         }
-        PlayerCommand::Quest {
-            uid,
-            action,
-            quest_id,
-            force,
-        } => {
+        PlayerCommand::Quest { uid, action, quest_id, force } => {
             let action = match action {
                 args::QuestAction::Accept => v1::quest::Action::Accept,
                 args::QuestAction::Finish => v1::quest::Action::Finish,
@@ -377,11 +318,7 @@ async fn player(
             };
             (*uid, Op::SendMail(mail))
         }
-        PlayerCommand::Recharge {
-            uid,
-            kind,
-            config_id,
-        } => {
+        PlayerCommand::Recharge { uid, kind, config_id } => {
             let kind = match kind {
                 args::ProductKind::Mcoin => v1::grant_product::Kind::Mcoin,
                 args::ProductKind::Card => v1::grant_product::Kind::Card,
@@ -398,12 +335,7 @@ async fn player(
             (*uid, Op::Godmode(v1::Godmode { on }))
         }
         PlayerCommand::Unlockmap { uid } => (*uid, Op::UnlockMap(v1::UnlockMap {})),
-        PlayerCommand::AuditResult {
-            uid,
-            kind,
-            content,
-            verdict,
-        } => {
+        PlayerCommand::AuditResult { uid, kind, content, verdict } => {
             let kind = match kind {
                 args::AuditKind::Nickname => v1::audit_result::Kind::Nickname,
                 args::AuditKind::Signature => v1::audit_result::Kind::Signature,
@@ -415,12 +347,7 @@ async fn player(
             };
             (*uid, Op::AuditResult(verdict))
         }
-        PlayerCommand::RenameAuditResult {
-            uid,
-            rename_id,
-            name,
-            verdict,
-        } => {
+        PlayerCommand::RenameAuditResult { uid, rename_id, name, verdict } => {
             let verdict = v1::AvatarRenameAuditResult {
                 rename_id: *rename_id,
                 name: name.clone(),
@@ -428,26 +355,15 @@ async fn player(
             };
             (*uid, Op::AvatarRenameAuditResult(verdict))
         }
-        PlayerCommand::RenameReset {
-            uid,
-            avatar_id,
-            reason,
-        } => {
+        PlayerCommand::RenameReset { uid, avatar_id, reason } => {
             let reset = v1::ResetAvatarRename {
                 avatar_id: *avatar_id,
                 reason: rename_reset_reason(*reason) as i32,
             };
             (*uid, Op::ResetAvatarRename(reset))
         }
-        PlayerCommand::ChargeBack {
-            uid,
-            currency,
-            amount,
-        } => {
-            let charge = v1::ChargeBack {
-                currency: *currency,
-                amount: *amount,
-            };
+        PlayerCommand::ChargeBack { uid, currency, amount } => {
+            let charge = v1::ChargeBack { currency: *currency, amount: *amount };
             (*uid, Op::ChargeBack(charge))
         }
         PlayerCommand::Ban { uid, until, reason } => {
@@ -479,11 +395,7 @@ async fn player(
             written.map_err(|error| usage_io("writing", file, &error))?;
             return Ok(Reply::Exported(export, file.clone()));
         }
-        PlayerCommand::Import {
-            uid,
-            file,
-            expected_version,
-        } => {
+        PlayerCommand::Import { uid, file, expected_version } => {
             let bytes = std::fs::read(file).map_err(|error| usage_io("reading", file, &error))?;
             let export = v1::PlayerExport::decode(bytes.as_slice()).map_err(|error| {
                 Failure::Usage(format!("{} is not an export: {error}", file.display()))
@@ -518,23 +430,18 @@ async fn server(
 
     let op = match command {
         ServerCommand::List { kind } => {
-            let request = v1::ListServersRequest {
-                region,
-                kind: kind.clone(),
-            };
+            let request = v1::ListServersRequest { region, kind: kind.clone() };
             return Ok(Reply::Servers(
                 client.list_servers(request).await?.into_inner(),
             ));
         }
         ServerCommand::Count => Op::OnlineCount(v1::OnlineCount {}),
-        ServerCommand::Announce { seconds, text } => Op::Announce(v1::Announce {
-            text: text.clone(),
-            seconds: *seconds,
-        }),
-        ServerCommand::QuestReport { json, main, .. } => Op::QuestReport(v1::QuestReport {
-            json: *json,
-            main_id: main.unwrap_or_default(),
-        }),
+        ServerCommand::Announce { seconds, text } => {
+            Op::Announce(v1::Announce { text: text.clone(), seconds: *seconds })
+        }
+        ServerCommand::QuestReport { json, main, .. } => {
+            Op::QuestReport(v1::QuestReport { json: *json, main_id: main.unwrap_or_default() })
+        }
     };
     let server_id = match command {
         ServerCommand::QuestReport { server, .. } => server.unwrap_or_default(),
@@ -600,40 +507,24 @@ async fn calendar(
 ) -> Result<Reply, Failure> {
     let entry = match command {
         CalendarCommand::Remove { kind, id } => {
-            let key = v1::CalendarKey {
-                kind: calendar_kind(*kind) as i32,
-                id: *id,
-            };
-            let request = v1::RemoveCalendarEntriesRequest {
-                region,
-                keys: vec![key],
-            };
+            let key = v1::CalendarKey { kind: calendar_kind(*kind) as i32, id: *id };
+            let request = v1::RemoveCalendarEntriesRequest { region, keys: vec![key] };
             let reply = client.remove_calendar_entries(request).await?;
             return Ok(Reply::Empty(reply.into_inner()));
         }
         CalendarCommand::Set(set) => calendar_entry(set)?,
-        CalendarCommand::DisableBanner {
-            schedule_id,
-            banner_id,
-        } => {
+        CalendarCommand::DisableBanner { schedule_id, banner_id } => {
             let now = millis(OffsetDateTime::now_utc())?;
             banner_switch(*schedule_id, *banner_id, 0, now)
         }
-        CalendarCommand::EnableBanner {
-            schedule_id,
-            banner_id,
-            end,
-        } => {
+        CalendarCommand::EnableBanner { schedule_id, banner_id, end } => {
             let now = millis(OffsetDateTime::now_utc())?;
             let end = end.map_or(Ok(ENABLED_UNTIL_MS), millis)?;
             banner_switch(*schedule_id, *banner_id, now, end)
         }
     };
 
-    let request = v1::SetCalendarEntriesRequest {
-        region,
-        entries: vec![entry],
-    };
+    let request = v1::SetCalendarEntriesRequest { region, entries: vec![entry] };
     let reply = client.set_calendar_entries(request).await?;
 
     Ok(Reply::Empty(reply.into_inner()))
@@ -641,21 +532,17 @@ async fn calendar(
 
 fn calendar_entry(set: &CalendarSet) -> Result<v1::CalendarEntry, Failure> {
     let entry = match set {
-        CalendarSet::Activity {
-            schedule_id,
-            activity_id,
-            begin,
-            end,
-            conditions,
-        } => v1::CalendarEntry {
-            kind: v1::CalendarKind::Activity as i32,
-            id: *schedule_id,
-            ref_id: *activity_id,
-            begin_at_ms: millis(*begin)?,
-            end_at_ms: millis(*end)?,
-            conditions: conditions.iter().map(calendar_condition).collect(),
-            payload: Vec::new(),
-        },
+        CalendarSet::Activity { schedule_id, activity_id, begin, end, conditions } => {
+            v1::CalendarEntry {
+                kind: v1::CalendarKind::Activity as i32,
+                id: *schedule_id,
+                ref_id: *activity_id,
+                begin_at_ms: millis(*begin)?,
+                end_at_ms: millis(*end)?,
+                conditions: conditions.iter().map(calendar_condition).collect(),
+                payload: Vec::new(),
+            }
+        }
         CalendarSet::Banner {
             schedule_id,
             banner_id,
@@ -680,12 +567,7 @@ fn calendar_entry(set: &CalendarSet) -> Result<v1::CalendarEntry, Failure> {
                 payload,
             }
         }
-        CalendarSet::BattlePass {
-            season_id,
-            schedule_row,
-            begin,
-            end,
-        } => v1::CalendarEntry {
+        CalendarSet::BattlePass { season_id, schedule_row, begin, end } => v1::CalendarEntry {
             kind: v1::CalendarKind::BattlePassSeason as i32,
             id: *season_id,
             ref_id: *schedule_row,
@@ -738,12 +620,7 @@ async fn dead_op(
     command: &DeadCommand,
 ) -> Result<Reply, Failure> {
     let (uid, seq) = match command {
-        DeadCommand::List {
-            uid,
-            limit,
-            after_uid,
-            after_seq,
-        } => {
+        DeadCommand::List { uid, limit, after_uid, after_seq } => {
             let request = v1::ListDeadOpsRequest {
                 region,
                 uid: uid.unwrap_or_default(),
@@ -791,18 +668,12 @@ async fn proto(
             client.remap_proto(request).await?
         }
         ProtoCommand::Clear { version } => {
-            let request = v1::ProtoVersionRequest {
-                region,
-                version: version.clone(),
-            };
+            let request = v1::ProtoVersionRequest { region, version: version.clone() };
             client.clear_proto_remaps(request).await?
         }
         ProtoCommand::Load { version, dir } => {
-            let request = v1::LoadProtoSchemaRequest {
-                region,
-                version: version.clone(),
-                dir: dir.clone(),
-            };
+            let request =
+                v1::LoadProtoSchemaRequest { region, version: version.clone(), dir: dir.clone() };
             client.load_proto_schema(request).await?
         }
     };
@@ -812,14 +683,7 @@ async fn proto(
 
 async fn maintenance(client: &mut Client, command: &MaintenanceCommand) -> Result<Reply, Failure> {
     let reply = match command {
-        MaintenanceCommand::Set {
-            region,
-            begin,
-            end,
-            message,
-            url,
-            allow_ips,
-        } => {
+        MaintenanceCommand::Set { region, begin, end, message, url, allow_ips } => {
             let request = v1::SetMaintenanceRequest {
                 region: region.clone(),
                 begin: begin.unix_timestamp(),
@@ -831,9 +695,7 @@ async fn maintenance(client: &mut Client, command: &MaintenanceCommand) -> Resul
             client.set_maintenance(request).await?
         }
         MaintenanceCommand::Clear { region } => {
-            let request = v1::RegionRequest {
-                region: region.clone(),
-            };
+            let request = v1::RegionRequest { region: region.clone() };
             client.clear_maintenance(request).await?
         }
     };
@@ -879,10 +741,7 @@ fn chain(error: &dyn std::error::Error) -> String {
 }
 
 fn stack(item: ItemArg) -> v1::ItemStack {
-    v1::ItemStack {
-        item_id: item.item_id,
-        count: item.count,
-    }
+    v1::ItemStack { item_id: item.item_id, count: item.count }
 }
 
 impl From<Status> for Failure {

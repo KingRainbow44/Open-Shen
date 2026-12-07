@@ -60,11 +60,7 @@ const RANK_TRIBE: LoginRank = LoginRank(6900);
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CityId(pub u32);
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-exploration",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-exploration", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);

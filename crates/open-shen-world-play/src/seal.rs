@@ -230,14 +230,12 @@ pub(crate) fn on_monster_died(world: &mut World, event: &MonsterDied) {
 /// A kill of the seal's group: 1 for kill monster, else the monster's `kill_score` or the default.
 fn kill_progress(params: SealParams, event: &MonsterDied) -> Option<u32> {
     match params {
-        SealParams::KillMonster {
-            monster_group_id, ..
-        } if monster_group_id == event.group_id => Some(1),
-        SealParams::EnergyCharge {
-            monster_group_id,
-            default_kill_charge,
-            ..
-        } if monster_group_id == event.group_id => {
+        SealParams::KillMonster { monster_group_id, .. } if monster_group_id == event.group_id => {
+            Some(1)
+        }
+        SealParams::EnergyCharge { monster_group_id, default_kill_charge, .. }
+            if monster_group_id == event.group_id =>
+        {
             let charge = match event.kill_score {
                 0 => default_kill_charge,
                 score => score,
@@ -439,13 +437,7 @@ fn starter_near(world: &World, gadget: Entity, battle: &SealBattle) -> bool {
 
 /// Official `SealKeepAliveBattle::onTimer`; a tick that crosses the edge changes nothing.
 fn keep_alive_step(battle: &mut SealBattle, now: u64, inside: bool) -> Step {
-    let SealParams::KeepAlive {
-        max_progress,
-        in_add,
-        out_sub,
-        fail_time,
-        ..
-    } = battle.params
+    let SealParams::KeepAlive { max_progress, in_add, out_sub, fail_time, .. } = battle.params
     else {
         return Step::Lose;
     };
@@ -508,11 +500,7 @@ fn kill_monster_step(battle: &SealBattle, now: u64, inside: bool) -> Step {
 /// Official `SealEnergyChargeBattle::onTimer`: charge or decline only on staying in or out.
 fn energy_charge_step(battle: &mut SealBattle, now: u64, near: bool, inside: bool) -> Step {
     let SealParams::EnergyCharge {
-        max_energy,
-        battle_time,
-        auto_charge,
-        auto_decline,
-        ..
+        max_energy, battle_time, auto_charge, auto_decline, ..
     } = battle.params
     else {
         return Step::Lose;
@@ -610,10 +598,7 @@ fn end_raising(world: &mut World, gadget: Entity, win: bool, raise: fn(&mut Worl
     // A gadget already gone has no viewers left; its scene stands in for them.
     let to = match world.get::<InScene>(gadget) {
         Some(_) => Recipient::Players(viewers_of(world, gadget)),
-        None => Recipient::Scene {
-            scene: battle.scene,
-            except: None,
-        },
+        None => Recipient::Scene { scene: battle.scene, except: None },
     };
     let notify = SealBattleEndNotify {
         is_win: win,
@@ -860,13 +845,7 @@ mod tests {
         assert_eq!(harness.sequence(), ["9 19 91 0"]);
         let ends = harness.sent::<SealBattleEndNotify>();
         let scene = harness.scene();
-        assert_eq!(
-            ends[0].0,
-            Recipient::Scene {
-                scene,
-                except: None
-            }
-        );
+        assert_eq!(ends[0].0, Recipient::Scene { scene, except: None });
     }
 
     #[test]
@@ -879,10 +858,7 @@ mod tests {
         let viewers = viewers_of(&harness.world, gadget);
         assert!(!viewers.is_empty());
 
-        let miss = VisionContext {
-            kind: VisionType::MISS,
-            param: 0,
-        };
+        let miss = VisionContext { kind: VisionType::MISS, param: 0 };
         despawn_entities(&mut harness.world, &[gadget], miss);
         harness.settle();
 
@@ -901,10 +877,7 @@ mod tests {
         start(&mut harness.world, gadget, OWNER, kill_monster(100)).unwrap();
         harness.sequence();
 
-        let miss = VisionContext {
-            kind: VisionType::MISS,
-            param: 0,
-        };
+        let miss = VisionContext { kind: VisionType::MISS, param: 0 };
         despawn_entities(&mut harness.world, &[gadget], miss);
 
         assert_eq!(harness.sequence(), ["9 19 91 0"]);
@@ -948,10 +921,7 @@ mod tests {
             (3, 1_700_000_100)
         );
 
-        let scored = MonsterDied {
-            kill_score: 7,
-            ..died(&harness, GroupId(77))
-        };
+        let scored = MonsterDied { kill_score: 7, ..died(&harness, GroupId(77)) };
         emit(&mut harness.world, scored);
         harness.settle();
 

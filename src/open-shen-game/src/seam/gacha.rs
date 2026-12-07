@@ -50,9 +50,7 @@ pub(crate) fn reload(env: &RuntimeEnv) -> Result<(usize, usize), String> {
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
 
-    let config = ResourcesConfig {
-        path: env.gacha.pack.clone(),
-    };
+    let config = ResourcesConfig { path: env.gacha.pack.clone() };
     let pack = PackDir::open(&config).map_err(|error| error.to_string())?;
     let tables = GachaTables::load(&pack).map_err(|errors| LoadError(errors).to_string())?;
     let rows = check_reload(&env.data, &tables).map_err(|error| error.to_string())?;

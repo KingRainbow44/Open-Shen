@@ -127,12 +127,7 @@ fn miracle_ring_from_bin(bin: MiracleRingCompBin) -> MiracleRing {
 }
 
 fn vector_to_bin(v: Vec3) -> VectorBin {
-    VectorBin {
-        x: v.x,
-        y: v.y,
-        z: v.z,
-        ..VectorBin::default()
-    }
+    VectorBin { x: v.x, y: v.y, z: v.z, ..VectorBin::default() }
 }
 
 fn vector_from_bin(bin: Option<VectorBin>) -> Vec3 {
@@ -244,9 +239,7 @@ fn widget_from_bin(bin: WidgetCompBin) -> (WidgetSlots, Cooldowns, WidgetState) 
         };
         (CdGroupId(cooldown.id), entry)
     });
-    let cd = Cooldowns {
-        groups: groups.collect(),
-    };
+    let cd = Cooldowns { groups: groups.collect() };
 
     let anchors = bin.anchors.into_iter().map(|anchor| AnchorPoint {
         id: anchor.id,
@@ -295,10 +288,9 @@ fn params_to_bin(params: &[FireworksParam]) -> Vec<FireworksParamBin> {
 }
 
 fn params_from_bin(params: Vec<FireworksParamBin>) -> Vec<FireworksParam> {
-    let params = params.into_iter().map(|param| FireworksParam {
-        kind: param.kind,
-        value: param.value,
-    });
+    let params = params
+        .into_iter()
+        .map(|param| FireworksParam { kind: param.kind, value: param.value });
     params.collect()
 }
 
@@ -372,10 +364,7 @@ mod tests {
             quick_list: vec![ItemId(220017), ItemId(220001)],
             quick_list_extra: 3,
         };
-        let entry = |ms, outcome| CooldownEntry {
-            last_use: UnixMillis(ms),
-            outcome,
-        };
+        let entry = |ms, outcome| CooldownEntry { last_use: UnixMillis(ms), outcome };
         let cd = Cooldowns {
             groups: BTreeMap::from([
                 (CdGroupId(1), entry(1_000, UseOutcome::Fail)),
@@ -403,10 +392,7 @@ mod tests {
             attached_groups: BTreeSet::new(),
             capture_skill: BTreeSet::from([ItemId(220043)]),
             hit_tree_armed: false,
-            avatar_nets: AvatarNets {
-                used: 2,
-                last_use: Some(UnixMillis(7_000)),
-            },
+            avatar_nets: AvatarNets { used: 2, last_use: Some(UnixMillis(7_000)) },
         };
 
         let mut bytes = Vec::new();
@@ -468,11 +454,7 @@ mod tests {
 
         let loaded = miracle_ring_from_bin(miracle_ring_to_bin(&ring));
 
-        let expected = MiracleRing {
-            placed: None,
-            last_use_s: 0,
-            ..ring
-        };
+        let expected = MiracleRing { placed: None, last_use_s: 0, ..ring };
         assert_eq!(loaded, expected);
     }
 }

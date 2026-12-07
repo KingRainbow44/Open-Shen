@@ -6,11 +6,7 @@ use open_shen_protobuf::Message;
 use open_shen_protobuf_fixtures_internal::proto::{GrantItemsReq, GrantItemsRsp, ReplyStatus};
 
 fn item(item: u32, count: u32) -> ItemCount {
-    ItemCount {
-        item,
-        count,
-        ..ItemCount::default()
-    }
+    ItemCount { item, count, ..ItemCount::default() }
 }
 
 #[test]

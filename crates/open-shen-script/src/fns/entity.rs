@@ -124,17 +124,13 @@ fn transform(cx: &ScriptCx, entity_id: u32) -> Option<Transform> {
 /// `{config_id, group_id = 0, entity_type = GADGET}`; only the living die, none is still success.
 fn kill_entity_by_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let read = |name: &'static str| -> Result<Option<u32>, ScriptError> {
-        params.get(name).map_err(|error| ScriptError::BadArgument {
-            name,
-            message: error.to_string(),
-        })
+        params
+            .get(name)
+            .map_err(|error| ScriptError::BadArgument { name, message: error.to_string() })
     };
     let config_id = read("config_id")?.unwrap_or_default();
     if config_id == 0 {
-        return Err(ScriptError::BadArgument {
-            name: "config_id",
-            message: "missing".into(),
-        });
+        return Err(ScriptError::BadArgument { name: "config_id", message: "missing".into() });
     }
     let group = cx.load_group_or_own(GroupId(read("group_id")?.unwrap_or_default()))?;
     let entity_type = read("entity_type")?.unwrap_or(u32::from(EntityCategory::Gadget.code()));
@@ -316,19 +312,13 @@ npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
             authority: AuthorityRule::Host,
             id: SpawnId::Allocate,
         };
-        let born = VisionContext {
-            kind: VisionType::BORN,
-            param: 0,
-        };
+        let born = VisionContext { kind: VisionType::BORN, param: 0 };
         let specs = vec![(None, spec), (None, spec)];
         let [taken, kept] = spawn_entities(&mut harness.world, specs, born).unwrap()[..] else {
             unreachable!()
         };
         for (sub, config) in [(taken, 3), (kept, 1)] {
-            let origin = OriginOwner {
-                group,
-                config_id: ConfigId(config),
-            };
+            let origin = OriginOwner { group, config_id: ConfigId(config) };
             harness.world.entity_mut(sub).insert(origin);
         }
 

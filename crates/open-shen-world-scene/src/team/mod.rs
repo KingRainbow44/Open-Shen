@@ -318,10 +318,7 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
     send_team_change(world, None);
     emit(world, SceneTeamChanged { uid });
 
-    let replace = VisionContext {
-        kind: VisionType::REPLACE,
-        param: 0,
-    };
+    let replace = VisionContext { kind: VisionType::REPLACE, param: 0 };
     despawn_entities(world, &leaving, replace);
 }
 
@@ -412,10 +409,7 @@ fn resize_field(world: &mut World, scene: Entity, uid: Uid, player: Entity, play
         .copied()
         .filter(|avatar| !kept.contains(avatar))
         .collect();
-    let replace = VisionContext {
-        kind: VisionType::REPLACE,
-        param: 0,
-    };
+    let replace = VisionContext { kind: VisionType::REPLACE, param: 0 };
     despawn_entities(world, &leaving, replace);
     for avatar in &leaving {
         take_off_field(world, *avatar, presence.scene);
@@ -449,19 +443,12 @@ fn field_joiners(
             (Some(*avatar), spec)
         })
         .collect();
-    let replace = VisionContext {
-        kind: VisionType::REPLACE,
-        param: 0,
-    };
+    let replace = VisionContext { kind: VisionType::REPLACE, param: 0 };
     spawn_entities(world, specs, replace)?;
     for (avatar, weapon_id) in joining.iter().zip(weapons) {
-        world.entity_mut(*avatar).insert((
-            motion,
-            OnField {
-                slot: u8::MAX,
-                weapon_id,
-            },
-        ));
+        world
+            .entity_mut(*avatar)
+            .insert((motion, OnField { slot: u8::MAX, weapon_id }));
     }
     Ok(())
 }
@@ -489,10 +476,7 @@ fn switch_current(
         hide_avatar(world, old, replace);
     }
     world.entity_mut(new).insert((CurrentAvatar, at));
-    let replace = VisionContext {
-        kind,
-        param: old_id.map_or(0, |id| id.raw()),
-    };
+    let replace = VisionContext { kind, param: old_id.map_or(0, |id| id.raw()) };
     set_visibility(world, new, Visibility::Always, replace);
     let guid = |avatar: Entity| world.get::<ObjectGuid>(avatar).map(|guid| guid.0);
     if let (Some(from), Some(to)) = (old.and_then(guid), guid(new)) {
@@ -607,10 +591,10 @@ mod tests {
         let owner = harness.entered_owner();
         let mut team = on_field(&harness.world, owner);
         team.push(harness.team_avatar(harness.owner, 3));
-        harness.world.entity_mut(owner).insert(ActiveTeam {
-            avatars: team.clone(),
-            current: team[1],
-        });
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(ActiveTeam { avatars: team.clone(), current: team[1] });
         harness.settle();
         let others: Vec<Entity> = (20..23).map(|uid| harness.add_player(Uid(uid))).collect();
         crate::enter::jump_in_place(&mut harness.world, owner).unwrap();
@@ -662,10 +646,10 @@ mod tests {
         let mut harness = testing::harness();
         let (owner, team) = shrunk_owner(&mut harness);
         set_mode(&mut harness.world, WorldMode::Multi);
-        harness.world.entity_mut(owner).insert(ActiveTeam {
-            avatars: vec![team[1]],
-            current: team[1],
-        });
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(ActiveTeam { avatars: vec![team[1]], current: team[1] });
 
         let grown = grow_field(&mut harness.world, owner, &[team[2], team[1]]);
 
@@ -701,10 +685,10 @@ mod tests {
         let mut team = on_field(&harness.world, owner);
         team.push(harness.team_avatar(harness.owner, 3));
         team.push(harness.team_avatar(harness.owner, 4));
-        harness.world.entity_mut(owner).insert(ActiveTeam {
-            avatars: team.clone(),
-            current: team[2],
-        });
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(ActiveTeam { avatars: team.clone(), current: team[2] });
         harness.settle();
         assert_eq!(on_field(&harness.world, owner), team);
         (owner, team)
@@ -1137,10 +1121,10 @@ mod tests {
         let third = harness.team_avatar(harness.owner, 3);
         harness.clear_sent();
 
-        harness.world.entity_mut(owner).insert(ActiveTeam {
-            avatars: vec![third, first],
-            current: first,
-        });
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(ActiveTeam { avatars: vec![third, first], current: first });
         harness.settle();
 
         let updates = harness.sent::<SceneTeamUpdateNotify>();
@@ -1169,10 +1153,10 @@ mod tests {
         };
         harness.clear_sent();
 
-        harness.world.entity_mut(owner).insert(ActiveTeam {
-            avatars: vec![second],
-            current: second,
-        });
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(ActiveTeam { avatars: vec![second], current: second });
         harness.settle();
 
         let updates = harness.sent::<SceneTeamUpdateNotify>();
@@ -1198,10 +1182,10 @@ mod tests {
         let third = harness.team_avatar(harness.owner, 3);
         harness.clear_sent();
 
-        harness.world.entity_mut(owner).insert(ActiveTeam {
-            avatars: vec![third, first],
-            current: third,
-        });
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(ActiveTeam { avatars: vec![third, first], current: third });
         harness.settle();
 
         assert!(harness.sent::<SceneEntityDisappearNotify>().is_empty());
@@ -1273,10 +1257,10 @@ mod tests {
         hook_resonance(&mut harness);
         harness.clear_sent();
 
-        harness.world.entity_mut(owner).insert(ActiveTeam {
-            avatars: vec![third, first],
-            current: first,
-        });
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(ActiveTeam { avatars: vec![third, first], current: first });
         harness.settle();
 
         let everyone = Recipient::World { except: None };
@@ -1292,10 +1276,10 @@ mod tests {
         let third = harness.team_avatar(harness.owner, 3);
         hook_resonance(&mut harness);
         harness.clear_sent();
-        harness.world.entity_mut(owner).insert(ActiveTeam {
-            avatars: vec![first, third],
-            current: third,
-        });
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(ActiveTeam { avatars: vec![first, third], current: third });
 
         sync_player_team(&mut harness.world, owner);
         let everyone = Recipient::World { except: None };
@@ -1338,9 +1322,7 @@ mod tests {
         harness.settle();
 
         assert_eq!(on_field(&harness.world, owner), [team[2], team[0]]);
-        let others = Recipient::World {
-            except: Some(Uid(20)),
-        };
+        let others = Recipient::World { except: Some(Uid(20)) };
         let expected = vec![(others, vec![vec![RESONANCE]; 2])];
         assert_eq!(resonance_lists(&mut harness), expected);
     }

@@ -42,10 +42,7 @@ const OFF_SCENE: i32 = Retcode::AVATAR_NOT_ON_SCENE.0;
 
 fn weapon_upgrade(world: &mut World, ctx: &HandlerCtx, req: WeaponUpgradeReq) -> WeaponUpgradeRsp {
     if !cur_avatar_on_scene(world, ctx.player) {
-        return WeaponUpgradeRsp {
-            retcode: OFF_SCENE,
-            ..Default::default()
-        };
+        return WeaponUpgradeRsp { retcode: OFF_SCENE, ..Default::default() };
     }
     on_weapon_upgrade(world, ctx, req)
 }
@@ -56,30 +53,21 @@ fn calc_return_items(
     req: CalcWeaponUpgradeReturnItemsReq,
 ) -> CalcWeaponUpgradeReturnItemsRsp {
     if !cur_avatar_on_scene(world, ctx.player) {
-        return CalcWeaponUpgradeReturnItemsRsp {
-            retcode: OFF_SCENE,
-            ..Default::default()
-        };
+        return CalcWeaponUpgradeReturnItemsRsp { retcode: OFF_SCENE, ..Default::default() };
     }
     on_calc_return_items(world, ctx, req)
 }
 
 fn weapon_promote(world: &mut World, ctx: &HandlerCtx, req: WeaponPromoteReq) -> WeaponPromoteRsp {
     if !cur_avatar_on_scene(world, ctx.player) {
-        return WeaponPromoteRsp {
-            retcode: OFF_SCENE,
-            ..Default::default()
-        };
+        return WeaponPromoteRsp { retcode: OFF_SCENE, ..Default::default() };
     }
     on_weapon_promote(world, ctx, req)
 }
 
 fn weapon_awaken(world: &mut World, ctx: &HandlerCtx, req: WeaponAwakenReq) -> WeaponAwakenRsp {
     if !cur_avatar_on_scene(world, ctx.player) {
-        return WeaponAwakenRsp {
-            retcode: OFF_SCENE,
-            ..Default::default()
-        };
+        return WeaponAwakenRsp { retcode: OFF_SCENE, ..Default::default() };
     }
     on_weapon_awaken(world, ctx, req)
 }
@@ -90,10 +78,7 @@ fn reliquary_upgrade(
     req: ReliquaryUpgradeReq,
 ) -> ReliquaryUpgradeRsp {
     if !cur_avatar_on_scene(world, ctx.player) {
-        return ReliquaryUpgradeRsp {
-            retcode: OFF_SCENE,
-            ..Default::default()
-        };
+        return ReliquaryUpgradeRsp { retcode: OFF_SCENE, ..Default::default() };
     }
     on_reliquary_upgrade(world, ctx, req)
 }
@@ -105,10 +90,7 @@ fn set_equip_lock_state(
     req: SetEquipLockStateReq,
 ) -> SetEquipLockStateRsp {
     if !cur_avatar_on_scene(world, ctx.player) {
-        return SetEquipLockStateRsp {
-            retcode: OFF_SCENE,
-            ..Default::default()
-        };
+        return SetEquipLockStateRsp { retcode: OFF_SCENE, ..Default::default() };
     }
     let lock = if req.is_locked {
         EquipLock::Locked
@@ -121,10 +103,7 @@ fn set_equip_lock_state(
             is_locked: req.is_locked,
             ..Default::default()
         },
-        Err(retcode) => SetEquipLockStateRsp {
-            retcode: retcode.0,
-            ..Default::default()
-        },
+        Err(retcode) => SetEquipLockStateRsp { retcode: retcode.0, ..Default::default() },
     }
 }
 
@@ -135,10 +114,7 @@ fn set_equip_lock_state_batch(
     req: SetEquipLockStateBatchReq,
 ) -> SetEquipLockStateBatchRsp {
     if !cur_avatar_on_scene(world, ctx.player) {
-        return SetEquipLockStateBatchRsp {
-            retcode: OFF_SCENE,
-            ..Default::default()
-        };
+        return SetEquipLockStateBatchRsp { retcode: OFF_SCENE, ..Default::default() };
     }
 
     let lock = if req.is_locked {
@@ -159,10 +135,7 @@ fn set_equip_lock_state_batch(
 /// Official `onUseItemReq`.
 fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp {
     if !cur_avatar_on_scene(world, ctx.player) {
-        return UseItemRsp {
-            retcode: OFF_SCENE,
-            ..Default::default()
-        };
+        return UseItemRsp { retcode: OFF_SCENE, ..Default::default() };
     }
     let option_idx = picked_option(&req);
     let mut rsp = UseItemRsp {
@@ -221,11 +194,7 @@ fn use_targets(world: &World, player: Entity, chosen: Guid) -> UseTargets {
         let guid = world.get::<ObjectGuid>(avatar)?.0;
         let life = world.get::<Life>(avatar)?.state;
         let satiation_full = satiation_full(world, avatar);
-        Some(UseTarget {
-            guid,
-            life,
-            satiation_full,
-        })
+        Some(UseTarget { guid, life, satiation_full })
     };
     UseTargets {
         team: on_field(world, player)
@@ -271,11 +240,7 @@ fn apply(world: &mut World, player: Entity, item: ItemId, effect: ItemEffect) {
             }
             return;
         }
-        ItemEffect::AvatarBuff {
-            buff,
-            duration_ms,
-            avatars,
-        } => {
+        ItemEffect::AvatarBuff { buff, duration_ms, avatars } => {
             for avatar in entities(world, player, &avatars) {
                 if let Err(error) = add_avatar_buff(world, avatar, BuffId(buff), duration_ms) {
                     debug!("item {item} added no avatar buff: {error}");
@@ -289,29 +254,16 @@ fn apply(world: &mut World, player: Entity, item: ItemId, effect: ItemEffect) {
             }
             return;
         }
-        ItemEffect::Satiation {
-            avatars,
-            param_a,
-            param_b,
-            count,
-        } => {
+        ItemEffect::Satiation { avatars, param_a, param_b, count } => {
             let avatars = entities(world, player, &avatars);
             add_satiation(world, player, &avatars, param_a, param_b, count);
             return;
         }
-        ItemEffect::ElemEnergy {
-            element,
-            same,
-            other,
-        } => {
+        ItemEffect::ElemEnergy { element, same, other } => {
             let Some(element) = ElementType::from_code(element) else {
                 return;
             };
-            EnergyGain::Ball {
-                element,
-                same,
-                other,
-            }
+            EnergyGain::Ball { element, same, other }
         }
         ItemEffect::AllEnergy { value } => EnergyGain::All(value),
         ItemEffect::Picked { .. } => return,

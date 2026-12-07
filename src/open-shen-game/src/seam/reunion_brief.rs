@@ -27,10 +27,7 @@ mod tests {
     };
 
     fn running(_: &mut World, _: &HandlerCtx, _: ReunionBriefInfoReq) -> ReunionBriefInfoRsp {
-        ReunionBriefInfoRsp {
-            is_activate: true,
-            ..Default::default()
-        }
+        ReunionBriefInfoRsp { is_activate: true, ..Default::default() }
     }
 
     fn answer(registry: &Registry) -> ReunionBriefInfoRsp {

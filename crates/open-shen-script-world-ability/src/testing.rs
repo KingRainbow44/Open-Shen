@@ -66,10 +66,7 @@ suites = { { monsters = { 1 }, gadgets = { 2 }, npcs = { 3 }, triggers = { \"cal
     rand_weight = 100 } }
 ";
 
-const MEET: VisionContext = VisionContext {
-    kind: VisionType::MEET,
-    param: 0,
-};
+const MEET: VisionContext = VisionContext { kind: VisionType::MEET, param: 0 };
 
 /// What `Record(context, value)` wrote, each value through `tostring`.
 #[derive(Resource, Debug, Default)]
@@ -108,10 +105,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
     let scene_spec = SceneSpawnSpec {
         scene: spec.scene,
         category,
-        transform: Transform {
-            pos,
-            rot: Vec3::ZERO,
-        },
+        transform: Transform { pos, rot: Vec3::ZERO },
         visibility: Visibility::Range(VisionLevel::Normal),
         authority: AuthorityRule::Host,
         id: SpawnId::Allocate,
@@ -128,18 +122,12 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
                 world.resource_mut::<Log>().0.push(text);
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Record", Value::Function(record))
 }
 
 fn table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -196,9 +184,7 @@ impl Harness {
     /// Group 7 loaded, its `action_call` running `call`; the owner is in no scene yet.
     pub fn new(call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
-        let sandbox = SandboxSpec {
-            constants: SANDBOX_TABLES.to_vec(),
-        };
+        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let mut levels = MemberLevels::default();
         levels
@@ -209,10 +195,7 @@ impl Harness {
             .insert(GadgetId(2), RowLevel::Level(VisionLevel::Normal));
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[BIG_WORLD], &levels, &table(), &config);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
 
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
@@ -251,13 +234,7 @@ impl Harness {
             .unwrap();
         let scene = get_or_spawn_scene_of_kind(&mut world, BIG_WORLD, SceneKind::BigWorld).unwrap();
         let group = load_group(&mut world, scene, GroupId(GROUP), GroupOrigin::Block).unwrap();
-        let mut harness = Self {
-            world,
-            registry,
-            react: parts.react,
-            scene,
-            group,
-        };
+        let mut harness = Self { world, registry, react: parts.react, scene, group };
         harness.settle();
 
         harness

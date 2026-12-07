@@ -179,10 +179,8 @@ fn trans_player_to_pos(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptEr
     let uids: Vec<u32> = params
         .get("uid_list")
         .map_err(|error| bad("uid_list", &error))?;
-    let pos = vector(&params, "pos").ok_or_else(|| ScriptError::BadArgument {
-        name: "pos",
-        message: "missing".into(),
-    })?;
+    let pos = vector(&params, "pos")
+        .ok_or_else(|| ScriptError::BadArgument { name: "pos", message: "missing".into() })?;
     if uids.is_empty() || uids.len() > SPOTS {
         return Err(ScriptError::BadArgument {
             name: "uid_list",
@@ -222,11 +220,7 @@ fn trans_player_to_pos(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptEr
         let Some(player) = scene_player(cx, uid) else {
             continue;
         };
-        let dest = TransferDest::Pos {
-            scene_id,
-            pos: spot,
-            rot: Some(rot),
-        };
+        let dest = TransferDest::Pos { scene_id, pos: spot, rot: Some(rot) };
         if let Err(retcode) = begin_transfer(cx.world, player, dest, reason) {
             debug!("player {uid} not moved to {spot:?}: {retcode:?}");
         }
@@ -297,10 +291,7 @@ pub(super) fn vector(params: &Table, key: &str) -> Option<Vec3> {
 
 /// Official -1s: no `uid`, `pos` or `rot`, a player away or in transfer, or a bad position.
 fn update_player_valid_pos(cx: &mut ScriptCx, table: Table) -> Result<i64, ScriptError> {
-    let missing = |name| ScriptError::BadArgument {
-        name,
-        message: "missing".into(),
-    };
+    let missing = |name| ScriptError::BadArgument { name, message: "missing".into() };
     let number = |table: &Table, name| {
         let value: Option<f32> = table.get(name).ok().flatten();
         value.ok_or_else(|| missing(name))
@@ -521,11 +512,8 @@ mod tests {
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
         harness.enter_owner();
-        let scene_row = |id, scene_type| SceneRow {
-            id: SceneId(id),
-            scene_type,
-            ..SceneRow::default()
-        };
+        let scene_row =
+            |id, scene_type| SceneRow { id: SceneId(id), scene_type, ..SceneRow::default() };
         let scenes = vec![scene_row(3, SceneType::World), scene_row(5, scene_5)];
         harness.set_scene_tables(SceneTables {
             scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
@@ -646,10 +634,10 @@ mod tests {
         harness.enter_owner();
         let avatar = harness.avatar(Vec3::new(10.0, 0.0, 10.0));
         harness.notify(group);
-        harness.world.entity_mut(avatar).insert(Life {
-            state: LifeState::Dead,
-            ..Life::ALIVE
-        });
+        harness
+            .world
+            .entity_mut(avatar)
+            .insert(Life { state: LifeState::Dead, ..Life::ALIVE });
         harness.notify(group);
 
         assert_eq!(
@@ -738,10 +726,7 @@ mod tests {
         let avatar = harness.avatar_of(GUEST, Vec3::ZERO);
         let team = harness.team_of(GUEST);
         let team_id = harness.world.get::<InScene>(team).unwrap().id.raw();
-        let evt = ScriptEvent {
-            param1: team_id.into(),
-            ..ScriptEvent::default()
-        };
+        let evt = ScriptEvent { param1: team_id.into(), ..ScriptEvent::default() };
         harness.raise(group, EventType::LuaNotify, evt.clone());
         harness.world.entity_mut(guest).remove::<ScenePresence>();
         harness.raise(group, EventType::LuaNotify, evt);

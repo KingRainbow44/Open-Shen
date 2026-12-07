@@ -40,10 +40,7 @@ fn catalog() -> Option<&'static CardCatalog> {
     CATALOG
         .get_or_init(|| {
             let path = std::env::var_os("OPEN_SHEN_TEST_PACK")?;
-            let pack = PackDir::open(&ResourcesConfig {
-                path: PathBuf::from(path),
-            })
-            .unwrap();
+            let pack = PackDir::open(&ResourcesConfig { path: PathBuf::from(path) }).unwrap();
             let tables = GcgTables::load(&pack).unwrap();
 
             Some(CardCatalog::load(&tables).unwrap())
@@ -1016,12 +1013,7 @@ fn support(duel: &mut Duel, catalog: &CardCatalog, id: u32) -> CardGuid {
 fn refused(duel: &Duel, catalog: &CardCatalog, id: u32) -> bool {
     let mut copy = duel.clone();
     let card = hand(&mut copy, A, id);
-    let op = |dice| Operation::PlayCard {
-        card,
-        dice,
-        targets: Vec::new(),
-        replace: None,
-    };
+    let op = |dice| Operation::PlayCard { card, dice, targets: Vec::new(), replace: None };
 
     (0..=8).all(|count| {
         copy.clone()
@@ -2131,10 +2123,7 @@ fn fresh_wind_of_freedom_keeps_the_turn_once_after_a_defeat_on_its_action() {
 
     attack(&mut duel, catalog, A, SkillTag::Normal);
     let next = character(&duel, B, 1);
-    let pick = Operation::SelectOnStage {
-        character: next,
-        dice: Vec::new(),
-    };
+    let pick = Operation::SelectOnStage { character: next, dice: Vec::new() };
     duel.apply(catalog, B, pick, T0).unwrap();
     let again = duel.awaiting().clone();
     attack(&mut duel, catalog, A, SkillTag::Normal);
@@ -2522,12 +2511,7 @@ fn refused_on(duel: &Duel, catalog: &CardCatalog, id: u32, slot: usize) -> bool 
     let mut copy = duel.clone();
     let card = hand(&mut copy, A, id);
     let holder = character(&copy, A, slot);
-    let op = |dice| Operation::PlayCard {
-        card,
-        dice,
-        targets: vec![holder],
-        replace: None,
-    };
+    let op = |dice| Operation::PlayCard { card, dice, targets: vec![holder], replace: None };
 
     (0..=8).all(|count| {
         copy.clone()
@@ -2754,10 +2738,7 @@ fn planet_befall_petrifies_its_target_until_the_round_ends() {
     let petrified = in_play(&duel, B, 116033).len();
     let normal = skill_of(catalog, CardId(1103), SkillTag::Normal);
     let refused = (0..=8).all(|count| {
-        let op = Operation::Attack {
-            skill: normal,
-            dice: (0..count).collect(),
-        };
+        let op = Operation::Attack { skill: normal, dice: (0..count).collect() };
         duel.clone().apply(catalog, B, op, T0).is_err()
     });
 
@@ -3979,10 +3960,7 @@ fn anraku_secret_spring_therapy_tops_the_deck_with_snacks_that_hit_or_heal_draw_
         catalog,
         A,
         YUMEMI_SNACKS,
-        Place::Deck {
-            side: Side::Own,
-            at: DeckSpot::Top,
-        },
+        Place::Deck { side: Side::Own, at: DeckSpot::Top },
     );
     effect(&mut duel, catalog, A, draw);
 
@@ -5093,10 +5071,7 @@ fn flins_skill_infuses_first_then_spends_two_energy_to_prepare_thunderous_sympho
     let mut short = duel.clone();
     set_energy(&mut short, 0, 1);
     let refused = (0..=8).all(|count| {
-        let op = Operation::Attack {
-            skill,
-            dice: (0..count).collect(),
-        };
+        let op = Operation::Attack { skill, dice: (0..count).collect() };
         short.clone().apply(catalog, A, op, T0).is_err()
     });
     set_energy(&mut duel, 0, 2);
@@ -5592,9 +5567,7 @@ fn caloric_balancing_plan_gains_a_point_on_a_prepare_then_heals_the_most_hurt() 
     let mut duel = table(catalog, IANSAN, FOES);
     iansan_blessing(&mut duel, catalog, 1);
     set_own_hp(&mut duel, [11, 8, 4]);
-    let on = |slot| Place::Status {
-        on: Target::OwnCharacter(CardId(IANSAN[slot])),
-    };
+    let on = |slot| Place::Status { on: Target::OwnCharacter(CardId(IANSAN[slot])) };
 
     create(&mut duel, catalog, A, VOLCANO_KABLAM_PREPARING, on(1));
     let gained = nightsoul(&duel, IANSAN_BLESSING);

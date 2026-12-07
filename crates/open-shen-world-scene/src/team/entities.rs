@@ -144,14 +144,7 @@ pub fn sync_play_team_entities(world: &mut World, scene: Entity, entities: &[Ent
         scene_id: scene_id(world, scene),
         ..SyncScenePlayTeamEntityNotify::default()
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
+    send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
 /// Official `Scene::delPlayTeamEntity`: the despawn and its own notify to the scene.
@@ -159,10 +152,7 @@ pub fn delete_play_team_entity(world: &mut World, scene: Entity, entity: Entity)
     let Some(id) = world.get::<InScene>(entity).map(|at| at.id.raw()) else {
         return;
     };
-    let remove = VisionContext {
-        kind: VisionType::REMOVE,
-        param: 0,
-    };
+    let remove = VisionContext { kind: VisionType::REMOVE, param: 0 };
 
     despawn_entities(world, &[entity], remove);
     let notify = DelScenePlayTeamEntityNotify {
@@ -170,14 +160,7 @@ pub fn delete_play_team_entity(world: &mut World, scene: Entity, entity: Entity)
         scene_id: scene_id(world, scene),
         ..DelScenePlayTeamEntityNotify::default()
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
+    send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
 fn scene_id(world: &World, scene: Entity) -> u32 {
@@ -198,9 +181,6 @@ fn spawn_hidden(
         authority,
         id: SpawnId::Allocate,
     };
-    let born = VisionContext {
-        kind: VisionType::BORN,
-        param: 0,
-    };
+    let born = VisionContext { kind: VisionType::BORN, param: 0 };
     Ok(spawn_entities(world, vec![(None, spec)], born)?[0])
 }

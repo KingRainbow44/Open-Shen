@@ -304,11 +304,8 @@ fn add_member(world: &World, team: &mut CandidateTeam, uid: Uid) -> Result<(), R
     if is_full(team) || team.members.iter().any(|member| member.uid == uid) {
         return Err(Retcode::FAIL);
     }
-    team.members.push(CandidateMember {
-        uid,
-        avatars: Vec::new(),
-        state: MemberState::Idle,
-    });
+    team.members
+        .push(CandidateMember { uid, avatars: Vec::new(), state: MemberState::Idle });
     refresh_slots(world, team);
     Ok(())
 }
@@ -539,10 +536,7 @@ fn invite(
             result = Err(refused);
             continue;
         }
-        let invite = Invite {
-            expires_at,
-            state: InviteState::Sent,
-        };
+        let invite = Invite { expires_at, state: InviteState::Sent };
         world
             .resource_mut::<CandidateTeam>()
             .invites
@@ -610,11 +604,7 @@ fn entrance_move(world: &World, player: Entity) -> Option<TransferDest> {
 
     can_transfer(world, player).ok()?;
 
-    Some(TransferDest::Pos {
-        scene_id,
-        pos,
-        rot: Some(rot),
-    })
+    Some(TransferDest::Pos { scene_id, pos, rot: Some(rot) })
 }
 
 fn need_trans_distance_m(world: &World) -> f32 {
@@ -699,10 +689,7 @@ pub(crate) fn on_kick(
     req: DungeonCandidateTeamKickReq,
 ) -> DungeonCandidateTeamKickRsp {
     let retcode = retcode(kick(world, ctx, Uid(req.player_uid)));
-    DungeonCandidateTeamKickRsp {
-        retcode,
-        ..DungeonCandidateTeamKickRsp::default()
-    }
+    DungeonCandidateTeamKickRsp { retcode, ..DungeonCandidateTeamKickRsp::default() }
 }
 
 fn kick(world: &mut World, ctx: &HandlerCtx, uid: Uid) -> Result<(), Retcode> {

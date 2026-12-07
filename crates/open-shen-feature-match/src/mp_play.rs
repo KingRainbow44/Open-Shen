@@ -126,10 +126,7 @@ pub fn check_invite(
         request::check_availability(world, player)
     };
 
-    checked.map_err(|retcode| StartRefusal {
-        retcode,
-        wrong_uid: Some(uid),
-    })
+    checked.map_err(|retcode| StartRefusal { retcode, wrong_uid: Some(uid) })
 }
 
 /// Official `onMpPlayOwnerCheckReq`.
@@ -158,10 +155,7 @@ fn check_owner(
 ) -> Result<(), StartRefusal> {
     check_invite(world, ctx.player, play_id, is_skip_match)?;
 
-    let naming_owner = |retcode| StartRefusal {
-        retcode,
-        wrong_uid: Some(ctx.uid),
-    };
+    let naming_owner = |retcode| StartRefusal { retcode, wrong_uid: Some(ctx.uid) };
     let record = open_record(world, ctx.player, play_id)
         .ok_or_else(|| naming_owner(Retcode::MP_PLAY_NOT_ACTIVE))?;
     if record.reward_remaining.contains(&ctx.uid) {
@@ -226,11 +220,7 @@ fn start_play(
     members: Vec<Uid>,
 ) -> Retcode {
     if is_skip_match {
-        let jump = JumpMpPlay {
-            host: uid,
-            play_id,
-            members,
-        };
+        let jump = JumpMpPlay { host: uid, play_id, members };
         request(world, jump);
         return Retcode::SUCC;
     }
@@ -357,10 +347,7 @@ mod tests {
     use crate::testing::*;
 
     fn open_play(harness: &mut Harness, player: Entity, play_id: u32, reward_remaining: Vec<Uid>) {
-        let record = PlayRecord {
-            reward_remaining,
-            ..PlayRecord::default()
-        };
+        let record = PlayRecord { reward_remaining, ..PlayRecord::default() };
         on_play_opened(
             &mut harness.world,
             player,
@@ -547,10 +534,7 @@ mod tests {
         assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
         assert_eq!(rsp.mp_play_id, MP_PLAY);
         let target = MatchTarget::MpPlay(MP_PLAY);
-        let starting = MatchState::Starting {
-            target,
-            params: Vec::new(),
-        };
+        let starting = MatchState::Starting { target, params: Vec::new() };
         assert_eq!(harness.state(), starting);
         let captured = harness.captured();
         assert_eq!(captured.starts.len(), 1);
@@ -574,11 +558,7 @@ mod tests {
         assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
         assert!(rsp.is_skip_match);
         let captured = harness.captured();
-        let jump = JumpMpPlay {
-            host: HOST,
-            play_id: MP_PLAY,
-            members: vec![HOST],
-        };
+        let jump = JumpMpPlay { host: HOST, play_id: MP_PLAY, members: vec![HOST] };
         assert_eq!(captured.jumps, [jump]);
         assert!(captured.plays.is_empty());
         assert!(captured.starts.is_empty());
@@ -618,14 +598,8 @@ mod tests {
         let first = invite.reply(GUEST, MatchReply::Agree, 3);
         let last = invite.reply(OTHER, MatchReply::Agree, 3);
 
-        let pending = ReplyEffect {
-            start: false,
-            all_agree: None,
-        };
-        let agreed = ReplyEffect {
-            start: true,
-            all_agree: Some(true),
-        };
+        let pending = ReplyEffect { start: false, all_agree: None };
+        let agreed = ReplyEffect { start: true, all_agree: Some(true) };
         assert_eq!((first, last), (pending, agreed));
         assert_eq!(invite.agreed, [HOST, GUEST, OTHER]);
     }
@@ -638,10 +612,7 @@ mod tests {
         let last = invite.reply(OTHER, MatchReply::Agree, 3);
 
         assert_eq!(refused.all_agree, None);
-        let unagreed = ReplyEffect {
-            start: false,
-            all_agree: Some(false),
-        };
+        let unagreed = ReplyEffect { start: false, all_agree: Some(false) };
         assert_eq!(last, unagreed);
     }
 

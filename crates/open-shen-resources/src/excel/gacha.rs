@@ -568,10 +568,7 @@ mod tests {
         assert_eq!(pool.item_type.rarity(), GachaItemParentType::S5);
         assert_eq!(pool.flash_card_prob, 0);
         assert_eq!(token.outcome, None);
-        let stardust = ItemCount {
-            item: ItemId(222),
-            count: 15,
-        };
+        let stardust = ItemCount { item: ItemId(222), count: 15 };
         assert_eq!(token.items, [stardust]);
     }
 

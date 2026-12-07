@@ -599,10 +599,7 @@ pub(crate) fn flush_prop_notifies(world: &mut World, player: Entity) {
         send(
             world,
             Recipient::Player(uid),
-            PlayerPropNotify {
-                prop_map,
-                ..Default::default()
-            },
+            PlayerPropNotify { prop_map, ..Default::default() },
         );
     }
     for reason in reasons {
@@ -617,10 +614,7 @@ pub(crate) fn on_set_player_prop(
     req: SetPlayerPropReq,
 ) -> SetPlayerPropRsp {
     let retcode = set_from_client(world, ctx.player, &req.prop_list);
-    SetPlayerPropRsp {
-        retcode: retcode.0,
-        ..Default::default()
-    }
+    SetPlayerPropRsp { retcode: retcode.0, ..Default::default() }
 }
 
 /// Official's match check on the co-op permission is left out: no match state exists yet.
@@ -752,10 +746,7 @@ mod tests {
     fn currency_props_are_read_from_the_material_map() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        let mora = ItemCount {
-            item: ItemId(202),
-            count: 300,
-        };
+        let mora = ItemCount { item: ItemId(202), count: 300 };
         let reason = open_shen_proto::game::ActionReasonType::GADGET_INTERACT.into();
         crate::item::grant(&mut harness.world, player, &[mora], reason);
         harness.settle();
@@ -1082,10 +1073,7 @@ mod tests {
 
     fn set_by_client(harness: &mut Harness, props: Vec<PropValue>) -> i32 {
         let ctx = harness.ctx();
-        let req = SetPlayerPropReq {
-            prop_list: props,
-            ..Default::default()
-        };
+        let req = SetPlayerPropReq { prop_list: props, ..Default::default() };
         on_set_player_prop(&mut harness.world, &ctx, req).retcode
     }
 

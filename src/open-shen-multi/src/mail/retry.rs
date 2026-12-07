@@ -129,10 +129,7 @@ mod tests {
         };
         assert!(restarted.service.stuck_uids().is_empty());
 
-        let list = open_shen_transport::proto::GetMailsReq {
-            uid: 7,
-            ..Default::default()
-        };
+        let list = open_shen_transport::proto::GetMailsReq { uid: 7, ..Default::default() };
         restarted.service.list(list).await.unwrap();
         assert_eq!(restarted.service.stuck_uids(), [Uid(7)]);
         settle_stuck(&restarted.service).await;

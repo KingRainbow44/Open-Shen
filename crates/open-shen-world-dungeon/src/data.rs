@@ -74,14 +74,7 @@ pub(crate) fn notify_end_time(world: &mut World, scene: Entity) {
     let Some(end) = world.get::<DungeonScene>(scene).and_then(end_time) else {
         return;
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        end,
-    );
+    send(world, Recipient::Scene { scene, except: None }, end);
 }
 
 /// Official `onMonsterDie`'s count for a foggy maze, to every player in the scene.
@@ -93,14 +86,7 @@ pub(crate) fn notify_kills(world: &mut World, scene: Entity) {
         return;
     };
     let notify = data_notify(DungeonDataType::DUNGEON_DATA_MONSTER_DIE_COUNT, kills);
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
+    send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
 /// Official `onPlayerPostEnterScene`.
@@ -285,9 +271,7 @@ mod tests {
         harness.advance(Duration::from_secs(5));
         maps(&mut harness);
         let player = harness.player(OWNER);
-        let dest = TransferDest::Born {
-            scene_id: DUNGEON_SCENE,
-        };
+        let dest = TransferDest::Born { scene_id: DUNGEON_SCENE };
 
         begin_transfer(&mut harness.world, player, dest, TransferReason::Gm).unwrap();
         harness.settle();
@@ -316,10 +300,7 @@ mod tests {
         kill_monster(&mut harness.world, slime, Some(OWNER));
         harness.settle();
 
-        let to = Recipient::Scene {
-            scene,
-            except: None,
-        };
+        let to = Recipient::Scene { scene, except: None };
         let count = BTreeMap::from([(MONSTER_DIE_COUNT, 1)]);
         assert_eq!(maps(&mut harness), [(to, count)]);
     }

@@ -133,10 +133,7 @@ mod tests {
     fn land(scene: &mut Scene, avatar: Entity, state: MotionState, speed_y: f32) {
         let motion = MotionInfo {
             state,
-            speed: Some(Vector {
-                y: speed_y,
-                ..Vector::default()
-            }),
+            speed: Some(Vector { y: speed_y, ..Vector::default() }),
             ..MotionInfo::default()
         };
         let mut entry = CombatInvokeEntry {

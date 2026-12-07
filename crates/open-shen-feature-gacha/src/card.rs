@@ -98,10 +98,7 @@ mod tests {
 
         let found = avatar_card(&data, card(PROMO));
 
-        let expected = AvatarCard {
-            card: card(PROMO),
-            avatar: AvatarId(PROMO.0),
-        };
+        let expected = AvatarCard { card: card(PROMO), avatar: AvatarId(PROMO.0) };
         assert_eq!(found, Some(expected));
     }
 

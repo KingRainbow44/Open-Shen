@@ -69,10 +69,8 @@ pub(super) fn exhibition_accumulate_gt_eq(
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::ExhibitionAccumulated {
-        exhibition_id,
-        accumulable,
-    }) = *event
+    let ContentEvent::World(QuestTrigger::ExhibitionAccumulated { exhibition_id, accumulable }) =
+        *event
     else {
         return None;
     };
@@ -152,10 +150,7 @@ mod tests {
         let mut harness = Harness::new();
         let gallery = content(QuestContentType::ExhibitionAccumulateGtEq, &[13502001, 0]);
         let accumulated = |exhibition_id, accumulable| {
-            ContentEvent::World(QuestTrigger::ExhibitionAccumulated {
-                exhibition_id,
-                accumulable,
-            })
+            ContentEvent::World(QuestTrigger::ExhibitionAccumulated { exhibition_id, accumulable })
         };
         let unread = exhibition_accumulate_gt_eq_now(&cx(&harness), &gallery);
 

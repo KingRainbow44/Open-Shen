@@ -107,11 +107,7 @@ mod tests {
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
     fn node(parent_index: i32, config_id: u32, slot: &str) -> TreeNode {
-        TreeNode {
-            parent_index,
-            config_id,
-            slot: slot.to_owned(),
-        }
+        TreeNode { parent_index, config_id, slot: slot.to_owned() }
     }
 
     fn booth_default() -> Vec<TreeNode> {

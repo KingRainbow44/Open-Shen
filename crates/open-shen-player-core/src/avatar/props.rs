@@ -310,11 +310,7 @@ pub fn charge_deltas(
     let mut deltas = BTreeMap::new();
     for row in talent_rows(tables, depot_id, depot, team) {
         for mixin in tables.open_configs.get(row.open_config) {
-            if let TalentMixin::ModifySkillPoint {
-                skill_id,
-                point_delta,
-            } = mixin
-            {
+            if let TalentMixin::ModifySkillPoint { skill_id, point_delta } = mixin {
                 *deltas.entry(*skill_id).or_default() += point_delta;
             }
         }
@@ -672,10 +668,8 @@ mod tests {
             ],
             ..AvatarPromoteRow::default()
         };
-        let curve = |grow_curve: &str| CurveInfo {
-            grow_curve: grow_curve.to_owned(),
-            value: 8.739,
-        };
+        let curve =
+            |grow_curve: &str| CurveInfo { grow_curve: grow_curve.to_owned(), value: 8.739 };
         let level_90 = AvatarCurveRow {
             level: 90,
             curve_infos: vec![curve("GROW_CURVE_HP_S5"), curve("GROW_CURVE_ATTACK_S5")],
@@ -761,13 +755,7 @@ mod tests {
     }
 
     fn relic(item_id: ItemId, main_prop: u32, append_props: Vec<u32>) -> Reliquary {
-        Reliquary {
-            item_id,
-            level: 1,
-            exp: 0,
-            main_prop,
-            append_props,
-        }
+        Reliquary { item_id, level: 1, exp: 0, main_prop, append_props }
     }
 
     #[test]
@@ -792,10 +780,7 @@ mod tests {
     #[test]
     fn a_playstation_weapon_keeps_its_base_stats_but_grants_its_passive_only_on_playstation() {
         let pack = pack();
-        let sword = Weapon {
-            item_id: PSN_SWORD,
-            ..aquila(0)
-        };
+        let sword = Weapon { item_id: PSN_SWORD, ..aquila(0) };
 
         let pc = equip_props(&pack, Some(&sword), &[], PC);
         let ps5 = equip_props(&pack, Some(&sword), &[], LoginPlatform(PS5_PLATFORM));
@@ -902,10 +887,7 @@ mod tests {
         );
         assert_eq!(abilities, [AbilityHash::of(AQUILA_AFFIX)]);
 
-        let blade = Weapon {
-            item_id: DULL_BLADE,
-            ..aquila(0)
-        };
+        let blade = Weapon { item_id: DULL_BLADE, ..aquila(0) };
         let (talents, abilities) = equip_affix_grants(&pack, Some(&blade), &[], PC);
         assert!(talents.is_empty() && abilities.is_empty());
     }

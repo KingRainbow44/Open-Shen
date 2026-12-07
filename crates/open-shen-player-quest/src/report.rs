@@ -121,9 +121,7 @@ fn recovered_kinds(
 
 /// One summary line, the count per reason kind, then a line per blocked and recovered main.
 pub fn render_text(report: &QuestReport, out: &mut String) {
-    let QuestReport {
-        mains, startable, ..
-    } = report;
+    let QuestReport { mains, startable, .. } = report;
     let blocked = report.blocked.len();
     let _ = writeln!(
         out,
@@ -252,11 +250,7 @@ mod tests {
         refresh: None,
     }];
 
-    const HANDLERS: Handlers = Handlers {
-        conds: CONDS,
-        contents: CONTENTS,
-        execs: &[],
-    };
+    const HANDLERS: Handlers = Handlers { conds: CONDS, contents: CONTENTS, execs: &[] };
 
     fn cond(kind: QuestCondType) -> QuestCond {
         QuestCond {
@@ -286,10 +280,7 @@ mod tests {
     /// 1 plain, 2 recovered twice, 3 unsupported twice plus no accept data, 4 has no sub quests.
     fn pack() -> ResourcePack {
         let mains = (1..=4)
-            .map(|id| MainQuestRow {
-                id: MainQuestId(id),
-                ..MainQuestRow::default()
-            })
+            .map(|id| MainQuestRow { id: MainQuestId(id), ..MainQuestRow::default() })
             .collect();
         let mut bare = sub(302, 3, vec![]);
         bare.accept = None;

@@ -166,11 +166,7 @@ impl CodexIndex {
             CodexInput::MainQuestFinished { main_quest_id } => {
                 (CodexType::Quest, *self.by_main_quest.get(&main_quest_id)?)
             }
-            CodexInput::ViewpointUnlocked {
-                scene_id,
-                group_id,
-                config_id,
-            } => {
+            CodexInput::ViewpointUnlocked { scene_id, group_id, config_id } => {
                 let key = (scene_id, group_id, config_id);
                 (CodexType::View, *self.by_view.get(&key)?)
             }
@@ -392,11 +388,7 @@ pub(crate) mod tests {
             weapon_id: SWORD,
             is_disuse: false,
         };
-        let material = MaterialCodexRow {
-            id: ORE_CODEX,
-            material_id: ORE,
-            is_disuse: false,
-        };
+        let material = MaterialCodexRow { id: ORE_CODEX, material_id: ORE, is_disuse: false };
         let quest = QuestCodexRow {
             id: QUEST_CODEX,
             parent_quest_id: MAIN_QUEST,
@@ -409,11 +401,7 @@ pub(crate) mod tests {
             config_id: VIEW.2,
             is_disuse: false,
         };
-        let tip = |id, push_tip_id| PushTipsCodexRow {
-            id,
-            push_tip_id,
-            is_disuse: false,
-        };
+        let tip = |id, push_tip_id| PushTipsCodexRow { id, push_tip_id, is_disuse: false };
         let tips = vec![
             tip(TIP_CODEX, TIP),
             tip(BARE_TIP_CODEX, BARE_TIP),
@@ -423,12 +411,7 @@ pub(crate) mod tests {
         ];
         let book = |id, is_disuse| BooksCodexRow { id, is_disuse };
         let books = vec![book(BOOK_CODEX, false), book(DISUSED_BOOK_CODEX, true)];
-        let set = |id, suit_id, level| ReliquaryCodexRow {
-            id,
-            suit_id,
-            level,
-            is_disuse: false,
-        };
+        let set = |id, suit_id, level| ReliquaryCodexRow { id, suit_id, level, is_disuse: false };
         let sets = vec![set(SET_CODEX, SET, 1), set(CIRCLET_CODEX, CIRCLET_SET, 3)];
         AchievementTables {
             animal_codex: Table::from_rows("animal", animals).unwrap(),
@@ -470,15 +453,9 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn monster_tables() -> MonsterTables {
-        let monster = |id: MonsterId, describe_id| MonsterRow {
-            id,
-            describe_id,
-            ..MonsterRow::default()
-        };
-        let describe = |id| MonsterDescribeRow {
-            id,
-            ..MonsterDescribeRow::default()
-        };
+        let monster =
+            |id: MonsterId, describe_id| MonsterRow { id, describe_id, ..MonsterRow::default() };
+        let describe = |id| MonsterDescribeRow { id, ..MonsterDescribeRow::default() };
         let animal = |id: MonsterId| AnimalDescribeRow { id: id.0 };
         MonsterTables {
             monsters: Table::from_rows(
@@ -545,12 +522,8 @@ pub(crate) mod tests {
 
     #[test]
     fn a_kill_reads_the_monster_row_s_describe_id_not_its_id_digits() {
-        let killed = unlock(CodexInput::MonsterKilled {
-            monster_id: ARCHDEACON,
-        });
-        let unknown = unlock(CodexInput::MonsterKilled {
-            monster_id: MonsterId(22_100_102),
-        });
+        let killed = unlock(CodexInput::MonsterKilled { monster_id: ARCHDEACON });
+        let unknown = unlock(CodexInput::MonsterKilled { monster_id: MonsterId(22_100_102) });
 
         assert_eq!(killed, Some((CodexType::Animal, ARCHDEACON_CODEX)));
         assert_eq!(unknown, None);
@@ -569,10 +542,7 @@ pub(crate) mod tests {
     fn a_material_maps_before_a_weapon() {
         let ore = unlock(CodexInput::ItemObtained { item: ORE });
         let sword = unlock(CodexInput::ItemObtained { item: SWORD });
-        let promoted = unlock(CodexInput::WeaponPromoted {
-            item: SWORD,
-            promote_level: 2,
-        });
+        let promoted = unlock(CodexInput::WeaponPromoted { item: SWORD, promote_level: 2 });
 
         assert_eq!(ore, Some((CodexType::Material, ORE_CODEX)));
         assert_eq!(sword, Some((CodexType::Weapon, SWORD_CODEX)));
@@ -586,9 +556,7 @@ pub(crate) mod tests {
 
         let killed = index.unlock(
             &monster_tables(),
-            &CodexInput::MonsterKilled {
-                monster_id: HILICHURL,
-            },
+            &CodexInput::MonsterKilled { monster_id: HILICHURL },
         );
 
         assert_eq!(killed, None);
@@ -601,22 +569,13 @@ pub(crate) mod tests {
     fn a_viewpoint_is_keyed_by_scene_group_and_config() {
         let (scene_id, group_id, config_id) = VIEW;
 
-        let found = unlock(CodexInput::ViewpointUnlocked {
-            scene_id,
-            group_id,
-            config_id,
-        });
-        let other_scene = unlock(CodexInput::ViewpointUnlocked {
-            scene_id: SceneId(5),
-            group_id,
-            config_id,
-        });
+        let found = unlock(CodexInput::ViewpointUnlocked { scene_id, group_id, config_id });
+        let other_scene =
+            unlock(CodexInput::ViewpointUnlocked { scene_id: SceneId(5), group_id, config_id });
 
         assert_eq!(found, Some((CodexType::View, VIEW_CODEX)));
         assert_eq!(other_scene, None);
-        let quest = unlock(CodexInput::MainQuestFinished {
-            main_quest_id: MAIN_QUEST,
-        });
+        let quest = unlock(CodexInput::MainQuestFinished { main_quest_id: MAIN_QUEST });
         assert_eq!(quest, Some((CodexType::Quest, QUEST_CODEX)));
         let tip = unlock(CodexInput::PushTipsAdded { push_tip_id: TIP });
         assert_eq!(tip, Some((CodexType::Pushtips, TIP_CODEX)));

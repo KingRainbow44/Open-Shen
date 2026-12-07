@@ -299,10 +299,7 @@ mod tests {
         );
         assert_eq!(map.duration_list, [10, 70, 40, 240, 20]);
         assert_eq!(map.transport_point_list, [118077, 118078, 118079, 118080]);
-        let unlock = MatchCond {
-            limit: MatchLimit::MapUnlock,
-            param: 3,
-        };
+        let unlock = MatchCond { limit: MatchLimit::MapUnlock, param: 3 };
         assert_eq!(map.cond, [unlock, MatchCond::default()]);
         assert_eq!(
             (skill.id, skill.skill_category, skill.skill_sub_category),
@@ -323,14 +320,8 @@ mod tests {
 
         let cond: Vec<MatchCond> = serde_json::from_str(cond).unwrap();
 
-        let finish = MatchCond {
-            limit: MatchLimit::QuestFinish,
-            param: 201310,
-        };
-        let later = MatchCond {
-            limit: MatchLimit::Unknown,
-            param: 4,
-        };
+        let finish = MatchCond { limit: MatchLimit::QuestFinish, param: 201310 };
+        let later = MatchCond { limit: MatchLimit::Unknown, param: 4 };
         assert_eq!(cond, [finish, later, MatchCond::default()]);
     }
 

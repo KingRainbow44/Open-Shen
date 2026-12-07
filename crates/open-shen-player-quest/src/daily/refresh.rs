@@ -395,34 +395,20 @@ mod tests {
     }
 
     fn city(city_id: u32, quest: u32, backup_vec: Vec<u32>) -> CityTaskOpenRow {
-        CityTaskOpenRow {
-            city_id,
-            quest_id: QuestId(quest),
-            backup_vec,
-        }
+        CityTaskOpenRow { city_id, quest_id: QuestId(quest), backup_vec }
     }
 
     fn weighted(id: u32, weight: u32) -> DailyTaskPoolRow {
-        DailyTaskPoolRow {
-            id,
-            weight,
-            ..DailyTaskPoolRow::default()
-        }
+        DailyTaskPoolRow { id, weight, ..DailyTaskPoolRow::default() }
     }
 
     fn tagged(id: u32, weight: u32, tags: &[u32]) -> DailyTaskPoolRow {
         let tag_vec = tags.iter().map(|&value| DailyTaskTag { value }).collect();
-        DailyTaskPoolRow {
-            tag_vec,
-            ..weighted(id, weight)
-        }
+        DailyTaskPoolRow { tag_vec, ..weighted(id, weight) }
     }
 
     fn related(id: u32, weight: u32, related_tag: u32) -> DailyTaskPoolRow {
-        DailyTaskPoolRow {
-            related_tag,
-            ..weighted(id, weight)
-        }
+        DailyTaskPoolRow { related_tag, ..weighted(id, weight) }
     }
 
     fn pool(rows: Vec<DailyTaskPoolRow>) -> Table<DailyTaskPoolRow> {
@@ -468,10 +454,7 @@ mod tests {
         let custom = vec![vec![101]];
         let sure = BTreeSet::from([101, 103, 104, 105, 7]);
 
-        let input = GenerateInput {
-            sure: &sure,
-            ..input(&rows, 3, 0, &custom, None)
-        };
+        let input = GenerateInput { sure: &sure, ..input(&rows, 3, 0, &custom, None) };
         let generated = generate(&input, &mut draws(&[]));
 
         assert_eq!(generated.tasks, [101, 103, 104]);
@@ -566,10 +549,7 @@ mod tests {
 
     #[test]
     fn a_quest_task_is_spent_once_its_count_reaches_the_cycle_count() {
-        let quest = |id| DailyTaskRow {
-            task_type: DailyTaskType::Quest,
-            ..task(id, 1, 11)
-        };
+        let quest = |id| DailyTaskRow { task_type: DailyTaskType::Quest, ..task(id, 1, 11) };
         let rows = Table::from_rows("tasks", vec![quest(1), quest(2), quest(3), task(4, 1, 11)]);
         let limit = |id, cycle_count| DailyTaskFinishExecRow {
             id,

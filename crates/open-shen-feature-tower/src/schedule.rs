@@ -96,13 +96,7 @@ fn schedule_at(
     }
     let open_floors = floors.iter().filter(|(_, open)| *open <= now).count();
 
-    CurrentSchedule {
-        row,
-        start,
-        close,
-        floors,
-        open_floors,
-    }
+    CurrentSchedule { row, start, close, floors, open_floors }
 }
 
 /// The next instant `current` can answer differently: the close, or the next window to start.
@@ -289,10 +283,7 @@ mod tests {
     fn an_overlap_picks_the_higher_schedule_id() {
         let mut tables = tower_tables();
         let mut rows: Vec<_> = tables.schedules.iter().cloned().collect();
-        rows.push(TowerScheduleRow {
-            schedule_id: 7,
-            ..schedule_row(SCHEDULE)
-        });
+        rows.push(TowerScheduleRow { schedule_id: 7, ..schedule_row(SCHEDULE) });
         tables.schedules = Table::from_rows("schedules", rows).unwrap();
 
         let sched = current(&tables, utc(), NOW).unwrap();

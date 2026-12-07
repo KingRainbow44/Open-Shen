@@ -62,12 +62,7 @@ impl LoginLimiter {
         let mut failures = self.lock();
         self.admits(&failures, key, now)?;
         record(&mut failures, key, now);
-        Ok(Reserved {
-            limiter: self,
-            key,
-            at: now,
-            kept: false,
-        })
+        Ok(Reserved { limiter: self, key, at: now, kept: false })
     }
 
     pub fn fail(&self, key: LimitKey, now: UnixMillis) {

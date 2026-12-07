@@ -242,10 +242,7 @@ impl Shard {
             groups,
             ..GcgPickStart::default()
         };
-        CreateGcgDuelRsp {
-            pick: Some(pick),
-            ..CreateGcgDuelRsp::default()
-        }
+        CreateGcgDuelRsp { pick: Some(pick), ..CreateGcgDuelRsp::default() }
     }
 
     /// Two players draft here under `id`, which their duel takes over once both have picked.
@@ -281,10 +278,7 @@ impl Shard {
             draft_id: id.0.get(),
             ..GcgPickStart::default()
         };
-        CreateGcgDuelRsp {
-            pick: Some(pick),
-            ..CreateGcgDuelRsp::default()
-        }
+        CreateGcgDuelRsp { pick: Some(pick), ..CreateGcgDuelRsp::default() }
     }
 
     /// A seat's select, confirm, detail, give up or rejoin from `sender`; a draft gone is no game.
@@ -532,10 +526,7 @@ impl Shard {
             Retcode::GCG_BACK_DUEL_NO_GAME
         };
 
-        GcgBackToDuelRsp {
-            retcode: retcode.0,
-            ..GcgBackToDuelRsp::default()
-        }
+        GcgBackToDuelRsp { retcode: retcode.0, ..GcgBackToDuelRsp::default() }
     }
 
     pub(super) async fn give_up(&mut self, request: &GcgGiveUpReq) -> GcgGiveUpRsp {
@@ -553,10 +544,7 @@ impl Shard {
     }
 
     pub(super) async fn gm(&mut self, request: &GcgGmReq) -> GcgGmRsp {
-        let answer = |retcode: Retcode| GcgGmRsp {
-            retcode: retcode.0,
-            ..GcgGmRsp::default()
-        };
+        let answer = |retcode: Retcode| GcgGmRsp { retcode: retcode.0, ..GcgGmRsp::default() };
         let Some(room) = verified(&mut self.rooms, request.duel_id, request.verify_code) else {
             return answer(Retcode::GCG_BACK_DUEL_NO_GAME);
         };
@@ -651,10 +639,7 @@ impl Shard {
                 shared.clock.now().0,
                 now(),
             );
-            let mut writes = Writes {
-                version: stored.version,
-                ..Writes::default()
-            };
+            let mut writes = Writes { version: stored.version, ..Writes::default() };
             match restored {
                 Ok(Restored::Room(room)) => {
                     shared.seat(&room);
@@ -807,10 +792,7 @@ impl Shard {
             (WriteKey::Room(..), Some(room)) => room_bin(room),
             _ => pending_bin(id, &writes.pending),
         };
-        let mut versioned = Versioned {
-            value,
-            version: writes.version,
-        };
+        let mut versioned = Versioned { value, version: writes.version };
         let store = self.store.clone();
         let owner = u32::from(self.partition.0);
         self.write_tasks.spawn(async move {
@@ -921,11 +903,7 @@ async fn append_settle(
         }
     };
 
-    let notify = OfflineOpNotify {
-        uid: uid.0,
-        seq,
-        ..OfflineOpNotify::default()
-    };
+    let notify = OfflineOpNotify { uid: uid.0, seq, ..OfflineOpNotify::default() };
     if let Err(error) = pusher.push(&game::PUSH_OFFLINE_OP, uid, &notify).await {
         debug!("settle notify to {uid} failed: {error}");
     }
@@ -985,10 +963,7 @@ fn key(duel_id: u32) -> Option<DuelId> {
 }
 
 fn refused(retcode: Retcode) -> CreateGcgDuelRsp {
-    CreateGcgDuelRsp {
-        retcode: retcode.0,
-        ..CreateGcgDuelRsp::default()
-    }
+    CreateGcgDuelRsp { retcode: retcode.0, ..CreateGcgDuelRsp::default() }
 }
 
 /// A uniform draw for the shared draft rules, 0 below a bound of 0.
@@ -1638,10 +1613,7 @@ mod tests {
         let mut pushes = region.pushes().await;
         let duel = started(&region).await;
         next_push(&mut pushes, 1).await;
-        let forged = CreateGcgDuelRsp {
-            verify_code: duel.verify_code ^ 1,
-            ..duel.clone()
-        };
+        let forged = CreateGcgDuelRsp { verify_code: duel.verify_code ^ 1, ..duel.clone() };
 
         region.operate(&forged, 1, 7, redraw()).await;
         region.operate(&duel, 1, 8, redraw()).await;

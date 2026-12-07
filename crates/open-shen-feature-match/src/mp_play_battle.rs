@@ -464,10 +464,7 @@ mod tests {
     }
 
     fn jumped_play() -> PlayRecord {
-        let mut record = PlayRecord {
-            play_type: 1,
-            ..PlayRecord::default()
-        };
+        let mut record = PlayRecord { play_type: 1, ..PlayRecord::default() };
         record.jump();
         record
     }
@@ -536,10 +533,7 @@ mod tests {
 
         let cleared = clear_by_gm(&mut harness.world, harness.host);
 
-        let expected = Cleared {
-            timers: vec![count],
-            reward_gadget: Some(gadget),
-        };
+        let expected = Cleared { timers: vec![count], reward_gadget: Some(gadget) };
         assert_eq!(cleared, [expected]);
     }
 
@@ -547,10 +541,7 @@ mod tests {
     fn the_gm_match_needs_an_open_play_then_starts_its_match_unchecked() {
         let mut harness = Harness::alone();
         let unopened = force_match_by_gm(&mut harness.world, harness.host, MP_PLAY);
-        let closed = PlayRecord {
-            closed: true,
-            ..PlayRecord::default()
-        };
+        let closed = PlayRecord { closed: true, ..PlayRecord::default() };
         harness.set_mp_play(harness.host, MP_PLAY, closed);
         let closed_answer = force_match_by_gm(&mut harness.world, harness.host, MP_PLAY);
         harness.set_mp_play(harness.host, MP_PLAY, PlayRecord::default());

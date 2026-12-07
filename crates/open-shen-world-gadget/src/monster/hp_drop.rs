@@ -137,12 +137,7 @@ pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
     origin.item_limit = ItemLimitType::MONSTER_EXCEL_DROP;
 
     for drop in drops {
-        let dropped = MonsterHpDropped {
-            origin,
-            monster_id,
-            drop,
-            owners: owners.clone(),
-        };
+        let dropped = MonsterHpDropped { origin, monster_id, drop, owners: owners.clone() };
         emit(world, dropped);
     }
 }
@@ -189,10 +184,7 @@ mod tests {
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
     fn drop(id: u32, hp_percent: f32) -> HpDrop {
-        HpDrop {
-            drop_id: DropId(id),
-            hp_percent,
-        }
+        HpDrop { drop_id: DropId(id), hp_percent }
     }
 
     #[test]

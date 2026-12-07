@@ -85,10 +85,7 @@ fn unlock_float_signal(
     let owner = owner.ok_or(ScriptError::NoPlayer(uid))?;
     let (group, config) = (GroupId(group_id), ConfigId(config_id));
     summer_time::unlock_float_signal(cx.world, owner, group, config).map_err(|refusal| {
-        ScriptError::BadArgument {
-            name: "group_id",
-            message: format!("{refusal:?}"),
-        }
+        ScriptError::BadArgument { name: "group_id", message: format!("{refusal:?}") }
     })?;
 
     Ok(0)

@@ -36,11 +36,7 @@ use crate::use_plan::WidgetEffect;
 const RANK_WIDGET: LoginRank = LoginRank(4000);
 const RANK_FIREWORKS: LoginRank = LoginRank(6000);
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-widget",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-widget", api: 1, build };
 
 /// Official `notifyPlayerWidgetInfoToOthers`; the seam sends the other players their copy.
 #[derive(Clone, Debug, PartialEq)]

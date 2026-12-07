@@ -163,10 +163,7 @@ impl From<ItemCount> for proto::ItemCount {
 
 impl From<proto::ItemCount> for ItemCount {
     fn from(value: proto::ItemCount) -> Self {
-        Self {
-            item: value.item.into(),
-            count: value.count,
-        }
+        Self { item: value.item.into(), count: value.count }
     }
 }
 
@@ -286,10 +283,7 @@ mod tests {
 
     #[test]
     fn item_count_converts_to_and_from_the_types_item_count() {
-        let stack = ItemCount {
-            item: ItemId(104_003),
-            count: 7,
-        };
+        let stack = ItemCount { item: ItemId(104_003), count: 7 };
         let bin = proto::ItemCount::from(stack);
         assert_eq!((bin.item, bin.count), (104_003, 7));
         assert_eq!(ItemCount::from(bin), stack);
@@ -299,10 +293,7 @@ mod tests {
     fn item_count_encoding_matches_the_golden_bytes() {
         let bytes = [0x08, 0xe9, 0x07, 0x10, 0x05];
         let bin = proto::ItemCount::decode(&bytes).unwrap();
-        let stack = ItemCount {
-            item: ItemId(1001),
-            count: 5,
-        };
+        let stack = ItemCount { item: ItemId(1001), count: 5 };
         assert_eq!(ItemCount::from(bin.clone()), stack);
         assert_eq!(bin.encode_to_vec(), bytes);
     }
@@ -339,11 +330,7 @@ mod tests {
 
         for (head, content) in cases {
             let bytes = [head, tail.to_vec()].concat();
-            let item = proto::ItemCount {
-                item: 201,
-                count: 5,
-                ..proto::ItemCount::default()
-            };
+            let item = proto::ItemCount { item: 201, count: 5, ..proto::ItemCount::default() };
             let attachment = proto::MailAttachment {
                 item: Some(item),
                 level: 1,
@@ -371,10 +358,7 @@ mod tests {
             0x20, 0xd0, 0x0f, 0x28, 0x01, 0x30, 0x02, 0x39, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00,
             0x00, 0x00, 0x40, 0x01, 0x48, 0x02, 0x50, 0x07,
         ];
-        let text = proto::MailText {
-            title: "t".into(),
-            ..proto::MailText::default()
-        };
+        let text = proto::MailText { title: "t".into(), ..proto::MailText::default() };
         let body = proto::MailBody {
             content: Some(proto::mail_body::Content::Text(text)),
             importance: proto::MailImportance::STARRED,
@@ -463,11 +447,7 @@ mod tests {
             costume_id: 5,
             ..proto::ShowAvatar::default()
         };
-        let stat = proto::BriefStat {
-            kind: 1,
-            value: 30,
-            ..proto::BriefStat::default()
-        };
+        let stat = proto::BriefStat { kind: 1, value: 30, ..proto::BriefStat::default() };
         let expected = proto::PlayerBrief {
             uid: 7,
             nickname: "a".into(),

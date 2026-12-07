@@ -35,11 +35,7 @@ pub(super) async fn check(
     let route = broker.route(&sdk::ACCOUNT_GET);
     let reply = broker.request_with_timeout(&route, &request, context, ACCOUNT_TIMEOUT);
     match reply.await {
-        Ok(GetAccountRsp {
-            retcode,
-            account: Some(info),
-            ..
-        }) if retcode == Retcode::SUCC.0 => {
+        Ok(GetAccountRsp { retcode, account: Some(info), .. }) if retcode == Retcode::SUCC.0 => {
             updated_at.fetch_max(info.updated_at_ms, Ordering::Relaxed);
             match refusal(&info, env.clock.real_now()) {
                 Some(refused) => Err(refused),
@@ -151,10 +147,7 @@ mod tests {
 
     fn change(account_id: u32, change: AccountChange) -> AccountChangedNotify {
         AccountChangedNotify {
-            account: Some(AccountInfo {
-                account_id,
-                ..AccountInfo::default()
-            }),
+            account: Some(AccountInfo { account_id, ..AccountInfo::default() }),
             change,
             ..AccountChangedNotify::default()
         }
@@ -219,10 +212,7 @@ mod tests {
     }
 
     fn good_standing(account_id: u32) -> AccountInfo {
-        AccountInfo {
-            account_id,
-            ..AccountInfo::default()
-        }
+        AccountInfo { account_id, ..AccountInfo::default() }
     }
 
     async fn harness() -> Harness {
@@ -303,11 +293,8 @@ mod tests {
         let mut harness = harness().await;
         let mut sdk = harness.sdk().await;
         harness.start_account_login(7, 10001, 500);
-        sdk.answer(AccountInfo {
-            updated_at_ms: 20,
-            ..good_standing(500)
-        })
-        .await;
+        sdk.answer(AccountInfo { updated_at_ms: 20, ..good_standing(500) })
+            .await;
         harness.node.commit().await;
         harness.answer_load(None, 0).await;
         assert_eq!(harness.gate.login_rsp(7).await.0.retcode, 0);
@@ -332,11 +319,8 @@ mod tests {
         updated_at_ms: u64,
     ) {
         harness.start_account_login(7, 10001, account);
-        sdk.answer(AccountInfo {
-            updated_at_ms,
-            ..good_standing(account)
-        })
-        .await;
+        sdk.answer(AccountInfo { updated_at_ms, ..good_standing(account) })
+            .await;
         harness.node.commit().await;
         harness.answer_load(None, 0).await;
         assert_eq!(harness.gate.login_rsp(7).await.0.retcode, 0);

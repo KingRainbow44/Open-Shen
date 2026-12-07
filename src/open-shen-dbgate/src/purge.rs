@@ -50,10 +50,7 @@ mod tests {
         let write = PlayerWrite {
             uid,
             data_version: DataVersion(1),
-            summary: PlayerSummary {
-                nickname: "gone".into(),
-                level: 1,
-            },
+            summary: PlayerSummary { nickname: "gone".into(), level: 1 },
             blob: SealedBlob::seal(BlobKind::Player, b"gone").unwrap(),
             finished_res_collections: Vec::new(),
         };

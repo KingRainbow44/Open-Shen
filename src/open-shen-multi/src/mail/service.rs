@@ -255,10 +255,7 @@ impl MailService {
         let id = match inserted {
             Ok(Some(id)) => id,
             Ok(None) => {
-                return Ok(SendMailRsp {
-                    duplicate: true,
-                    ..SendMailRsp::default()
-                });
+                return Ok(SendMailRsp { duplicate: true, ..SendMailRsp::default() });
             }
             Err(error) => return Ok(retcode(mail_retcode(&error))),
         };
@@ -267,10 +264,7 @@ impl MailService {
         drop(guard);
         self.push(uid, mails, &[]).await;
 
-        Ok(SendMailRsp {
-            mail_id: id.0.get(),
-            ..SendMailRsp::default()
-        })
+        Ok(SendMailRsp { mail_id: id.0.get(), ..SendMailRsp::default() })
     }
 
     pub(crate) async fn send_global(
@@ -295,10 +289,7 @@ impl MailService {
             return Err(internal("global mail ids are exhausted"));
         };
         // A copy no empty mailbox can hold would wait in every mailbox forever.
-        let copy = NewMail {
-            source: MailSource::Global(id),
-            ..mail
-        };
+        let copy = NewMail { source: MailSource::Global(id), ..mail };
         if let Err(error) = Mailbox::default().insert(copy, now, self.caps) {
             return Ok(global_retcode(&error));
         }
@@ -316,10 +307,7 @@ impl MailService {
             created_before_ms,
             ..GlobalMailBin::default()
         };
-        let mut versioned = Versioned {
-            value: bin,
-            version: DataVersion(0),
-        };
+        let mut versioned = Versioned { value: bin, version: DataVersion(0) };
         let saved = self
             .store
             .save(BlobKind::GlobalMail, 0, id, &mut versioned)
@@ -335,10 +323,7 @@ impl MailService {
         }
         saved?;
 
-        Ok(SendGlobalMailRsp {
-            id,
-            ..SendGlobalMailRsp::default()
-        })
+        Ok(SendGlobalMailRsp { id, ..SendGlobalMailRsp::default() })
     }
 
     pub(crate) async fn revoke_global(
@@ -376,10 +361,7 @@ impl MailService {
 
     /// Every mail partition reloads the list, then every game refetches its mailboxes.
     async fn announce_global(&self, id: u32) {
-        let changed = GlobalMailChangedNotify {
-            id,
-            ..GlobalMailChangedNotify::default()
-        };
+        let changed = GlobalMailChangedNotify { id, ..GlobalMailChangedNotify::default() };
         let route = self.broker.topic(&multi::MAIL_GLOBAL_CHANGED);
         let context = Context::default();
         if let Err(error) = self.broker.publish(&route, &changed, &context).await {
@@ -390,10 +372,7 @@ impl MailService {
     }
 
     async fn tell_games(&self, id: u32) {
-        let notify = GlobalMailNotify {
-            id,
-            ..GlobalMailNotify::default()
-        };
+        let notify = GlobalMailNotify { id, ..GlobalMailNotify::default() };
         let route = self.broker.topic(&game::MAIL_GLOBAL);
         let context = Context::default();
         if let Err(error) = self.broker.publish(&route, &notify, &context).await {
@@ -451,10 +430,7 @@ impl MailService {
 
     /// Official muip `isUidExist`: the uid's row, which a player has before its first save.
     async fn player_exists(&self, uid: Uid) -> Result<bool, Fail> {
-        let request = UidReq {
-            uid: uid.0,
-            ..UidReq::default()
-        };
+        let request = UidReq { uid: uid.0, ..UidReq::default() };
         let route = self.broker.route(&dbgate::PLAYER_EXISTS);
         let reply = self
             .broker
@@ -503,10 +479,7 @@ impl MailService {
             self.stick(uid);
         }
 
-        Ok(Versioned {
-            value: mailbox,
-            version: stored.version,
-        })
+        Ok(Versioned { value: mailbox, version: stored.version })
     }
 
     /// Write-through: the slot takes `mailbox` only once dbgate stored it; a stale one is evicted.
@@ -521,10 +494,7 @@ impl MailService {
             .as_ref()
             .expect("a locked slot is loaded")
             .version;
-        let mut versioned = Versioned {
-            value: mailbox.to_bin(),
-            version,
-        };
+        let mut versioned = Versioned { value: mailbox.to_bin(), version };
         let saved = self
             .store
             .save(BlobKind::Mailbox, uid.0, 0, &mut versioned)
@@ -537,10 +507,7 @@ impl MailService {
             return Err(error.into());
         }
 
-        guard.state = Some(Versioned {
-            value: mailbox,
-            version: versioned.version,
-        });
+        guard.state = Some(Versioned { value: mailbox, version: versioned.version });
 
         Ok(())
     }
@@ -619,11 +586,7 @@ impl MailService {
 
     /// 015's push for a grant no claim reply carries, so an online game applies it now.
     pub(super) async fn push_offline_op(&self, uid: Uid, seq: u64) {
-        let notify = OfflineOpNotify {
-            uid: uid.0,
-            seq,
-            ..OfflineOpNotify::default()
-        };
+        let notify = OfflineOpNotify { uid: uid.0, seq, ..OfflineOpNotify::default() };
         if let Err(error) = self.pusher.push(&game::PUSH_OFFLINE_OP, uid, &notify).await {
             debug!("offline op push to uid {} failed: {error}", uid.0);
         }
@@ -642,10 +605,7 @@ pub(super) fn bins(mailbox: &Mailbox, ids: &[MailId]) -> Vec<MailBin> {
 }
 
 fn retcode(retcode: Retcode) -> SendMailRsp {
-    SendMailRsp {
-        retcode: retcode.0,
-        ..SendMailRsp::default()
-    }
+    SendMailRsp { retcode: retcode.0, ..SendMailRsp::default() }
 }
 
 fn global_retcode(error: &MailError) -> SendGlobalMailRsp {
@@ -759,10 +719,9 @@ mod tests {
             .unwrap();
         assert_eq!((sent.retcode, sent.mail_id), (0, 1));
 
-        let listed = fixture.service.list(GetMailsReq {
-            uid: 7,
-            ..GetMailsReq::default()
-        });
+        let listed = fixture
+            .service
+            .list(GetMailsReq { uid: 7, ..GetMailsReq::default() });
         let listed = listed.await.unwrap();
         assert_eq!(listed.mails.len(), 1);
 
@@ -785,10 +744,7 @@ mod tests {
     async fn a_claim_grants_under_the_item_limit_type_the_mail_was_sent_with() {
         let fixture = Fixture::new().await;
         let request = SendMailReq {
-            mail: Some(MailBody {
-                item_limit_type: 56,
-                ..item_body(201, 3)
-            }),
+            mail: Some(MailBody { item_limit_type: 56, ..item_body(201, 3) }),
             ..send_request(7, 0)
         };
         fixture.service.send(request, fixture.game()).await.unwrap();
@@ -805,10 +761,7 @@ mod tests {
     async fn a_claim_grants_under_the_reason_the_mail_was_sent_with() {
         let fixture = Fixture::new().await;
         let request = SendMailReq {
-            mail: Some(MailBody {
-                reason_type: 55,
-                ..item_body(201, 3)
-            }),
+            mail: Some(MailBody { reason_type: 55, ..item_body(201, 3) }),
             ..send_request(7, 0)
         };
         fixture.service.send(request, fixture.game()).await.unwrap();
@@ -834,10 +787,7 @@ mod tests {
     async fn a_claim_over_two_item_limit_types_appends_one_grant_per_type() {
         let fixture = Fixture::new().await;
         let capped = SendMailReq {
-            mail: Some(MailBody {
-                item_limit_type: 56,
-                ..item_body(202, 1)
-            }),
+            mail: Some(MailBody { item_limit_type: 56, ..item_body(202, 1) }),
             ..send_request(7, 0)
         };
         for request in [capped, send_request(7, 0)] {
@@ -958,10 +908,9 @@ mod tests {
             .await
             .unwrap();
         assert!(again.duplicate);
-        let listed = fixture.service.list(GetMailsReq {
-            uid: 7,
-            ..GetMailsReq::default()
-        });
+        let listed = fixture
+            .service
+            .list(GetMailsReq { uid: 7, ..GetMailsReq::default() });
         assert_eq!(listed.await.unwrap().mails.len(), 1);
     }
 
@@ -983,10 +932,9 @@ mod tests {
         };
         let failed = fixture.service.update(update.clone()).await;
         assert_eq!(failed.unwrap_err().status, FailStatus::Unavailable);
-        let listed = fixture.service.list(GetMailsReq {
-            uid: 7,
-            ..GetMailsReq::default()
-        });
+        let listed = fixture
+            .service
+            .list(GetMailsReq { uid: 7, ..GetMailsReq::default() });
         assert!(!listed.await.unwrap().mails[0].read);
 
         let updated = fixture.service.update(update).await.unwrap();
@@ -1146,10 +1094,7 @@ mod tests {
                 .is_empty()
         );
 
-        let revoke = RevokeGlobalMailReq {
-            id: sent.id,
-            ..RevokeGlobalMailReq::default()
-        };
+        let revoke = RevokeGlobalMailReq { id: sent.id, ..RevokeGlobalMailReq::default() };
         fixture.service.revoke_global(revoke).await.unwrap();
         let other = GetMailsReq {
             uid: 9,
@@ -1182,10 +1127,7 @@ mod tests {
         assert_eq!(listed.mails.len(), 1);
         assert!(refetch.next().await.is_some());
 
-        let revoke = RevokeGlobalMailReq {
-            id: sent.id,
-            ..RevokeGlobalMailReq::default()
-        };
+        let revoke = RevokeGlobalMailReq { id: sent.id, ..RevokeGlobalMailReq::default() };
         fixture.service.revoke_global(revoke).await.unwrap();
 
         let announced = tokio::time::timeout(Duration::from_secs(5), refetch.next());
@@ -1215,10 +1157,7 @@ mod tests {
             ..GetMailsReq::default()
         };
         let copy = fixture.service.list(veteran).await.unwrap().mails[0].id;
-        let revoke = RevokeGlobalMailReq {
-            id: sent.id,
-            ..RevokeGlobalMailReq::default()
-        };
+        let revoke = RevokeGlobalMailReq { id: sent.id, ..RevokeGlobalMailReq::default() };
         fixture.service.revoke_global(revoke).await.unwrap();
 
         let read = UpdateMailsReq {
@@ -1302,10 +1241,7 @@ mod tests {
             ..SendGlobalMailReq::default()
         };
         let first = fixture.service.send_global(send.clone()).await.unwrap();
-        let revoke = RevokeGlobalMailReq {
-            id: first.id,
-            ..RevokeGlobalMailReq::default()
-        };
+        let revoke = RevokeGlobalMailReq { id: first.id, ..RevokeGlobalMailReq::default() };
         fixture.service.revoke_global(revoke).await.unwrap();
 
         let restarted = MailService::new(
@@ -1341,10 +1277,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_uid_another_partition_owns_is_a_bad_request() {
         let fixture = Fixture::new().await;
-        let config = MultiConfig {
-            partitions: 2,
-            ..MultiConfig::default()
-        };
+        let config = MultiConfig { partitions: 2, ..MultiConfig::default() };
         let service = MailService::new(
             fixture.service.broker().clone(),
             &config,

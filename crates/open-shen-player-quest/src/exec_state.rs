@@ -172,11 +172,7 @@ pub(crate) fn to_bin(state: &ExecState) -> ExecStateBin {
     let events_items = state
         .events_items
         .iter()
-        .map(|&(event_id, item_id)| EventsItemBin {
-            event_id,
-            item_id,
-            ..Default::default()
-        })
+        .map(|&(event_id, item_id)| EventsItemBin { event_id, item_id, ..Default::default() })
         .collect();
     let scene_vars = state
         .scene_vars
@@ -231,10 +227,7 @@ pub(crate) fn from_bin(bin: ExecStateBin) -> ExecState {
             );
             continue;
         };
-        let scenery = Scenery {
-            sub_scenery: scenery.sub_scenery,
-            state,
-        };
+        let scenery = Scenery { sub_scenery: scenery.sub_scenery, state };
         sceneries.insert(primary, scenery);
     }
 
@@ -349,21 +342,14 @@ mod tests {
             )]
             .into_iter()
             .collect(),
-            held: vec![HeldExecBin {
-                dungeon_id: 1345,
-                kind: 9999,
-                ..Default::default()
-            }],
+            held: vec![HeldExecBin { dungeon_id: 1345, kind: 9999, ..Default::default() }],
             bored_open: true,
             ..Default::default()
         };
 
         let loaded = from_bin(bin);
 
-        let wanted = ExecState {
-            bored_open: true,
-            ..ExecState::default()
-        };
+        let wanted = ExecState { bored_open: true, ..ExecState::default() };
         assert_eq!(loaded, wanted);
     }
 }

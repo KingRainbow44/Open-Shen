@@ -1156,10 +1156,8 @@ mod tests {
         assert!(first.consume_item_config_vec.is_empty() && first.action_vec.is_empty());
         assert_eq!(row.key(), (3, 2));
         assert!(row.is_auto_take_reward);
-        let cost = [(107016, 8), (101644, 1)].map(|(id, count)| ItemCount {
-            item: ItemId(id),
-            count,
-        });
+        let cost =
+            [(107016, 8), (101644, 1)].map(|(id, count)| ItemCount { item: ItemId(id), count });
         assert_eq!(row.consume_item_config_vec, cost);
         assert_eq!(
             row.action_vec[0].action_type,
@@ -1390,10 +1388,7 @@ mod tests {
         assert_eq!(quest.reward_id, RewardId(2010041));
         assert_eq!(city.virtual_item_id, ItemId(317));
         assert_eq!(entrance.key(), (1, ReputationEntrance::Request));
-        let quest_cond = EntranceCond {
-            kind: EntranceCondType::Quest,
-            param1: 39604,
-        };
+        let quest_cond = EntranceCond { kind: EntranceCondType::Quest, param1: 39604 };
         assert_eq!(entrance.cond_vec[1], quest_cond);
         assert_eq!(open.key(), (1, ReputationEntrance::Explore));
         assert!(open.cond_vec.is_empty());

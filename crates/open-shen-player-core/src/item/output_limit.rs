@@ -254,10 +254,7 @@ fn with_record<R>(
     let mut records = entity.entry::<ItemLimitRecords>().or_default().into_mut();
     let record = records.0.entry(limit_type).or_default();
     if refreshes(refresh, record.last_refresh, now, rules) {
-        *record = ItemLimitRecord {
-            last_refresh: now,
-            counts: HashMap::new(),
-        };
+        *record = ItemLimitRecord { last_refresh: now, counts: HashMap::new() };
     }
 
     f(record)
@@ -311,10 +308,7 @@ mod tests {
     }
 
     fn material(item: ItemId) -> ItemLimitKey {
-        ItemLimitKey {
-            item_type: ItemType::Material,
-            index: item.0,
-        }
+        ItemLimitKey { item_type: ItemType::Material, index: item.0 }
     }
 
     #[test]
@@ -394,10 +388,7 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let reason = limited(PERSISTENT_LIMIT);
-        let rank_1 = ItemLimitKey {
-            item_type: ItemType::Weapon,
-            index: 1,
-        };
+        let rank_1 = ItemLimitKey { item_type: ItemType::Weapon, index: 1 };
 
         grant(&mut harness.world, player, &[line(DULL_BLADE, 1)], reason);
         grant(&mut harness.world, player, &[line(HUNTERS_BOW, 1)], reason);
@@ -610,10 +601,7 @@ mod tests {
 
     #[test]
     fn a_weekly_record_turns_at_monday_s_reset_and_a_monthly_one_at_the_first_s() {
-        let rules = DailyRules {
-            reset_hour: 4,
-            timezone: TimeZone::default(),
-        };
+        let rules = DailyRules { reset_hour: 4, timezone: TimeZone::default() };
         let sunday_noon = UnixMillis(1_795_348_800_000);
         let monday_3am = UnixMillis(1_795_402_800_000);
         let monday_5am = UnixMillis(1_795_410_000_000);

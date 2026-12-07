@@ -262,12 +262,7 @@ fn apply_changes(
         record.conds.insert(cond, state);
     }
     for &(cond_id, state) in changes {
-        let changed = ActivityCondChanged {
-            uid,
-            activity_id: activity,
-            cond_id,
-            state,
-        };
+        let changed = ActivityCondChanged { uid, activity_id: activity, cond_id, state };
         emit(world, changed);
     }
     cond_exec::run_changed(world, player, activity, changes);

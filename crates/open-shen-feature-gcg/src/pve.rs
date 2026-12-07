@@ -195,10 +195,7 @@ pub fn plan_stage(
         dungeon_id: DUEL_DUNGEON,
         point_id: PointId(0),
         forbid_finish_challenges: Vec::new(),
-        pve: Some(PveChoice {
-            level_id: stage_id,
-            affixes: Vec::new(),
-        }),
+        pve: Some(PveChoice { level_id: stage_id, affixes: Vec::new() }),
         opponent: None,
         ai_hp_bonus: 0,
         challenges: Vec::new(),
@@ -406,11 +403,7 @@ fn record(pve: &mut GcgPve, choice: PveChoice, game_id: GameId, total: u32) -> b
         return false;
     }
 
-    let kept = PveBest {
-        max_score: total,
-        game_id,
-        affixes: choice.affixes,
-    };
+    let kept = PveBest { max_score: total, game_id, affixes: choice.affixes };
     pve.bests.insert(choice.level_id, kept);
 
     true
@@ -470,10 +463,7 @@ mod tests {
     const CHALLENGE: u32 = 1001;
 
     fn pve_tables() -> GcgTables {
-        let level = |id| GcgPveLevel {
-            id,
-            base_score: (id % 10) * 1000,
-        };
+        let level = |id| GcgPveLevel { id, base_score: (id % 10) * 1000 };
         let challenge = |id, schedule_id, games: [u32; 2]| GcgPveChallengeRow {
             id,
             schedule_id,
@@ -484,10 +474,7 @@ mod tests {
             challenge(CHALLENGE, SCHEDULE, [60111, 60112]),
             challenge(1002, SCHEDULE + 1, [60121, 60122]),
         ];
-        let game = |id| GcgGameRow {
-            id,
-            ..GcgGameRow::default()
-        };
+        let game = |id| GcgGameRow { id, ..GcgGameRow::default() };
 
         let affix = |id, affix_type: &str, param, score| GcgPveAffixRow {
             id,
@@ -708,10 +695,7 @@ mod tests {
 
         let started = plan(&valid_deck_owner(), &start).unwrap();
 
-        let choice = PveChoice {
-            level_id: CHALLENGE,
-            affixes: vec![101, 0],
-        };
+        let choice = PveChoice { level_id: CHALLENGE, affixes: vec![101, 0] };
         assert_eq!(started.pve, Some(choice));
     }
 
@@ -753,10 +737,8 @@ mod tests {
     #[test]
     fn only_a_total_above_the_kept_best_is_a_new_record_and_keeps_its_game_and_affixes() {
         let mut pve = GcgPve::default();
-        let choice = |level_id, affixes: [u32; 2]| PveChoice {
-            level_id,
-            affixes: affixes.to_vec(),
-        };
+        let choice =
+            |level_id, affixes: [u32; 2]| PveChoice { level_id, affixes: affixes.to_vec() };
         let mut win = |level_id, affixes, game, total| {
             record(&mut pve, choice(level_id, affixes), GameId(game), total)
         };
@@ -816,12 +798,8 @@ mod tests {
 
     /// Endless Swarm stages 1001 and 1011 of two schedules, puzzle stage 1002; 60112 is no game.
     fn stage_tables() -> GcgTables {
-        let stage = |id, schedule_id, game_id| GcgPveStageRow {
-            id,
-            schedule_id,
-            game_id,
-            rounds: 0,
-        };
+        let stage =
+            |id, schedule_id, game_id| GcgPveStageRow { id, schedule_id, game_id, rounds: 0 };
         let infinite = vec![
             stage(1001, INFINITE_SCHEDULE, 60111),
             stage(1011, INFINITE_SCHEDULE + 1, 60121),
@@ -829,12 +807,8 @@ mod tests {
         ];
         let puzzle = vec![stage(1002, PUZZLE_SCHEDULE, 60121)];
 
-        let score = |id, game_id, card_id, score| GcgPveInfiniteScoreRow {
-            id,
-            game_id,
-            card_id,
-            score,
-        };
+        let score =
+            |id, game_id, card_id, score| GcgPveInfiniteScoreRow { id, game_id, card_id, score };
         let scores = vec![
             score(1, 60221, 3201, 800),
             score(2, 60221, 3202, 400),
@@ -855,11 +829,7 @@ mod tests {
         schedule: Option<u32>,
         stage: u32,
     ) -> Result<DuelPlan, StartError> {
-        let view = PveView {
-            schedule,
-            sys,
-            creating_duel: false,
-        };
+        let view = PveView { schedule, sys, creating_duel: false };
         plan_stage(&view, kind, stage, &stage_tables(), &limits())
     }
 
@@ -906,10 +876,7 @@ mod tests {
             (puzzle.business, puzzle.game_id),
             (BusinessType::PvePuzzle, GameId(60121))
         );
-        let kept = PveChoice {
-            level_id: 1001,
-            affixes: Vec::new(),
-        };
+        let kept = PveChoice { level_id: 1001, affixes: Vec::new() };
         assert_eq!(infinite.pve, Some(kept));
         assert_eq!(infinite.dungeon_id, DUEL_DUNGEON);
         assert_eq!(infinite.ai_hp_bonus, 0);

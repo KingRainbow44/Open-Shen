@@ -27,11 +27,7 @@ impl ElementAura {
 
     pub fn attach(&mut self, element: ElementType, durability: f32, modifier: u32) {
         self.detach(modifier);
-        self.0.push(AuraEntry {
-            element,
-            durability,
-            modifier,
-        });
+        self.0.push(AuraEntry { element, durability, modifier });
     }
 
     pub fn set_durability(&mut self, modifier: u32, remaining: f32) {

@@ -217,10 +217,7 @@ fn try_trans_to_point(
         if !is_point_unlocked(world, owner_or(world, player), scene, point) {
             return Err(Retcode::POINT_NOT_UNLOCKED);
         }
-        TransferDest::Point {
-            scene_id: scene,
-            point_id: point,
-        }
+        TransferDest::Point { scene_id: scene, point_id: point }
     };
 
     if in_dungeon {
@@ -295,10 +292,7 @@ fn try_personal_jump(
         return Err(Retcode::FAIL);
     }
 
-    let dest = TransferDest::Point {
-        scene_id: presence.scene_id,
-        point_id: point,
-    };
+    let dest = TransferDest::Point { scene_id: presence.scene_id, point_id: point };
     begin_transfer(world, player, dest, TransferReason::PersonalScene).map_err(proto_retcode)?;
     Ok((config.tran_scene_id, config.tran_pos))
 }
@@ -388,11 +382,9 @@ pub(super) fn map_dest(dest: intent::TransferDest) -> TransferDest {
         intent::TransferDest::Point { scene_id, point_id } => {
             TransferDest::Point { scene_id, point_id }
         }
-        intent::TransferDest::Position { scene_id, pos, rot } => TransferDest::Pos {
-            scene_id,
-            pos,
-            rot: Some(rot),
-        },
+        intent::TransferDest::Position { scene_id, pos, rot } => {
+            TransferDest::Pos { scene_id, pos, rot: Some(rot) }
+        }
         intent::TransferDest::DummyPoint { scene_id, name } => {
             TransferDest::DummyPoint { scene_id, name }
         }
@@ -469,10 +461,7 @@ mod tests {
             let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
             assert!(unlock_point(&mut world, host, SceneId(3), WAYPOINT));
 
-            let field = OnField {
-                slot: 0,
-                weapon_id: EntityId::from_raw(0),
-            };
+            let field = OnField { slot: 0, weapon_id: EntityId::from_raw(0) };
             world.spawn((field, CurrentAvatar, ChildOf(host)));
 
             testing::into_dungeon(&mut world, host, DungeonKind::Plot);
@@ -560,10 +549,7 @@ mod tests {
     fn a_dead_avatar_in_a_co_op_domain_is_not_alive() {
         let mut domain = Domain::new(&[HOST, GUEST], DungeonPhase::Running);
         let avatar = current_avatar(&domain.world, domain.host).unwrap();
-        let dead = Life {
-            state: LifeState::Dead,
-            ..Life::ALIVE
-        };
+        let dead = Life { state: LifeState::Dead, ..Life::ALIVE };
         domain.world.entity_mut(avatar).insert(dead);
 
         let teleported = domain.teleport(SceneId(3), WAYPOINT);
@@ -606,10 +592,7 @@ mod tests {
         assert_eq!(map_dest(position), TransferDest::Pos { scene_id, pos, rot });
 
         let name: std::sync::Arc<str> = "Qixing_01".into();
-        let dummy = intent::TransferDest::DummyPoint {
-            scene_id,
-            name: name.clone(),
-        };
+        let dummy = intent::TransferDest::DummyPoint { scene_id, name: name.clone() };
         assert_eq!(map_dest(dummy), TransferDest::DummyPoint { scene_id, name });
     }
 
@@ -647,10 +630,7 @@ mod tests {
         testing::emitted::<SceneInitFinished>(&mut world, &registry);
         world.resource_mut::<Outbox>().take();
 
-        let finished = SceneInitFinished {
-            uid: HOST,
-            scene_id: SceneId(3),
-        };
+        let finished = SceneInitFinished { uid: HOST, scene_id: SceneId(3) };
         emit(&mut world, finished);
         testing::emitted::<SceneInitFinished>(&mut world, &registry);
 

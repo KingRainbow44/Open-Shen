@@ -98,15 +98,7 @@ impl Region {
         let clock = ClockOffset::default();
         let (tasks, shards) = serve(&bus, &clock).await;
 
-        Self {
-            bus,
-            db,
-            gate,
-            clock,
-            tasks,
-            shards,
-            _fakes: fakes,
-        }
+        Self { bus, db, gate, clock, tasks, shards, _fakes: fakes }
     }
 
     /// Stops the partition and starts it again over the same stored rooms.
@@ -119,10 +111,7 @@ impl Region {
     pub(super) async fn offline(&self, uids: &[u32]) {
         let players: Vec<Offline> = uids
             .iter()
-            .map(|&uid| Offline {
-                uid: Uid(uid),
-                login_epoch: 0,
-            })
+            .map(|&uid| Offline { uid: Uid(uid), login_epoch: 0 })
             .collect();
         for shard in &self.shards {
             shard.send(Command::Offline(players.clone())).await.unwrap();
@@ -205,10 +194,7 @@ impl Region {
     ) {
         let request = GCGOperationReq {
             op_seq,
-            op: Some(GCGOperation {
-                op: Some(op),
-                ..GCGOperation::default()
-            }),
+            op: Some(GCGOperation { op: Some(op), ..GCGOperation::default() }),
             ..GCGOperationReq::default()
         };
         let notify = GcgOperateNotify {
@@ -284,12 +270,7 @@ fn tables() -> GcgTables {
         group(PLAYABLE_GROUP + 1, 0, vec![TestCatalog::UNWRITTEN.0]),
         group(SECOND_PLAYABLE_GROUP, 1, vec![deck.cards[1].0]),
     ];
-    let round = |round, picker| GcgPickRoundRow {
-        round,
-        picker,
-        pick_num: 1,
-        duration_s: None,
-    };
+    let round = |round, picker| GcgPickRoundRow { round, picker, pick_num: 1, duration_s: None };
     let draft = GcgPickDraftRow {
         business_type: BUSINESS_MATCH,
         game_id: GAME,
@@ -302,10 +283,7 @@ fn tables() -> GcgTables {
         },
         drafts: 1,
     };
-    let mut timed = GcgPickDraftRow {
-        match_id: TIMED_PICK_MATCH,
-        ..draft.clone()
-    };
+    let mut timed = GcgPickDraftRow { match_id: TIMED_PICK_MATCH, ..draft.clone() };
     for round in &mut timed.rounds {
         round.duration_s = Some(PICK_ROUND_S);
     }
@@ -389,10 +367,7 @@ async fn fake_dbgate(
                     ..MultiBlob::default()
                 })
                 .collect();
-            let reply = LoadMultiBlobsRsp {
-                blobs,
-                ..LoadMultiBlobsRsp::default()
-            };
+            let reply = LoadMultiBlobsRsp { blobs, ..LoadMultiBlobsRsp::default() };
             request.reply(&reply).await.unwrap();
         }
     });
@@ -449,10 +424,8 @@ async fn fake_dbgate(
             let reply = {
                 let mut db = state.lock().unwrap();
                 db.appends.push((uid, id));
-                if let Ok(OfflineOp {
-                    op: Some(offline_op::Op::GcgSettle(settle)),
-                    ..
-                }) = OfflineOp::decode(request.message.payload.as_slice())
+                if let Ok(OfflineOp { op: Some(offline_op::Op::GcgSettle(settle)), .. }) =
+                    OfflineOp::decode(request.message.payload.as_slice())
                 {
                     db.settles.push((uid, settle));
                 }
@@ -464,11 +437,7 @@ async fn fake_dbgate(
                 } else {
                     AppendResult::DUPLICATE
                 };
-                AppendOfflineOpRsp {
-                    seq,
-                    result,
-                    ..AppendOfflineOpRsp::default()
-                }
+                AppendOfflineOpRsp { seq, result, ..AppendOfflineOpRsp::default() }
             };
             request.reply(&reply).await.unwrap();
         }
@@ -520,10 +489,7 @@ async fn fake_node(bus: &InProcessBus, fakes: &mut JoinSet<()>) {
                     ..PlayerLocation::default()
                 })
                 .collect();
-            let reply = LocatePlayersRsp {
-                players,
-                ..LocatePlayersRsp::default()
-            };
+            let reply = LocatePlayersRsp { players, ..LocatePlayersRsp::default() };
             request.reply(&reply).await.unwrap();
         }
     });

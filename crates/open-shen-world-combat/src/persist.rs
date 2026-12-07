@@ -273,10 +273,7 @@ fn load_avatars(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         PlayerDieType::from_code(bin.die_type).filter(|die| *die != PlayerDieType::None)
     {
         let root = cx.root();
-        let last = LastDeath {
-            die_type,
-            murderer: None,
-        };
+        let last = LastDeath { die_type, murderer: None };
         cx.world().entity_mut(root).insert(last);
     }
     let buffs = bin
@@ -315,11 +312,7 @@ fn save_share_cds(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             });
         }
     }
-    ShareCdCompBin {
-        charges,
-        ..ShareCdCompBin::default()
-    }
-    .encode(out);
+    ShareCdCompBin { charges, ..ShareCdCompBin::default() }.encode(out);
     Ok(())
 }
 
@@ -331,10 +324,7 @@ fn load_share_cds(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             .0
             .entry(ShareCdId(charge.share_cd_id))
             .or_default();
-        used.push(ShareCharge {
-            index: charge.index,
-            start_ms: charge.start_ms,
-        });
+        used.push(ShareCharge { index: charge.index, start_ms: charge.start_ms });
     }
     let root = cx.root();
     cx.world().entity_mut(root).insert(cooldowns);
@@ -366,11 +356,7 @@ fn load_stamina(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 
 fn save_gm_invincible(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     if cx.root().get::<GmInvincible>().is_some() {
-        GmInvincibleCompBin {
-            invincible: true,
-            ..GmInvincibleCompBin::default()
-        }
-        .encode(out);
+        GmInvincibleCompBin { invincible: true, ..GmInvincibleCompBin::default() }.encode(out);
     }
     Ok(())
 }
@@ -457,10 +443,7 @@ mod tests {
         }
         for (seq, props, life) in avatars {
             let avatar = spawn_object(&mut world, player, Guid::new(UID, *seq)).unwrap();
-            let life = Life {
-                state: *life,
-                ..Life::ALIVE
-            };
+            let life = Life { state: *life, ..Life::ALIVE };
             let id = AvatarId(10000002);
             world
                 .entity_mut(avatar)
@@ -514,11 +497,7 @@ mod tests {
             energy: 33.0,
             life: LifeState::Alive,
         };
-        let dead = SavedCombat {
-            cur_hp: 0.0,
-            energy: 0.0,
-            life: LifeState::Dead,
-        };
+        let dead = SavedCombat { cur_hp: 0.0, energy: 0.0, life: LifeState::Dead };
         assert_eq!(saved(&world, 1), Some(alive));
         assert_eq!(saved(&world, 2), Some(dead));
     }
@@ -614,10 +593,7 @@ mod tests {
             .unwrap();
 
         let player = world.resource::<PlayerIndex>().get(UID).unwrap();
-        let restored = LastDeath {
-            die_type: PlayerDieType::Fall,
-            murderer: None,
-        };
+        let restored = LastDeath { die_type: PlayerDieType::Fall, murderer: None };
         assert_eq!(world.get::<LastDeath>(player), Some(&restored));
     }
 
@@ -809,9 +785,7 @@ mod tests {
         let (mut world, player, first) = fed_player(&registry);
         let second = spawn_object(&mut world, player, Guid::new(UID, 2)).unwrap();
         world.entity_mut(second).insert((
-            Avatar {
-                avatar_id: AvatarId(10000002),
-            },
+            Avatar { avatar_id: AvatarId(10000002) },
             damaged(1000.0, 0.0),
             Life::ALIVE,
         ));

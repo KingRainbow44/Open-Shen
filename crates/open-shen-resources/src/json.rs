@@ -68,12 +68,7 @@ fn json_error(relative: &str, error: &serde_json::Error) -> PackError {
         .strip_suffix(&format!(" at line {line} column {column}"))
         .unwrap_or(&message)
         .to_owned();
-    PackError::Json {
-        path: relative.to_owned(),
-        line,
-        column,
-        message,
-    }
+    PackError::Json { path: relative.to_owned(), line, column, message }
 }
 
 #[cfg(test)]
@@ -129,13 +124,7 @@ mod tests {
 
         let error = read_json::<Vec<Row>>(&temp.pack, "Server/Broken.json").unwrap_err();
 
-        let PackError::Json {
-            path,
-            line,
-            column,
-            message,
-        } = &error
-        else {
+        let PackError::Json { path, line, column, message } = &error else {
             panic!("{error:?}");
         };
         assert_eq!(

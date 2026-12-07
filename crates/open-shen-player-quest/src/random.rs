@@ -493,10 +493,7 @@ fn build(
     contents: &BTreeMap<Box<str>, Box<str>>,
 ) -> Option<Rolled> {
     let template = quests.random_mains.get(info.template_id)?;
-    let main = MainQuestRow {
-        id,
-        ..template.clone()
-    };
+    let main = MainQuestRow { id, ..template.clone() };
 
     let mut subs = BTreeMap::new();
     let mut npcs = BTreeMap::new();
@@ -506,13 +503,7 @@ fn build(
         subs.insert(row.id, row);
     }
 
-    Some(Rolled {
-        id,
-        info,
-        main,
-        subs,
-        npcs,
-    })
+    Some(Rolled { id, info, main, subs, npcs })
 }
 
 /// Official `initChildQuestConfig`'s NPC lists; `None` when either keeps a piece that is no id.
@@ -661,10 +652,7 @@ fn build_execs(
             };
             params.push(id.to_string().into());
         }
-        built.push(QuestExec {
-            kind: exec.kind.clone(),
-            params,
-        });
+        built.push(QuestExec { kind: exec.kind.clone(), params });
     }
 
     Some(built)
@@ -695,10 +683,7 @@ mod tests {
             Some(_) => &|_| Some(30.0),
             None => &|_| None,
         };
-        FilterFacts {
-            level,
-            point_distance,
-        }
+        FilterFacts { level, point_distance }
     }
 
     fn filter(
@@ -716,17 +701,9 @@ mod tests {
     fn sample_row(id: u32, samples: &[(&str, &str)]) -> RandomElemRow {
         let sample_list = samples
             .iter()
-            .map(|&(kind, content)| QuestElemSample {
-                kind: kind.into(),
-                content: content.into(),
-            })
+            .map(|&(kind, content)| QuestElemSample { kind: kind.into(), content: content.into() })
             .collect();
-        RandomElemRow {
-            id,
-            pool_id: 1,
-            weight: 1,
-            sample_list,
-        }
+        RandomElemRow { id, pool_id: 1, weight: 1, sample_list }
     }
 
     fn rolled(harness: &mut Harness) -> MainQuestId {
@@ -916,10 +893,7 @@ mod tests {
                 placed: None,
             },
         };
-        let script = QuestScript {
-            npcs: vec![npc],
-            ..QuestScript::default()
-        };
+        let script = QuestScript { npcs: vec![npc], ..QuestScript::default() };
         let parent = ParentQuestScript {
             quest: BTreeMap::from([(RANDOM_FIRST, script.clone()), (RANDOM_SECOND, script)]),
             ..ParentQuestScript::default()

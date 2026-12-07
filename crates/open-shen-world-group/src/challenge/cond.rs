@@ -221,11 +221,7 @@ impl Cond {
             CondKind::AllTime => (CondState::None, Body::AllTime(window(at(0)?))),
             CondKind::KillCount | CondKind::UnnaturalCount => {
                 let (group, limit) = (at(0)?, at(1)?);
-                let body = Body::KillCount {
-                    group,
-                    limit,
-                    count: 0,
-                };
+                let body = Body::KillCount { group, limit, count: 0 };
                 // Official `ChallengeCondUnnaturalCount`: a `KillCount` that `setMeet`s at init.
                 let state = if spec.kind == CondKind::UnnaturalCount {
                     CondState::MeetFinished
@@ -236,11 +232,7 @@ impl Cond {
             }
             CondKind::TimeInc => {
                 let (group, seconds) = (at(0)?, at(1)?);
-                let body = Body::TimeInc {
-                    group,
-                    seconds,
-                    kills: 0,
-                };
+                let body = Body::TimeInc { group, seconds, kills: 0 };
                 (CondState::Meet, body)
             }
             CondKind::TimeDec => (CondState::Meet, Body::TimeDec { seconds: at(0)? }),
@@ -254,41 +246,25 @@ impl Cond {
             }
             CondKind::KillMonster => {
                 let (group, config) = (at(0)?, at(1)?);
-                let body = Body::KillMonster {
-                    group,
-                    config,
-                    count: 0,
-                };
+                let body = Body::KillMonster { group, config, count: 0 };
                 (CondState::None, body)
             }
             CondKind::Survive => (CondState::Meet, Body::Survive { all_dead: false }),
             CondKind::FrozenLess => {
-                let body = Body::FrozenLess {
-                    limit: at(0)?,
-                    count: 0,
-                };
+                let body = Body::FrozenLess { limit: at(0)?, count: 0 };
                 (CondState::Meet, body)
             }
             CondKind::DownLess => {
-                let body = Body::DownLess {
-                    limit: at(0)?,
-                    count: 0,
-                };
+                let body = Body::DownLess { limit: at(0)?, count: 0 };
                 (CondState::Meet, body)
             }
             CondKind::BeatenLess => {
                 // Official 3.4 sets the count, not the limit, so the first hit fails it.
-                let body = Body::BeatenLess {
-                    limit: 0,
-                    count: at(0)?,
-                };
+                let body = Body::BeatenLess { limit: 0, count: at(0)? };
                 (CondState::Meet, body)
             }
             CondKind::DieLess => {
-                let body = Body::DieLess {
-                    limit: at(0)?,
-                    count: 0,
-                };
+                let body = Body::DieLess { limit: at(0)?, count: 0 };
                 (CondState::Meet, body)
             }
             CondKind::Trigger => {
@@ -327,40 +303,24 @@ impl Cond {
                 (CondState::Meet, body)
             }
             CondKind::ChildSucc => {
-                let points = Points {
-                    limit: at(0)?,
-                    points: 0,
-                };
+                let points = Points { limit: at(0)?, points: 0 };
                 (CondState::Meet, Body::ChildSucc(points))
             }
             CondKind::ChildFail => {
-                let points = Points {
-                    limit: at(0)?,
-                    points: 0,
-                };
+                let points = Points { limit: at(0)?, points: 0 };
                 (CondState::Meet, Body::ChildFail(points))
             }
             CondKind::MonsterDamageCount => {
-                let body = Body::MonsterDamageCount {
-                    target: at(0)?,
-                    damage: 0,
-                };
+                let body = Body::MonsterDamageCount { target: at(0)?, damage: 0 };
                 (CondState::None, body)
             }
             CondKind::SheildAbsorbDamageCount => {
-                let body = Body::SheildAbsorbDamageCount {
-                    target: at(0)?,
-                    absorbed: 0,
-                };
+                let body = Body::SheildAbsorbDamageCount { target: at(0)?, absorbed: 0 };
                 (CondState::None, body)
             }
             CondKind::ElementReactionCount => {
                 let (reaction, limit) = (ReactionType(at(0)?), at(1)?);
-                let body = Body::ElementReactionCount {
-                    reaction,
-                    limit,
-                    count: 0,
-                };
+                let body = Body::ElementReactionCount { reaction, limit, count: 0 };
                 (CondState::None, body)
             }
             CondKind::FreezeEnemyInTime => {
@@ -425,11 +385,7 @@ impl Cond {
             Body::AllTime(window) => seconds_of(window.start_ms + window.limit_ms, window.relax_ms),
             Body::KillCount { count, .. } => *count,
             Body::TimeInc { kills, .. } => *kills,
-            Body::KillFast {
-                interval_ms,
-                last_ms,
-                ..
-            } => seconds(last_ms + interval_ms),
+            Body::KillFast { interval_ms, last_ms, .. } => seconds(last_ms + interval_ms),
             Body::FrozenLess { count, .. }
             | Body::DieLess { count, .. }
             | Body::DownLess { count, .. }
@@ -505,11 +461,11 @@ impl Cond {
             {
                 self.meet()
             }
-            Body::KillFast {
-                interval_ms,
-                last_ms,
-                ..
-            } if *last_ms != 0 && now_ms > last_ms + interval_ms => self.not_meet(false),
+            Body::KillFast { interval_ms, last_ms, .. }
+                if *last_ms != 0 && now_ms > last_ms + interval_ms =>
+            {
+                self.not_meet(false)
+            }
             _ => Vec::new(),
         }
     }
@@ -524,11 +480,7 @@ impl Cond {
     ) -> Vec<Effect> {
         let matches = |target: u32, value: u32| target == 0 || target == value;
         match &mut self.body {
-            Body::KillCount {
-                group: target,
-                limit,
-                count,
-            } if matches(*target, group) => {
+            Body::KillCount { group: target, limit, count } if matches(*target, group) => {
                 *count += 1;
                 let done = *count >= *limit;
                 let mut effects = vec![Effect::Notify(*count)];
@@ -537,35 +489,21 @@ impl Cond {
                 }
                 effects
             }
-            Body::TimeInc {
-                group: target,
-                seconds,
-                kills,
-            } if matches(*target, group) => {
+            Body::TimeInc { group: target, seconds, kills } if matches(*target, group) => {
                 *kills += 1;
-                let relax = Effect::Relax {
-                    seconds: *seconds,
-                    kind: RelaxKind::Inc,
-                };
+                let relax = Effect::Relax { seconds: *seconds, kind: RelaxKind::Inc };
                 vec![relax, Effect::Notify(*kills)]
             }
-            Body::TimeDec { seconds } if group == own_group => vec![Effect::Relax {
-                seconds: *seconds,
-                kind: RelaxKind::Dec,
-            }],
-            Body::KillFast {
-                group: target,
-                interval_ms,
-                last_ms,
-            } if matches(*target, group) => {
+            Body::TimeDec { seconds } if group == own_group => {
+                vec![Effect::Relax { seconds: *seconds, kind: RelaxKind::Dec }]
+            }
+            Body::KillFast { group: target, interval_ms, last_ms } if matches(*target, group) => {
                 *last_ms = now_ms;
                 vec![Effect::Notify(seconds(*last_ms + *interval_ms))]
             }
-            Body::KillMonster {
-                group: target_group,
-                config: target_config,
-                count,
-            } if matches(*target_group, group) && matches(*target_config, config) => {
+            Body::KillMonster { group: target_group, config: target_config, count }
+                if matches(*target_group, group) && matches(*target_config, config) =>
+            {
                 *count += 1;
                 self.meet()
             }
@@ -673,11 +611,7 @@ impl Cond {
 
     /// Official `onShieldAbsorbDamage`; the caller passes only absorbs on an avatar.
     pub fn on_shield_absorb(&mut self, absorbed: f32) -> Vec<Effect> {
-        let Body::SheildAbsorbDamageCount {
-            target,
-            absorbed: count,
-        } = &mut self.body
-        else {
+        let Body::SheildAbsorbDamageCount { target, absorbed: count } = &mut self.body else {
             return Vec::new();
         };
         let whole = absorbed as i32;
@@ -701,21 +635,17 @@ impl Cond {
         now_ms: u64,
     ) -> Vec<Effect> {
         match &mut self.body {
-            Body::ElementReactionCount {
-                reaction: target,
-                limit,
-                count,
-            } if by_avatar && reaction == *target => {
+            Body::ElementReactionCount { reaction: target, limit, count }
+                if by_avatar && reaction == *target =>
+            {
                 *count = count.saturating_add(1);
                 let notify = Effect::Notify(*count);
                 let verdict = (*count >= *limit).then_some(true);
                 self.count_verdict(notify, verdict)
             }
-            Body::FreezeEnemyInTime {
-                interval_ms,
-                limit,
-                freezes_ms,
-            } if by_avatar && reaction == ReactionType::FREEZE => {
+            Body::FreezeEnemyInTime { interval_ms, limit, freezes_ms }
+                if by_avatar && reaction == ReactionType::FREEZE =>
+            {
                 record_freeze(freezes_ms, *interval_ms, now_ms);
                 if freezes_ms.len() >= *limit as usize {
                     return self.meet();
@@ -1050,16 +980,8 @@ mod tests {
     }
 
     fn cond_with(kind: CondKind, params: &[u32], guarded_hp: Option<f32>) -> Cond {
-        let spec = CondSpec {
-            kind,
-            param_index: 1,
-            params: params.to_vec(),
-        };
-        let cx = InitCx {
-            now_ms: NOW,
-            is_child: false,
-            guarded_hp,
-        };
+        let spec = CondSpec { kind, param_index: 1, params: params.to_vec() };
+        let cx = InitCx { now_ms: NOW, is_child: false, guarded_hp };
         Cond::new(&spec, cx).unwrap()
     }
 
@@ -1147,11 +1069,7 @@ mod tests {
             param_index: 1,
             params: vec![133],
         };
-        let cx = InitCx {
-            now_ms: NOW,
-            is_child: false,
-            guarded_hp: None,
-        };
+        let cx = InitCx { now_ms: NOW, is_child: false, guarded_hp: None };
         assert!(Cond::new(&short, cx).is_none());
     }
 
@@ -1184,10 +1102,7 @@ mod tests {
         assert_eq!(
             inc.on_monster_die(133, 1, 133, NOW),
             [
-                Effect::Relax {
-                    seconds: 5,
-                    kind: RelaxKind::Inc
-                },
+                Effect::Relax { seconds: 5, kind: RelaxKind::Inc },
                 Effect::Notify(1)
             ]
         );
@@ -1199,10 +1114,7 @@ mod tests {
         assert!(dec.on_monster_die(134, 1, 133, NOW).is_empty());
         assert_eq!(
             dec.on_monster_die(133, 1, 133, NOW),
-            [Effect::Relax {
-                seconds: 5,
-                kind: RelaxKind::Dec
-            }]
+            [Effect::Relax { seconds: 5, kind: RelaxKind::Dec }]
         );
     }
 
@@ -1308,17 +1220,9 @@ mod tests {
 
     #[test]
     fn down_and_beaten_less_need_their_param() {
-        let cx = InitCx {
-            now_ms: NOW,
-            is_child: false,
-            guarded_hp: None,
-        };
+        let cx = InitCx { now_ms: NOW, is_child: false, guarded_hp: None };
         for kind in [CondKind::DownLess, CondKind::BeatenLess] {
-            let spec = CondSpec {
-                kind,
-                param_index: 2,
-                params: Vec::new(),
-            };
+            let spec = CondSpec { kind, param_index: 2, params: Vec::new() };
             assert!(Cond::new(&spec, cx).is_none(), "{kind:?}");
         }
     }
@@ -1381,11 +1285,7 @@ mod tests {
             param_index: 1,
             params: vec![reaction, 5],
         };
-        let cx = InitCx {
-            now_ms: NOW,
-            is_child: false,
-            guarded_hp: None,
-        };
+        let cx = InitCx { now_ms: NOW, is_child: false, guarded_hp: None };
 
         assert!(Cond::new(&spec(37), cx).is_some());
         assert!(Cond::new(&spec(38), cx).is_some());
@@ -1581,11 +1481,7 @@ mod tests {
             param_index: 1,
             params: vec![0, 1, 2, 1, 2],
         };
-        let cx = InitCx {
-            now_ms: NOW,
-            is_child: false,
-            guarded_hp: None,
-        };
+        let cx = InitCx { now_ms: NOW, is_child: false, guarded_hp: None };
         assert!(Cond::new(&spec, cx).is_none());
     }
 
@@ -1719,11 +1615,7 @@ mod tests {
             param_index: 1,
             params: vec![0],
         };
-        let cx = InitCx {
-            now_ms: NOW,
-            is_child: true,
-            guarded_hp: None,
-        };
+        let cx = InitCx { now_ms: NOW, is_child: true, guarded_hp: None };
         Cond::new(&spec, cx).unwrap()
     }
 

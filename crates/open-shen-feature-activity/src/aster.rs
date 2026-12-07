@@ -136,10 +136,7 @@ fn open_phase(
             send_to(
                 world,
                 player,
-                AsterLargeInfoNotify {
-                    info: Some(info),
-                    ..Default::default()
-                },
+                AsterLargeInfoNotify { info: Some(info), ..Default::default() },
             );
         }
     }
@@ -771,10 +768,7 @@ pub fn select_mid_difficulty(
         return Err(Retcode::FAIL);
     }
 
-    let battle = AsterMidBattle {
-        camp_id,
-        difficulty_id,
-    };
+    let battle = AsterMidBattle { camp_id, difficulty_id };
     world.entity_mut(player).insert(battle);
     Ok(row.monster_level)
 }
@@ -841,10 +835,7 @@ fn send_mid_info(world: &mut World, player: Entity, activity: ActivityId, detail
     send_to(
         world,
         player,
-        AsterMidInfoNotify {
-            info: Some(info),
-            ..Default::default()
-        },
+        AsterMidInfoNotify { info: Some(info), ..Default::default() },
     );
 }
 
@@ -885,10 +876,7 @@ fn send_little_info(
     send_to(
         world,
         player,
-        AsterLittleInfoNotify {
-            info: Some(info),
-            ..Default::default()
-        },
+        AsterLittleInfoNotify { info: Some(info), ..Default::default() },
     );
 }
 
@@ -1006,28 +994,18 @@ mod tests {
             ..NewActivityRow::default()
         });
         tables.activities = Table::from_rows("activities", activities).unwrap();
-        let camp = |id, group_id, battle_group_vec| AsterMidGroupsRow {
-            id,
-            group_id,
-            battle_group_vec,
-        };
-        let stage = |id, chapter_id, openday| AsterStageRow {
-            id,
-            activity_id: ASTER,
-            chapter_id,
-            openday,
-        };
+        let camp =
+            |id, group_id, battle_group_vec| AsterMidGroupsRow { id, group_id, battle_group_vec };
+        let stage =
+            |id, chapter_id, openday| AsterStageRow { id, activity_id: ASTER, chapter_id, openday };
         let little = |stage_id, next_stage_id_vec, open_day, mission_vec| AsterLittleRow {
             stage_id,
             next_stage_id_vec,
             open_day,
             mission_vec,
         };
-        let mission = |mission_id, phase, watcher_id| AsterMissionRow {
-            mission_id,
-            phase,
-            watcher_id,
-        };
+        let mission =
+            |mission_id, phase, watcher_id| AsterMissionRow { mission_id, phase, watcher_id };
         let little_watchers = [
             STAGE_ONE_WATCHERS[0],
             STAGE_ONE_WATCHERS[1],
@@ -1117,10 +1095,7 @@ mod tests {
     }
 
     fn talk(harness: &mut Harness, talk_id: u32) {
-        let event = TalkFinished {
-            uid: UID,
-            talk_id: TalkId(talk_id),
-        };
+        let event = TalkFinished { uid: UID, talk_id: TalkId(talk_id) };
         on_talk_finished(&mut harness.world, &event);
         harness.settle();
     }
@@ -1440,10 +1415,7 @@ mod tests {
     }
 
     fn obtain(harness: &mut Harness, item: AppliedVirtual, count: u32) -> Result<(), Retcode> {
-        let items = [ItemCount {
-            item: item.item_id(),
-            count,
-        }];
+        let items = [ItemCount { item: item.item_id(), count }];
         let reason = ActionReason::new(ActionReasonType::GM);
         let (world, player) = (&mut harness.world, harness.player);
         item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
@@ -1453,10 +1425,7 @@ mod tests {
     }
 
     fn pay(harness: &mut Harness, item: AppliedVirtual, count: u32) -> Result<(), Retcode> {
-        let cost = Cost(vec![ItemCount {
-            item: item.item_id(),
-            count,
-        }]);
+        let cost = Cost(vec![ItemCount { item: item.item_id(), count }]);
         let (world, player) = (&mut harness.world, harness.player);
         let token = item::check_cost(world, player, &cost, ActionReasonType::SHOP);
         item::pay(world, token.map_err(|code| Retcode(code.0))?);

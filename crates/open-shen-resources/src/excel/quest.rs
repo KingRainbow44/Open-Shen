@@ -363,10 +363,7 @@ mod tests {
 
     #[test]
     fn a_content_with_count_zero_needs_one() {
-        let content = |count| QuestContent {
-            count,
-            ..QuestContent::default()
-        };
+        let content = |count| QuestContent { count, ..QuestContent::default() };
 
         assert_eq!(content(0).target(), 1);
         assert_eq!(content(1).target(), 1);

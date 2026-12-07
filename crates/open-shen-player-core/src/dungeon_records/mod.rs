@@ -161,11 +161,7 @@ pub fn settle(
         FirstPass::Yes => grant_first_pass(world, player, dungeon),
         FirstPass::No => SettleRewards::default(),
     };
-    let finished = PlayerEventKind::DungeonFinished {
-        dungeon_id: dungeon,
-        first_pass,
-        mode,
-    };
+    let finished = PlayerEventKind::DungeonFinished { dungeon_id: dungeon, first_pass, mode };
     emit_player(world, player, finished);
 
     rewards
@@ -278,11 +274,9 @@ mod tests {
             .events()
             .into_iter()
             .filter_map(|kind| match kind {
-                PlayerEventKind::DungeonFinished {
-                    dungeon_id,
-                    first_pass,
-                    ..
-                } => Some((dungeon_id, first_pass)),
+                PlayerEventKind::DungeonFinished { dungeon_id, first_pass, .. } => {
+                    Some((dungeon_id, first_pass))
+                }
                 _ => None,
             })
             .collect()
@@ -310,10 +304,7 @@ mod tests {
         );
         harness.settle();
 
-        let ore = ItemCount {
-            item: FINE_ORE,
-            count: 3,
-        };
+        let ore = ItemCount { item: FINE_ORE, count: 3 };
         assert!(first.first_pass.contains(&ore));
         assert!(second.first_pass.is_empty());
         assert_eq!(mora(&harness) - before, 10_000);
@@ -400,10 +391,7 @@ mod tests {
         );
         harness.settle();
 
-        let ore = ItemCount {
-            item: FINE_ORE,
-            count: 3,
-        };
+        let ore = ItemCount { item: FINE_ORE, count: 3 };
         assert!(rewards.first_pass.contains(&ore));
         assert_eq!(mora(&harness) - before, 10_000);
     }

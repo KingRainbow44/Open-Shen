@@ -119,10 +119,7 @@ fn group_override(
         members.insert(ConfigId(*config_id), (pose.pos, pose.rot));
     }
 
-    GroupOverride {
-        center: absolute(center, root.pose).pos,
-        members,
-    }
+    GroupOverride { center: absolute(center, root.pose).pos, members }
 }
 
 /// Official `updateAbsolutePosition`: the block centre plus the stored position turned by it.
@@ -199,11 +196,7 @@ mod tests {
     }
 
     fn piece(furniture_id: ItemId, pose: Pose) -> Furniture {
-        Furniture {
-            furniture_id,
-            pose,
-            ..Furniture::default()
-        }
+        Furniture { furniture_id, pose, ..Furniture::default() }
     }
 
     fn configs() -> HashMap<ItemId, HomeGroupConfig> {

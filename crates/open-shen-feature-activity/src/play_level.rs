@@ -218,10 +218,7 @@ mod tests {
             score: 6000,
             ..finish_of("DigV2", 5)
         };
-        let won = PlayLevelFinish {
-            succeeded: true,
-            ..lost.clone()
-        };
+        let won = PlayLevelFinish { succeeded: true, ..lost.clone() };
 
         assert!(meets_cond(&cond("", ""), &lost));
         assert!(!meets_cond(&cond("IS_SUCC==1&&SCORE>=5000", ""), &lost));
@@ -231,14 +228,8 @@ mod tests {
 
     #[test]
     fn a_param_reference_reads_the_rows_param_counted_from_one() {
-        let finish = PlayLevelFinish {
-            score: 5000,
-            ..finish_of("DigV2", 5)
-        };
-        let short = PlayLevelFinish {
-            score: 4999,
-            ..finish.clone()
-        };
+        let finish = PlayLevelFinish { score: 5000, ..finish_of("DigV2", 5) };
+        let short = PlayLevelFinish { score: 4999, ..finish.clone() };
 
         assert!(meets_cond(&cond("SCORE>={param4}", "5000"), &finish));
         assert!(!meets_cond(&cond("SCORE>={param4}", "5000"), &short));
@@ -345,10 +336,7 @@ mod tests {
             &config(kind, ["TeyvatRescue", "301", "", ""]),
         );
 
-        let lost = PlayLevelFinish {
-            succeeded: false,
-            ..finish_of("TeyvatRescue", 301)
-        };
+        let lost = PlayLevelFinish { succeeded: false, ..finish_of("TeyvatRescue", 301) };
         play_level_finished(&mut harness.world, player, &lost);
         harness.settle();
 
@@ -357,10 +345,7 @@ mod tests {
     }
 
     fn ranked_match_harness() -> Harness {
-        let level = |level_id, gallery_id| RankedMatchLevelRow {
-            level_id,
-            gallery_id,
-        };
+        let level = |level_id, gallery_id| RankedMatchLevelRow { level_id, gallery_id };
         let shooting = vec![level(1, 90_401), level(2, 90_402)];
         let puzzle = vec![level(6, 90_606)];
 

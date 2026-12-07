@@ -305,14 +305,8 @@ mod tests {
         world
             .entity_mut(monster)
             .insert(TestMember(config, GadgetId(70_210_101)));
-        let ctx = ExecCtx {
-            target: monster,
-            ..ctx(&mut stage)
-        };
-        let action = call(LuaCallParams {
-            is_target: true,
-            ..params(1)
-        });
+        let ctx = ExecCtx { target: monster, ..ctx(&mut stage) };
+        let action = call(LuaCallParams { is_target: true, ..params(1) });
 
         let call = lua_call(&stage.harness.world, &ctx, &action)
             .unwrap()
@@ -338,10 +332,7 @@ mod tests {
             ..KillHooks::default()
         });
         world.entity_mut(monster).insert(TestOwner(avatar));
-        let ctx = ExecCtx {
-            target: monster,
-            ..ctx(&mut stage)
-        };
+        let ctx = ExecCtx { target: monster, ..ctx(&mut stage) };
         let action = call(LuaCallParams {
             is_target: true,
             lua_call_type: LuaCallType::OwnerGadget,

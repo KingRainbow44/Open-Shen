@@ -59,10 +59,7 @@ impl CostCounts {
     }
 
     pub(super) fn unaligned(count: u32) -> Self {
-        Self {
-            unaligned: count,
-            ..Self::default()
-        }
+        Self { unaligned: count, ..Self::default() }
     }
 
     pub(super) fn total(&self) -> u32 {
@@ -135,12 +132,7 @@ impl Payer {
             .filter(|side| !living.contains(side))
             .collect();
 
-        Self {
-            dice,
-            chosen: DiceCounts::new(),
-            living,
-            unused,
-        }
+        Self { dice, chosen: DiceCounts::new(), living, unused }
     }
 
     fn count(&self, side: u32) -> u32 {
@@ -206,11 +198,7 @@ impl Payer {
 
         unused
             .chain(living)
-            .map(|(side, owner)| Alternative {
-                side,
-                owner,
-                count: self.count(side),
-            })
+            .map(|(side, owner)| Alternative { side, owner, count: self.count(side) })
             .filter(|alternative| alternative.count > 0)
             .collect()
     }
@@ -322,24 +310,17 @@ impl Plan {
         let dice = select(faces, &self.dice)?;
 
         let op = match &self.action {
-            PlanAction::Attack { skill } => Operation::Attack {
-                skill: *skill,
-                dice,
-            },
+            PlanAction::Attack { skill } => Operation::Attack { skill: *skill, dice },
             PlanAction::PlayCard { card, targets } => Operation::PlayCard {
                 card: *card,
                 dice,
                 targets: targets.clone(),
                 replace: None,
             },
-            PlanAction::Switch { character } => Operation::SelectOnStage {
-                character: *character,
-                dice,
-            },
-            PlanAction::Tune { card } => Operation::Tune {
-                card: *card,
-                die: *dice.first()?,
-            },
+            PlanAction::Switch { character } => {
+                Operation::SelectOnStage { character: *character, dice }
+            }
+            PlanAction::Tune { card } => Operation::Tune { card: *card, die: *dice.first()? },
         };
 
         Some(op)
@@ -492,9 +473,7 @@ impl<'a> Tick<'a> {
                 if let Some(chosen) = self.switch_dice_for(&cost, switch_dice, &dice, &living) {
                     plans.push(Plan {
                         priority: params.base.saturating_add(cost.priority(&params.revise)),
-                        action: PlanAction::Switch {
-                            character: *character,
-                        },
+                        action: PlanAction::Switch { character: *character },
                         dice: chosen,
                     });
                 }
@@ -544,10 +523,7 @@ impl<'a> Tick<'a> {
                 .saturating_add(pay_priority(params, &living, &chosen));
             plans.push(Plan {
                 priority,
-                action: PlanAction::PlayCard {
-                    card: *card,
-                    targets,
-                },
+                action: PlanAction::PlayCard { card: *card, targets },
                 dice: chosen,
             });
         }
@@ -721,9 +697,7 @@ impl<'a> Tick<'a> {
             priority: params
                 .base
                 .saturating_add(first.cost.priority(&params.revise)),
-            action: PlanAction::Switch {
-                character: first.character,
-            },
+            action: PlanAction::Switch { character: first.character },
             dice: first.dice,
         }]
     }
@@ -741,12 +715,7 @@ impl<'a> Tick<'a> {
                 continue;
             };
             let hp = self.duel.character(*character).map_or(0, |state| state.hp);
-            targets.push(SwitchTarget {
-                character: *character,
-                hp,
-                cost,
-                dice: chosen,
-            });
+            targets.push(SwitchTarget { character: *character, hp, cost, dice: chosen });
         }
 
         targets
@@ -790,10 +759,7 @@ mod tests {
     fn cost(items: &[(CostKind, u8)]) -> CostCounts {
         let items = items
             .iter()
-            .map(|(kind, count)| crate::dice::CostItem {
-                kind: *kind,
-                count: *count,
-            })
+            .map(|(kind, count)| crate::dice::CostItem { kind: *kind, count: *count })
             .collect();
 
         CostCounts::of(Some(&Cost(items)))
@@ -920,10 +886,7 @@ mod tests {
         tick.board.plans = tick.attack_plans(&params);
         tick.sort_and_exec();
 
-        let normal = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let normal = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         assert_eq!(tick.board.chosen, Some(normal));
     }
 
@@ -937,10 +900,7 @@ mod tests {
         tick.board.plans = tick.tune_plans(&RebootParams::default());
         tick.sort_and_exec();
 
-        let first = Operation::Tune {
-            card: hand[0],
-            die: 0,
-        };
+        let first = Operation::Tune { card: hand[0], die: 0 };
         assert_eq!(tick.board.chosen, Some(first));
     }
 
@@ -1072,9 +1032,7 @@ mod tests {
     }
 
     fn plans_skill(plans: &[Plan], skill: u32) -> bool {
-        let attack = PlanAction::Attack {
-            skill: SkillId(skill),
-        };
+        let attack = PlanAction::Attack { skill: SkillId(skill) };
 
         plans.iter().any(|plan| plan.action == attack)
     }
@@ -1195,9 +1153,7 @@ mod tests {
 
         let plans = tick.attack_plans(&SkillPlanParams::default());
 
-        let refused = PlanAction::Attack {
-            skill: SkillId(11012),
-        };
+        let refused = PlanAction::Attack { skill: SkillId(11012) };
         assert!(!plans.is_empty());
         assert!(plans.iter().all(|plan| plan.action != refused), "{plans:?}");
     }
@@ -1341,10 +1297,9 @@ mod tests {
         conds: &[(GcgChooseCondType, u32)],
         sorts: &[(GcgChooseSortType, bool)],
     ) -> GcgChooseRow {
-        let conds = conds.iter().map(|&(kind, value)| GcgChooseCond {
-            kind: Some(kind),
-            value,
-        });
+        let conds = conds
+            .iter()
+            .map(|&(kind, value)| GcgChooseCond { kind: Some(kind), value });
         let sorts = sorts.iter().map(|&(kind, larger)| GcgChooseSort {
             kind: Some(kind),
             larger,

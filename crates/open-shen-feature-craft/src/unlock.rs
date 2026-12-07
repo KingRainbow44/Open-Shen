@@ -71,10 +71,7 @@ pub(crate) fn unlock_recipe(world: &mut World, player: Entity, recipe_id: u32) {
         emit(world, RecipeUnlocked { uid, recipe_id });
     }
 
-    let recipe_data = CookRecipeData {
-        recipe_id,
-        ..CookRecipeData::default()
-    };
+    let recipe_data = CookRecipeData { recipe_id, ..CookRecipeData::default() };
     let notify = CookRecipeDataNotify {
         recipe_data: Some(recipe_data),
         ..CookRecipeDataNotify::default()
@@ -393,10 +390,7 @@ mod tests {
         use_item(&mut harness, RECIPE_SCROLL);
 
         let published = harness.world.resource::<Published>();
-        let learned = RecipeUnlocked {
-            uid: UID,
-            recipe_id: LOCKED_RECIPE,
-        };
+        let learned = RecipeUnlocked { uid: UID, recipe_id: LOCKED_RECIPE };
         assert_eq!(published.0, [learned]);
     }
 }

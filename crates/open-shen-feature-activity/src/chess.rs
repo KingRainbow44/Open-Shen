@@ -470,10 +470,7 @@ mod tests {
     }
 
     fn give_exp(harness: &mut Harness, count: u32) {
-        let items = [ItemCount {
-            item: AppliedVirtual::ChessExp.item_id(),
-            count,
-        }];
+        let items = [ItemCount { item: AppliedVirtual::ChessExp.item_id(), count }];
         let reason = ActionReason::new(ActionReasonType::GM);
 
         item::grant(&mut harness.world, harness.player, &items, reason);
@@ -490,10 +487,7 @@ mod tests {
     }
 
     fn give_coins(harness: &mut Harness, count: u32) {
-        let items = [ItemCount {
-            item: AppliedVirtual::ChessCoin.item_id(),
-            count,
-        }];
+        let items = [ItemCount { item: AppliedVirtual::ChessCoin.item_id(), count }];
         let reason = ActionReason::new(ActionReasonType::GM);
 
         item::grant(&mut harness.world, harness.player, &items, reason);
@@ -755,9 +749,7 @@ mod tests {
 
         let expected = DungeonStart {
             dungeon_id: CHESS_DUNGEON,
-            context: ActivityDungeon::Chess {
-                map_id: CHESS_TEACH_MAP,
-            },
+            context: ActivityDungeon::Chess { map_id: CHESS_TEACH_MAP },
             revise_level: None,
         };
         assert_eq!(start(CHESS_TEACH_MAP), Ok(expected));

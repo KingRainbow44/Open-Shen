@@ -156,10 +156,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
     let scene_spec = SceneSpawnSpec {
         scene: spec.scene,
         category,
-        transform: Transform {
-            pos,
-            rot: Vec3::ZERO,
-        },
+        transform: Transform { pos, rot: Vec3::ZERO },
         visibility: Visibility::Range(VisionLevel::Normal),
         authority: AuthorityRule::Host,
         id: SpawnId::Allocate,
@@ -361,10 +358,7 @@ impl Default for Setup<'_> {
 }
 
 pub(crate) fn table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -379,11 +373,7 @@ pub(crate) fn table() -> VisionTable {
 fn pack(npc_born: &[(u32, &[u32])]) -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     let scenes = [(BIG_WORLD, SceneType::World), (DUNGEON, SceneType::Dungeon)]
-        .map(|(id, scene_type)| SceneRow {
-            id,
-            scene_type,
-            ..SceneRow::default()
-        })
+        .map(|(id, scene_type)| SceneRow { id, scene_type, ..SceneRow::default() })
         .into_iter()
         .collect();
     let rain = WeatherRow {
@@ -450,10 +440,7 @@ fn npc_born_groups(groups: &[(u32, &[u32])]) -> NpcBornGroups {
         .iter()
         .map(|(group, suites)| (GroupId(*group), suites.iter().copied().collect()))
         .collect();
-    NpcBornGroups {
-        suites,
-        ..NpcBornGroups::default()
-    }
+    NpcBornGroups { suites, ..NpcBornGroups::default() }
 }
 
 fn ability_groups() -> AbilityGroupTable {
@@ -535,14 +522,8 @@ fn challenge_counts() -> Vec<ChallengeCountRow> {
     let gadget_died = count(ChallengeCountEvent::GadgetDie, 41, None);
     let entered_201 = count(ChallengeCountEvent::GadgetState, 42, Some(201));
     let monster_died = count(ChallengeCountEvent::MonsterDie, 43, None);
-    let neighbour_gadget_died = ChallengeCount {
-        other_group: Some(GroupId(9)),
-        ..gadget_died
-    };
-    let gadget_died_succeeds = ChallengeCount {
-        param_index: 0,
-        ..gadget_died
-    };
+    let neighbour_gadget_died = ChallengeCount { other_group: Some(GroupId(9)), ..gadget_died };
+    let gadget_died_succeeds = ChallengeCount { param_index: 0, ..gadget_died };
     let row = |challenge_id, counts: &[ChallengeCount]| ChallengeCountRow {
         challenge_id,
         counts: counts.to_vec(),
@@ -600,9 +581,7 @@ fn sources(setup: &Setup) -> Vec<(String, Vec<u8>)> {
 impl Harness {
     pub fn new(setup: Setup) -> Self {
         let cache = ScriptCache::preload(sources(&setup));
-        let sandbox = SandboxSpec {
-            constants: SANDBOX_TABLES.to_vec(),
-        };
+        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let scripts = load_scene_scripts(
             &mut startup,
@@ -611,10 +590,7 @@ impl Harness {
             &table(),
             &setup.config,
         );
-        let inputs = ScriptInputs {
-            cache,
-            limits: setup.limits,
-        };
+        let inputs = ScriptInputs { cache, limits: setup.limits };
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -717,25 +693,18 @@ impl Harness {
         let spec = SceneSpawnSpec {
             scene,
             category: EntityCategory::Avatar,
-            transform: Transform {
-                pos,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos, rot: Vec3::ZERO },
             visibility: Visibility::Always,
             authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
         };
-        let vision = open_shen_world_scene::entity::VisionContext {
-            kind: VisionType::MEET,
-            param: 0,
-        };
+        let vision =
+            open_shen_world_scene::entity::VisionContext { kind: VisionType::MEET, param: 0 };
         let avatar =
             spawn_entities(&mut self.world, vec![(Some(avatar), spec)], vision).unwrap()[0];
         let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
         // Without `Avatar`, leaving the scene despawns it as a plain entity.
-        let marker = Avatar {
-            avatar_id: AvatarId(10000007),
-        };
+        let marker = Avatar { avatar_id: AvatarId(10000007) };
         self.world.entity_mut(avatar).insert((
             marker,
             OnField { slot: 0, weapon_id },
@@ -755,10 +724,7 @@ impl Harness {
                 .entity_mut(*avatar)
                 .insert((Avatar { avatar_id }, Life::ALIVE, field));
         }
-        let team = ActiveTeam {
-            avatars: avatars.to_vec(),
-            current: avatars[0],
-        };
+        let team = ActiveTeam { avatars: avatars.to_vec(), current: avatars[0] };
         let player = self.player(uid);
         self.world.entity_mut(player).insert(team);
     }
@@ -787,10 +753,9 @@ impl Harness {
     }
 
     pub fn group(&self, scene: Entity, group: u32) -> Option<Entity> {
-        self.world.resource::<GroupIndex>().get(GroupKey {
-            scene,
-            group: GroupId(group),
-        })
+        self.world
+            .resource::<GroupIndex>()
+            .get(GroupKey { scene, group: GroupId(group) })
     }
 
     pub fn member(

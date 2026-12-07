@@ -134,12 +134,7 @@ pub(crate) fn register_telling(
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return false;
     };
-    let register = RegisterGroupBundle {
-        uid,
-        bundle_id,
-        activity_id: activity.0,
-        told,
-    };
+    let register = RegisterGroupBundle { uid, bundle_id, activity_id: activity.0, told };
     request(world, register);
 
     true
@@ -150,11 +145,7 @@ pub(crate) fn unregister(world: &mut World, player: Entity, bundle_id: u32) {
         return;
     };
 
-    let unregister = UnregisterGroupBundle {
-        uid,
-        bundle_id,
-        force: false,
-    };
+    let unregister = UnregisterGroupBundle { uid, bundle_id, force: false };
     request(world, unregister);
 }
 
@@ -163,11 +154,7 @@ pub(crate) fn show_mark(world: &mut World, player: Entity, bundle_id: u32, shown
         return;
     };
 
-    let show = ShowGroupBundleMark {
-        uid,
-        bundle_id,
-        shown,
-    };
+    let show = ShowGroupBundleMark { uid, bundle_id, shown };
     request(world, show);
 }
 
@@ -176,11 +163,7 @@ pub(crate) fn activate(world: &mut World, player: Entity, bundle_id: u32, activa
         return;
     };
 
-    let activate = ActivateGroupBundle {
-        uid,
-        bundle_id,
-        activated,
-    };
+    let activate = ActivateGroupBundle { uid, bundle_id, activated };
     request(world, activate);
 }
 

@@ -125,11 +125,7 @@ impl Vm {
             message: error.to_string(),
         };
         let (lua, env_meta) = build().map_err(sandbox_error)?;
-        let loader = ChunkLoader {
-            cache: cache.clone(),
-            env_meta,
-            limits,
-        };
+        let loader = ChunkLoader { cache: cache.clone(), env_meta, limits };
         lua.set_app_data(loader.clone());
         let vm = Self {
             lua,
@@ -391,9 +387,7 @@ impl Vm {
                 function: function.to_owned(),
                 budget: self.limits.instructions_per_call,
             },
-            Failure::Memory => LuaError::Memory {
-                limit: self.limits.memory_bytes,
-            },
+            Failure::Memory => LuaError::Memory { limit: self.limits.memory_bytes },
             Failure::Syntax(message) | Failure::Other(message) => LuaError::Call {
                 key: key.clone(),
                 function: function.to_owned(),
@@ -420,11 +414,7 @@ impl Vm {
             .named_registry_value::<Table>(ENVS_REGISTRY)
             .and_then(|envs| envs.raw_set(format!("{key:?}"), env.clone()))
             .map_err(|error| self.load_error(&error, path))?;
-        let chunk = LoadedChunk {
-            path: path.to_owned(),
-            env,
-            group,
-        };
+        let chunk = LoadedChunk { path: path.to_owned(), env, group };
         self.chunks.insert(key, chunk);
         Ok(())
     }
@@ -581,9 +571,7 @@ impl ChunkLoader {
                     self.limits.instructions_per_call
                 ),
             },
-            Failure::Memory => LuaError::Memory {
-                limit: self.limits.memory_bytes,
-            },
+            Failure::Memory => LuaError::Memory { limit: self.limits.memory_bytes },
             Failure::Syntax(message) => LuaError::Syntax {
                 path: path.to_owned(),
                 message: self.relocate(path, message),
@@ -662,10 +650,7 @@ fn test_vm_with(files: &[(&str, &str)], limits: VmLimits) -> Vm {
                 name: "RegionShape",
                 members: &[("SPHERE", 1), ("CUBIC", 2), ("CYLINDER", 3), ("POLYGON", 4)],
             },
-            ConstTable {
-                name: "VisionLevelType",
-                members: &[],
-            },
+            ConstTable { name: "VisionLevelType", members: &[] },
         ],
     };
     Vm::new(cache, &spec, limits).unwrap()
@@ -689,17 +674,11 @@ mod tests {
     }
 
     fn context() -> ContextFields {
-        ContextFields {
-            group_id: GroupId(7),
-            ..ContextFields::default()
-        }
+        ContextFields { group_id: GroupId(7), ..ContextFields::default() }
     }
 
     fn act(vm: &mut Vm, function: &str, param1: i64) -> Result<i64, LuaError> {
-        let event = ScriptEvent {
-            param1,
-            ..ScriptEvent::default()
-        };
+        let event = ScriptEvent { param1, ..ScriptEvent::default() };
         vm.action(&KEY, function, &mut (), &context(), &event)
     }
 
@@ -754,12 +733,7 @@ end";
     fn an_infinite_loop_stops_with_a_budget_error() {
         let mut vm = group_vm(LOOPS, BUDGET);
         let error = act(&mut vm, "action_spin", 1).err().unwrap();
-        let LuaError::Budget {
-            key,
-            function,
-            budget,
-        } = error
-        else {
+        let LuaError::Budget { key, function, budget } = error else {
             panic!("{error}");
         };
         assert_eq!(

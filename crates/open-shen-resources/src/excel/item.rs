@@ -823,11 +823,7 @@ impl ConstValues {
         let mut by_name = BTreeMap::new();
         for (row, ConstValueRow { name, value }) in rows.into_iter().enumerate() {
             if by_name.contains_key(&name) {
-                return Err(PackError::DuplicateKey {
-                    path: path.to_owned(),
-                    row,
-                    key: name,
-                });
+                return Err(PackError::DuplicateKey { path: path.to_owned(), row, key: name });
             }
             by_name.insert(name, value);
         }
@@ -920,10 +916,7 @@ mod tests {
 
         assert_eq!(
             limits,
-            Some(SpeedLimits {
-                min_window_ms: 1000,
-                limits: [40.0; 5],
-            })
+            Some(SpeedLimits { min_window_ms: 1000, limits: [40.0; 5] })
         );
     }
 
@@ -935,10 +928,7 @@ mod tests {
         let by_move_type = [11.0, 12.0, 13.0, 14.0, 15.0];
         assert_eq!(
             limits,
-            Some(SpeedLimits {
-                min_window_ms: 1000,
-                limits: by_move_type,
-            })
+            Some(SpeedLimits { min_window_ms: 1000, limits: by_move_type })
         );
     }
 

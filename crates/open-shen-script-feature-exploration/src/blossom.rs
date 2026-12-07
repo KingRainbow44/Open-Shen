@@ -151,10 +151,7 @@ fn create_blossom_chest(
         dead_time: 0,
     };
     blossom_chest::create(cx.world, group, ConfigId(config_id), chest).map_err(|error| {
-        ScriptError::BadArgument {
-            name: "config_id",
-            message: error.to_string(),
-        }
+        ScriptError::BadArgument { name: "config_id", message: error.to_string() }
     })?;
 
     let notify = BlossomChestCreateNotify {

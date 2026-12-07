@@ -151,10 +151,7 @@ pub fn erosion_config(
     let level = zones.get(zone_id)?.level;
     let row = levels.get(level)?;
 
-    Some(Erosion {
-        base: row.base_erosion,
-        rate: row.erosion_rate,
-    })
+    Some(Erosion { base: row.base_erosion, rate: row.erosion_rate })
 }
 
 /// Official `getMaxVarValue`: the base up to `limit`, the extra up to what the base leaves.
@@ -222,11 +219,8 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
 /// Official `fillDeathZoneDataNotify`, for the seam to send on each scene entry and world join.
 pub fn world_notify(world: &World, owner: Entity) -> DeathZoneInfoNotify {
     let zones = world.get::<DeathZones>(owner).map(|zones| &zones.0);
-    let info = |(&id, &is_open): (&u32, &bool)| DeathZoneInfo {
-        id,
-        is_open,
-        ..DeathZoneInfo::default()
-    };
+    let info =
+        |(&id, &is_open): (&u32, &bool)| DeathZoneInfo { id, is_open, ..DeathZoneInfo::default() };
 
     DeathZoneInfoNotify {
         death_zone_info_list: zones.into_iter().flatten().map(info).collect(),
@@ -334,9 +328,7 @@ mod tests {
         CommonPolygon {
             id,
             kind,
-            shape: AreaPolygon {
-                road_points: road_points.to_vec(),
-            },
+            shape: AreaPolygon { road_points: road_points.to_vec() },
             heights: None,
         }
     }
@@ -376,30 +368,14 @@ mod tests {
 
     #[test]
     fn erosion_config_reads_the_zones_level_row() {
-        let zone = |id, level| DeathZoneConfig {
-            id,
-            level,
-            ..DeathZoneConfig::default()
-        };
+        let zone = |id, level| DeathZoneConfig { id, level, ..DeathZoneConfig::default() };
         let zones = Table::from_rows("zones", vec![zone(1, 3), zone(2, 0), zone(3, 2)]).unwrap();
 
         let levels = levels();
 
         let config = |zone_id| erosion_config(&zones, &levels, zone_id);
-        assert_eq!(
-            config(1),
-            Some(Erosion {
-                base: 40.0,
-                rate: 1.0
-            })
-        );
-        assert_eq!(
-            config(2),
-            Some(Erosion {
-                base: 0.0,
-                rate: -30.0
-            })
-        );
+        assert_eq!(config(1), Some(Erosion { base: 40.0, rate: 1.0 }));
+        assert_eq!(config(2), Some(Erosion { base: 0.0, rate: -30.0 }));
         assert_eq!(config(3), None);
         assert_eq!(config(9), None);
     }

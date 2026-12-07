@@ -43,10 +43,7 @@ pub const FURNISH: PersistEntry = counter::<3>("test/furnish", PersistScope::Hom
 /// `LEVEL` at schema 2; version 1 stored the level in one byte.
 pub const LEVEL_V2: PersistEntry = PersistEntry {
     schema: SchemaVersion(2),
-    steps: &[MigrationStep {
-        from: SchemaVersion(1),
-        run: widen_level,
-    }],
+    steps: &[MigrationStep { from: SchemaVersion(1), run: widen_level }],
     ..LEVEL
 };
 
@@ -131,26 +128,17 @@ pub const CROWD: PersistEntry = PersistEntry {
 };
 
 /// `CROWD` that skips asking about its members while the root has no `Members`.
-pub const SHY_CROWD: PersistEntry = PersistEntry {
-    changed: changed_on_members_if_any,
-    ..CROWD
-};
+pub const SHY_CROWD: PersistEntry = PersistEntry { changed: changed_on_members_if_any, ..CROWD };
 
 pub const LINKS: PersistEntry = links("test/links");
 /// Sorts before `test/bag`, so its guids are mentioned before the bag claims them.
 pub const LINKS_FIRST: PersistEntry = links("test/a-links");
 /// `LINKS` whose load runs twice, linking every guid twice from the same slot.
-pub const LINKS_TWICE: PersistEntry = PersistEntry {
-    load: load_links_twice,
-    ..LINKS
-};
+pub const LINKS_TWICE: PersistEntry = PersistEntry { load: load_links_twice, ..LINKS };
 /// `LINKS` at schema 2, same bytes as version 1.
 pub const LINKS_V2: PersistEntry = PersistEntry {
     schema: SchemaVersion(2),
-    steps: &[MigrationStep {
-        from: SchemaVersion(1),
-        run: same_links,
-    }],
+    steps: &[MigrationStep { from: SchemaVersion(1), run: same_links }],
     ..LINKS
 };
 
@@ -323,10 +311,7 @@ fn load_favourite(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     Ok(())
 }
 
-const ROOT_SLOT: LinkSlot = LinkSlot {
-    owner: None,
-    index: 0,
-};
+const ROOT_SLOT: LinkSlot = LinkSlot { owner: None, index: 0 };
 
 fn changed_on_members_if_any(cx: &DirtyCx) -> bool {
     cx.save_cx().root().contains::<Members>() && changed_on_members(cx)

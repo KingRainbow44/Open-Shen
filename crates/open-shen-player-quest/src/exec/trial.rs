@@ -19,10 +19,7 @@ pub(super) fn grant_trial_avatar(cx: &mut ExecCx, exec: &QuestExec) -> Result<()
     let trial_id = TrialId(ExecParams::of(exec).u32(0)?);
     let mode = grant_mode(exec, 1)?;
 
-    let grant = TrialGrant::Quest {
-        main: cx.main,
-        quest: cx.quest,
-    };
+    let grant = TrialGrant::Quest { main: cx.main, quest: cx.quest };
     trial::grant(cx.world, cx.player, trial_id, grant, mode).map_err(refused)?;
     Ok(())
 }
@@ -174,10 +171,7 @@ fn grant_mode(exec: &QuestExec, index: usize) -> Result<GrantMode, ExecError> {
 
 /// The granted trial avatar, or the formal one a `Compare` grant kept.
 fn grant_for_lock(cx: &mut ExecCx, trial_id: TrialId, mode: GrantMode) -> Result<Guid, ExecError> {
-    let grant = TrialGrant::Quest {
-        main: cx.main,
-        quest: cx.quest,
-    };
+    let grant = TrialGrant::Quest { main: cx.main, quest: cx.quest };
     if let Some(guid) = trial::grant(cx.world, cx.player, trial_id, grant, mode).map_err(refused)? {
         return Ok(guid);
     }
@@ -561,10 +555,7 @@ mod tests {
 
         let expected = TrialAvatar {
             trial_id: TRIAL,
-            grant: TrialGrant::Quest {
-                main: MAIN,
-                quest: QUEST,
-            },
+            grant: TrialGrant::Quest { main: MAIN, quest: QUEST },
         };
         assert_eq!(granted, [expected]);
         assert!(added.contains(&MessageKind::AvatarAddNotify));
@@ -595,9 +586,7 @@ mod tests {
     fn a_login_silently_takes_back_the_trial_avatars_no_quest_keeps() {
         let mut harness = Harness::new();
         harness.push(accept(SINGLE_QUEST));
-        harness.push(QuestOp::Finish {
-            quest: SINGLE_QUEST,
-        });
+        harness.push(QuestOp::Finish { quest: SINGLE_QUEST });
         grant_under(&mut harness, TRIAL, SINGLE, SINGLE_QUEST);
         grant_under(
             &mut harness,
@@ -658,9 +647,7 @@ mod tests {
         harness.push(QuestOp::Finish { quest: BEGIN_TRIAL });
         let finished = trials(&harness).len();
         harness.sent();
-        harness.push(QuestOp::Finish {
-            quest: BEGIN_TRIAL_END,
-        });
+        harness.push(QuestOp::Finish { quest: BEGIN_TRIAL_END });
 
         assert_eq!((started, relogged, finished), (1, 1, 1));
         assert!(trials(&harness).is_empty());

@@ -77,10 +77,7 @@ mod tests {
 
         assert_eq!(
             parsed,
-            Ok(ReportArgs {
-                pack: PathBuf::from("packs/7.2.0"),
-                json: true,
-            })
+            Ok(ReportArgs { pack: PathBuf::from("packs/7.2.0"), json: true })
         );
     }
 

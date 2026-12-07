@@ -465,9 +465,7 @@ mod tests {
             type_name: ConfigTypeName("ChangeGadgetState".into()),
             target: open_shen_resources::ActionTarget::SelfEntity,
             predicates: Vec::new(),
-            params: ActionParams::GadgetState(GadgetStateParams {
-                state: GadgetState::GEAR_START,
-            }),
+            params: ActionParams::GadgetState(GadgetStateParams { state: GadgetState::GEAR_START }),
         };
         let payload = AbilityData::default();
         let ctx = |target| ExecCtx {
@@ -515,10 +513,7 @@ mod tests {
         set_interactable(&mut harness.world, gear, Interactable::Enabled).unwrap();
         harness.settle();
 
-        let enabled = InteractEnabled {
-            gadget: gear,
-            gadget_id,
-        };
+        let enabled = InteractEnabled { gadget: gear, gadget_id };
         assert_eq!(harness.events::<InteractEnabled>(), [enabled]);
     }
 

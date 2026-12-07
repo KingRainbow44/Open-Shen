@@ -112,10 +112,7 @@ impl Default for SessionTable {
 impl SessionTable {
     fn starting_at(next: u32) -> Self {
         Self {
-            inner: RwLock::new(Sessions {
-                by_id: HashMap::new(),
-                next,
-            }),
+            inner: RwLock::new(Sessions { by_id: HashMap::new(), next }),
             load: watch::Sender::new(0),
         }
     }
@@ -148,10 +145,7 @@ impl SessionTable {
         self.load.send_replace(sessions.by_id.len());
         drop(sessions);
         gate_metrics::session_opened();
-        SessionLease {
-            table: self.clone(),
-            handle,
-        }
+        SessionLease { table: self.clone(), handle }
     }
 
     /// Changes on every open and close, for the load report.

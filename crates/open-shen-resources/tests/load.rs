@@ -69,9 +69,7 @@ impl TempPack {
     }
 
     fn load_areas(&self, areas: &[Area]) -> Result<ResourcePack, Vec<PackError>> {
-        let config = ResourcesConfig {
-            path: self.root.clone(),
-        };
+        let config = ResourcesConfig { path: self.root.clone() };
         ResourcePack::load(&config, areas).map_err(|error| error.0)
     }
 }
@@ -178,9 +176,7 @@ fn a_pack_path_naming_a_file_is_not_reported_missing() {
 
 #[test]
 fn the_minimal_fixture_pack_loads_every_area() {
-    let config = ResourcesConfig {
-        path: PathBuf::from(FIXTURE),
-    };
+    let config = ResourcesConfig { path: PathBuf::from(FIXTURE) };
 
     let resources = ResourcePack::load(&config, &Area::ALL).unwrap();
 
@@ -191,9 +187,7 @@ fn the_minimal_fixture_pack_loads_every_area() {
 fn the_minimal_fixture_pack_loads_every_area_from_a_zip() {
     for (name, prefix) in [("root", ""), ("folder", "7.2.0/")] {
         let zip = TempZip::new(name, prefix);
-        let config = ResourcesConfig {
-            path: zip.0.clone(),
-        };
+        let config = ResourcesConfig { path: zip.0.clone() };
 
         let resources = ResourcePack::load(&config, &Area::ALL).unwrap();
 
@@ -495,10 +489,7 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
     let reward = resources.drops().rewards.get(RewardId(100351)).unwrap();
     assert_eq!(
         reward.reward_item_list,
-        [ItemCount {
-            item: ItemId(202),
-            count: 500
-        }]
+        [ItemCount { item: ItemId(202), count: 500 }]
     );
     let item = resources.item();
     assert_eq!(item.materials.len(), 3);
@@ -579,10 +570,7 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
     assert_eq!(sub.random_type, 0);
     assert_eq!(
         sub.entries[0].count,
-        CountRange::Fractional {
-            floor: 1,
-            up_weight: 5000
-        }
+        CountRange::Fractional { floor: 1, up_weight: 5000 }
     );
     let chest_drops = &resources.drops().chest_drops;
     assert_eq!(chest_drops.len(), 2);
@@ -689,10 +677,7 @@ fn assert_fixture_avatar_rows(resources: &ResourcePack) {
     assert_eq!(first_step.to_level, 45);
     assert_eq!(
         first_step.cost_items,
-        [ItemCount {
-            item: ItemId(104300),
-            count: 1
-        }]
+        [ItemCount { item: ItemId(104300), count: 1 }]
     );
     assert_eq!(avatar.extra_levels.get(45).unwrap().to_level, 50);
     let skill = avatar.skills.get(SkillId(90102)).unwrap();
@@ -721,10 +706,7 @@ fn assert_fixture_avatar_rows(resources: &ResourcePack) {
     assert_eq!(second.coin_cost, 1500);
     assert_eq!(
         second.cost_items,
-        [ItemCount {
-            item: ItemId(104301),
-            count: 2
-        }]
+        [ItemCount { item: ItemId(104301), count: 2 }]
     );
     assert_eq!(second.add_props[0].prop_type, FightProp::AttackPercent);
     assert_eq!(second.open_config, "Fixture_SkillUpgrade");
@@ -1848,19 +1830,14 @@ fn assert_fixture_player_rows(resources: &ResourcePack) {
     assert_eq!(overflow.transform_base_count, 2);
     assert_eq!(
         overflow.transform_results,
-        [ItemCount {
-            item: ItemId(205),
-            count: 3
-        }]
+        [ItemCount { item: ItemId(205), count: 3 }]
     );
     assert!(avatar.hero_entities.contains(AvatarId(10000901)));
 }
 
 #[test]
 fn the_pack_load_reads_the_path_hash_index_only_for_an_area_that_needs_it() {
-    let config = ResourcesConfig {
-        path: PathBuf::from(FIXTURE),
-    };
+    let config = ResourcesConfig { path: PathBuf::from(FIXTURE) };
 
     let monster = ResourcePack::load(&config, &[Area::Monster]).unwrap();
     let avatar = ResourcePack::load(&config, &[Area::Avatar]).unwrap();
@@ -2505,10 +2482,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     let mitya = &ability.gadgets["Avatar_Mitya_ElementalBurst_Gadget"];
     assert_eq!(
         mitya.combat.property,
-        CombatProperty {
-            is_lock_hp: true,
-            is_invincible: true
-        }
+        CombatProperty { is_lock_hp: true, is_invincible: true }
     );
     assert_eq!(ability.props.len(), 63);
     let crit = ability.props.get("Actor_CriticalDelta").unwrap();
@@ -2790,11 +2764,7 @@ fn the_anemo_traveler_skill_sites_match_the_7_2_client_invokes() {
     assert_eq!(start.cd_ratio, DynamicFloat::Const(1.0));
 
     let strike = configs.get("Avatar_Player_UziExplode_Strike_01").unwrap();
-    let drop_ball = LocalId::ModifierAction {
-        modifier: 0,
-        config: 0,
-        action: 1,
-    };
+    let drop_ball = LocalId::ModifierAction { modifier: 0, config: 0, action: 1 };
     let Some(Site::Action(ball)) = strike.sites.get(drop_ball.encode()) else {
         panic!("no action at {drop_ball:?}");
     };
@@ -2835,12 +2805,7 @@ fn the_columbina_moon_timer_combat_exit_site_matches_the_7_2_client_invoke() {
         .configs
         .get("Avatar_Columbina_ElementalArt")
         .unwrap();
-    let at = |config, action| LocalId::ModifierMixin {
-        modifier: 7,
-        mixin: 2,
-        config,
-        action,
-    };
+    let at = |config, action| LocalId::ModifierMixin { modifier: 7, mixin: 2, config, action };
     let type_at = |local_id: LocalId| match skill.sites.get(local_id.encode()) {
         Some(Site::Action(action)) => action.type_name.0.to_string(),
         Some(Site::Mixin(mixin)) => mixin.type_name.0.to_string(),
@@ -2864,12 +2829,7 @@ fn the_hookwalker_hold_charge_lists_take_the_3_4_member_order() {
 
     let configs = &resources.ability().configs;
     let type_at = |ability: &str, modifier, config, action| {
-        let local_id = LocalId::ModifierMixin {
-            modifier,
-            mixin: 1,
-            config,
-            action,
-        };
+        let local_id = LocalId::ModifierMixin { modifier, mixin: 1, config, action };
         match configs.get(ability).unwrap().sites.get(local_id.encode()) {
             Some(Site::Action(action)) => action.type_name.0.to_string(),
             other => panic!("{ability} {local_id:?}: {other:?}"),
@@ -3091,10 +3051,7 @@ fn assert_the_seeded_gain_items(quest: &QuestTables, format_minor: u32) {
     }
 
     assert!(gaining.count() >= 29);
-    let amber = ItemCount {
-        item: ItemId(1021),
-        count: 1,
-    };
+    let amber = ItemCount { item: ItemId(1021), count: 1 };
     assert_eq!(quest.subs.get(QuestId(35402)).unwrap().gain_items, [amber]);
 }
 
@@ -3187,10 +3144,7 @@ fn the_real_pack_player_rows_match_the_7_2_data() {
     assert_eq!(overflow.transform_base_count, 1);
     assert_eq!(
         overflow.transform_results,
-        [ItemCount {
-            item: ItemId(202),
-            count: 10
-        }]
+        [ItemCount { item: ItemId(202), count: 10 }]
     );
     let heroes: Vec<AvatarId> = avatar
         .hero_entities
@@ -3510,11 +3464,7 @@ fn the_real_pack_story_dvalin_keeps_its_flat_bases_at_any_level() {
         .map(|row| row.id.0)
         .collect();
     assert_eq!(curveless, [29010101, 29010103]);
-    let flat = Some(BaseProps {
-        hp: 200.0,
-        attack: 100.0,
-        defense: 0.0,
-    });
+    let flat = Some(BaseProps { hp: 200.0, attack: 100.0, defense: 0.0 });
     assert_eq!(monster_base_props(monster, MonsterId(29010103), 10), flat);
     assert_eq!(monster_base_props(monster, MonsterId(29010103), 90), flat);
 }
@@ -3620,10 +3570,7 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         .env_animal_gathers
         .get((AnimalEntity::Monster, 28010201))
         .unwrap();
-    let tail = ItemCount {
-        item: ItemId(100083),
-        count: 1,
-    };
+    let tail = ItemCount { item: ItemId(100083), count: 1 };
     assert_eq!(lizard.gather_items, [tail]);
     let butterfly = (AnimalEntity::Gadget, 70590006);
     assert!(monster.env_animal_gathers.contains(butterfly));
@@ -3892,12 +3839,7 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         .iter()
         .map(|row| (row.from_level, row.to_level, row.cost_items.clone()))
         .collect();
-    let stella = |count| {
-        vec![ItemCount {
-            item: ItemId(104300),
-            count,
-        }]
-    };
+    let stella = |count| vec![ItemCount { item: ItemId(104300), count }];
     assert_eq!(steps, [(90, 95, stella(1)), (95, 100, stella(2))]);
     let jean_trace = avatar.trace_effects.get(ItemId(215001)).unwrap();
     assert_eq!(jean_trace.avatar_id, AvatarId(10000003));
@@ -4000,14 +3942,8 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
     assert_eq!(
         upgrade.cost_items,
         [
-            ItemCount {
-                item: ItemId(104323),
-                count: 3
-            },
-            ItemCount {
-                item: ItemId(112044),
-                count: 6
-            }
+            ItemCount { item: ItemId(104323), count: 3 },
+            ItemCount { item: ItemId(112044), count: 6 }
         ]
     );
     assert!(upgrade.add_props.is_empty());
@@ -4472,10 +4408,7 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     // Server-only rewards added after the seed append to its 15645 rows.
     assert!(drops.rewards.len() >= 15645);
     let archon = open_shen_resources::reward::items(&resources, RewardId(100351)).unwrap();
-    let line = |item, count| ItemCount {
-        item: ItemId(item),
-        count,
-    };
+    let line = |item, count| ItemCount { item: ItemId(item), count };
     assert_eq!(archon, [line(101, 500), line(102, 225), line(202, 975)]);
     // `playerExp` and `scoin` are columns of the row, not entries of its list.
     let main_467 = open_shen_resources::reward::items(&resources, RewardId(100467)).unwrap();
@@ -4759,10 +4692,7 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
     assert_eq!(statue.action_vec[0].kind, WorldAreaAction::ImproveStamina);
     assert_eq!(statue.action_vec[0].param1_vec, [7]);
     let tree = tables.offering_levels.get((1, 2)).unwrap();
-    let fruit = ItemCount {
-        item: ItemId(107010),
-        count: 10,
-    };
+    let fruit = ItemCount { item: ItemId(107010), count: 10 };
     assert_eq!(tree.consume_item_config_vec, [fruit]);
     assert_eq!(
         tree.action_vec[0].action_type,
@@ -5569,11 +5499,7 @@ fn the_real_pack_vintage_market_rows_match_the_7_2_data() {
         .get(ItemId(100016))
         .unwrap()
         .trader_config;
-    let demand = VintageTraderDemand {
-        id: 30236,
-        num: 5,
-        price: 140,
-    };
+    let demand = VintageTraderDemand { id: 30236, num: 5, price: 140 };
     assert_eq!(deal, &[demand]);
 }
 
@@ -5946,10 +5872,7 @@ fn the_real_pack_material_delete_rows_load_from_the_seed() {
     let resin = deletes.get(ItemId(107012)).unwrap();
     assert_eq!(
         resin.rule,
-        ExpireRule::DelayWeekCountDown {
-            weeks: 1,
-            secs: 604_800
-        }
+        ExpireRule::DelayWeekCountDown { weeks: 1, secs: 604_800 }
     );
     let event = deletes.get(ItemId(101582)).unwrap();
     let at = LocalTime::parse("2021-11-15 04:00:00").unwrap();
@@ -5972,17 +5895,11 @@ fn the_real_pack_item_limits_cap_realm_currency_from_the_realm_by_the_day() {
     let limits = &resources.item().item_limits;
     assert_eq!(limits.0.len(), 193);
     let realm = limits.get(ItemLimitType::HOME_RESOURCE).unwrap();
-    let realm_currency = ItemLimitKey {
-        item_type: ItemType::Virtual,
-        index: 204,
-    };
+    let realm_currency = ItemLimitKey { item_type: ItemType::Virtual, index: 204 };
     assert_eq!(realm.refresh, ItemLimitRefresh::Daily);
     assert_eq!(realm.caps[&realm_currency], 10_000);
     assert!(realm.forbiddable.contains(&realm_currency));
-    let primogem = ItemLimitKey {
-        item_type: ItemType::Virtual,
-        index: 201,
-    };
+    let primogem = ItemLimitKey { item_type: ItemType::Virtual, index: 201 };
     assert_eq!(realm.caps[&primogem], 0);
     assert!(!realm.forbiddable.contains(&primogem));
     let caps: usize = limits.0.values().map(|limit| limit.caps.len()).sum();

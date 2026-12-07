@@ -427,13 +427,7 @@ fn broadcast(world: &mut World, owner: Entity, owner_uid: Uid) {
 
 fn broadcast_info(world: &mut World, owner: Entity, owner_uid: Uid) {
     let notify = info_of(world, owner);
-    request(
-        world,
-        BroadcastTavernInfo {
-            uid: owner_uid,
-            notify,
-        },
-    );
+    request(world, BroadcastTavernInfo { uid: owner_uid, notify });
 }
 
 /// Official `GCGTavernChallenge::invite`, then `enterStateCharacterSit`.
@@ -554,10 +548,7 @@ mod tests {
     const PAID: u32 = 5;
 
     fn gated(gcg_level: u32, level_id: u32) -> GcgGatedLevel {
-        GcgGatedLevel {
-            gcg_level,
-            level_id,
-        }
+        GcgGatedLevel { gcg_level, level_id }
     }
 
     /// Levels 41 and 42 at Invokation 1 and 3, hard level 43.
@@ -663,10 +654,7 @@ mod tests {
     }
 
     fn invite_waiting(harness: &mut Harness, business: Option<BusinessType>) {
-        let invite = GcgTavernInvite {
-            character_id: 6,
-            ..GcgTavernInvite::default()
-        };
+        let invite = GcgTavernInvite { character_id: 6, ..GcgTavernInvite::default() };
         let mut player = harness.world.entity_mut(harness.player);
         player.insert(invite);
         if let Some(business) = business {
@@ -681,11 +669,7 @@ mod tests {
     }
 
     fn quest_changed(harness: &mut Harness, quest_id: QuestId, state: QuestState) {
-        let changed = QuestStateChanged {
-            uid: UID,
-            quest_id,
-            state,
-        };
+        let changed = QuestStateChanged { uid: UID, quest_id, state };
         emit(&mut harness.world, changed);
         harness.settle();
     }
@@ -796,14 +780,9 @@ mod tests {
         let mut harness = Harness::new();
         let mut pack = test_pack();
         let levels = [1, 41, 42, 43, 51, 52, 53];
-        let games = levels.map(|id| GcgGameRow {
-            id,
-            ..GcgGameRow::default()
-        });
-        let rewards = levels.map(|level_id| GcgGameRewardRow {
-            level_id,
-            ..GcgGameRewardRow::default()
-        });
+        let games = levels.map(|id| GcgGameRow { id, ..GcgGameRow::default() });
+        let rewards =
+            levels.map(|level_id| GcgGameRewardRow { level_id, ..GcgGameRewardRow::default() });
         pack.set_gcg(GcgTables {
             games: Table::from_rows("games", games.to_vec()).unwrap(),
             game_rewards: Table::from_rows("rewards", rewards.to_vec()).unwrap(),
@@ -829,10 +808,7 @@ mod tests {
         sys.decks.insert(DeckSlot(1), deck);
         sys.current = Some(DeckSlot(1));
         harness.world.entity_mut(harness.player).insert(sys);
-        let progress = GcgProgress {
-            level: 1,
-            ..GcgProgress::default()
-        };
+        let progress = GcgProgress { level: 1, ..GcgProgress::default() };
         harness.world.entity_mut(harness.player).insert(progress);
     }
 
@@ -907,10 +883,7 @@ mod tests {
         let mut harness = invite_harness();
         harness.open(SCENE_BUILDER_OPEN_STATE);
         harness.open(INVITE_OPEN_STATE);
-        let progress = GcgProgress {
-            level: 1,
-            ..GcgProgress::default()
-        };
+        let progress = GcgProgress { level: 1, ..GcgProgress::default() };
         harness.world.entity_mut(harness.player).insert(progress);
 
         let refused = invite(&mut harness, FREE, 41);
@@ -933,10 +906,7 @@ mod tests {
             }],
             ..GcgGameRewardRow::default()
         };
-        let open = |level_id| GcgGameRewardRow {
-            level_id,
-            ..GcgGameRewardRow::default()
-        };
+        let open = |level_id| GcgGameRewardRow { level_id, ..GcgGameRewardRow::default() };
         pack.set_gcg(GcgTables {
             game_rewards: Table::from_rows("rewards", vec![open(1), open(41), gated_hard]).unwrap(),
             ..character_tables()
@@ -949,10 +919,7 @@ mod tests {
         let before = harness.world.get::<GcgTavern>(harness.player).unwrap();
         assert_eq!(ids(&before.characters[&FREE]), [41]);
         let finished = [(GameId(1), BTreeSet::from([ChallengeId(1)]))].into();
-        let challenges = GcgChallenges {
-            finished,
-            ..GcgChallenges::default()
-        };
+        let challenges = GcgChallenges { finished, ..GcgChallenges::default() };
         harness.world.entity_mut(harness.player).insert(challenges);
 
         on_win(&mut harness.world, harness.player, UID, GameId(1));

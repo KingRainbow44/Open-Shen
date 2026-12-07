@@ -53,9 +53,6 @@ fn send_cooldowns(world: &mut World, player: Entity, item_cd_map: BTreeMap<u32, 
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    let notify = ItemCdGroupTimeNotify {
-        item_cd_map,
-        ..Default::default()
-    };
+    let notify = ItemCdGroupTimeNotify { item_cd_map, ..Default::default() };
     send(world, Recipient::Player(uid), notify);
 }

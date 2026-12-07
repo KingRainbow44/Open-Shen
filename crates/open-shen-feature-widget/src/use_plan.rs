@@ -144,13 +144,11 @@ impl UseParam {
         match &req.param {
             None => Self::None,
             Some(Param::LocationInfo(location)) => location_of(location),
-            Some(Param::CameraInfo(camera)) => Self::Camera {
-                entity_id: camera.target_entity_id,
-            },
+            Some(Param::CameraInfo(camera)) => Self::Camera { entity_id: camera.target_entity_id },
             Some(Param::CreatorInfo(creator)) => creator_of(creator),
-            Some(Param::ClientDetectorInfo(info)) => Self::ClientDetection {
-                found: !info.config_id_list.is_empty(),
-            },
+            Some(Param::ClientDetectorInfo(info)) => {
+                Self::ClientDetection { found: !info.config_id_list.is_empty() }
+            }
             Some(_) => Self::Other,
         }
     }
@@ -176,12 +174,7 @@ fn creator_of(creator: &WidgetCreatorInfo) -> UseParam {
     };
     let location = creator.location_info.as_ref();
     let (pos, rot) = location.map(pos_rot).unwrap_or_default();
-    UseParam::Creator {
-        op,
-        entity_id: creator.entity_id,
-        pos,
-        rot,
-    }
+    UseParam::Creator { op, entity_id: creator.entity_id, pos, rot }
 }
 
 fn pos_rot(location: &WidgetCreateLocationInfo) -> (Vec3, Vec3) {
@@ -282,13 +275,7 @@ fn check_use(
     }
 
     // Official `doAction` checks the group only before a create.
-    let retract_only = matches!(
-        param,
-        UseParam::Creator {
-            op: CreatorOp::Retract,
-            ..
-        }
-    );
+    let retract_only = matches!(param, UseParam::Creator { op: CreatorOp::Retract, .. });
     let group = match kind {
         WidgetKind::LightStone => {
             light_stone::cd_group(&config, light_stone::level(world, player, &config))
@@ -431,20 +418,12 @@ pub fn effect_of(
                 found: Some(found),
             }
         }
-        (WidgetKind::ClientDetector, _) => WidgetEffect::DetectNearby {
-            material,
-            gadget: config.gadget,
-            found: None,
-        },
-        (
-            WidgetKind::GadgetCreator,
-            UseParam::Creator {
-                op,
-                entity_id,
-                pos,
-                rot,
-            },
-        ) => creator_effect(config, op, entity_id, pos, rot)?,
+        (WidgetKind::ClientDetector, _) => {
+            WidgetEffect::DetectNearby { material, gadget: config.gadget, found: None }
+        }
+        (WidgetKind::GadgetCreator, UseParam::Creator { op, entity_id, pos, rot }) => {
+            creator_effect(config, op, entity_id, pos, rot)?
+        }
         (WidgetKind::OneoffGatherPointDetector, _) => WidgetEffect::FindGatherPoint { material },
         (WidgetKind::LightStone, _) => WidgetEffect::FindSkyCrystal { material },
         (WidgetKind::TreasureMapDetector, _) => WidgetEffect::DetectTreasureSpots { material },
@@ -511,10 +490,7 @@ fn check_consume(
     if config.consume == ConsumeMode::Keep || kind.toggles_ability_group() {
         return Ok(None);
     }
-    let cost = Cost(vec![ItemCount {
-        item: config.material,
-        count: 1,
-    }]);
+    let cost = Cost(vec![ItemCount { item: config.material, count: 1 }]);
     let token = item::check_cost(world, player, &cost, reason_of(kind));
     token.map(Some).map_err(|retcode| Retcode(retcode.0))
 }
@@ -555,10 +531,7 @@ pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> Widg
     if starts_group {
         cooldown::start_and_notify(world, player, group, UseOutcome::Success);
     }
-    if let WidgetEffect::DetectNearby {
-        found: Some(found), ..
-    } = effect
-    {
+    if let WidgetEffect::DetectNearby { found: Some(found), .. } = effect {
         let outcome = if found {
             UseOutcome::Success
         } else {
@@ -621,10 +594,7 @@ mod tests {
     }
 
     fn quick(param: Option<quick_use_widget_req::Param>) -> QuickUseWidgetReq {
-        QuickUseWidgetReq {
-            param,
-            ..QuickUseWidgetReq::default()
-        }
+        QuickUseWidgetReq { param, ..QuickUseWidgetReq::default() }
     }
 
     const AVATAR_POS: Vec3 = Vec3::new(100.0, 200.0, 300.0);
@@ -857,10 +827,7 @@ mod tests {
         let plan = check_bag(&harness, &bag(WAYPOINT, Some(far_off))).unwrap();
         let effect = apply_use(&mut harness.world, harness.player, plan);
 
-        let WidgetEffect::SpawnGadget {
-            pos, rot, anchor, ..
-        } = effect
-        else {
+        let WidgetEffect::SpawnGadget { pos, rot, anchor, .. } = effect else {
             panic!("{effect:?}");
         };
         assert_eq!((pos, rot), (AVATAR_POS, AVATAR_ROT));
@@ -880,10 +847,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.give(WAYPOINT, 1);
         let permissions = PermissionSet::empty();
-        let visiting = UseContext {
-            in_own_world: false,
-            ..context(&permissions)
-        };
+        let visiting = UseContext { in_own_world: false, ..context(&permissions) };
 
         let req = bag(WAYPOINT, None);
         let checked = check_bag_use(&harness.world, harness.player, &req, &visiting);

@@ -249,10 +249,7 @@ mod tests {
         let guest = harness.player(GUEST);
 
         harness.world.entity_mut(guest).remove::<ScenePresence>();
-        let left = LeftScene {
-            uid: GUEST,
-            scene_id: BIG_WORLD,
-        };
+        let left = LeftScene { uid: GUEST, scene_id: BIG_WORLD };
         emit(&mut harness.world, left);
         gallery::stop(&mut harness.world, gallery, StopReason::TimeUp, false);
         harness.settle();

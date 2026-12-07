@@ -256,17 +256,9 @@ mod tests {
     fn bait(features: &[(u32, f32)]) -> FishBaitRow {
         let feature_list = features
             .iter()
-            .map(|&(feature_tag, weight)| FishBaitFeature {
-                feature_tag,
-                weight,
-                bonus_range: 1.0,
-            })
+            .map(|&(feature_tag, weight)| FishBaitFeature { feature_tag, weight, bonus_range: 1.0 })
             .collect();
-        FishBaitRow {
-            id: 111023,
-            feature_list,
-            pool_id_list: Vec::new(),
-        }
+        FishBaitRow { id: 111023, feature_list, pool_id_list: Vec::new() }
     }
 
     #[test]

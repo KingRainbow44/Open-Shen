@@ -52,11 +52,7 @@ pub(crate) fn run(world: &mut World, player: Entity, op: QuestOp) {
             content::apply_update(world, player, event);
             Ok(())
         }
-        QuestOp::Accept {
-            quest,
-            source,
-            gate,
-        } => accept(world, player, quest, source, gate),
+        QuestOp::Accept { quest, source, gate } => accept(world, player, quest, source, gate),
         QuestOp::Finish { quest } => end(world, player, quest, QuestState::Finished),
         QuestOp::Fail { quest } => end(world, player, quest, QuestState::Failed),
         QuestOp::Remove { quest, tell, kind } => remove(world, player, quest, tell, kind),
@@ -79,10 +75,7 @@ pub(crate) fn run(world: &mut World, player: Entity, op: QuestOp) {
             occupancy::release(world, player, quest);
             Ok(())
         }
-        QuestOp::NotifyOccupied {
-            ref npcs,
-            ref places,
-        } => {
+        QuestOp::NotifyOccupied { ref npcs, ref places } => {
             occupancy::notify_occupied(world, player, npcs, places);
             Ok(())
         }
@@ -134,12 +127,7 @@ pub(crate) fn check_accept(
     let Some(accept) = &row.accept else {
         return Err(QuestError::CondsNotMet(quest));
     };
-    let cx = CondCx {
-        world,
-        player,
-        quest,
-        main: row.main,
-    };
+    let cx = CondCx { world, player, quest, main: row.main };
     if eval_conds(&cx, accept.cond_comb, &accept.conds) {
         Ok(())
     } else {
@@ -216,10 +204,7 @@ fn begin_parent(world: &mut World, player: Entity, main: MainQuestId, now: u32) 
         notify::send_parent_update(world, player, main);
     }
     if created {
-        let begun = ContentEvent::ParentQuestState {
-            main,
-            state: ParentQuestState::None,
-        };
+        let begun = ContentEvent::ParentQuestState { main, state: ParentQuestState::None };
         update(world, player, begun);
 
         Parent::Created
@@ -411,10 +396,7 @@ fn trigger_post(world: &mut World, player: Entity, quest: QuestId) {
     // Queued after the accepts, so a sibling step takes the freed NPC before another parent.
     if occupancy::frees_resources(world, player, quest) {
         let lists = occupancy::quest_npcs(world, player, quest).unwrap_or_default();
-        let notify = QuestOp::NotifyOccupied {
-            npcs: lists.exclusive,
-            places: lists.places,
-        };
+        let notify = QuestOp::NotifyOccupied { npcs: lists.exclusive, places: lists.places };
         push_all(
             world,
             player,
@@ -558,10 +540,7 @@ fn remove_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result
     random::forget(world, player, main);
 
     // Official raises no event here, but `PARENT_QUEST_STATE_EQUAL` now reads the main as 0.
-    let dropped = ContentEvent::ParentQuestState {
-        main,
-        state: ParentQuestState::None,
-    };
+    let dropped = ContentEvent::ParentQuestState { main, state: ParentQuestState::None };
     update(world, player, dropped);
     Ok(())
 }
@@ -956,11 +935,7 @@ pub(crate) fn accept_by_cond(world: &mut World, player: Entity) {
         for &quest in candidates {
             if check_accept(world, player, quest, source, Gate::Skip).is_ok() {
                 let gate = Gate::Skip;
-                accepts.push(QuestOp::Accept {
-                    quest,
-                    source,
-                    gate,
-                });
+                accepts.push(QuestOp::Accept { quest, source, gate });
             }
         }
     }
@@ -971,11 +946,7 @@ pub(crate) fn accept_by_cond(world: &mut World, player: Entity) {
 /// Also official `onQuestStateChangeEvent`, which moves every quest watching this one.
 fn emit_state(world: &mut World, player: Entity, quest: QuestId, state: QuestState) {
     if let Some(uid) = notify::uid(world, player) {
-        let changed = QuestStateChanged {
-            uid,
-            quest_id: quest,
-            state,
-        };
+        let changed = QuestStateChanged { uid, quest_id: quest, state };
         emit(world, changed);
     }
     update(world, player, ContentEvent::QuestState { quest, state });
@@ -988,11 +959,7 @@ fn emit_parent_state(
     state: ParentQuestState,
 ) {
     if let Some(uid) = notify::uid(world, player) {
-        let changed = ParentQuestStateChanged {
-            uid,
-            main_id: main,
-            state,
-        };
+        let changed = ParentQuestStateChanged { uid, main_id: main, state };
         emit(world, changed);
     }
     update(
@@ -1047,11 +1014,7 @@ mod tests {
     use crate::vars::quest_global_var;
 
     fn accept_op(quest: QuestId, source: AcceptSource) -> QuestOp {
-        QuestOp::Accept {
-            quest,
-            source,
-            gate: Gate::Honour,
-        }
+        QuestOp::Accept { quest, source, gate: Gate::Honour }
     }
 
     fn check(harness: &Harness, quest: QuestId, source: AcceptSource) -> Result<(), QuestError> {
@@ -1140,11 +1103,7 @@ mod tests {
     }
 
     fn force(harness: &mut Harness, quest: QuestId) {
-        harness.push(QuestOp::Accept {
-            quest,
-            source: AcceptSource::Gm,
-            gate: Gate::Skip,
-        });
+        harness.push(QuestOp::Accept { quest, source: AcceptSource::Gm, gate: Gate::Skip });
     }
 
     #[test]
@@ -1154,9 +1113,7 @@ mod tests {
         assert!(matches!(before, Err(QuestError::Blocked(..))));
 
         force(&mut harness, FORCED_ENTRANCE);
-        harness.push(QuestOp::Finish {
-            quest: FORCED_ENTRANCE,
-        });
+        harness.push(QuestOp::Finish { quest: FORCED_ENTRANCE });
 
         let next = harness.book().quest(FORCED_NEXT).unwrap().state;
         assert_eq!(next, QuestState::Unfinished);
@@ -1230,10 +1187,7 @@ mod tests {
         let level_up = PlayerEvent {
             uid: UID,
             player: harness.player,
-            kind: PlayerEventKind::LevelUp {
-                old: 1,
-                new: HIGH_LEVEL,
-            },
+            kind: PlayerEventKind::LevelUp { old: 1, new: HIGH_LEVEL },
         };
         emit(&mut harness.world, level_up);
         harness.settle();
@@ -1296,10 +1250,7 @@ mod tests {
         let test = *harness.world.resource::<Handlers>();
         let execs = crate::exec::EXECS;
         harness.world.insert_resource(Handlers { execs, ..test });
-        let stock = [ItemCount {
-            item: MATERIAL,
-            count: 998,
-        }];
+        let stock = [ItemCount { item: MATERIAL, count: 998 }];
         let reason = ActionReason::new(ActionReasonType::GM);
         item::grant(&mut harness.world, harness.player, &stock, reason);
         harness.push(accept_op(GAIN_QUEST, AcceptSource::Gm));
@@ -1441,11 +1392,7 @@ mod tests {
     fn a_step_accepted_behind_a_cancel_leaves_with_the_cancelled_parent() {
         let mut harness = Harness::with_live_quest();
         harness.handlers(TestHandlers::Refuse);
-        let gm = |quest| QuestOp::Accept {
-            quest,
-            source: AcceptSource::Gm,
-            gate: Gate::Skip,
-        };
+        let gm = |quest| QuestOp::Accept { quest, source: AcceptSource::Gm, gate: Gate::Skip };
         let cancel = QuestOp::CancelParent { main: MAIN };
 
         push_all(
@@ -1717,9 +1664,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.push(accept_op(COMMISSION_END, AcceptSource::Cond));
 
-        harness.push(QuestOp::Finish {
-            quest: COMMISSION_END,
-        });
+        harness.push(QuestOp::Finish { quest: COMMISSION_END });
 
         let book = harness.book();
         assert!(book.quest(COMMISSION_SIBLING).is_none());
@@ -1733,10 +1678,7 @@ mod tests {
         let now = harness.world.resource::<WallClock>().now();
         let mut tasks = harness.world.get_mut::<DailyTasks>(harness.player).unwrap();
         tasks.last_refresh = now;
-        let task = DailyTask {
-            finished,
-            ..DailyTask::default()
-        };
+        let task = DailyTask { finished, ..DailyTask::default() };
         tasks.tasks.insert(COMMISSION_TASK, task);
     }
 
@@ -1908,11 +1850,7 @@ mod tests {
         harness.sent();
         harness.clear_events();
 
-        harness.push(QuestOp::RollbackParent {
-            main: MAIN,
-            to: QUEST,
-            mode: RewindMove::Instant,
-        });
+        harness.push(QuestOp::RollbackParent { main: MAIN, to: QUEST, mode: RewindMove::Instant });
 
         let book = harness.book();
         assert!(book.quest(NEXT).is_none());
@@ -1944,9 +1882,7 @@ mod tests {
         book.global_vars.insert(ROLLBACK_VAR, 1);
 
         harness.push(accept_op(ROLLBACK_ENTRANCE, AcceptSource::Cond));
-        harness.push(QuestOp::Finish {
-            quest: ROLLBACK_ENTRANCE,
-        });
+        harness.push(QuestOp::Finish { quest: ROLLBACK_ENTRANCE });
         let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
         book.quests
             .get_mut(&ROLLBACK_ENTRANCE)
@@ -1962,9 +1898,7 @@ mod tests {
     fn a_step_failing_into_a_rollback_accepts_its_rewind_entrance_again() {
         let mut harness = rollback_harness();
 
-        harness.push(QuestOp::Fail {
-            quest: ROLLBACK_FIGHT,
-        });
+        harness.push(QuestOp::Fail { quest: ROLLBACK_FIGHT });
 
         let book = harness.book();
         assert!(book.quest(ROLLBACK_FIGHT).is_none());
@@ -1982,9 +1916,7 @@ mod tests {
         let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
         book.global_vars.remove(&ROLLBACK_VAR);
 
-        harness.push(QuestOp::Fail {
-            quest: ROLLBACK_FIGHT,
-        });
+        harness.push(QuestOp::Fail { quest: ROLLBACK_FIGHT });
 
         let book = harness.book();
         assert!(book.quest(ROLLBACK_FIGHT).is_none());
@@ -2160,11 +2092,7 @@ mod tests {
         harness.push(QuestOp::Finish { quest: QUEST });
         harness.sent();
 
-        harness.push(QuestOp::RollbackParent {
-            main: MAIN,
-            to: NEXT,
-            mode: RewindMove::Instant,
-        });
+        harness.push(QuestOp::RollbackParent { main: MAIN, to: NEXT, mode: RewindMove::Instant });
 
         assert!(harness.sent().is_empty());
         assert!(harness.book().quest(NEXT).is_some());
@@ -2217,11 +2145,7 @@ mod tests {
     }
 
     fn rollback_to_rewind(harness: &mut Harness, mode: RewindMove) {
-        harness.push(QuestOp::RollbackParent {
-            main: REWIND_MAIN,
-            to: REWIND,
-            mode,
-        });
+        harness.push(QuestOp::RollbackParent { main: REWIND_MAIN, to: REWIND, mode });
     }
 
     fn rewind_avatar(scene_id: u32, offline_dungeon_id: u32) -> QuestScript {
@@ -2235,10 +2159,7 @@ mod tests {
             offline_dungeon_id: DungeonId(offline_dungeon_id),
         };
 
-        QuestScript {
-            avatar: Some(avatar),
-            ..QuestScript::default()
-        }
+        QuestScript { avatar: Some(avatar), ..QuestScript::default() }
     }
 
     fn rewind_transfer(scene_id: u32) -> String {
@@ -2459,11 +2380,7 @@ mod tests {
         let ranged = |harness: &Harness| ranged_quests(harness.data().quest(), harness.book());
 
         for quest in [QUEST, ROOM_QUEST, RANGE_QUEST] {
-            harness.push(QuestOp::Accept {
-                quest,
-                source: AcceptSource::Gm,
-                gate: Gate::Skip,
-            });
+            harness.push(QuestOp::Accept { quest, source: AcceptSource::Gm, gate: Gate::Skip });
         }
         assert_eq!(ranged(&harness), [ROOM_QUEST, RANGE_QUEST]);
 

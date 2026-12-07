@@ -317,10 +317,7 @@ impl Room {
         self.ops.push((who, operation));
         self.arm_ai(now);
         let mut deliveries = self.broadcast(&packs, catalog);
-        let answer = GcgOperationAnswer {
-            op_seq,
-            ..GcgOperationAnswer::default()
-        };
+        let answer = GcgOperationAnswer { op_seq, ..GcgOperationAnswer::default() };
         match deliveries.iter_mut().find(|delivery| delivery.uid == uid) {
             Some(own) => own.answer = Some(answer),
             None => deliveries.extend(self.answer_only(who, op_seq, Retcode::SUCC)),
@@ -376,9 +373,7 @@ impl Room {
                     .map(|face| DieFace::from_wire(*face))
                     .collect::<Option<_>>()?,
             },
-            gcg_gm_req::Change::Hand(hand) => GmChange::AddHand {
-                card: CardId(hand.card_id),
-            },
+            gcg_gm_req::Change::Hand(hand) => GmChange::AddHand { card: CardId(hand.card_id) },
         };
 
         Some(change)
@@ -395,19 +390,13 @@ impl Room {
 
         let loading = matches!(
             self.seats[viewer.index()],
-            Seat::Player {
-                link: Link::Loading,
-                ..
-            }
+            Seat::Player { link: Link::Loading, .. }
         );
         if !loading {
             self.fill_history(&mut duel, viewer, catalog);
         }
 
-        Some(GCGAskDuelRsp {
-            duel: Some(duel),
-            ..GCGAskDuelRsp::default()
-        })
+        Some(GCGAskDuelRsp { duel: Some(duel), ..GCGAskDuelRsp::default() })
     }
 
     /// Official `fillDuelInfo`'s history; a seat still loading has been sent nothing yet.
@@ -449,10 +438,7 @@ impl Room {
             return false;
         };
 
-        if let Seat::Player {
-            game: seated, link, ..
-        } = &mut self.seats[controller.index()]
-        {
+        if let Seat::Player { game: seated, link, .. } = &mut self.seats[controller.index()] {
             *seated = game;
             // Before the start the client loads the table again; its own ask carries the start.
             *link = match self.state {
@@ -469,10 +455,7 @@ impl Room {
             return;
         };
 
-        if let Seat::Player {
-            game: seated, link, ..
-        } = &mut self.seats[controller.index()]
-        {
+        if let Seat::Player { game: seated, link, .. } = &mut self.seats[controller.index()] {
             if let Some(game) = game {
                 *seated = game;
             }
@@ -515,9 +498,9 @@ impl Room {
         now: Instant,
     ) -> Vec<Delivery> {
         match self.state {
-            RoomState::WaitingInit {
-                deadline: Some(deadline),
-            } if deadline <= now => return self.end(None, EndReason::InitTimeout, catalog, now),
+            RoomState::WaitingInit { deadline: Some(deadline) } if deadline <= now => {
+                return self.end(None, EndReason::InitTimeout, catalog, now);
+            }
             RoomState::Finished { .. } => return Vec::new(),
             _ => {}
         }
@@ -670,10 +653,9 @@ impl Room {
         let gone: Vec<Controller> = Controller::ALL
             .into_iter()
             .filter(|controller| match self.seats[controller.index()] {
-                Seat::Player {
-                    link: Link::Disconnected { since },
-                    ..
-                } => since + self.times.disconnect <= now,
+                Seat::Player { link: Link::Disconnected { since }, .. } => {
+                    since + self.times.disconnect <= now
+                }
                 _ => false,
             })
             .collect();
@@ -687,9 +669,7 @@ impl Room {
 
     fn finish_if_over(&mut self, now: Instant) {
         if self.duel.outcome().is_some() && !matches!(self.state, RoomState::Finished { .. }) {
-            self.state = RoomState::Finished {
-                linger_until: now + self.times.linger,
-            };
+            self.state = RoomState::Finished { linger_until: now + self.times.linger };
         }
     }
 
@@ -734,12 +714,7 @@ impl Room {
             let mut packets = vec![Packet::from(notify)];
             packets.extend(self.skill_preview(packs, viewer, catalog));
             packets.extend(updates);
-            deliveries.push(Delivery {
-                uid,
-                game,
-                packets,
-                answer: None,
-            });
+            deliveries.push(Delivery { uid, game, packets, answer: None });
         }
 
         deliveries
@@ -803,12 +778,7 @@ impl Room {
     fn heartbeats(&self) -> Vec<Delivery> {
         let mut deliveries = Vec::new();
         for viewer in Controller::ALL {
-            let Seat::Player {
-                uid,
-                game,
-                link: Link::Ready,
-            } = self.seats[viewer.index()]
-            else {
+            let Seat::Player { uid, game, link: Link::Ready } = self.seats[viewer.index()] else {
                 continue;
             };
             let beat = GCGHeartBeatNotify {
@@ -981,10 +951,9 @@ pub(crate) mod tests {
             Seat::Player { uid, .. } => uid.0,
             Seat::Ai { .. } => 0,
         };
-        let shows = seats.each_ref().map(|seat| SeatShow {
-            uid: uid(seat),
-            ..SeatShow::default()
-        });
+        let shows = seats
+            .each_ref()
+            .map(|seat| SeatShow { uid: uid(seat), ..SeatShow::default() });
 
         NewRoom {
             id: DuelId(NonZeroU32::new(3).unwrap()),
@@ -1013,10 +982,7 @@ pub(crate) mod tests {
     }
 
     fn op(op: gcg_operation::Op) -> GCGOperation {
-        GCGOperation {
-            op: Some(op),
-            ..GCGOperation::default()
-        }
+        GCGOperation { op: Some(op), ..GCGOperation::default() }
     }
 
     pub(crate) fn redraw() -> GCGOperation {
@@ -1052,18 +1018,11 @@ pub(crate) mod tests {
             .map(|face| u32::try_from(face.0).unwrap())
             .collect();
 
-        gcg_gm_req::Change::Dice(GcgGmDice {
-            faces,
-            ..GcgGmDice::default()
-        })
+        gcg_gm_req::Change::Dice(GcgGmDice { faces, ..GcgGmDice::default() })
     }
 
     pub(crate) fn gm_hp(card: u32, hp: u32) -> gcg_gm_req::Change {
-        gcg_gm_req::Change::Hp(GcgGmHp {
-            card,
-            hp,
-            ..GcgGmHp::default()
-        })
+        gcg_gm_req::Change::Hp(GcgGmHp { card, hp, ..GcgGmHp::default() })
     }
 
     #[test]
@@ -1094,10 +1053,7 @@ pub(crate) mod tests {
 
         room.gm(Uid(2), &gm_hp(id.0, 4), &catalog, now).unwrap();
 
-        let hp = Operation::Gm(GmChange::SetHp {
-            character: own,
-            hp: 4,
-        });
+        let hp = Operation::Gm(GmChange::SetHp { character: own, hp: 4 });
         assert_eq!(room.ops, [(Controller::B, hp)]);
     }
 
@@ -1461,10 +1417,7 @@ pub(crate) mod tests {
         for (uid, controller) in [(1, Controller::A), (2, Controller::B)] {
             let card_guid = room.duel.field(controller).characters[0].get();
             let select = op(gcg_operation::Op::OpSelectOnStage(
-                GCGOperationOnStageSelect {
-                    card_guid,
-                    ..GCGOperationOnStageSelect::default()
-                },
+                GCGOperationOnStageSelect { card_guid, ..GCGOperationOnStageSelect::default() },
             ));
             room.operate(Uid(uid), 2, &select, catalog, now);
         }
@@ -1552,10 +1505,7 @@ pub(crate) mod tests {
         for (uid, controller) in [(1, Controller::A), (2, Controller::B)] {
             let card_guid = room.duel.field(controller).characters[0].get();
             let select = op(gcg_operation::Op::OpSelectOnStage(
-                GCGOperationOnStageSelect {
-                    card_guid,
-                    ..GCGOperationOnStageSelect::default()
-                },
+                GCGOperationOnStageSelect { card_guid, ..GCGOperationOnStageSelect::default() },
             ));
             room.operate(Uid(uid), 2, &select, &catalog, now);
         }
@@ -1615,10 +1565,7 @@ pub(crate) mod tests {
         sent.extend(room.operate(Uid(1), 1, &redraw(), &catalog, start));
         let card_guid = room.duel.field(Controller::A).characters[0].get();
         let select = op(gcg_operation::Op::OpSelectOnStage(
-            GCGOperationOnStageSelect {
-                card_guid,
-                ..GCGOperationOnStageSelect::default()
-            },
+            GCGOperationOnStageSelect { card_guid, ..GCGOperationOnStageSelect::default() },
         ));
         let reroll = op(gcg_operation::Op::OpReroll(GCGOperationReroll::default()));
         let pass = op(gcg_operation::Op::OpPass(GCGOperationPass::default()));

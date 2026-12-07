@@ -164,11 +164,7 @@ fn check(
         true => None,
         false => erosion_level(in_region, after.0, after.1, erosion_const(&data, 1)),
     };
-    let held = PlayState {
-        held: true,
-        extra: after.1,
-        ..state
-    };
+    let held = PlayState { held: true, extra: after.1, ..state };
     sync(world, player, play, held, detach);
 
     level
@@ -353,10 +349,9 @@ fn tick_extra(
     let config = death_zone::with_configs(world, |zones| {
         death_zone::erosion_config(zones, levels, zone)
     });
-    let outside = levels.get(OUTSIDE_LEVEL).map(|row| Erosion {
-        base: row.base_erosion,
-        rate: row.erosion_rate,
-    });
+    let outside = levels
+        .get(OUTSIDE_LEVEL)
+        .map(|row| Erosion { base: row.base_erosion, rate: row.erosion_rate });
 
     let (base, held) = erosion_vars(world, player);
     let Some(extra) = timer_extra(in_region, config, outside, (base, held, limit)) else {
@@ -453,14 +448,8 @@ mod tests {
         }
     }
 
-    const ZONE: Erosion = Erosion {
-        base: 40.0,
-        rate: 1.0,
-    };
-    const OUTSIDE: Erosion = Erosion {
-        base: 0.0,
-        rate: -30.0,
-    };
+    const ZONE: Erosion = Erosion { base: 40.0, rate: 1.0 };
+    const OUTSIDE: Erosion = Erosion { base: 0.0, rate: -30.0 };
 
     #[test]
     fn an_open_zone_starts_the_play_and_a_closed_one_or_none_does_not() {

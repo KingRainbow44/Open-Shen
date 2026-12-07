@@ -326,10 +326,7 @@ mod tests {
 
     #[test]
     fn a_level_finds_its_map_by_difficulty_and_opens_on_its_day() {
-        let map = |map_id| IrodoriChessMapRow {
-            map_id,
-            ..IrodoriChessMapRow::default()
-        };
+        let map = |map_id| IrodoriChessMapRow { map_id, ..IrodoriChessMapRow::default() };
         let level = |level_id, open_days| IrodoriChessLevelRow {
             level_id,
             normal_map_id: 1,

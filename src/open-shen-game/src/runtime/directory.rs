@@ -274,10 +274,7 @@ impl WorldDirectory {
         };
         self.tasks.spawn(task.instrument(span));
 
-        let listed = Listed {
-            handle: handle.clone(),
-            handed_out: Instant::now(),
-        };
+        let listed = Listed { handle: handle.clone(), handed_out: Instant::now() };
         worlds.insert(key, listed);
 
         handle
@@ -493,10 +490,7 @@ mod tests {
         let stopped = env.directory.get_or_start(big(1), &env);
         stopped.shutdown().await;
         let (wedged, _inbox) = WorldHandle::unserved(big(2), 1);
-        let listed = Listed {
-            handle: wedged,
-            handed_out: Instant::now(),
-        };
+        let listed = Listed { handle: wedged, handed_out: Instant::now() };
         env.directory.worlds().insert(big(2), listed);
         env.directory.tasks.spawn(std::future::pending::<()>());
 

@@ -98,18 +98,12 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
                 world.resource_mut::<Log>().0.push(text);
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Record", Value::Function(record))
 }
 
 fn table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -142,10 +136,7 @@ fn pack() -> ResourcePack {
         subtype: "SCENE_SUB_TYPE_PERSISTENT_DUNGEON".to_owned(),
         ..SceneRow::default()
     };
-    let point = |kind| ScenePoint {
-        kind,
-        ..ScenePoint::default()
-    };
+    let point = |kind| ScenePoint { kind, ..ScenePoint::default() };
     let points = ScenePoints {
         points: [
             (WAY_POINT, point(ScenePointKind::DungeonWayPoint)),
@@ -222,17 +213,12 @@ impl Harness {
     /// Group 7 loaded in scene 3, its `action_call` running `call`; no dungeon instance yet.
     pub fn new(call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
-        let sandbox = SandboxSpec {
-            constants: SANDBOX_TABLES.to_vec(),
-        };
+        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let levels = MemberLevels::default();
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[SCENE], &levels, &table(), &config);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
 
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
@@ -271,13 +257,7 @@ impl Harness {
             .unwrap();
         let scene = get_or_spawn_scene_of_kind(&mut world, SCENE, SceneKind::BigWorld).unwrap();
         let group = load_group(&mut world, scene, GroupId(GROUP), GroupOrigin::Block).unwrap();
-        let mut harness = Self {
-            world,
-            registry,
-            react: parts.react,
-            scene,
-            group,
-        };
+        let mut harness = Self { world, registry, react: parts.react, scene, group };
         harness.settle();
 
         harness
@@ -330,9 +310,7 @@ impl Harness {
         let avatar = spawn_object(&mut self.world, player, Guid::new(OWNER, 1)).unwrap();
         let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
         let field = OnField { slot: 0, weapon_id };
-        let marker = Avatar {
-            avatar_id: AvatarId(10000007),
-        };
+        let marker = Avatar { avatar_id: AvatarId(10000007) };
         self.world
             .entity_mut(avatar)
             .insert((marker, field, CurrentAvatar));

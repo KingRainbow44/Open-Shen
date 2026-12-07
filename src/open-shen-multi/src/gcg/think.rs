@@ -70,17 +70,10 @@ mod tests {
         monster_think_ms: 0,
     };
 
-    const MONSTER_RULE: GcgRuleAiRow = GcgRuleAiRow {
-        monster_think_ms: 3000,
-        ..RULE_2
-    };
+    const MONSTER_RULE: GcgRuleAiRow = GcgRuleAiRow { monster_think_ms: 3000, ..RULE_2 };
 
     fn wait(phase: Option<PhaseKind>, first_action: bool) -> Wait {
-        Wait {
-            phase,
-            first_action,
-            monster: false,
-        }
+        Wait { phase, first_action, monster: false }
     }
 
     #[test]
@@ -142,10 +135,7 @@ mod tests {
         let times = ThinkTimes::Rule(MONSTER_RULE);
 
         for phase in [None, Some(PhaseKind::Draw), Some(PhaseKind::Action)] {
-            let monster = Wait {
-                monster: true,
-                ..wait(phase, true)
-            };
+            let monster = Wait { monster: true, ..wait(phase, true) };
 
             assert_eq!(times.draw(monster), Duration::from_secs(3), "{phase:?}");
         }

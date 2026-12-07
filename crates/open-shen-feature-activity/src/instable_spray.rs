@@ -401,10 +401,8 @@ pub fn start_level(data: &ResourcePack, run: &InstableSprayRun) -> Option<Instab
     let level_id = *stage.level_id_list.get(usize::try_from(run.round).ok()?)?;
     let level = tables.instable_spray_levels.get(level_id)?;
     let difficulty = tables.instable_spray_difficulties.get(run.difficulty)?;
-    let buff = |&buff_id: &u32| InstableSprayBuffTime {
-        buff_id,
-        ..InstableSprayBuffTime::default()
-    };
+    let buff =
+        |&buff_id: &u32| InstableSprayBuffTime { buff_id, ..InstableSprayBuffTime::default() };
 
     Some(InstableSprayLevel {
         level_id,
@@ -643,10 +641,7 @@ mod tests {
         let player = harness.player;
         let guid = next_guid(&mut harness.world, player).unwrap();
         let lent = spawn_object(&mut harness.world, player, guid).unwrap();
-        let copy = MirrorAvatar {
-            kind: SnapshotKind::CRYSTAL_LINK,
-            source: Guid(1),
-        };
+        let copy = MirrorAvatar { kind: SnapshotKind::CRYSTAL_LINK, source: Guid(1) };
         harness.world.entity_mut(lent).insert(copy);
 
         harness.advance_to(UnixMillis(BEGIN.0 + 30 * DAY_MS));
@@ -689,10 +684,8 @@ mod tests {
         );
 
         let five: Vec<_> = (0..5).map(|guid| member(guid, false)).collect();
-        let hard = InstableSprayEnterDungeonReq {
-            difficulty: 9,
-            ..enter_req(SPRAY_STAGE, &trials())
-        };
+        let hard =
+            InstableSprayEnterDungeonReq { difficulty: 9, ..enter_req(SPRAY_STAGE, &trials()) };
         for req in [
             enter_req(SPRAY_LATE_STAGE, &trials()),
             enter_req(SPRAY_STAGE, &[]),

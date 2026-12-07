@@ -127,10 +127,7 @@ fn cd_minus_ratio(world: &World, avatar: Entity) -> f32 {
 fn max_charge_count(world: &World, avatar: Entity, row: &AvatarSkillRow) -> usize {
     let mut delta = 0;
     for mixin in granted_talent_mixins(world, avatar) {
-        if let TalentMixin::ModifySkillPoint {
-            skill_id,
-            point_delta,
-        } = mixin
+        if let TalentMixin::ModifySkillPoint { skill_id, point_delta } = mixin
             && *skill_id == row.id
         {
             delta += point_delta;
@@ -150,11 +147,7 @@ struct TalentCdChange {
 fn talent_cd_change(world: &World, avatar: Entity, skill: SkillId) -> TalentCdChange {
     let mut change = TalentCdChange::default();
     for mixin in granted_talent_mixins(world, avatar) {
-        if let TalentMixin::ModifySkillCd {
-            skill_id,
-            cd_delta,
-            cd_ratio,
-        } = mixin
+        if let TalentMixin::ModifySkillCd { skill_id, cd_delta, cd_ratio } = mixin
             && *skill_id == skill
         {
             change.delta_s += cd_delta;
@@ -613,11 +606,7 @@ mod tests {
         assert_eq!(cooldown(&stage, CD_SKILL), Some((10_000, vec![6_000])));
     }
 
-    const COUNT_MIXIN: LocalId = LocalId::AbilityMixin {
-        mixin: 0,
-        config: 0,
-        action: 0,
-    };
+    const COUNT_MIXIN: LocalId = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
 
     fn by_modifier_count(skill: SkillId, delta_s: f32) -> open_shen_resources::Site {
         let params = ModifySkillCdByModifierCountParams {
@@ -654,10 +643,7 @@ mod tests {
     fn a_modifier_count_invoke_for_a_skill_outside_the_depot_changes_nothing() {
         let mut stage = stage(&[]);
         let avatar = stage.avatar;
-        let cooling = SkillCooldown {
-            start_ms: 10_000,
-            full_cd_ms: [6_000].into(),
-        };
+        let cooling = SkillCooldown { start_ms: 10_000, full_cd_ms: [6_000].into() };
         let cooldowns = SkillCooldowns([(BURST_SKILL, cooling)].into());
         stage.harness.world.entity_mut(avatar).insert(cooldowns);
         let sites = vec![(COUNT_MIXIN, by_modifier_count(BURST_SKILL, -2.0))];
@@ -680,10 +666,7 @@ mod tests {
     fn a_share_cd_skill_start_takes_the_skill_rows_share_cd_once_per_charge() {
         let mut stage = stage(&[]);
         let avatar = stage.avatar;
-        let params = ShareCdSkillStartParams {
-            skill_id: CD_SKILL.0,
-            share_cd_type: 0,
-        };
+        let params = ShareCdSkillStartParams { skill_id: CD_SKILL.0, share_cd_type: 0 };
         let site = action(
             ActionKind::AvatarShareCdSkillStart,
             ActionParams::ShareCdSkillStart(params),
@@ -694,10 +677,7 @@ mod tests {
         set_player_time(&mut stage, 11_000);
         run(&mut stage, ability, 1);
 
-        let first = ShareCharge {
-            index: 0,
-            start_ms: 10_000,
-        };
+        let first = ShareCharge { index: 0, start_ms: 10_000 };
         assert_eq!(share_charges(&mut stage), [first]);
         let started = stage.harness.events::<AvatarSkillStarted>();
         assert_eq!(started.len(), 1);
@@ -708,13 +688,8 @@ mod tests {
     fn clear_share_cd_frees_the_share_cd_of_the_entitys_player() {
         let mut stage = stage(&[]);
         let avatar = stage.avatar;
-        let start = ShareCdSkillStartParams {
-            skill_id: CD_SKILL.0,
-            share_cd_type: 0,
-        };
-        let clear = ClearShareCdParams {
-            share_cd_id: SHARE_CD,
-        };
+        let start = ShareCdSkillStartParams { skill_id: CD_SKILL.0, share_cd_type: 0 };
+        let clear = ClearShareCdParams { share_cd_id: SHARE_CD };
         let sites = vec![
             (
                 on_added(1),

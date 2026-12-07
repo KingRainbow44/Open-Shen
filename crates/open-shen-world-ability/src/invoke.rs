@@ -276,11 +276,7 @@ mod tests {
         AbilityInvokeEntry {
             entity_id,
             forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
-            ability_data: AbilityData::Raw {
-                argument,
-                origin: 72,
-                bytes: vec![8, 1],
-            },
+            ability_data: AbilityData::Raw { argument, origin: 72, bytes: vec![8, 1] },
             ..AbilityInvokeEntry::default()
         }
     }
@@ -300,10 +296,7 @@ mod tests {
     }
 
     fn notify(invokes: Vec<AbilityInvokeEntry>) -> AbilityInvocationsNotify {
-        AbilityInvocationsNotify {
-            invokes,
-            ..AbilityInvocationsNotify::default()
-        }
+        AbilityInvocationsNotify { invokes, ..AbilityInvocationsNotify::default() }
     }
 
     fn has_global(harness: &Harness, entity: Entity, name: &str) -> bool {
@@ -408,10 +401,7 @@ mod tests {
     fn the_category_comes_from_the_entity_kind_not_the_id_bits() {
         let mut harness = Harness::new();
         let scene = harness.big_world();
-        let in_scene = InScene {
-            scene,
-            id: EntityId::from_raw(0xA030_0444),
-        };
+        let in_scene = InScene { scene, id: EntityId::from_raw(0xA030_0444) };
         let arrow = harness
             .world
             .spawn((in_scene, EntityKind(EntityCategory::Gadget)))
@@ -529,10 +519,8 @@ mod tests {
         harness.clear_sent();
         let all = raw(id, AbilityInvokeArgument::ABILITY_ACTION_TRIGGER_ABILITY);
         let mut others = raw(id, AbilityInvokeArgument::ABILITY_ACTION_EFFECT);
-        others.head = Some(AbilityInvokeEntryHead {
-            local_id: 513,
-            ..AbilityInvokeEntryHead::default()
-        });
+        others.head =
+            Some(AbilityInvokeEntryHead { local_id: 513, ..AbilityInvokeEntryHead::default() });
         let mut everyone = all.clone();
         everyone.forward_type = ForwardType::TO_ALL;
 
@@ -864,10 +852,8 @@ mod tests {
         let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
         harness.clear_sent();
         let mut entry = global(harness.entity_id(avatar), "Charge", ForwardType::TO_ALL);
-        entry.head = Some(AbilityInvokeEntryHead {
-            local_id: 513,
-            ..AbilityInvokeEntryHead::default()
-        });
+        entry.head =
+            Some(AbilityInvokeEntryHead { local_id: 513, ..AbilityInvokeEntryHead::default() });
 
         harness.ability_invoke(OWNER, notify(vec![entry]));
 

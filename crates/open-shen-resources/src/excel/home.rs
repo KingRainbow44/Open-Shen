@@ -484,11 +484,7 @@ pub(crate) fn wood_materials<'de, D: Deserializer<'de>>(
     let triples = Vec::<[u32; 3]>::deserialize(deserializer)?;
     Ok(triples
         .into_iter()
-        .map(|[item, cost, gain]| WoodMaterial {
-            item: ItemId(item),
-            cost,
-            gain,
-        })
+        .map(|[item, cost, gain]| WoodMaterial { item: ItemId(item), cost, gain })
         .collect())
 }
 
@@ -954,10 +950,7 @@ fn transfer_offsets(
         let [x, y, z, yaw] = numbers?[..] else {
             return None;
         };
-        Some(TransferOffset {
-            pos: Vec3::new(x, y, z),
-            yaw,
-        })
+        Some(TransferOffset { pos: Vec3::new(x, y, z), yaw })
     };
 
     rows.into_iter()
@@ -1004,10 +997,7 @@ mod tests {
 
         let offsets = transfer_offsets(rows, &furniture);
 
-        let offset = TransferOffset {
-            pos: Vec3::new(0.0, 0.5, 2.0),
-            yaw: 45.0,
-        };
+        let offset = TransferOffset { pos: Vec3::new(0.0, 0.5, 2.0), yaw: 45.0 };
         assert_eq!(offsets, HashMap::from([(ItemId(373501), offset)]));
     }
 
@@ -1168,10 +1158,7 @@ mod tests {
         assert_eq!((row.make_secs, row.max_accelerate_secs), (50400, 14400));
         assert_eq!(
             row.material_items,
-            [ItemCount {
-                item: ItemId(101307),
-                count: 8
-            }]
+            [ItemCount { item: ItemId(101307), count: 8 }]
         );
     }
 
@@ -1215,11 +1202,7 @@ mod tests {
         assert_eq!(row.wood_id, ItemId(101301));
         assert_eq!(
             row.material_list[0],
-            WoodMaterial {
-                item: ItemId(101001),
-                cost: 3,
-                gain: 1
-            }
+            WoodMaterial { item: ItemId(101001), cost: 3, gain: 1 }
         );
     }
 
@@ -1288,10 +1271,7 @@ mod tests {
         assert_eq!(rows[0].item_id, ItemId(369101));
         assert_eq!(
             rows[0].cost_items,
-            [ItemCount {
-                item: ItemId(204),
-                count: 100
-            }]
+            [ItemCount { item: ItemId(204), count: 100 }]
         );
         assert!(rows[0].cond.is_empty());
         assert_eq!(rows[1].cond[0].condition_param, [201310]);

@@ -288,10 +288,7 @@ mod tests {
         on_return_coin_b(&[&effect], &[1], &[400, 900, 0], &mut roll, &mut out).unwrap();
 
         assert_eq!(rolled, [5]);
-        let expected = ReturnCoinB {
-            returned: 900,
-            displayed: 900,
-        };
+        let expected = ReturnCoinB { returned: 900, displayed: 900 };
         assert_eq!(out, expected);
     }
 
@@ -303,10 +300,7 @@ mod tests {
         on_return_coin_b(&[&effect], &[1], &[400, 905, 0], &mut |_| false, &mut out).unwrap();
         on_return_coin_b(&[&effect], &[0], &[400, 905, 0], &mut |_| true, &mut out).unwrap();
 
-        let expected = ReturnCoinB {
-            returned: 181,
-            displayed: 0,
-        };
+        let expected = ReturnCoinB { returned: 181, displayed: 0 };
         assert_eq!(out, expected);
         let bad = self::effect(Effect::ProbReturnCostWhenAttrGeAim, &[4, 20, 5]);
         let refused = on_return_coin_b(&[&bad], &[1], &[0; 3], &mut |_| true, &mut out);

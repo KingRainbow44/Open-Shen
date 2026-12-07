@@ -138,28 +138,19 @@ fn set_gear(cx: &mut ScriptCx, which: GearValue, value: i32) -> Result<i64, Scri
 fn drop_subfield(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let name: String = required(&params, SUBFIELD_NAME)?;
     if name.is_empty() {
-        return Err(ScriptError::BadArgument {
-            name: SUBFIELD_NAME,
-            message: "empty".into(),
-        });
+        return Err(ScriptError::BadArgument { name: SUBFIELD_NAME, message: "empty".into() });
     }
 
     let entity = cx.context_gadget().or_else(|_| cx.context_monster())?;
     open_shen_world_gadget::drop_subfield(cx.world, entity, &name).map_err(|error| {
-        ScriptError::BadArgument {
-            name: SUBFIELD_NAME,
-            message: error.to_string(),
-        }
+        ScriptError::BadArgument { name: SUBFIELD_NAME, message: error.to_string() }
     })?;
 
     Ok(0)
 }
 
 fn refused(error: GadgetError) -> ScriptError {
-    ScriptError::BadArgument {
-        name: "context",
-        message: error.to_string(),
-    }
+    ScriptError::BadArgument { name: "context", message: error.to_string() }
 }
 
 #[cfg(test)]

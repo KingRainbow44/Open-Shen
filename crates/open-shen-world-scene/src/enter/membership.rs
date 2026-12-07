@@ -187,10 +187,7 @@ fn place_field_avatars(
     let allowed = allowed_avatars_now(world, field_players(world), world_host(world, uid));
     let in_mp = field_in_mp(world, uid);
     let (desired, current) = entry_field(&share, &team.avatars, current, allowed, in_mp);
-    let transform = Transform {
-        pos: dest.pos,
-        rot: dest.rot,
-    };
+    let transform = Transform { pos: dest.pos, rot: dest.rot };
     let joining: Vec<Entity> = desired
         .iter()
         .copied()
@@ -287,10 +284,7 @@ pub(crate) fn reserve_weapon_ids(
 }
 
 fn field_vision() -> VisionContext {
-    VisionContext {
-        kind: VisionType::MEET,
-        param: 0,
-    }
+    VisionContext { kind: VisionType::MEET, param: 0 }
 }
 
 /// Removes the player's avatars, owned entities and team entity from the scene, then the player.
@@ -353,13 +347,7 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
         let info = scene_player_info(world, presence.scene);
         send(world, Recipient::Players(remaining), info);
     }
-    emit(
-        world,
-        LeftScene {
-            uid,
-            scene_id: presence.scene_id,
-        },
-    );
+    emit(world, LeftScene { uid, scene_id: presence.scene_id });
     despawn_if_unused(world, presence.scene);
 }
 
@@ -414,10 +402,7 @@ fn remember_location(world: &mut World, player: Entity, scene_id: SceneId) {
 
 /// `PlayerPhase::Leaving`: logout, kick or transfer out of this world.
 pub fn leave_world(world: &mut World, player: Entity) {
-    let remove = VisionContext {
-        kind: VisionType::REMOVE,
-        param: 0,
-    };
+    let remove = VisionContext { kind: VisionType::REMOVE, param: 0 };
     leave_scene(world, player, remove);
     let heading = world
         .get::<Entering>(player)
@@ -544,9 +529,7 @@ mod tests {
         let team = harness.give_team(harness.owner);
         let owner = harness.player(harness.owner);
         harness.world.despawn(team[1]);
-        let login = crate::enter::LoginEnter {
-            kind: crate::enter::LoginEnterKind::Fresh,
-        };
+        let login = crate::enter::LoginEnter { kind: crate::enter::LoginEnterKind::Fresh };
         let token = crate::enter::begin_login_enter(&mut harness.world, owner, login).unwrap();
         let ctx = harness.ctx(harness.owner);
         let ready = EnterSceneReadyReq {
@@ -567,10 +550,10 @@ mod tests {
         let alloc = harness.world.get::<EntityIdAlloc>(scene).unwrap();
         assert_eq!(alloc.reserved_len(), 0);
 
-        harness.world.entity_mut(owner).insert(ActiveTeam {
-            avatars: vec![team[0]],
-            current: team[0],
-        });
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(ActiveTeam { avatars: vec![team[0]], current: team[0] });
         let rsp = on_scene_init_finish(&mut harness.world, &ctx, init);
         assert_eq!(rsp.retcode, 0);
         let mut teams = harness.world.query::<&crate::team::entities::TeamEntity>();
@@ -584,11 +567,7 @@ mod tests {
         let owner = harness.entered_owner();
         harness.transfer(owner, dungeon(), TransferReason::DungeonEnter);
         let dungeon_scene = scene_entity(&harness.world, testing::DUNGEON).unwrap();
-        let back = TransferDest::Pos {
-            scene_id: SceneId(3),
-            pos: Vec3::ZERO,
-            rot: None,
-        };
+        let back = TransferDest::Pos { scene_id: SceneId(3), pos: Vec3::ZERO, rot: None };
 
         harness.transfer(owner, back, TransferReason::DungeonQuit);
 
@@ -611,11 +590,7 @@ mod tests {
             TransferReason::DungeonEnter,
         )
         .unwrap();
-        let back = TransferDest::Pos {
-            scene_id: SceneId(3),
-            pos: Vec3::ZERO,
-            rot: None,
-        };
+        let back = TransferDest::Pos { scene_id: SceneId(3), pos: Vec3::ZERO, rot: None };
 
         harness.transfer(owner, back, TransferReason::DungeonQuit);
 
@@ -664,11 +639,7 @@ mod tests {
     }
 
     fn scene_3() -> TransferDest {
-        TransferDest::Pos {
-            scene_id: SceneId(3),
-            pos: Vec3::ZERO,
-            rot: None,
-        }
+        TransferDest::Pos { scene_id: SceneId(3), pos: Vec3::ZERO, rot: None }
     }
 
     #[test]
@@ -742,10 +713,7 @@ mod tests {
         let mut harness = testing::harness();
         let (guest, [first, second, third]) = guest_on_a_share(&mut harness);
         let shared = harness.world.get::<ActiveTeam>(guest).unwrap().clone();
-        let picks = ActiveTeam {
-            avatars: vec![third, second],
-            current: third,
-        };
+        let picks = ActiveTeam { avatars: vec![third, second], current: third };
         crate::enter::begin_transfer(
             &mut harness.world,
             guest,
@@ -809,11 +777,7 @@ mod tests {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
         let team = harness.world.get::<ActiveTeam>(owner).unwrap().clone();
-        let here = TransferDest::Pos {
-            scene_id: SceneId(3),
-            pos: Vec3::ZERO,
-            rot: None,
-        };
+        let here = TransferDest::Pos { scene_id: SceneId(3), pos: Vec3::ZERO, rot: None };
         crate::enter::begin_transfer(&mut harness.world, owner, here, TransferReason::TransPoint)
             .unwrap();
         harness.ready_and_init(harness.owner);
@@ -885,12 +849,7 @@ mod tests {
             _ => None,
         });
         let (to, update) = update.unwrap();
-        assert_eq!(
-            to,
-            Recipient::World {
-                except: Some(Uid(20))
-            }
-        );
+        assert_eq!(to, Recipient::World { except: Some(Uid(20)) });
         let owners: Vec<u32> = update
             .scene_team_avatar_list
             .iter()

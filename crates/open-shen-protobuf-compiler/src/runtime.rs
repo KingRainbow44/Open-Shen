@@ -66,10 +66,7 @@ pub fn load_version_schema(
     let (version_files, _) = load::read_proto_dir(version_dir)?;
     let shared: Vec<SourceFile> = shared_files
         .iter()
-        .map(|(name, text)| SourceFile {
-            name: (*name).to_owned(),
-            text: (*text).to_owned(),
-        })
+        .map(|(name, text)| SourceFile { name: (*name).to_owned(), text: (*text).to_owned() })
         .collect();
     let mut diags = Diagnostics::new(Scope::Version(version.to_owned()));
     let loaded = if version_files.is_empty() {
@@ -90,10 +87,7 @@ pub fn load_version_schema(
     match loaded {
         Some((schema, unpaired_fields)) if errors.is_empty() => Ok(LoadOutcome {
             schema,
-            report: LoadReport {
-                warnings,
-                unpaired_fields,
-            },
+            report: LoadReport { warnings, unpaired_fields },
         }),
         _ => Err(LoadError::Refused { errors }),
     }
@@ -215,11 +209,7 @@ fn view_field(base: &DescriptorSet, field: &FieldDescriptor) -> ViewField {
     ViewField {
         name: field.name.to_string(),
         alts: field.alts.iter().map(ToString::to_string).collect(),
-        shape: Shape {
-            repeated,
-            map_key,
-            value,
-        },
+        shape: Shape { repeated, map_key, value },
         referent: match field.kind {
             FieldKind::Message(index) => Some(index as usize),
             _ => None,
@@ -352,12 +342,7 @@ impl Appended {
                 enum_index.insert(full_name, index);
             }
         }
-        Self {
-            messages,
-            enums,
-            message_index,
-            enum_index,
-        }
+        Self { messages, enums, message_index, enum_index }
     }
 
     fn push_into(&self, set: &mut DescriptorSet) {

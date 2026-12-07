@@ -234,9 +234,7 @@ mod tests {
 
     #[test]
     fn the_player_train_is_the_overall_rows_gadget() {
-        let overall = vec![SnezhnayaTrainOverallRow {
-            player_train_gadget_id: GadgetId(73094085),
-        }];
+        let overall = vec![SnezhnayaTrainOverallRow { player_train_gadget_id: GadgetId(73094085) }];
         let tables = SnezhnayaTrainTables {
             overall: Table::from_rows("overall", overall).unwrap(),
             ..SnezhnayaTrainTables::default()

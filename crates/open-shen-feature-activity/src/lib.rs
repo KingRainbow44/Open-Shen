@@ -165,11 +165,7 @@ impl Default for ActivityRules {
     }
 }
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-activity",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-activity", api: 1, build };
 
 /// Official `getDefaultWorldMainSceneId`, the big world.
 pub(crate) const MAIN_WORLD_SCENE: SceneId = SceneId(3);

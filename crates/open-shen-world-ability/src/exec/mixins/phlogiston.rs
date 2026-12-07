@@ -89,11 +89,7 @@ mod tests {
     use crate::team::init_server_entity_abilities;
     use crate::testing::OWNER;
 
-    const SITE: LocalId = LocalId::AbilityMixin {
-        mixin: 0,
-        config: 0,
-        action: 0,
-    };
+    const SITE: LocalId = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
 
     fn change(cost_type: FrigidCostType, target_type: PhlogistonTarget) -> Site {
         let params = ChangePhlogistonParams {
@@ -123,10 +119,7 @@ mod tests {
         let changed = changed(&mut stage, avatar, site);
 
         let player = stage.harness.player(OWNER);
-        let spent = PhlogistonChanged {
-            player,
-            change: PhlogistonChange::By(-2.0),
-        };
+        let spent = PhlogistonChanged { player, change: PhlogistonChange::By(-2.0) };
         assert_eq!(changed, [spent]);
     }
 
@@ -200,10 +193,7 @@ mod tests {
 
         let players = changed(&mut stage, vehicle, site);
 
-        let spent = VehiclePhlogistonChanged {
-            vehicle,
-            change: PhlogistonChange::By(-2.0),
-        };
+        let spent = VehiclePhlogistonChanged { vehicle, change: PhlogistonChange::By(-2.0) };
         assert_eq!(players, []);
         assert_eq!(stage.harness.events::<VehiclePhlogistonChanged>(), [spent]);
     }

@@ -78,11 +78,7 @@ pub(crate) fn on_get_mail_item(world: &mut World, ctx: &HandlerCtx, req: GetMail
     cache_mut(world, ctx.player)
         .claiming
         .extend(ids.iter().copied());
-    let claim = ClaimMails {
-        uid: ctx.uid,
-        ids,
-        ctx: *ctx,
-    };
+    let claim = ClaimMails { uid: ctx.uid, ids, ctx: *ctx };
     request(world, claim);
 }
 
@@ -196,12 +192,7 @@ fn update_known(world: &mut World, ctx: &HandlerCtx, op: MailOp, ids: &[u32]) {
         return;
     }
 
-    let update = UpdateMails {
-        uid: ctx.uid,
-        op,
-        ids: known,
-        ctx: None,
-    };
+    let update = UpdateMails { uid: ctx.uid, op, ids: known, ctx: None };
     request(world, update);
 }
 
@@ -366,10 +357,7 @@ mod tests {
 
         let mut read = mail(1);
         read.is_read = true;
-        let updated = Updated {
-            ids: vec![1],
-            mails: vec![read.into()],
-        };
+        let updated = Updated { ids: vec![1], mails: vec![read.into()] };
         let sent = harness.run(|world, player| {
             reply::on_mails_updated(world, player, MailOp::MarkRead, None, Ok(updated));
         });
@@ -390,10 +378,7 @@ mod tests {
         harness.ready(vec![mail(1)]);
         let mut read = mail(1);
         read.is_read = true;
-        let updated = Updated {
-            ids: vec![1],
-            mails: vec![read.into()],
-        };
+        let updated = Updated { ids: vec![1], mails: vec![read.into()] };
 
         let sent = harness.run(|world, player| {
             reply::on_mails_updated(world, player, MailOp::MarkRead, None, Ok(updated));
@@ -433,10 +418,7 @@ mod tests {
         assert_eq!(update.op, MailOp::Delete);
         assert_eq!(update.ctx.map(|ctx| ctx.client_seq), Some(ctx.client_seq));
 
-        let updated = Updated {
-            ids: vec![1, 3],
-            mails: Vec::new(),
-        };
+        let updated = Updated { ids: vec![1, 3], mails: Vec::new() };
         let sent = harness.run(|world, player| {
             reply::on_mails_updated(world, player, MailOp::Delete, Some(ctx), Ok(updated));
         });

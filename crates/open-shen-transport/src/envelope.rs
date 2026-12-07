@@ -50,10 +50,7 @@ pub struct Context {
 
 impl Context {
     pub fn new_trace() -> Self {
-        Self {
-            trace: Some(TraceId::random()),
-            uid: None,
-        }
+        Self { trace: Some(TraceId::random()), uid: None }
     }
 
     pub fn for_player(uid: Uid) -> Self {
@@ -61,10 +58,7 @@ impl Context {
     }
 
     pub fn with_uid(&self, uid: Uid) -> Self {
-        Self {
-            uid: Some(uid),
-            ..self.clone()
-        }
+        Self { uid: Some(uid), ..self.clone() }
     }
 
     /// The `rpc` span a handler of this message runs in; an unset trace or uid stays empty.
@@ -144,12 +138,7 @@ pub(crate) fn decode_header(payload: &Bytes) -> Result<(Header, Bytes), Envelope
     };
     check_kind_scope(&scope, kind)?;
     let header = Header {
-        sender: Sender {
-            scope,
-            kind,
-            id,
-            incarnation,
-        },
+        sender: Sender { scope, kind, id, incarnation },
         context: Context {
             trace: NonZeroU64::new(envelope.trace_id).map(TraceId),
             uid: (envelope.uid != 0).then_some(Uid(envelope.uid)),
@@ -223,10 +212,7 @@ mod tests {
     }
 
     fn body(uid: u32) -> Envelope {
-        Envelope {
-            uid,
-            ..Envelope::default()
-        }
+        Envelope { uid, ..Envelope::default() }
     }
 
     fn assert_same(decoded: &Header, expected: &Header) {

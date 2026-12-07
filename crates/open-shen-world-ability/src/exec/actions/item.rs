@@ -46,11 +46,7 @@ pub(super) fn use_item(
         return Ok(());
     };
 
-    let used = UseItemFromAbility {
-        uid,
-        item: params.item_id,
-        count: params.item_num,
-    };
+    let used = UseItemFromAbility { uid, item: params.item_id, count: params.item_num };
     request(world, used);
 
     Ok(())
@@ -68,10 +64,7 @@ mod tests {
     const CAT_FOOD: ItemId = ItemId(100_084);
 
     fn site() -> Site {
-        let params = UseItemParams {
-            item_id: CAT_FOOD,
-            item_num: 1,
-        };
+        let params = UseItemParams { item_id: CAT_FOOD, item_num: 1 };
         action(ActionKind::UseItem, ActionParams::UseItem(params))
     }
 
@@ -89,11 +82,7 @@ mod tests {
 
         let used = used(&mut stage, avatar, None);
 
-        let expected = UseItemFromAbility {
-            uid: OWNER,
-            item: CAT_FOOD,
-            count: 1,
-        };
+        let expected = UseItemFromAbility { uid: OWNER, item: CAT_FOOD, count: 1 };
         assert_eq!(used, [expected]);
     }
 

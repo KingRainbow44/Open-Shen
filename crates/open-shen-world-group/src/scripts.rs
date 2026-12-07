@@ -627,10 +627,7 @@ mod tests {
     use crate::consts::SANDBOX_TABLES;
 
     pub(crate) fn table() -> VisionTable {
-        let spec = |grid_width_m, range_m| VisionSpec {
-            grid_width_m,
-            range_m,
-        };
+        let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
         VisionTable::from_rows(&[
             (VisionLevel::Normal, spec(100, 250)),
             (VisionLevel::LittleRemote, spec(250, 500)),
@@ -715,9 +712,7 @@ mod tests {
     fn parse_group(source: &str) -> GroupScript {
         let path = "Scene/3/scene3_group1.lua".to_owned();
         let cache = ScriptCache::preload([(path, source.as_bytes().to_vec())]);
-        let sandbox = SandboxSpec {
-            constants: SANDBOX_TABLES.to_vec(),
-        };
+        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut vm = Vm::new(cache, &sandbox, VmLimits::default()).unwrap();
         (*vm.load_group(SceneId(3), GroupId(1)).unwrap()).clone()
     }
@@ -1020,10 +1015,7 @@ mod tests {
         let mut levels = MemberLevels::default();
         levels.gadgets.insert(GadgetId(70), RowLevel::Unknown);
         let groups = vec![(entry(1, Vec3::new(150.0, 0.0, 150.0)), Arc::new(script))];
-        let remote = GroupLoadConfig {
-            half_remote_level: VisionLevel::Remote,
-            ..config()
-        };
+        let remote = GroupLoadConfig { half_remote_level: VisionLevel::Remote, ..config() };
         let mesh = GroupLoadMesh::build(&origin_scene(), &groups, &levels, &table(), &remote);
         let mut expected = square(1, 1, 1);
         expected.extend(square(10, 10, 11));
@@ -1079,9 +1071,7 @@ block_rects = {
         let sources = files
             .iter()
             .map(|(path, source)| (path.to_string(), source.as_bytes().to_vec()));
-        let sandbox = SandboxSpec {
-            constants: SANDBOX_TABLES.to_vec(),
-        };
+        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut vm = Vm::new(ScriptCache::preload(sources), &sandbox, VmLimits::default()).unwrap();
 
         let scripts =

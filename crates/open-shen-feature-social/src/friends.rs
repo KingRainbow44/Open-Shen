@@ -65,10 +65,7 @@ pub(crate) fn on_record(
     if !ready || uids.is_empty() {
         return respond_friend_list(world, &ctx, Vec::new());
     }
-    let request = SocialRequest::Briefs {
-        uids,
-        purpose: BriefPurpose::FriendList,
-    };
+    let request = SocialRequest::Briefs { uids, purpose: BriefPurpose::FriendList };
     call::call(world, &ctx, request);
 }
 
@@ -130,10 +127,7 @@ pub(crate) fn on_get_ask_friend_list(
         return on_ask_briefs(world, ctx.player, Some(*ctx), Ok(Vec::new()));
     }
 
-    let request = SocialRequest::Briefs {
-        uids,
-        purpose: BriefPurpose::AskList,
-    };
+    let request = SocialRequest::Briefs { uids, purpose: BriefPurpose::AskList };
     call::call(world, ctx, request);
 }
 
@@ -335,10 +329,7 @@ pub(crate) fn on_blocked(
     let Some(ctx) = ctx else {
         return;
     };
-    let request = SocialRequest::Briefs {
-        uids: vec![other],
-        purpose: BriefPurpose::Blocked,
-    };
+    let request = SocialRequest::Briefs { uids: vec![other], purpose: BriefPurpose::Blocked };
     call::call(world, &ctx, request);
 }
 
@@ -367,10 +358,7 @@ fn respond_block(
             target_friend_brief: Some(brief),
             ..AddBlacklistRsp::default()
         },
-        Err(retcode) => AddBlacklistRsp {
-            retcode: retcode.0,
-            ..AddBlacklistRsp::default()
-        },
+        Err(retcode) => AddBlacklistRsp { retcode: retcode.0, ..AddBlacklistRsp::default() },
     };
     world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
@@ -414,10 +402,7 @@ pub(crate) fn on_get_blacklist(world: &mut World, ctx: &HandlerCtx, _: GetPlayer
         return on_blacklist_briefs(world, Some(*ctx), Ok(Vec::new()));
     }
 
-    let request = SocialRequest::Briefs {
-        uids,
-        purpose: BriefPurpose::Blacklist,
-    };
+    let request = SocialRequest::Briefs { uids, purpose: BriefPurpose::Blacklist };
     call::call(world, ctx, request);
 }
 
@@ -531,10 +516,7 @@ pub(crate) fn on_added_push(
 
 pub(crate) fn on_removed_push(world: &mut World, player: Entity, uid: Uid) {
     cache::edit(world, player).friends.remove(&uid);
-    let notify = DeleteFriendNotify {
-        target_uid: uid.0,
-        ..DeleteFriendNotify::default()
-    };
+    let notify = DeleteFriendNotify { target_uid: uid.0, ..DeleteFriendNotify::default() };
     send_to(world, player, notify);
 }
 
@@ -613,10 +595,7 @@ pub(crate) fn on_get_beyond_player_social_info(
     _: &HandlerCtx,
     req: GetBeyondPlayerSocialInfoReq,
 ) -> GetBeyondPlayerSocialInfoRsp {
-    GetBeyondPlayerSocialInfoRsp {
-        param: req.param,
-        ..Default::default()
-    }
+    GetBeyondPlayerSocialInfoRsp { param: req.param, ..Default::default() }
 }
 
 /// Reports go nowhere yet; the log keeps them.
@@ -695,10 +674,7 @@ mod tests {
     const ASKER: Uid = Uid(100_000_003);
 
     fn block(other: Uid) -> AddBlacklistReq {
-        AddBlacklistReq {
-            target_uid: other.0,
-            ..AddBlacklistReq::default()
-        }
+        AddBlacklistReq { target_uid: other.0, ..AddBlacklistReq::default() }
     }
 
     #[test]
@@ -817,10 +793,7 @@ mod tests {
     #[test]
     fn asking_yourself_answers_at_once() {
         let (mut world, player) = world_with_player();
-        let req = AskAddFriendReq {
-            target_uid: UID.0,
-            ..AskAddFriendReq::default()
-        };
+        let req = AskAddFriendReq { target_uid: UID.0, ..AskAddFriendReq::default() };
 
         on_ask_add_friend(&mut world, &ctx(player), req);
 
@@ -837,20 +810,11 @@ mod tests {
         let (mut world, player) = world_with_player();
         let target_uid = SERVER_CONTACT_UID.0;
 
-        let ask = AskAddFriendReq {
-            target_uid,
-            ..AskAddFriendReq::default()
-        };
+        let ask = AskAddFriendReq { target_uid, ..AskAddFriendReq::default() };
         on_ask_add_friend(&mut world, &ctx(player), ask);
-        let delete = DeleteFriendReq {
-            target_uid,
-            ..DeleteFriendReq::default()
-        };
+        let delete = DeleteFriendReq { target_uid, ..DeleteFriendReq::default() };
         on_delete_friend(&mut world, &ctx(player), delete);
-        let block = AddBlacklistReq {
-            target_uid,
-            ..AddBlacklistReq::default()
-        };
+        let block = AddBlacklistReq { target_uid, ..AddBlacklistReq::default() };
         on_add_blacklist(&mut world, &ctx(player), block);
 
         assert!(calls(&mut world).is_empty());
@@ -886,10 +850,7 @@ mod tests {
         };
         assert_eq!(rsp.retcode, Retcode::REMARK_TOO_LONG.0);
         let stored = answer(&mut world, player, Ok(SocialReply::Done));
-        let expected = SocialRequest::Remark {
-            other: FRIEND,
-            remark: "é".repeat(20),
-        };
+        let expected = SocialRequest::Remark { other: FRIEND, remark: "é".repeat(20) };
         assert_eq!(stored, expected);
         let Packet::SetFriendRemarkNameRsp(rsp) = only(&mut world) else {
             panic!("a remark response expected");
@@ -928,10 +889,7 @@ mod tests {
             .collect();
         assert_eq!(retcodes, [Retcode::REMARK_UTF8_ERROR.0; 2]);
         let stored = answer(&mut world, player, Ok(SocialReply::Done));
-        let expected = SocialRequest::Remark {
-            other: FRIEND,
-            remark: "é".repeat(20),
-        };
+        let expected = SocialRequest::Remark { other: FRIEND, remark: "é".repeat(20) };
         assert_eq!(stored, expected);
     }
 
@@ -968,10 +926,7 @@ mod tests {
         on_set_remark(&mut world, &ctx(player), blank);
 
         let stored = answer(&mut world, player, Ok(SocialReply::Done));
-        let cleared = SocialRequest::Remark {
-            other: FRIEND,
-            remark: String::new(),
-        };
+        let cleared = SocialRequest::Remark { other: FRIEND, remark: String::new() };
         assert_eq!(stored, cleared);
         let Packet::SetFriendRemarkNameRsp(rsp) = only(&mut world) else {
             panic!("a remark response expected");
@@ -1010,10 +965,8 @@ mod tests {
     fn asking_a_friend_answers_already_friends_without_calling_multi() {
         let (mut world, player) = world_with_player();
         ready(&mut world, player, &[FRIEND.0], &[]);
-        let ask = |target: Uid| AskAddFriendReq {
-            target_uid: target.0,
-            ..AskAddFriendReq::default()
-        };
+        let ask =
+            |target: Uid| AskAddFriendReq { target_uid: target.0, ..AskAddFriendReq::default() };
 
         on_ask_add_friend(&mut world, &ctx(player), ask(FRIEND));
         let refused = packets(&mut world);
@@ -1111,10 +1064,7 @@ mod tests {
         on_deal_add_friend(&mut world, &ctx(player), req);
         let dealt = answer(&mut world, player, Ok(SocialReply::Done));
 
-        let deal = SocialRequest::Deal {
-            from: ASKER,
-            deal: Deal::Accept,
-        };
+        let deal = SocialRequest::Deal { from: ASKER, deal: Deal::Accept };
         assert_eq!(dealt, deal);
         assert!(calls(&mut world).is_empty());
         let Packet::DealAddFriendRsp(rsp) = only(&mut world) else {
@@ -1158,10 +1108,7 @@ mod tests {
         answer(&mut world, player, Ok(SocialReply::Done));
         answer(&mut world, player, Ok(SocialReply::Briefs(Vec::new())));
         packets(&mut world);
-        let stale = FriendRecord {
-            friends: vec![FRIEND],
-            ..FriendRecord::default()
-        };
+        let stale = FriendRecord { friends: vec![FRIEND], ..FriendRecord::default() };
         let reply = Ok(SocialReply::Record(stale));
         on_social_reply(&mut world, player, fetch.ctx, fetch.request.clone(), reply);
         let [again] = calls(&mut world).try_into().unwrap();
@@ -1319,10 +1266,7 @@ mod tests {
         on_social_push(
             &mut world,
             player,
-            SocialPush::Added {
-                uid: ASKER,
-                brief: None,
-            },
+            SocialPush::Added { uid: ASKER, brief: None },
         );
         on_social_push(&mut world, player, SocialPush::Removed { uid: FRIEND });
 

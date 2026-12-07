@@ -354,10 +354,7 @@ function Fail(context) error('boom') end
         let (mut harness, _, call) = harness();
         let ran = call_gadget(&mut harness.world, &call, "OnBeHurt", &[]);
         assert!(!ran.unwrap());
-        let nowhere = GadgetCall {
-            controller: "nowhere".into(),
-            ..call
-        };
+        let nowhere = GadgetCall { controller: "nowhere".into(), ..call };
         let error =
             call_gadget(&mut harness.world, &nowhere, "OnTimer", &[CallArg::Int(1)]).unwrap_err();
         assert!(matches!(error, ScriptError::NoController(_)), "{error}");
@@ -384,10 +381,7 @@ function Fail(context) error('boom') end
     #[test]
     fn gadget_lua_notify_group_without_a_group_is_minus_one() {
         let (mut harness, _, call) = harness();
-        let timer = GadgetCall {
-            group: None,
-            ..call
-        };
+        let timer = GadgetCall { group: None, ..call };
         assert!(call_gadget(&mut harness.world, &timer, "OnTimer", &[CallArg::Int(1)]).unwrap());
         harness.settle();
         assert_eq!(harness.log(), ["0 -1"]);

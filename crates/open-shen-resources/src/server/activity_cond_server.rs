@@ -53,11 +53,7 @@ pub(crate) fn apply_cond_server_rows(
         .collect();
     let mut written = vec![false; conds.len()];
     for (row, server) in rows.into_iter().enumerate() {
-        let invalid = |message| PackError::Invalid {
-            path: path.to_owned(),
-            row,
-            message,
-        };
+        let invalid = |message| PackError::Invalid { path: path.to_owned(), row, message };
         let Some(&slot) = slots.get(&server.cond_id) else {
             return Err(invalid(format!("cond {} has no excel row", server.cond_id)));
         };
@@ -82,10 +78,7 @@ mod tests {
     const PATH: &str = "Server/NewActivityCondExcelConfigData.json";
 
     fn cond(cond_id: u32) -> ActivityCondRow {
-        ActivityCondRow {
-            cond_id,
-            ..ActivityCondRow::default()
-        }
+        ActivityCondRow { cond_id, ..ActivityCondRow::default() }
     }
 
     fn rows(json: &str) -> Vec<ActivityCondServerRow> {

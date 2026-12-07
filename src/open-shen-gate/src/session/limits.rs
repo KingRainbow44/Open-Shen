@@ -18,12 +18,7 @@ pub(crate) struct Judged {
 
 impl RateWindow {
     pub fn new(window: Duration, max_frames: u32) -> Self {
-        Self {
-            window,
-            max_frames,
-            start: None,
-            frames: 0,
-        }
+        Self { window, max_frames, start: None, frames: 0 }
     }
 
     /// Counts one frame; `Some` when it closes a window, a flood over `max_frames` pro-rated.
@@ -48,11 +43,7 @@ impl RateWindow {
             self.start = Some(now);
         }
 
-        Some(Judged {
-            frames,
-            elapsed,
-            flood,
-        })
+        Some(Judged { frames, elapsed, flood })
     }
 }
 

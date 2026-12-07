@@ -152,18 +152,11 @@ fn body(request: &AuditRequest) -> AuditBody<'_> {
         .map_or(0, |at| u32::try_from(at.0 / 1000).unwrap_or(u32::MAX));
     let text = |name, content, auto_pass_time| AuditField {
         name,
-        segment_list: [Segment {
-            kind: "text",
-            content,
-            auto_pass_time,
-        }],
+        segment_list: [Segment { kind: "text", content, auto_pass_time }],
     };
     let uid = request.uid.0.to_string();
     let aid = request.account.0.to_string();
-    let aux = |name, value: &str| AuxField {
-        name,
-        value: value.to_owned(),
-    };
+    let aux = |name, value: &str| AuxField { name, value: value.to_owned() };
     AuditBody {
         entity_id: format!("{}_{uid}", request.region),
         lang: &request.language,
@@ -346,10 +339,7 @@ mod tests {
             state: AuditState::Waiting,
             ..ContentAudit::default()
         };
-        let audits = ContentAudits {
-            signature: waiting,
-            ..ContentAudits::default()
-        };
+        let audits = ContentAudits { signature: waiting, ..ContentAudits::default() };
         world.entity_mut(player).insert(audits);
         let verdict = transport::AuditResult {
             kind: transport::AuditKind::SIGNATURE,
@@ -563,10 +553,7 @@ mod tests {
     }
 
     fn born() -> BornAudit {
-        BornAudit {
-            uid: Uid(10001),
-            nickname: "Lumine".to_owned(),
-        }
+        BornAudit { uid: Uid(10001), nickname: "Lumine".to_owned() }
     }
 
     #[tokio::test]

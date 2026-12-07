@@ -207,11 +207,7 @@ mod tests {
             client_seq: Default::default(),
             sent_ms: None,
         };
-        let req = ProjectorOptionReq {
-            op_type,
-            entity_id,
-            ..Default::default()
-        };
+        let req = ProjectorOptionReq { op_type, entity_id, ..Default::default() };
         let rsp = on_projector_option(&mut harness.world, &ctx, req);
         harness.settle();
         assert_eq!((rsp.op_type, rsp.entity_id), (op_type, entity_id));
@@ -260,10 +256,7 @@ mod tests {
         let id = harness.entity_id(projector).raw();
         let standing = harness.gadget(group, 2).unwrap();
         let bare = harness.gadget(group, 4).unwrap();
-        let before = ScreenInfo {
-            live_id: 7,
-            ..ScreenInfo::default()
-        };
+        let before = ScreenInfo { live_id: 7, ..ScreenInfo::default() };
         assert_eq!(screen_info(&harness, standing), before);
         assert_eq!(screen_info(&harness, bare), ScreenInfo::default());
 

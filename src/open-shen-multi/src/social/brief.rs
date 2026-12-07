@@ -106,10 +106,7 @@ mod tests {
     #[test]
     fn an_entry_carries_the_viewers_relation() {
         let mut viewer = SocialRecord::default();
-        let friendship = Friendship {
-            since: UnixMillis(1),
-            remark: "pal".into(),
-        };
+        let friendship = Friendship { since: UnixMillis(1), remark: "pal".into() };
         viewer.friends.insert(Uid(2), friendship);
         viewer.blacklist.insert(Uid(3));
 
@@ -130,20 +127,11 @@ mod tests {
             ..BriefStat::default()
         };
         let published = StoredBrief {
-            brief: PlayerBrief {
-                stats: vec![shown],
-                ..brief(2)
-            },
+            brief: PlayerBrief { stats: vec![shown], ..brief(2) },
             show_avatars: Some(vec![vec![1], vec![2]]),
         };
-        let hidden = StoredBrief {
-            brief: brief(2),
-            ..published.clone()
-        };
-        let before_the_details = StoredBrief {
-            show_avatars: None,
-            ..published.clone()
-        };
+        let hidden = StoredBrief { brief: brief(2), ..published.clone() };
+        let before_the_details = StoredBrief { show_avatars: None, ..published.clone() };
 
         assert_eq!(show_avatars(None), Err(Retcode::PLAYER_NOT_EXIST));
         assert_eq!(
@@ -155,11 +143,7 @@ mod tests {
     }
 
     fn published(login_epoch: u64, sequence: u64) -> PlayerBrief {
-        PlayerBrief {
-            login_epoch,
-            sequence,
-            ..brief(2)
-        }
+        PlayerBrief { login_epoch, sequence, ..brief(2) }
     }
 
     #[test]
@@ -188,14 +172,8 @@ mod tests {
 
     #[test]
     fn a_row_from_before_the_version_loses_even_with_a_later_last_active() {
-        let ahead_of_the_clock = PlayerBrief {
-            last_active_ms: u64::MAX,
-            ..brief(2)
-        };
-        let login = PlayerBrief {
-            last_active_ms: 1,
-            ..published(9, 1)
-        };
+        let ahead_of_the_clock = PlayerBrief { last_active_ms: u64::MAX, ..brief(2) };
+        let login = PlayerBrief { last_active_ms: 1, ..published(9, 1) };
 
         assert!(!older(&login, &ahead_of_the_clock));
     }
@@ -204,19 +182,14 @@ mod tests {
         PlayerBrief {
             login_epoch: 7,
             sequence,
-            home: option.map(|enter_option| PlayerHomeBrief {
-                enter_option,
-                ..PlayerHomeBrief::default()
-            }),
+            home: option
+                .map(|enter_option| PlayerHomeBrief { enter_option, ..PlayerHomeBrief::default() }),
             ..brief(2)
         }
     }
 
     fn stored(brief: PlayerBrief) -> StoredBrief {
-        StoredBrief {
-            brief,
-            show_avatars: Some(vec![vec![1]]),
-        }
+        StoredBrief { brief, show_avatars: Some(vec![vec![1]]) }
     }
 
     #[test]

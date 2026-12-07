@@ -239,18 +239,12 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
                 world.resource_mut::<Log>().0.push(text);
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Record", Value::Function(record))
 }
 
 fn table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -268,10 +262,7 @@ fn exploration() -> ExplorationTables {
         city_id: 1,
         refresh_type: BlossomRefreshType::Scoin,
         blossom_chest_id: BLOSSOM_CHEST,
-        drop_vec: vec![BlossomDrop {
-            drop_id: BLOSSOM_DROP,
-            ..BlossomDrop::default()
-        }],
+        drop_vec: vec![BlossomDrop { drop_id: BLOSSOM_DROP, ..BlossomDrop::default() }],
         ..BlossomRefreshRow::default()
     };
     let chest = BlossomChestRow {
@@ -288,10 +279,7 @@ fn exploration() -> ExplorationTables {
         finish_progress: 2,
         ..BlossomCampRow::default()
     };
-    let collection = |id| AranaraCollectionRow {
-        id,
-        kind: AranaraCollectionType::CatalogV1,
-    };
+    let collection = |id| AranaraCollectionRow { id, kind: AranaraCollectionType::CatalogV1 };
     let collections = (1..=4).map(collection).collect();
     let bundle = |id, group_list: Vec<GroupId>| GroupLinksBundleRow {
         id,
@@ -437,10 +425,7 @@ fn michiae() -> MichiaeTables {
         crystal_energy_max_limit: 300.0,
         ..Default::default()
     };
-    let area = |area_id| MichiaeErosionAreaRow {
-        area_id,
-        ..Default::default()
-    };
+    let area = |area_id| MichiaeErosionAreaRow { area_id, ..Default::default() };
 
     (
         RegionalPlayConfigs::new("plays", plays).unwrap(),
@@ -563,17 +548,12 @@ impl Harness {
 
     fn build(call: &str, camped: Camped) -> Self {
         let cache = ScriptCache::preload(sources(call));
-        let sandbox = SandboxSpec {
-            constants: SANDBOX_TABLES.to_vec(),
-        };
+        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let levels = MemberLevels::default();
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[SCENE], &levels, &table(), &config);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
 
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
@@ -656,22 +636,17 @@ impl Harness {
             refresh(&mut props, &sources);
         }
         entry.insert((
-            Avatar {
-                avatar_id: AvatarId(10000001),
-            },
+            Avatar { avatar_id: AvatarId(10000001) },
             AvatarSceneInfo(info),
             props,
             Life::ALIVE,
             HpGuards::default(),
         ));
-        self.world.entity_mut(player).insert(ActiveTeam {
-            current: avatar,
-            avatars: vec![avatar],
-        });
+        self.world
+            .entity_mut(player)
+            .insert(ActiveTeam { current: avatar, avatars: vec![avatar] });
 
-        let login = LoginEnter {
-            kind: LoginEnterKind::Fresh,
-        };
+        let login = LoginEnter { kind: LoginEnterKind::Fresh };
         begin_login_enter(&mut self.world, player, login).unwrap();
         let token = self.world.get::<Entering>(player).unwrap().token.0;
         self.request(EnterSceneReadyReq {
@@ -778,10 +753,7 @@ impl Harness {
             _ => CLUE_SET,
         };
         let hunt = OngoingHunt {
-            pair: HuntingPair {
-                refresh_id: 1,
-                monster: BOUNTY,
-            },
+            pair: HuntingPair { refresh_id: 1, monster: BOUNTY },
             started: true,
             loaded_group: Some(group),
             ref_index,
@@ -820,11 +792,7 @@ impl Harness {
     }
 
     fn notify(&mut self, group: Entity, param1: i64) -> Vec<String> {
-        let evt = ScriptEvent {
-            param1,
-            uid: Some(OWNER),
-            ..ScriptEvent::default()
-        };
+        let evt = ScriptEvent { param1, uid: Some(OWNER), ..ScriptEvent::default() };
         let event = GroupEvent::new(EventType::LuaNotify, GroupTarget::Group(group), evt);
         raise(&mut self.world, event);
         self.settle();

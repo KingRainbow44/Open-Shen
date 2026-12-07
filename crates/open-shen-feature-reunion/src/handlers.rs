@@ -126,10 +126,7 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
         .copied()
         .unwrap_or_default();
     if (reads.is_relogin)(world, player) {
-        let resend = LoginNotifies {
-            activate: true,
-            ..LoginNotifies::default()
-        };
+        let resend = LoginNotifies { activate: true, ..LoginNotifies::default() };
         world.entity_mut(player).insert(resend);
         return;
     }
@@ -502,10 +499,7 @@ fn watcher_info(world: &World, player: Entity, id: u32) -> ReunionWatcherInfo {
     let pack = pack(world);
     let reunion = record(world, player);
     let Some(row) = tables(&pack).watchers.get(id) else {
-        return ReunionWatcherInfo {
-            watcher_id: id,
-            ..ReunionWatcherInfo::default()
-        };
+        return ReunionWatcherInfo { watcher_id: id, ..ReunionWatcherInfo::default() };
     };
     let mission = reunion
         .active

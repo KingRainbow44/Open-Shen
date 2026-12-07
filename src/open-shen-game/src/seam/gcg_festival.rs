@@ -6,8 +6,6 @@ use open_shen_feature_gcg::festival::GcgFestivalReads;
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
-        world.insert_resource(GcgFestivalReads {
-            open_schedules: open_mode_schedules,
-        });
+        world.insert_resource(GcgFestivalReads { open_schedules: open_mode_schedules });
     });
 }

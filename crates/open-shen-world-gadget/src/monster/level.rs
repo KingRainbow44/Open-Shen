@@ -88,9 +88,7 @@ pub(crate) fn owner_world_level(world: &World) -> u32 {
 /// The world's player count, held guests included, as monsters spawn and rescale with it.
 pub(crate) fn mp_scale(world: &World) -> MpScale {
     let players = world.resource::<PlayerIndex>().len().clamp(1, 4);
-    MpScale {
-        players: players as u8,
-    }
+    MpScale { players: players as u8 }
 }
 
 /// Official `PlayerWorld::onPlayerCountChange`: only group monsters in big world scenes rescale.

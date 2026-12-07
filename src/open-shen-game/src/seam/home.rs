@@ -81,11 +81,7 @@ fn on_owner(world: &mut World, owner: Uid, f: impl FnOnce(&mut World, Entity) + 
 
 /// 075's friend copy apply, home side: an owner on another game is not reached yet.
 fn away_owner_call(world: &mut World, call: AwayOwnerCall) {
-    let AwayOwnerCall {
-        owner,
-        requester,
-        ask,
-    } = call;
+    let AwayOwnerCall { owner, requester, ask } = call;
     defer(world, move |cx| {
         let Some(handle) = cx.env().login.locator.world_of(owner) else {
             return blueprint::owner_unreachable(cx.world, requester);
@@ -116,10 +112,7 @@ fn on_blueprint_apply_result(
 
     let (owner, ctx) = (ctx.uid, *ctx);
     defer(world, move |cx| {
-        let key = WorldKey {
-            kind: WorldKind::Home,
-            owner,
-        };
+        let key = WorldKey { kind: WorldKind::Home, owner };
         let Some(home) = cx.env().directory.get(key) else {
             let rsp = blueprint::apply_rsp(&req, Err(Retcode::FAIL));
             return cx.world.resource_mut::<Outbox>().respond(&ctx, rsp);
@@ -166,10 +159,7 @@ fn in_home(
         return f(world);
     }
     defer(world, move |cx| {
-        let key = WorldKey {
-            kind: WorldKind::Home,
-            owner,
-        };
+        let key = WorldKey { kind: WorldKind::Home, owner };
         let Some(handle) = cx.env().directory.get(key) else {
             let fact = match unloaded {
                 Unloaded::Queue(fact) => fact,
@@ -576,10 +566,7 @@ mod tests {
     const HELPER: Uid = Uid(10002);
     /// Before the apply time the test's wall clock reads.
     const HELP_SECS: u32 = 1_795_000_000;
-    const HOME: WorldKey = WorldKey {
-        kind: WorldKind::Home,
-        owner: OWNER,
-    };
+    const HOME: WorldKey = WorldKey { kind: WorldKind::Home, owner: OWNER };
 
     fn registry() -> Registry {
         let mut registrar = Registrar::new();
@@ -751,10 +738,7 @@ mod tests {
     async fn a_fact_changed_twice_while_the_home_is_unloaded_is_kept_once() {
         let env = env();
         let big = env.directory.get_or_start(big(OWNER.0), &env);
-        let option = |option| FriendEnterHomeOptionChanged {
-            owner: OWNER,
-            option,
-        };
+        let option = |option| FriendEnterHomeOptionChanged { owner: OWNER, option };
         let (first, second) = (
             option(FriendEnterHomeOption::DIRECT),
             option(FriendEnterHomeOption::REFUSE),
@@ -813,11 +797,7 @@ mod tests {
         let env = env();
         let big = owner_online(&env).await;
         let home = env.directory.get_or_start(HOME, &env);
-        let changed = HomeLevelChanged {
-            owner: OWNER,
-            level: 4,
-            exp: 10,
-        };
+        let changed = HomeLevelChanged { owner: OWNER, level: 4, exp: 10 };
 
         home.run(move |cx| emit(cx.world, changed)).await.unwrap();
         drained(&home).await;
@@ -843,10 +823,7 @@ mod tests {
 
     /// The fixture pack with trust ranks 9 and 10 and no other home rows.
     fn ranks_pack() -> ResourcePack {
-        let rank = |level| HomeLevelRow {
-            level,
-            ..HomeLevelRow::default()
-        };
+        let rank = |level| HomeLevelRow { level, ..HomeLevelRow::default() };
         let mut pack = fixture_pack();
         pack.set_home(HomeTables {
             levels: Table::from_rows("levels", vec![rank(9), rank(10)]).unwrap(),

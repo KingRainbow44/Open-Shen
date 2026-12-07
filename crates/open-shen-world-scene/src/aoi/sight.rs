@@ -75,19 +75,18 @@ struct LevelGrid {
 impl SceneSight {
     pub fn new(mode: SightMode, origin: Vec2, table: Option<&VisionTable>) -> Self {
         let index = match mode {
-            SightMode::Grid => SightIndex::Grid {
-                origin,
-                levels: table.map(|table| {
-                    Box::new(VisionLevel::ALL.map(|level| LevelGrid {
-                        spec: table.get(level),
-                        cells: HashMap::new(),
-                    }))
-                }),
-            },
-            SightMode::Room => SightIndex::Room {
-                rooms: HashMap::new(),
-                room_of: HashMap::new(),
-            },
+            SightMode::Grid => {
+                SightIndex::Grid {
+                    origin,
+                    levels: table.map(|table| {
+                        Box::new(VisionLevel::ALL.map(|level| LevelGrid {
+                            spec: table.get(level),
+                            cells: HashMap::new(),
+                        }))
+                    }),
+                }
+            }
+            SightMode::Room => SightIndex::Room { rooms: HashMap::new(), room_of: HashMap::new() },
         };
         Self {
             index,
@@ -158,11 +157,7 @@ impl SceneSight {
         let Slot::Cell(old) = placement.at else {
             return None;
         };
-        let SightIndex::Grid {
-            origin,
-            levels: Some(levels),
-        } = &self.index
-        else {
+        let SightIndex::Grid { origin, levels: Some(levels) } = &self.index else {
             return None;
         };
         let level = placement.visibility.level()?;
@@ -199,10 +194,7 @@ impl SceneSight {
     /// Adds a ranged entity to its cell or room list; Unplaced without a vision table.
     fn list(&mut self, entity: Entity, level: Option<VisionLevel>, pos: Vec3) -> Slot {
         match &mut self.index {
-            SightIndex::Grid {
-                origin,
-                levels: Some(levels),
-            } => {
+            SightIndex::Grid { origin, levels: Some(levels) } => {
                 let Some(level) = level else {
                     return Slot::Unplaced;
                 };
@@ -225,14 +217,7 @@ impl SceneSight {
 
     fn unlist_slot(&mut self, entity: Entity, placement: Placement) {
         match (&mut self.index, placement.at, placement.visibility.level()) {
-            (
-                SightIndex::Grid {
-                    levels: Some(levels),
-                    ..
-                },
-                Slot::Cell(cell),
-                Some(level),
-            ) => {
+            (SightIndex::Grid { levels: Some(levels), .. }, Slot::Cell(cell), Some(level)) => {
                 let grid = &mut levels[level.index()];
                 if let Some(list) = grid.cells.get_mut(&cell) {
                     unlist(list, entity);
@@ -291,13 +276,7 @@ impl SceneSight {
     pub fn candidates(&self, eye: Option<&Eye>) -> Vec<Entity> {
         let mut found = Vec::new();
         match (&self.index, eye) {
-            (
-                SightIndex::Grid {
-                    levels: Some(levels),
-                    ..
-                },
-                Some(Eye::Grid { cells }),
-            ) => {
+            (SightIndex::Grid { levels: Some(levels), .. }, Some(Eye::Grid { cells })) => {
                 for level in VisionLevel::ALL {
                     let grid = &levels[level.index()];
                     let around = CellRect::around(cells[level.index()], grid.spec.radius_cells());
@@ -336,10 +315,7 @@ impl SceneSight {
     pub(crate) fn in_range(&self, eye: &Eye, slot: Slot, level: VisionLevel) -> bool {
         match (&self.index, eye, slot) {
             (
-                SightIndex::Grid {
-                    levels: Some(levels),
-                    ..
-                },
+                SightIndex::Grid { levels: Some(levels), .. },
                 Eye::Grid { cells },
                 Slot::Cell(cell),
             ) => {
@@ -496,10 +472,7 @@ mod tests {
         sight.place(
             guest,
             id(4),
-            Visibility::OwnerOnly {
-                uid: Uid(2),
-                level: VisionLevel::Normal,
-            },
+            Visibility::OwnerOnly { uid: Uid(2), level: VisionLevel::Normal },
             at(0.0, 0.0),
         );
         assert_eq!(

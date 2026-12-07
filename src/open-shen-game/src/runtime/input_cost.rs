@@ -254,12 +254,7 @@ impl Script {
                 ..SetEntityClientDataNotify::default()
             }
             .into(),
-            Input::Ping => PingReq {
-                seq: step,
-                client_time: step,
-                ..PingReq::default()
-            }
-            .into(),
+            Input::Ping => PingReq { seq: step, client_time: step, ..PingReq::default() }.into(),
         }
     }
 }
@@ -363,10 +358,7 @@ async fn log_in(coop: &mut Coop, session: u32, uid: Uid, blob: Option<Vec<u8>>) 
 
     coop.gate(session)
         .open_login(session, uid.0, u64::from(session));
-    let login = PlayerLoginReq {
-        client_token: session,
-        ..PlayerLoginReq::default()
-    };
+    let login = PlayerLoginReq { client_token: session, ..PlayerLoginReq::default() };
     coop.gate(session).send_packet(session, login.into(), 1);
     coop.harness.node.commit().await;
     coop.harness.answer_load(Some(blob), 1).await;
@@ -393,11 +385,7 @@ fn open_coop(world: &mut World, uid: Uid, prologue: Prologue) {
 
 fn teleport(world: &mut World, uid: Uid) -> u32 {
     let player = world.resource::<PlayerIndex>().get(uid).unwrap();
-    let dest = TransferDest::Pos {
-        scene_id: BIG_WORLD,
-        pos: CAMP,
-        rot: None,
-    };
+    let dest = TransferDest::Pos { scene_id: BIG_WORLD, pos: CAMP, rot: None };
     match begin_transfer(world, player, dest, TransferReason::Gm).unwrap() {
         TransferStart::Started(token) => token.0,
         TransferStart::OtherWorld => panic!("the camp is in the host's own scene"),
@@ -527,11 +515,7 @@ async fn actors_at_camp(world: &WorldHandle) -> Script {
         guest.monsters.clone_from(&host.monsters);
     }
 
-    Script {
-        host,
-        guest,
-        step: 0,
-    }
+    Script { host, guest, step: 0 }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -725,10 +709,7 @@ async fn a_guest_leaving_and_rejoining_three_times_stalls_neither_world() {
         "open_shen_ecs::plugin=debug",
     ]
     .join(",");
-    let logging = LoggingConfig {
-        level,
-        format: LogFormat::Text,
-    };
+    let logging = LoggingConfig { level, format: LogFormat::Text };
     let _log = init_logging(&logging).unwrap();
     let saves = [
         saved("OPEN_SHEN_TEST_HOST_SAVE"),
@@ -774,10 +755,7 @@ async fn a_saved_player_logging_in_to_its_own_world_logs_its_phase_times() {
         "open_shen_ecs::plugin=debug",
     ]
     .join(",");
-    let logging = LoggingConfig {
-        level,
-        format: LogFormat::Text,
-    };
+    let logging = LoggingConfig { level, format: LogFormat::Text };
     let _log = init_logging(&logging).unwrap();
     let mut coop = coop_on(pack.into()).await;
 

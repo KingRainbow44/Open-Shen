@@ -672,11 +672,7 @@ mod tests {
             ..DungeonTables::default()
         });
 
-        let scene = |id, scene_type| SceneRow {
-            id,
-            scene_type,
-            ..SceneRow::default()
-        };
+        let scene = |id, scene_type| SceneRow { id, scene_type, ..SceneRow::default() };
         let scenes = vec![
             scene(SceneId(3), SceneType::World),
             scene(LEVEL_ONE_SCENE, SceneType::Dungeon),
@@ -727,12 +723,7 @@ mod tests {
             .entity_mut(player)
             .insert((presence, PlayerLocation::default()));
 
-        Fixture {
-            registry,
-            world,
-            player,
-            hero,
-        }
+        Fixture { registry, world, player, hero }
     }
 
     fn restore(registry: &Registry, world: &mut World, envelope: &SaveEnvelope) -> Entity {

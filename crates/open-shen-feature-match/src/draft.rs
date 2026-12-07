@@ -72,10 +72,7 @@ pub struct StartRefusal {
 
 impl From<Retcode> for StartRefusal {
     fn from(retcode: Retcode) -> Self {
-        Self {
-            retcode,
-            wrong_uid: None,
-        }
+        Self { retcode, wrong_uid: None }
     }
 }
 
@@ -394,10 +391,7 @@ mod tests {
 
     fn start_draft(harness: &mut Harness, draft_id: u32) -> DraftOwnerStartInviteRsp {
         let ctx = harness.ctx(harness.host, HOST);
-        let req = DraftOwnerStartInviteReq {
-            draft_id,
-            ..DraftOwnerStartInviteReq::default()
-        };
+        let req = DraftOwnerStartInviteReq { draft_id, ..DraftOwnerStartInviteReq::default() };
         let rsp = on_owner_start(&mut harness.world, &ctx, req);
         harness.settle();
         rsp

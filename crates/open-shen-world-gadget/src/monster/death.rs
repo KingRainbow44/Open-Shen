@@ -166,10 +166,7 @@ pub(crate) fn on_monster_dying(world: &mut World, dying: &MonsterDying) {
 
 /// A death whose queued `MonsterDying` a signal queue clear dropped; the hit element is lost.
 pub(crate) fn finish_dying(world: &mut World, monster: Entity) {
-    let dying = MonsterDying {
-        monster,
-        hit_element: None,
-    };
+    let dying = MonsterDying { monster, hit_element: None };
     on_monster_dying(world, &dying);
 }
 
@@ -268,13 +265,7 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
         Leave::Queued => {
             let dying = Dying::now(world);
             world.entity_mut(monster).insert(dying);
-            emit(
-                world,
-                MonsterDying {
-                    monster,
-                    hit_element,
-                },
-            );
+            emit(world, MonsterDying { monster, hit_element });
         }
     }
     if kill_self_type != KillSelfType::Disappear {
@@ -314,10 +305,7 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
     let Some(from) = from else {
         return;
     };
-    let died = ScriptEvent {
-        uid: killer,
-        ..event(kill_self_type.code().into())
-    };
+    let died = ScriptEvent { uid: killer, ..event(kill_self_type.code().into()) };
     let target = GroupTarget::Group(from.group);
     raise(
         world,

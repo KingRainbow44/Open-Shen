@@ -41,10 +41,7 @@ impl ActWaves {
             .filter(|monsters| !monsters.is_empty())
             .collect();
 
-        (!waiting.is_empty()).then(|| Self {
-            waiting,
-            alive: BTreeMap::new(),
-        })
+        (!waiting.is_empty()).then(|| Self { waiting, alive: BTreeMap::new() })
     }
 
     /// Spawns the next wave via `spawn`; a wave none of whose monsters spawn counts as cleared.
@@ -125,10 +122,7 @@ mod tests {
     }
 
     fn act(waves: Vec<RoleCombatActWave>) -> RoleCombatActRow {
-        RoleCombatActRow {
-            waves,
-            ..RoleCombatActRow::default()
-        }
+        RoleCombatActRow { waves, ..RoleCombatActRow::default() }
     }
 
     fn configs(monsters: &[RoleCombatActMonster]) -> Vec<u32> {
@@ -265,10 +259,7 @@ mod tests {
 
     #[test]
     fn a_group_loading_again_gets_back_only_its_monsters_still_up() {
-        let other = RoleCombatActMonster {
-            group_id: OTHER_GROUP,
-            ..monster(1003)
-        };
+        let other = RoleCombatActMonster { group_id: OTHER_GROUP, ..monster(1003) };
         let row = act(vec![wave(1, vec![monster(1001), monster(1002), other])]);
         let mut waves = ActWaves::of(&row).unwrap();
         waves.next_wave(|_| true);

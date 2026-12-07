@@ -77,29 +77,25 @@ fn parse_cond(cond: &DungeonPassCond) -> PassCond {
     let param = |index: usize| cond.param.get(index).copied().unwrap_or_default();
     match cond.cond_type.as_str() {
         "DUNGEON_COND_IN_TIME" => PassCond::InTime { seconds: param(0) },
-        "DUNGEON_COND_FINISH_QUEST" => PassCond::FinishQuest {
-            quest: QuestId(param(0)),
-        },
-        "DUNGEON_COND_FINISH_CHALLENGE" => PassCond::FinishChallenge {
-            index: ChallengeIndex(param(0)),
-        },
+        "DUNGEON_COND_FINISH_QUEST" => PassCond::FinishQuest { quest: QuestId(param(0)) },
+        "DUNGEON_COND_FINISH_CHALLENGE" => {
+            PassCond::FinishChallenge { index: ChallengeIndex(param(0)) }
+        }
         "DUNGEON_COND_END_MULTISTAGE_PLAY" => PassCond::EndMultistagePlay {
             group: GroupId(param(0)),
             play_index: param(1),
             force_success: param(2) != 0,
         },
-        "DUNGEON_COND_KILL_GROUP_MONSTER" => PassCond::KillGroupMonster {
-            group: GroupId(param(0)),
-        },
-        "DUNGEON_COND_KILL_MONSTER" => PassCond::KillMonster {
-            monster: MonsterId(param(0)),
-            count: param(1),
-        },
+        "DUNGEON_COND_KILL_GROUP_MONSTER" => {
+            PassCond::KillGroupMonster { group: GroupId(param(0)) }
+        }
+        "DUNGEON_COND_KILL_MONSTER" => {
+            PassCond::KillMonster { monster: MonsterId(param(0)), count: param(1) }
+        }
         "DUNGEON_COND_KILL_MONSTER_COUNT" => PassCond::KillMonsterCount { count: param(0) },
-        "DUNGEON_COND_KILL_TYPE_MONSTER" => PassCond::KillTypeMonster {
-            monster_type: param(0),
-            count: param(1),
-        },
+        "DUNGEON_COND_KILL_TYPE_MONSTER" => {
+            PassCond::KillTypeMonster { monster_type: param(0), count: param(1) }
+        }
         other => PassCond::Unknown(other.to_owned()),
     }
 }
@@ -274,22 +270,11 @@ fn step(cond: &PassCond, kills: &mut u32, relax_s: u32, input: &PassInput) -> Op
         (PassCond::FinishQuest { quest }, PassInput::QuestFinished(done)) => met(quest == done),
         (
             PassCond::FinishChallenge { index },
-            PassInput::ChallengeFinished {
-                index: done,
-                result,
-            },
+            PassInput::ChallengeFinished { index: done, result },
         ) => met(index == done && *result == ChallengeResult::Success),
         (
-            PassCond::EndMultistagePlay {
-                group,
-                play_index,
-                force_success,
-            },
-            PassInput::MultistageEnded {
-                group: done,
-                play_index: index,
-                success,
-            },
+            PassCond::EndMultistagePlay { group, play_index, force_success },
+            PassInput::MultistageEnded { group: done, play_index: index, success },
         ) if group == done && play_index == index => {
             let met = *success || *force_success;
             Some(if met {
@@ -303,22 +288,14 @@ fn step(cond: &PassCond, kills: &mut u32, relax_s: u32, input: &PassInput) -> Op
         }
         (
             PassCond::KillMonster { monster, count },
-            PassInput::MonsterKilled {
-                monster: killed, ..
-            },
+            PassInput::MonsterKilled { monster: killed, .. },
         ) if monster == killed => count_kill(kills, *count),
         (PassCond::KillMonsterCount { count }, PassInput::MonsterKilled { .. }) => {
             count_kill(kills, *count)
         }
         (
-            PassCond::KillTypeMonster {
-                monster_type,
-                count,
-            },
-            PassInput::MonsterKilled {
-                monster_type: killed,
-                ..
-            },
+            PassCond::KillTypeMonster { monster_type, count },
+            PassInput::MonsterKilled { monster_type: killed, .. },
         ) if monster_type == killed => count_kill(kills, *count),
         _ => None,
     }
@@ -342,31 +319,19 @@ mod tests {
     }
 
     fn challenge(index: u32, result: ChallengeResult) -> PassInput {
-        PassInput::ChallengeFinished {
-            index: ChallengeIndex(index),
-            result,
-        }
+        PassInput::ChallengeFinished { index: ChallengeIndex(index), result }
     }
 
     fn kill(monster_type: u32) -> PassInput {
-        PassInput::MonsterKilled {
-            monster: HILI,
-            monster_type,
-        }
+        PassInput::MonsterKilled { monster: HILI, monster_type }
     }
 
     fn multistage_ended(group: u32, play_index: u32) -> PassInput {
-        PassInput::MultistageEnded {
-            group: GroupId(group),
-            play_index,
-            success: true,
-        }
+        PassInput::MultistageEnded { group: GroupId(group), play_index, success: true }
     }
 
     fn finish_challenge(index: u32) -> PassCond {
-        PassCond::FinishChallenge {
-            index: ChallengeIndex(index),
-        }
+        PassCond::FinishChallenge { index: ChallengeIndex(index) }
     }
 
     #[test]
@@ -464,10 +429,7 @@ mod tests {
 
     #[test]
     fn kill_type_monster_counts_only_its_monster_type() {
-        let cond = PassCond::KillTypeMonster {
-            monster_type: BOSS,
-            count: 2,
-        };
+        let cond = PassCond::KillTypeMonster { monster_type: BOSS, count: 2 };
         let mut pass = tracker(PassLogic::And, vec![cond]);
 
         assert_eq!(pass.apply(&kill(BOSS)), PassState::Pending);
@@ -477,10 +439,7 @@ mod tests {
 
     #[test]
     fn a_kill_monster_condition_with_a_zero_count_passes_on_the_first_kill() {
-        let cond = PassCond::KillMonster {
-            monster: HILI,
-            count: 0,
-        };
+        let cond = PassCond::KillMonster { monster: HILI, count: 0 };
         let mut pass = tracker(PassLogic::And, vec![cond]);
 
         assert_eq!(pass.apply(&kill(1)), PassState::Passed);
@@ -636,10 +595,7 @@ mod tests {
         let rule = PassRule::from_row(&row);
 
         assert_eq!(rule.logic, PassLogic::Or);
-        let kill_type = PassCond::KillTypeMonster {
-            monster_type: 2,
-            count: 2,
-        };
+        let kill_type = PassCond::KillTypeMonster { monster_type: 2, count: 2 };
         assert_eq!(
             rule.conds,
             [PassCond::KillMonsterCount { count: 100 }, kill_type]

@@ -105,11 +105,7 @@ fn runtime_loader_correlates_by_the_same_rules_as_the_build() {
         let name = version.name();
         let (set, first_packets) = compiled(version);
         let blank = zeroed(set);
-        let blank = CompiledVersion {
-            name,
-            set: &blank,
-            first_packets: &first_packets,
-        };
+        let blank = CompiledVersion { name, set: &blank, first_packets: &first_packets };
         let outcome = load_version_schema(&DESCRIPTORS, SHARED_FILES, &blank, &proto_dir(name))
             .expect("the fixture version loads");
         assert_eq!(outcome.schema.set, *set, "{name}");
@@ -121,11 +117,7 @@ fn runtime_loader_correlates_by_the_same_rules_as_the_build() {
         assert_eq!(outcome.schema.cmd_ids, cmd_ids, "{name}");
     }
     let (set, first_packets) = compiled(Version::V98);
-    let v98 = CompiledVersion {
-        name: "v98",
-        set,
-        first_packets: &first_packets,
-    };
+    let v98 = CompiledVersion { name: "v98", set, first_packets: &first_packets };
     let v98 = load_version_schema(&DESCRIPTORS, SHARED_FILES, &v98, &proto_dir("v98")).unwrap();
     let kinds: Vec<DiagnosticKind> = v98.report.warnings.iter().map(|w| w.kind).collect();
     assert_eq!(
@@ -151,10 +143,7 @@ fn runtime_loader_refuses_a_schema_with_a_correlation_error() {
     };
     let kinds: Vec<DiagnosticKind> = errors.iter().map(|error| error.kind).collect();
     assert_eq!(kinds, [DiagnosticKind::FieldShapeMismatch], "{errors:?}");
-    let ping = PingReq {
-        seq: 150,
-        ..PingReq::default()
-    };
+    let ping = PingReq { seq: 150, ..PingReq::default() };
     assert_eq!(
         encode(Version::V99, ping),
         (CmdId(101), vec![0x20, 0x96, 0x01])
@@ -162,10 +151,7 @@ fn runtime_loader_refuses_a_schema_with_a_correlation_error() {
 }
 
 fn ping() -> PingReq {
-    PingReq {
-        seq: 150,
-        ..PingReq::default()
-    }
+    PingReq { seq: 150, ..PingReq::default() }
 }
 
 #[test]
@@ -237,10 +223,7 @@ fn installed_schema_keeps_compiled_numbers_for_a_command_it_omits() {
         format!("{}{}", &text[..start], &text[end..])
     });
     Version::V99.load_schema(&dir).expect("loads");
-    let done = EnterSceneDoneRsp {
-        retcode: 1,
-        ..EnterSceneDoneRsp::default()
-    };
+    let done = EnterSceneDoneRsp { retcode: 1, ..EnterSceneDoneRsp::default() };
     assert_eq!(
         encode(Version::V99, done.clone()),
         (CmdId(104), vec![0x28, 0x01])
@@ -326,10 +309,7 @@ fn installed_cmd_table_hides_compiled_ids_it_moved_or_reassigned() {
         Version::V99.encode(&PingRsp::default().into(), &mut out),
         Err(ProtoError::NotInVersion { .. })
     ));
-    let done = EnterSceneDoneRsp {
-        retcode: 1,
-        ..EnterSceneDoneRsp::default()
-    };
+    let done = EnterSceneDoneRsp { retcode: 1, ..EnterSceneDoneRsp::default() };
     assert_eq!(
         encode(Version::V99, done.clone()),
         (CmdId(102), vec![0x28, 0x01])
@@ -355,10 +335,7 @@ fn installed_schema_gives_a_missing_command_a_cmd_id() {
         "{report:?}"
     );
 
-    let only = OnlyInV99Req {
-        a: 5,
-        ..OnlyInV99Req::default()
-    };
+    let only = OnlyInV99Req { a: 5, ..OnlyInV99Req::default() };
     assert_eq!(
         Version::V98.cmd_id(MessageKind::OnlyInV99Req),
         Some(CmdId(206))
@@ -379,10 +356,7 @@ fn installed_schema_gives_a_missing_command_a_cmd_id() {
         Version::V98.decode(CmdId(209), &[0x08, 0x01]),
         Err(ProtoError::UnknownCmdId { .. })
     ));
-    let ping = PingReq {
-        seq: 150,
-        ..PingReq::default()
-    };
+    let ping = PingReq { seq: 150, ..PingReq::default() };
     assert_eq!(encode(Version::V98, ping.clone()).0, CmdId(101));
 
     Version::V98.clear_remaps();
@@ -400,10 +374,7 @@ fn installed_schema_renumbers_a_compiled_commands_field_until_cleared() {
         text.replace("uint32 seq = 4;", "uint32 seq = 20;")
     });
     Version::V99.load_schema(&dir).expect("loads");
-    let ping = PingReq {
-        seq: 150,
-        ..PingReq::default()
-    };
+    let ping = PingReq { seq: 150, ..PingReq::default() };
     assert_eq!(
         encode(Version::V99, ping.clone()),
         (CmdId(101), vec![0xa0, 0x01, 0x96, 0x01])

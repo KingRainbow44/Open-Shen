@@ -25,10 +25,7 @@ pub(super) fn del_pack_item_batch(cx: &mut ExecCx, exec: &QuestExec) -> Result<(
 
     let lines: Vec<ItemCount> = pairs
         .iter()
-        .map(|&[item, count]| ItemCount {
-            item: ItemId(item),
-            count,
-        })
+        .map(|&[item, count]| ItemCount { item: ItemId(item), count })
         .collect();
     take(cx, &lines)
 }
@@ -41,10 +38,7 @@ pub(super) fn del_all_specific_pack_item(
 
     let lines: Vec<ItemCount> = ids
         .into_iter()
-        .map(|id| ItemCount {
-            item: ItemId(id),
-            count: u32::MAX,
-        })
+        .map(|id| ItemCount { item: ItemId(id), count: u32::MAX })
         .collect();
     take(cx, &lines)
 }
@@ -86,10 +80,7 @@ mod tests {
     use crate::testing::{Harness, MAIN, MATERIAL, QUEST, run_exec};
 
     fn hold(harness: &mut Harness, held: u32) {
-        let line = ItemCount {
-            item: MATERIAL,
-            count: held,
-        };
+        let line = ItemCount { item: MATERIAL, count: held };
         grant(
             &mut harness.world,
             harness.player,

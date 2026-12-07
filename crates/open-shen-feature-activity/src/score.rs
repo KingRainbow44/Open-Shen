@@ -321,10 +321,7 @@ mod tests {
 
     /// `GENERAL_BANNER` rewards counted under `BLOSSOM_CHEST_DROP`, which caps `GEM` at 2.
     fn capped_rewards() -> Harness {
-        let gem = ItemLimitKey {
-            item_type: ItemType::Material,
-            index: GEM.0,
-        };
+        let gem = ItemLimitKey { item_type: ItemType::Material, index: GEM.0 };
         let capped = OutputLimit {
             caps: [(gem, 2)].into(),
             forbiddable: [gem].into(),

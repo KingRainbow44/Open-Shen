@@ -189,10 +189,7 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
 
     let mut detail = read_detail::<DeliveryDetailBin>(world, player, activity).unwrap_or_default();
     if detail.day_index != day {
-        detail = DeliveryDetailBin {
-            day_index: day,
-            ..DeliveryDetailBin::default()
-        };
+        detail = DeliveryDetailBin { day_index: day, ..DeliveryDetailBin::default() };
     }
     if !detail.finished_quest_indexes.contains(&index) {
         detail.finished_quest_indexes.push(index);
@@ -300,10 +297,7 @@ mod tests {
 
         raise_failed(&mut harness.world, player, fly, every);
         harness.settle();
-        let failed = ActivityTriggerFailed {
-            uid: UID,
-            activity_id: ActivityId(DELIVERY),
-        };
+        let failed = ActivityTriggerFailed { uid: UID, activity_id: ActivityId(DELIVERY) };
         assert_eq!(harness.caught().trigger_failures, [failed, failed]);
 
         harness
@@ -422,11 +416,7 @@ mod tests {
     }
 
     fn end_parent(harness: &mut Harness, main_id: MainQuestId, state: ParentQuestState) {
-        let event = ParentQuestStateChanged {
-            uid: UID,
-            main_id,
-            state,
-        };
+        let event = ParentQuestStateChanged { uid: UID, main_id, state };
 
         emit(&mut harness.world, event);
         harness.settle();

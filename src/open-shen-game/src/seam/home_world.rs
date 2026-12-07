@@ -325,10 +325,8 @@ pub(crate) struct OwnerFacts {
 pub(crate) fn owner_facts(world: &World, player: Entity) -> OwnerFacts {
     let unlock = unlocks(world, player);
     let snapshot = HomeSnapshot::of(world, player);
-    let level = (snapshot.trust_level > 0).then_some(HomeLevel {
-        level: snapshot.trust_level,
-        exp: snapshot.exp,
-    });
+    let level = (snapshot.trust_level > 0)
+        .then_some(HomeLevel { level: snapshot.trust_level, exp: snapshot.exp });
     OwnerFacts {
         module: snapshot
             .cur_module
@@ -480,13 +478,7 @@ fn on_change_module(
         dress_companions(world, ctx.player);
         summon::clear_all(world);
         let change = LayoutChange::ModuleChanged;
-        emit(
-            world,
-            LayoutSaved {
-                uid: ctx.uid,
-                change,
-            },
-        );
+        emit(world, LayoutSaved { uid: ctx.uid, change });
     }
 
     HomeChangeModuleRsp {
@@ -865,10 +857,7 @@ mod tests {
             pool_id: 1,
             weight: 1,
             buy_limit: BUY_LIMIT,
-            cost_items: vec![ItemCount {
-                item: COST,
-                count: PRICE,
-            }],
+            cost_items: vec![ItemCount { item: COST, count: PRICE }],
             cond: Vec::new(),
         };
         pack.set_home(HomeTables {
@@ -1253,10 +1242,9 @@ mod tests {
         };
         world.entity_mut(hero).insert(fashion);
         let deployed = if placed { vec![AvatarId(HERO)] } else { vec![] };
-        world.entity_mut(player).insert(HomeSnapshot {
-            deployed,
-            ..HomeSnapshot::default()
-        });
+        world
+            .entity_mut(player)
+            .insert(HomeSnapshot { deployed, ..HomeSnapshot::default() });
 
         let guid = world.get::<ObjectGuid>(hero).unwrap().0;
         PlayerEvent {

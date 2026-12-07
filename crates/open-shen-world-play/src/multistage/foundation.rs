@@ -853,11 +853,7 @@ mod tests {
         harness.load_control_group();
         make_dungeon(harness, &[OWNER]);
         let scene = harness.scene();
-        let context = IrodoriChessContext {
-            card_ids,
-            level_id: 1,
-            is_hard_map: false,
-        };
+        let context = IrodoriChessContext { card_ids, level_id: 1, is_hard_map: false };
         harness.world.entity_mut(scene).insert(context);
         init_play(harness, IRODORI_CHESS, &BTreeMap::new())
     }

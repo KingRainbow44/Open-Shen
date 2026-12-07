@@ -370,10 +370,7 @@ fn face_placement(
         facing.pos.y,
         facing.pos.z - radians.cos() * length,
     );
-    Transform {
-        pos,
-        rot: Vec3::new(0.0, yaw, 0.0),
-    }
+    Transform { pos, rot: Vec3::new(0.0, yaw, 0.0) }
 }
 
 /// In `[0, 1)`: 24 bits, since an `f32` rounds a full `u32` ratio up to 1.
@@ -488,10 +485,8 @@ fn dead_oneoff(world: &World, group: Entity, config_id: ConfigId) -> bool {
 
 /// Official `Group::createMonster`: a live member or a dead one-off refuses, -1 to Lua.
 fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entity, ScriptError> {
-    let refused = |message: &str| ScriptError::BadArgument {
-        name: "config_id",
-        message: message.into(),
-    };
+    let refused =
+        |message: &str| ScriptError::BadArgument { name: "config_id", message: message.into() };
     if member(world, group, MemberKind::Monster, param.config_id).is_some() {
         return Err(refused("already spawned"));
     }
@@ -508,10 +503,7 @@ fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entit
         .iter()
         .find(|monster| monster.config_id == param.config_id)
         .cloned()
-        .ok_or(GroupError::NoSuchConfig {
-            group: held.key.group,
-            config: param.config_id,
-        })?;
+        .ok_or(GroupError::NoSuchConfig { group: held.key.group, config: param.config_id })?;
     script.pos = param.pos.unwrap_or(script.pos);
     script.rot = param.rot.unwrap_or(script.rot);
     if !param.affixes.is_empty() {
@@ -563,11 +555,7 @@ fn schedule_spawn(
     };
     schedule(world, spec).map_err(GroupError::from)?;
 
-    let entry = Delayed {
-        group,
-        refreshed,
-        param,
-    };
+    let entry = Delayed { group, refreshed, param };
     world
         .resource_mut::<DelayedMonsters>()
         .pending
@@ -1343,10 +1331,7 @@ mod tests {
     #[test]
     fn entity_zero_places_the_monsters_in_front_of_the_owners_current_avatar() {
         let from = Vec3::new(100.0, 5.0, 100.0);
-        let avatar = Transform {
-            pos: from,
-            rot: Vec3::new(0.0, 90.0, 0.0),
-        };
+        let avatar = Transform { pos: from, rot: Vec3::new(0.0, 90.0, 0.0) };
         let (mut harness, own) = face_avatar(
             AMBUSH_AREA,
             Some(avatar),

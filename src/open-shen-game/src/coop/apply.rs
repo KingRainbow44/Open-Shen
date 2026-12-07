@@ -119,10 +119,7 @@ fn on_availability(
 ) -> GetPlayerMpModeAvailabilityRsp {
     let refusal = mp_mode_available(world, ctx.player)
         .err()
-        .unwrap_or(MpRefusal {
-            retcode: Retcode::SUCC,
-            params: Vec::new(),
-        });
+        .unwrap_or(MpRefusal { retcode: Retcode::SUCC, params: Vec::new() });
 
     GetPlayerMpModeAvailabilityRsp {
         mp_ret: refusal.retcode.0,
@@ -456,10 +453,7 @@ async fn ask_host(
 
 /// The game holding `uid` online; a login node granted but no game committed counts as absent.
 pub(super) async fn locate(env: &RuntimeEnv, uid: Uid, context: &Context) -> Option<ServerId> {
-    let req = LocatePlayersReq {
-        uids: vec![uid.0],
-        ..LocatePlayersReq::default()
-    };
+    let req = LocatePlayersReq { uids: vec![uid.0], ..LocatePlayersReq::default() };
     let route = env.broker.route(&node::PLAYER_LOCATE);
     let rsp = match env.broker.request(&route, &req, context).await {
         Ok(rsp) => rsp,
@@ -970,10 +964,7 @@ mod tests {
         let killed = coop.on(GUEST, |world| {
             let player = world.resource::<PlayerIndex>().get(GUEST).unwrap();
             let avatar = current_avatar(world, player).unwrap();
-            let dead = Life {
-                state: LifeState::Dead,
-                ..Life::ALIVE
-            };
+            let dead = Life { state: LifeState::Dead, ..Life::ALIVE };
             world.entity_mut(avatar).insert(dead);
         });
         killed.await;
@@ -1071,10 +1062,9 @@ mod tests {
         let (mut world, guest) = applicant(SceneKind::BigWorld);
         assert!(!cannot_enter_mp(&world, guest));
         testing::close_co_op(&mut world);
-        world.entity_mut(guest).insert(Applying {
-            host: HOST,
-            since: NOW,
-        });
+        world
+            .entity_mut(guest)
+            .insert(Applying { host: HOST, since: NOW });
         assert!(!cannot_enter_mp(&world, guest));
         testing::into_dungeon(&mut world, guest, DungeonKind::Fight);
         assert!(!cannot_enter_mp(&world, guest));
@@ -1214,10 +1204,7 @@ mod tests {
             ..TunnelSessionOpen::default()
         };
         coop.gate(9).open_with(9, &open, None);
-        let login = PlayerLoginReq {
-            client_token: 9,
-            ..PlayerLoginReq::default()
-        };
+        let login = PlayerLoginReq { client_token: 9, ..PlayerLoginReq::default() };
         coop.gate(9).send_packet(9, login.into(), 0);
         coop.harness.node.commit().await;
         let mut close = OutboundBatch::default();
@@ -1271,10 +1258,7 @@ mod tests {
             ..TunnelSessionOpen::default()
         };
         coop.gate(9).open_with(9, &open, None);
-        let login = PlayerLoginReq {
-            client_token: 9,
-            ..PlayerLoginReq::default()
-        };
+        let login = PlayerLoginReq { client_token: 9, ..PlayerLoginReq::default() };
         coop.gate(9).send_packet(9, login.into(), 0);
         coop.harness.node.commit().await;
         let mut close = OutboundBatch::default();

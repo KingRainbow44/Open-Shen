@@ -694,10 +694,7 @@ fn load_raising(
     origin: GroupOrigin,
     raise_load: fn(&mut World, GroupEvent),
 ) -> Result<Entity, GroupError> {
-    let key = GroupKey {
-        scene,
-        group: group_id,
-    };
+    let key = GroupKey { scene, group: group_id };
     let loaded = match origin {
         GroupOrigin::Pattern { .. } => world.resource::<PatternGroupIndex>().get(key),
         _ => world.resource::<GroupIndex>().get(key),
@@ -1452,10 +1449,7 @@ pub(crate) fn on_scene_enter_done(world: &mut World, done: &SceneEnterDone) {
             group_map.entry(group).or_insert(suite);
         }
     }
-    let notify = GroupSuiteNotify {
-        group_map,
-        ..GroupSuiteNotify::default()
-    };
+    let notify = GroupSuiteNotify { group_map, ..GroupSuiteNotify::default() };
     send(world, Recipient::Player(done.uid), notify);
 }
 
@@ -1688,10 +1682,7 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         harness.sent::<GroupSuiteNotify>();
         emit(
             &mut harness.world,
-            SceneEnterDone {
-                uid: OWNER,
-                scene_id: BIG_WORLD,
-            },
+            SceneEnterDone { uid: OWNER, scene_id: BIG_WORLD },
         );
         harness.settle();
         let sent = harness.sent::<GroupSuiteNotify>();
@@ -1714,10 +1705,7 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         harness.sent::<GroupSuiteNotify>();
         emit(
             &mut harness.world,
-            SceneEnterDone {
-                uid: OWNER,
-                scene_id: BIG_WORLD,
-            },
+            SceneEnterDone { uid: OWNER, scene_id: BIG_WORLD },
         );
         harness.settle();
         let sent = harness.sent::<GroupSuiteNotify>();
@@ -1759,10 +1747,7 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].1.group_map, [(1, 1)].into_iter().collect());
 
-        let done = SceneEnterDone {
-            uid: OWNER,
-            scene_id: BIG_WORLD,
-        };
+        let done = SceneEnterDone { uid: OWNER, scene_id: BIG_WORLD };
         emit(&mut harness.world, done);
         harness.settle();
         let sent = harness.sent::<GroupSuiteNotify>();
@@ -1783,10 +1768,7 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         harness.load(scene, 1);
         harness.enter(OWNER, scene, NEAR);
         harness.sent::<GroupSuiteNotify>();
-        let done = SceneEnterDone {
-            uid: OWNER,
-            scene_id: BIG_WORLD,
-        };
+        let done = SceneEnterDone { uid: OWNER, scene_id: BIG_WORLD };
         emit(&mut harness.world, done);
         harness.settle();
         let sent = harness.sent::<GroupSuiteNotify>();

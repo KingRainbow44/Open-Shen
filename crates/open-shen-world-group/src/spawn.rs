@@ -108,15 +108,9 @@ pub enum RemoveMode {
     KillIfAlive,
 }
 
-pub(crate) const MEET: VisionContext = VisionContext {
-    kind: VisionType::MEET,
-    param: 0,
-};
+pub(crate) const MEET: VisionContext = VisionContext { kind: VisionType::MEET, param: 0 };
 
-pub(crate) const MISS: VisionContext = VisionContext {
-    kind: VisionType::MISS,
-    param: 0,
-};
+pub(crate) const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
 /// Records the member in `GroupMembers`; regions are built here, the rest by `MemberBuilders`.
 pub fn spawn_member(
@@ -211,12 +205,7 @@ fn placeholder(
         return Err(spawn_error(group_id, config_id, SpawnError::NoBuilders));
     }
 
-    let from = FromGroup {
-        group,
-        group_id,
-        config_id,
-        kind,
-    };
+    let from = FromGroup { group, group_id, config_id, kind };
     let mut entity = world.spawn((from, SpawnRoom(room_of(source))));
     // Official `Group::createNpc` and `createRegion` pass no `group_vision_type`.
     let typed = matches!(kind, MemberKind::Monster | MemberKind::Gadget);
@@ -305,10 +294,7 @@ fn spawn_region(
     let scene_spec = SceneSpawnSpec {
         scene: spec.scene,
         category: EntityCategory::Region,
-        transform: Transform {
-            pos: script.pos,
-            rot: Default::default(),
-        },
+        transform: Transform { pos: script.pos, rot: Default::default() },
         visibility: Visibility::Hidden,
         authority: AuthorityRule::Host,
         id: SpawnId::Allocate,
@@ -346,11 +332,7 @@ fn room_of(source: &SpawnSource) -> u32 {
 }
 
 fn spawn_error(group: GroupId, config: ConfigId, source: SpawnError) -> GroupError {
-    GroupError::Spawn {
-        group,
-        config,
-        source,
-    }
+    GroupError::Spawn { group, config, source }
 }
 
 #[cfg(test)]
@@ -390,10 +372,7 @@ suites = { { gadgets = { 1, 2 }, rand_weight = 100 } }
     #[test]
     fn a_group_gadget_in_room_2_is_seen_only_by_an_avatar_in_room_2() {
         let at = Vec3::new(150.0, 0.0, 150.0);
-        let setup = Setup {
-            groups: &[(7, at, ROOM_GROUP)],
-            ..Setup::default()
-        };
+        let setup = Setup { groups: &[(7, at, ROOM_GROUP)], ..Setup::default() };
         let mut harness = Harness::new(setup);
         let room = harness.room();
         harness.enter(OWNER, room, at);
@@ -613,10 +592,7 @@ suites = { { rand_weight = 100 } }
 
         assert!(matches!(
             again,
-            Err(GroupError::MemberExists {
-                config: ConfigId(4),
-                ..
-            })
+            Err(GroupError::MemberExists { config: ConfigId(4), .. })
         ));
         assert!(harness.world.get::<Remarked>(monster).is_none());
         let plain = spawn_by_config(&mut harness.world, group, kind, ConfigId(4));

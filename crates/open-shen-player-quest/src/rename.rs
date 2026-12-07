@@ -55,9 +55,7 @@ pub(crate) fn on_rename_avatar(
     match checked {
         Ok(avatar) if !req.is_check => {
             rename_by_quest(world, ctx.player, avatar, &req.avatar_name);
-            let renamed = ContentEvent::AvatarRenamed {
-                rename_id: req.rename_id,
-            };
+            let renamed = ContentEvent::AvatarRenamed { rename_id: req.rename_id };
             update(world, ctx.player, renamed);
             notify_renames(world, ctx.player);
         }
@@ -140,9 +138,7 @@ pub(crate) fn on_rename_misc(
             exec_state(world, ctx.player)
                 .misc_names
                 .insert(info.rename_id, name);
-            let renamed = ContentEvent::MiscRenamed {
-                rename_id: info.rename_id,
-            };
+            let renamed = ContentEvent::MiscRenamed { rename_id: info.rename_id };
             update(world, ctx.player, renamed);
             if let Some(uid) = audience(world, ctx.player) {
                 let notify = misc_names(world, ctx.player);
@@ -177,10 +173,7 @@ fn misc_names(world: &World, player: Entity) -> MiscRenameDataNotify {
         .collect();
 
     MiscRenameDataNotify {
-        misc_rename_data: Some(MiscRenameData {
-            misc_rename_info_list,
-            ..Default::default()
-        }),
+        misc_rename_data: Some(MiscRenameData { misc_rename_info_list, ..Default::default() }),
         ..Default::default()
     }
 }

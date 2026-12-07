@@ -616,10 +616,7 @@ fn check_rewards(
         return Ok(());
     }
     if level.0 == 0 {
-        return Err(RewardRefusal {
-            retcode: Retcode::FAIL,
-            ..RewardRefusal::default()
-        });
+        return Err(RewardRefusal { retcode: Retcode::FAIL, ..RewardRefusal::default() });
     }
 
     let data = world.resource::<GameData>().0.clone();
@@ -724,10 +721,7 @@ fn create_level(
         forbidden_challenges(world, ctx.player, &challenges, plan.game_id);
 
     let level = match level.level_type {
-        GCGLevelType::GUIDE_GROUP => GcgPreLevel {
-            level_id: plan.game_id,
-            ..level
-        },
+        GCGLevelType::GUIDE_GROUP => GcgPreLevel { level_id: plan.game_id, ..level },
         _ => level,
     };
     world.entity_mut(ctx.player).insert(level);
@@ -1523,10 +1517,7 @@ fn continue_level(world: &mut World, ctx: &HandlerCtx) -> Retcode {
     let Some(level) = level.filter(|level| level.level_type == GCGLevelType::GUIDE_GROUP) else {
         return Retcode::GCG_UNSUPPORT_SETTLE_OPTION;
     };
-    let next = GcgPreLevel {
-        level_id: GameId(0),
-        ..level
-    };
+    let next = GcgPreLevel { level_id: GameId(0), ..level };
 
     match create_level(world, ctx, next, None) {
         Ok(()) => Retcode::SUCC,
@@ -1587,19 +1578,9 @@ pub(crate) mod tests {
     /// Games 1, 2 and `UNLISTED_LEVEL`, world challenges 10 to 30 on levels 1 to 3.
     /// Level 2 needs card level 3; quest `QUEST` plays it.
     fn start_tables() -> GcgTables {
-        let game = |id| GcgGameRow {
-            id,
-            ..GcgGameRow::default()
-        };
-        let world = |id, level_id| GcgWorldLevelRow {
-            id,
-            level_id,
-            ..GcgWorldLevelRow::default()
-        };
-        let open = GcgGameRewardRow {
-            level_id: 1,
-            ..GcgGameRewardRow::default()
-        };
+        let game = |id| GcgGameRow { id, ..GcgGameRow::default() };
+        let world = |id, level_id| GcgWorldLevelRow { id, level_id, ..GcgWorldLevelRow::default() };
+        let open = GcgGameRewardRow { level_id: 1, ..GcgGameRewardRow::default() };
         let gated = GcgGameRewardRow {
             level_id: 2,
             cond_list: vec![GcgLevelCond {
@@ -1609,10 +1590,7 @@ pub(crate) mod tests {
             ..GcgGameRewardRow::default()
         };
         let worlds = vec![world(10, 1), world(20, 2), world(30, 3)];
-        let quest = GcgQuestLevelRow {
-            level_id: 2,
-            quest_id: QUEST,
-        };
+        let quest = GcgQuestLevelRow { level_id: 2, quest_id: QUEST };
 
         GcgTables {
             games: Table::from_rows("games", vec![game(1), game(2), game(UNLISTED_LEVEL)]).unwrap(),
@@ -1669,10 +1647,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_week_start_carries_its_guests_params_and_skips_the_level_conds() {
-        let progress = GcgProgress {
-            level: 1,
-            ..GcgProgress::default()
-        };
+        let progress = GcgProgress { level: 1, ..GcgProgress::default() };
         let challenges = GcgChallenges::default();
         let mut guest = crate::model::WeekGuest::new(7);
         guest.level_id = GameId(2);
@@ -1716,10 +1691,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_const_start_plays_a_seated_regulars_level_with_its_id_as_param() {
-        let progress = GcgProgress {
-            level: 1,
-            ..GcgProgress::default()
-        };
+        let progress = GcgProgress { level: 1, ..GcgProgress::default() };
         let challenges = GcgChallenges::default();
         let sys = valid_deck_owner();
         let scene = TavernScene {
@@ -1738,11 +1710,8 @@ pub(crate) mod tests {
             week: &WeekState::default(),
             scene: &scene,
         };
-        let regular = |id, level_id| GcgSceneConstNpcRow {
-            id,
-            level_id,
-            ..GcgSceneConstNpcRow::default()
-        };
+        let regular =
+            |id, level_id| GcgSceneConstNpcRow { id, level_id, ..GcgSceneConstNpcRow::default() };
         let tables = GcgTables {
             scene_const_npcs: Table::from_rows("regulars", vec![regular(3, 1), regular(4, 2)])
                 .unwrap(),
@@ -1770,10 +1739,7 @@ pub(crate) mod tests {
 
     #[test]
     fn check_start_refuses_a_locked_level_and_an_invalid_deck() {
-        let progress = GcgProgress {
-            level: 1,
-            ..GcgProgress::default()
-        };
+        let progress = GcgProgress { level: 1, ..GcgProgress::default() };
         let challenges = unlocked();
         let plan = |sys: &GcgDeckSystem, kind, level| {
             let view = StartView {
@@ -2041,10 +2007,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_quest_the_level_table_lacks_plays_the_one_unlisted_level_its_win_step_names() {
-        let group = open_shen_resources::GcgGameGroupRow {
-            id: 4,
-            level_list: vec![5],
-        };
+        let group = open_shen_resources::GcgGameGroupRow { id: 4, level_list: vec![5] };
         let tables = GcgTables {
             game_groups: Table::from_rows("groups", vec![group]).unwrap(),
             ..start_tables()
@@ -2134,10 +2097,7 @@ pub(crate) mod tests {
     fn a_guide_start_plays_its_quest_s_current_level_while_the_quest_runs() {
         let sys = valid_deck_owner();
         let progress = GcgProgress::default();
-        let group = open_shen_resources::GcgGameGroupRow {
-            id: 4,
-            level_list: vec![1, 2],
-        };
+        let group = open_shen_resources::GcgGameGroupRow { id: 4, level_list: vec![1, 2] };
         let tables = GcgTables {
             game_groups: Table::from_rows("groups", vec![group]).unwrap(),
             ..start_tables()
@@ -2146,10 +2106,7 @@ pub(crate) mod tests {
         let listed_by_level = quest_on(&[(QuestContentType::GcgLevelWin, 2)]);
         let unlisted = quest_on(&[(QuestContentType::GcgLevelWin, i64::from(UNLISTED_LEVEL))]);
         let plan = |place, quest, running: bool, level| {
-            let challenges = GcgChallenges {
-                guide_progress: [(4, place)].into(),
-                ..unlocked()
-            };
+            let challenges = GcgChallenges { guide_progress: [(4, place)].into(), ..unlocked() };
             let quest_running = move |quest: QuestId| running && quest == QuestId(QUEST);
             let view = StartView {
                 sys: &sys,
@@ -2278,10 +2235,7 @@ pub(crate) mod tests {
     fn a_start_refused_for_a_running_cond_quest_dismisses_the_invited_character() {
         let mut harness = Harness::new();
         let ctx = harness.ctx(1);
-        let invite = GcgTavernInvite {
-            character_id: 4,
-            ..GcgTavernInvite::default()
-        };
+        let invite = GcgTavernInvite { character_id: 4, ..GcgTavernInvite::default() };
         harness.world.entity_mut(harness.player).insert(invite);
         let invited = |harness: &Harness| {
             let invite = harness.world.get::<GcgTavernInvite>(harness.player);
@@ -2381,10 +2335,7 @@ pub(crate) mod tests {
     fn a_formed_festival_match_duel_is_active_on_the_game_its_brief_names() {
         let mut harness = Harness::new();
         let player = harness.player;
-        let brief = GCGGameBriefData {
-            game_id: 21,
-            ..GCGGameBriefData::default()
-        };
+        let brief = GCGGameBriefData { game_id: 21, ..GCGGameBriefData::default() };
         let duel = MatchDuel {
             retcode: Retcode::SUCC,
             duel_id: 5,
@@ -2532,14 +2483,8 @@ pub(crate) mod tests {
             ..Settle::default()
         };
         let stale = [
-            Settle {
-                duel_id: 4,
-                ..current.clone()
-            },
-            Settle {
-                verify_code: 8,
-                ..current.clone()
-            },
+            Settle { duel_id: 4, ..current.clone() },
+            Settle { verify_code: 8, ..current.clone() },
             Settle {
                 business_type: u32::try_from(BusinessType::BossChallenge.wire().0).unwrap(),
                 ..current.clone()
@@ -2629,10 +2574,7 @@ pub(crate) mod tests {
                 ..Default::default()
             })
         };
-        let answer = OpAnswer {
-            op_seq: 4,
-            retcode: Retcode::SUCC,
-        };
+        let answer = OpAnswer { op_seq: 4, retcode: Retcode::SUCC };
 
         on_push(
             &mut harness.world,
@@ -2648,10 +2590,7 @@ pub(crate) mod tests {
             .into_iter()
             .map(|outbound| (outbound.client_seq, outbound.packet))
             .collect();
-        let rsp = GCGOperationRsp {
-            op_seq: 4,
-            ..GCGOperationRsp::default()
-        };
+        let rsp = GCGOperationRsp { op_seq: 4, ..GCGOperationRsp::default() };
         let expected = [
             (None, beat(1)),
             (None, beat(2)),
@@ -2920,10 +2859,7 @@ pub(crate) mod tests {
     }
 
     fn with_detail_hook(harness: &mut Harness) {
-        let hooks = GcgPveHooks {
-            best_kept: send_detail,
-            ..GcgPveHooks::default()
-        };
+        let hooks = GcgPveHooks { best_kept: send_detail, ..GcgPveHooks::default() };
         harness.world.insert_resource(hooks);
     }
 
@@ -3275,10 +3211,7 @@ pub(crate) mod tests {
     fn a_settle_of_another_duel_than_the_active_one_leaves_the_pve_run_unscored() {
         let mut harness = Harness::new();
         running_pve_duel(&mut harness);
-        let stale = Settle {
-            duel_id: 6,
-            ..pve_settle(true)
-        };
+        let stale = Settle { duel_id: 6, ..pve_settle(true) };
 
         apply_settle(&mut harness.world, UID, &stale);
 
@@ -3306,10 +3239,7 @@ pub(crate) mod tests {
     #[test]
     fn going_back_to_no_duel_answers_no_game() {
         let mut harness = Harness::new();
-        let req = GCGBackToDuelReq {
-            is_back: true,
-            ..GCGBackToDuelReq::default()
-        };
+        let req = GCGBackToDuelReq { is_back: true, ..GCGBackToDuelReq::default() };
 
         let ctx = harness.ctx(3);
         on_back(&mut harness.world, &ctx, req);
@@ -3326,10 +3256,7 @@ pub(crate) mod tests {
         let mut harness = Harness::new();
         let player = harness.player;
         harness.world.entity_mut(player).insert(active(5));
-        let req = GCGBackToDuelReq {
-            is_back: true,
-            ..GCGBackToDuelReq::default()
-        };
+        let req = GCGBackToDuelReq { is_back: true, ..GCGBackToDuelReq::default() };
 
         let ctx = harness.ctx(3);
         on_back(&mut harness.world, &ctx, req);
@@ -3729,10 +3656,7 @@ pub(crate) mod tests {
         at_table: bool,
     ) -> Retcode {
         let ctx = harness.ctx(11);
-        let req = GCGSettleOptionReq {
-            option,
-            ..GCGSettleOptionReq::default()
-        };
+        let req = GCGSettleOptionReq { option, ..GCGSettleOptionReq::default() };
         let rsp = on_settle_option(&mut harness.world, &ctx, req, at_table);
         harness.settle();
         Retcode(rsp.retcode)

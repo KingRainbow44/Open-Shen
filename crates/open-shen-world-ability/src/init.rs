@@ -284,10 +284,7 @@ mod tests {
     use crate::testing::{self, GUARDED, GUEST, Harness, MONSTER, OWNER};
     use crate::values::GlobalValues;
 
-    const MISS: VisionContext = VisionContext {
-        kind: VisionType::MISS,
-        param: 0,
-    };
+    const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
     fn global(entity_id: u32, name: &str) -> AbilityInvokeEntry {
         let value = AbilityScalarValueEntry {

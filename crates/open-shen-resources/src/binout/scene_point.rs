@@ -52,9 +52,7 @@ impl ScenePointFile {
                 };
                 (local_id, pond)
             });
-        let points = ScenePoints {
-            points: self.points,
-        };
+        let points = ScenePoints { points: self.points };
         (points, ponds.collect())
     }
 }

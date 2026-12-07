@@ -225,10 +225,7 @@ fn remap_command(request: &ProtoRemapReq) -> Result<ProtoCommand, ProtoOpError> 
             number: entry.number,
         })
         .collect();
-    Ok(ProtoCommand::Remap {
-        version: version_named(&request.version)?,
-        entries,
-    })
+    Ok(ProtoCommand::Remap { version: version_named(&request.version)?, entries })
 }
 
 /// One stdin line in one of the `USAGE` forms.
@@ -244,18 +241,10 @@ pub(crate) fn parse_line(line: &str) -> Result<ProtoCommand, ProtoOpError> {
                 .iter()
                 .map(|text| parse_entry(text).ok_or(ProtoOpError::Usage))
                 .collect::<Result<_, _>>()?;
-            Ok(ProtoCommand::Remap {
-                version: version()?,
-                entries,
-            })
+            Ok(ProtoCommand::Remap { version: version()?, entries })
         }
-        ("clear", []) => Ok(ProtoCommand::ClearRemaps {
-            version: version()?,
-        }),
-        ("load", [dir]) => Ok(ProtoCommand::LoadSchema {
-            version: version()?,
-            dir: dir.into(),
-        }),
+        ("clear", []) => Ok(ProtoCommand::ClearRemaps { version: version()? }),
+        ("load", [dir]) => Ok(ProtoCommand::LoadSchema { version: version()?, dir: dir.into() }),
         _ => Err(ProtoOpError::Usage),
     }
 }
@@ -400,10 +389,7 @@ mod tests {
     #[cfg(not(feature = "runtime-schema"))]
     #[test]
     fn load_schema_without_the_runtime_schema_feature_is_refused() {
-        let command = ProtoCommand::LoadSchema {
-            version: v72(),
-            dir: "proto".into(),
-        };
+        let command = ProtoCommand::LoadSchema { version: v72(), dir: "proto".into() };
         let result = run_proto_command(&command);
         assert!(matches!(result, Err(ProtoOpError::NotBuilt)), "{result:?}");
     }
@@ -416,19 +402,13 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"),
             "/../../crates/open-shen-proto/v72/proto"
         );
-        let command = ProtoCommand::LoadSchema {
-            version: v72(),
-            dir: dir.into(),
-        };
+        let command = ProtoCommand::LoadSchema { version: v72(), dir: dir.into() };
         let warnings = run_proto_command(&command).unwrap();
         assert!(
             warnings.iter().any(|line| line.contains("FieldMissing")),
             "{warnings:?}"
         );
-        let missing = ProtoCommand::LoadSchema {
-            version: v72(),
-            dir: "no/such/dir".into(),
-        };
+        let missing = ProtoCommand::LoadSchema { version: v72(), dir: "no/such/dir".into() };
         let result = run_proto_command(&missing);
         assert!(matches!(result, Err(ProtoOpError::Load(_))), "{result:?}");
     }
@@ -463,10 +443,7 @@ mod tests {
         );
         assert_eq!(
             parse_line("proto load v72 /srv/v72").unwrap(),
-            ProtoCommand::LoadSchema {
-                version: v72(),
-                dir: "/srv/v72".into()
-            }
+            ProtoCommand::LoadSchema { version: v72(), dir: "/srv/v72".into() }
         );
     }
 
@@ -495,10 +472,7 @@ mod tests {
         let node = broker(&bus, ServiceKind::Node, ServerId::new(1).unwrap());
         let context = Context::new_trace();
 
-        let remap = ProtoRemapReq {
-            version: "v99".into(),
-            ..ProtoRemapReq::default()
-        };
+        let remap = ProtoRemapReq { version: "v99".into(), ..ProtoRemapReq::default() };
         let route = node.route_to(&gate::PROTO_REMAP, GATE);
         let reply = node.request(&route, &remap, &context).await.unwrap();
         assert_eq!(reply.retcode, Retcode::FAIL.0);

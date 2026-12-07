@@ -52,9 +52,7 @@ pub struct ScenePlayReads {
 
 impl Default for ScenePlayReads {
     fn default() -> Self {
-        Self {
-            activated: |_, _, _| false,
-        }
+        Self { activated: |_, _, _| false }
     }
 }
 
@@ -67,9 +65,7 @@ pub struct MpPlayReads {
 
 impl Default for MpPlayReads {
     fn default() -> Self {
-        Self {
-            target_pos: |_, _, _| None,
-        }
+        Self { target_pos: |_, _, _| None }
     }
 }
 
@@ -109,11 +105,6 @@ pub(crate) fn toggle_scene_play(
         water_spirit::scene_play_closed(world, player, activity, play_id);
     }
 
-    let toggle = ToggleScenePlay {
-        uid,
-        play_id,
-        change,
-        activity_id: activity.0,
-    };
+    let toggle = ToggleScenePlay { uid, play_id, change, activity_id: activity.0 };
     request(world, toggle);
 }

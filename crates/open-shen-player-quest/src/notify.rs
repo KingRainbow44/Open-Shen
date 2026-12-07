@@ -138,10 +138,7 @@ pub(crate) fn send_del(world: &mut World, player: Entity, quest: QuestId) {
     let Some(uid) = audience(world, player) else {
         return;
     };
-    let notify = wire::QuestDelNotify {
-        quest_id: quest.0,
-        ..Default::default()
-    };
+    let notify = wire::QuestDelNotify { quest_id: quest.0, ..Default::default() };
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -165,10 +162,8 @@ pub(crate) fn send_cancel_finished(world: &mut World, player: Entity, main: Main
     let Some(uid) = audience(world, player) else {
         return;
     };
-    let notify = wire::CancelFinishParentQuestNotify {
-        parent_quest_id: main.0,
-        ..Default::default()
-    };
+    let notify =
+        wire::CancelFinishParentQuestNotify { parent_quest_id: main.0, ..Default::default() };
     send(world, Recipient::Player(uid), notify);
 }
 

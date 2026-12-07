@@ -269,10 +269,7 @@ fn read_override(
 }
 
 fn warn_unmatched(dir: &Path) -> Result<(), StubError> {
-    let read_error = |source| StubError::Read {
-        path: dir.display().to_string(),
-        source,
-    };
+    let read_error = |source| StubError::Read { path: dir.display().to_string(), source };
     for entry in std::fs::read_dir(dir).map_err(read_error)? {
         let path = entry.map_err(read_error)?.path();
         let Some(stem) = path
@@ -409,10 +406,7 @@ mod tests {
         let error = StubSet::load(Some(&dir.0), Registration::Closed, &no_tiers()).unwrap_err();
         assert!(matches!(
             error,
-            StubError::Placeholder {
-                placeholder: DISABLE_REGIST,
-                ..
-            }
+            StubError::Placeholder { placeholder: DISABLE_REGIST, .. }
         ));
     }
 

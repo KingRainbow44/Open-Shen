@@ -112,17 +112,11 @@ impl Unlocked {
         let points = self
             .points
             .iter()
-            .map(|&point_id| PlayerEventKind::PointUnlocked {
-                scene_id: self.scene,
-                point_id,
-            });
+            .map(|&point_id| PlayerEventKind::PointUnlocked { scene_id: self.scene, point_id });
         let areas = self
             .areas
             .iter()
-            .map(|&area_id| PlayerEventKind::AreaUnlocked {
-                scene_id: self.scene,
-                area_id,
-            });
+            .map(|&area_id| PlayerEventKind::AreaUnlocked { scene_id: self.scene, area_id });
         points.chain(areas).collect()
     }
 }
@@ -194,10 +188,7 @@ pub fn unlock_point(world: &mut World, player: Entity, scene: SceneId, point: Po
     };
     send_to_world(world, player, notify);
     if fresh {
-        let kind = PlayerEventKind::PointUnlocked {
-            scene_id: scene,
-            point_id: point,
-        };
+        let kind = PlayerEventKind::PointUnlocked { scene_id: scene, point_id: point };
         emit_player(world, player, kind);
     }
 
@@ -422,10 +413,7 @@ pub fn unlock_area(world: &mut World, player: Entity, scene: SceneId, area: u32)
         ..SceneAreaUnlockNotify::default()
     };
     send_to_world(world, player, notify);
-    let kind = PlayerEventKind::AreaUnlocked {
-        scene_id: scene,
-        area_id: area,
-    };
+    let kind = PlayerEventKind::AreaUnlocked { scene_id: scene, area_id: area };
     emit_player(world, player, kind);
 
     true
@@ -434,10 +422,7 @@ pub fn unlock_area(world: &mut World, player: Entity, scene: SceneId, area: u32)
 /// Official `unlockAllPointByGm` and `unlockAllAreaByGm` minus quest doors; one notify of each kind.
 pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> Unlocked {
     let data = world.resource::<GameData>().0.clone();
-    let mut unlocked = Unlocked {
-        scene,
-        ..Unlocked::default()
-    };
+    let mut unlocked = Unlocked { scene, ..Unlocked::default() };
     let Some(file) = data.scene().points.get(&scene) else {
         return unlocked;
     };
@@ -537,11 +522,7 @@ pub fn set_forces(
     });
 
     for force_id in changed {
-        let kind = PlayerEventKind::ForceChanged {
-            scene_id: scene,
-            force_id,
-            state,
-        };
+        let kind = PlayerEventKind::ForceChanged { scene_id: scene, force_id, state };
         emit_player(world, player, kind);
     }
 }
@@ -901,11 +882,7 @@ pub(crate) mod tests {
             area(102, WorldAreaType::Level2, 1, 2),
             other_world_area,
         ];
-        let scene = |id, scene_type| SceneRow {
-            id,
-            scene_type,
-            ..SceneRow::default()
-        };
+        let scene = |id, scene_type| SceneRow { id, scene_type, ..SceneRow::default() };
         let teyvat = SceneRow {
             is_allow_map_mark_point: true,
             ..scene(TEYVAT, SceneType::World)
@@ -921,16 +898,9 @@ pub(crate) mod tests {
             scene(DUNGEON, SceneType::Dungeon),
             scene(OTHER_WORLD, SceneType::World),
         ];
-        let world_level = |level, monster_level| WorldLevelRow {
-            level,
-            monster_level,
-        };
+        let world_level = |level, monster_level| WorldLevelRow { level, monster_level };
         let world_levels = vec![world_level(1, 26), world_level(2, 34)];
-        let map_area = |id, map_area_state| MapAreaRow {
-            id,
-            scene_id: TEYVAT,
-            map_area_state,
-        };
+        let map_area = |id, map_area_state| MapAreaRow { id, scene_id: TEYVAT, map_area_state };
         let map_areas = vec![
             map_area(MIST_OPEN_AREA, MapAreaState::MistOpen),
             map_area(CLOSED_AREA, MapAreaState::None),
@@ -976,10 +946,7 @@ pub(crate) mod tests {
     pub(crate) const CRANE: MonsterId = MonsterId(28_020_301);
 
     pub(crate) fn monster_tables() -> MonsterTables {
-        let monster = |id| MonsterRow {
-            id,
-            ..MonsterRow::default()
-        };
+        let monster = |id| MonsterRow { id, ..MonsterRow::default() };
         let monsters = vec![monster(SLIME), monster(CRANE)];
         MonsterTables {
             monsters: Table::from_rows("monsters", monsters).unwrap(),
@@ -1039,9 +1006,7 @@ pub(crate) mod tests {
     }
 
     fn hexenzirkel_topics() -> Vec<HexenzirkelTopicRow> {
-        vec![HexenzirkelTopicRow {
-            avatar_id: HEXENZIRKEL_AVATAR,
-        }]
+        vec![HexenzirkelTopicRow { avatar_id: HEXENZIRKEL_AVATAR }]
     }
 
     pub(crate) fn gadget_tables() -> GadgetTables {
@@ -1082,10 +1047,11 @@ pub(crate) mod tests {
         assert_eq!(notifies[0].scene_id, TEYVAT.0);
         assert_eq!(notifies[0].point_list, [WAYPOINT.0]);
         harness.settle();
-        assert!(harness.events().contains(&PlayerEventKind::PointUnlocked {
-            scene_id: TEYVAT,
-            point_id: WAYPOINT,
-        }));
+        assert!(
+            harness
+                .events()
+                .contains(&PlayerEventKind::PointUnlocked { scene_id: TEYVAT, point_id: WAYPOINT })
+        );
     }
 
     #[test]
@@ -1208,10 +1174,11 @@ pub(crate) mod tests {
         assert_eq!(notifies.len(), 1);
         assert_eq!(notifies[0].area_list, [1]);
         harness.settle();
-        assert!(harness.events().contains(&PlayerEventKind::AreaUnlocked {
-            scene_id: TEYVAT,
-            area_id: 1,
-        }));
+        assert!(
+            harness
+                .events()
+                .contains(&PlayerEventKind::AreaUnlocked { scene_id: TEYVAT, area_id: 1 })
+        );
     }
 
     #[test]
@@ -1254,17 +1221,11 @@ pub(crate) mod tests {
         assert_eq!(events.len(), 7);
         assert_eq!(
             events[0],
-            PlayerEventKind::PointUnlocked {
-                scene_id: TEYVAT,
-                point_id: unlocked.points[0],
-            }
+            PlayerEventKind::PointUnlocked { scene_id: TEYVAT, point_id: unlocked.points[0] }
         );
         assert_eq!(
             events[6],
-            PlayerEventKind::AreaUnlocked {
-                scene_id: TEYVAT,
-                area_id: 1,
-            }
+            PlayerEventKind::AreaUnlocked { scene_id: TEYVAT, area_id: 1 }
         );
     }
 
@@ -1381,10 +1342,7 @@ pub(crate) mod tests {
     }
 
     fn explore_lists(harness: &Harness) -> [Vec<u32>; 3] {
-        let mut rsp = GetScenePointRsp {
-            scene_id: TEYVAT.0,
-            ..GetScenePointRsp::default()
-        };
+        let mut rsp = GetScenePointRsp { scene_id: TEYVAT.0, ..GetScenePointRsp::default() };
         fill_scene_point_rsp(&harness.world, harness.player, &mut rsp);
         [
             rsp.not_explored_dungeon_entry_list,
@@ -1525,18 +1483,12 @@ pub(crate) mod tests {
         let player = harness.player;
         unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
         unlock_area(&mut harness.world, player, TEYVAT, 1);
-        let mut points = GetScenePointRsp {
-            scene_id: TEYVAT.0,
-            ..GetScenePointRsp::default()
-        };
+        let mut points = GetScenePointRsp { scene_id: TEYVAT.0, ..GetScenePointRsp::default() };
         fill_scene_point_rsp(&harness.world, player, &mut points);
         assert_eq!(points.unlocked_point_list, [WAYPOINT.0]);
         assert_eq!(points.unlock_area_list, [1]);
         assert!(points.locked_point_list.is_empty());
-        let mut areas = GetSceneAreaRsp {
-            scene_id: TEYVAT.0,
-            ..GetSceneAreaRsp::default()
-        };
+        let mut areas = GetSceneAreaRsp { scene_id: TEYVAT.0, ..GetSceneAreaRsp::default() };
         fill_scene_area_rsp(&harness.world, player, &mut areas);
         assert_eq!(areas.area_id_list, [1]);
     }
@@ -1544,10 +1496,7 @@ pub(crate) mod tests {
     #[test]
     fn the_point_answer_names_whose_points_it_lists() {
         let harness = Harness::spawned();
-        let mut points = GetScenePointRsp {
-            scene_id: TEYVAT.0,
-            ..GetScenePointRsp::default()
-        };
+        let mut points = GetScenePointRsp { scene_id: TEYVAT.0, ..GetScenePointRsp::default() };
         fill_scene_point_rsp(&harness.world, harness.player, &mut points);
         assert_eq!(points.belong_uid, UID.0);
         assert!(points.unlocked_point_list.is_empty());
@@ -1717,10 +1666,7 @@ pub(crate) mod tests {
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].to, Recipient::Player(UID));
         assert_eq!(sent[0].packet, unfrozen.into());
-        let mut points = GetScenePointRsp {
-            scene_id: TEYVAT.0,
-            ..GetScenePointRsp::default()
-        };
+        let mut points = GetScenePointRsp { scene_id: TEYVAT.0, ..GetScenePointRsp::default() };
         set_point_hidden(
             &mut harness.world,
             player,
@@ -1867,12 +1813,8 @@ pub(crate) mod tests {
         assert!(lock_scene(&mut harness.world, player, OTHER_WORLD));
 
         let expected = [
-            PlayerEventKind::SceneUnlocked {
-                scene_id: OTHER_WORLD,
-            },
-            PlayerEventKind::SceneLocked {
-                scene_id: OTHER_WORLD,
-            },
+            PlayerEventKind::SceneUnlocked { scene_id: OTHER_WORLD },
+            PlayerEventKind::SceneLocked { scene_id: OTHER_WORLD },
         ];
         assert_eq!(scene_events(&mut harness), expected);
         let progress = harness.world.get::<SceneProgress>(player).unwrap();
@@ -1902,11 +1844,8 @@ pub(crate) mod tests {
         set_forces(world, player, TEYVAT, &[5], unlocked);
         set_forces(world, player, TEYVAT, &[4, 6], ForceState::Locked);
 
-        let changed = |force_id, state| PlayerEventKind::ForceChanged {
-            scene_id: TEYVAT,
-            force_id,
-            state,
-        };
+        let changed =
+            |force_id, state| PlayerEventKind::ForceChanged { scene_id: TEYVAT, force_id, state };
         let expected = [
             changed(4, unlocked),
             changed(5, unlocked),

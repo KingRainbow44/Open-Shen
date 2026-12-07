@@ -10,11 +10,7 @@ pub struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     pub fn new(buf: &'a [u8]) -> Self {
-        Self {
-            buf,
-            pos: 0,
-            depth: 0,
-        }
+        Self { buf, pos: 0, depth: 0 }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -40,13 +36,10 @@ impl<'a> Reader<'a> {
         }
         let bits = (raw & 7) as u8;
         match WireType::from_bits(bits) {
-            None => Err(DecodeError::InvalidWireType {
-                wire_type: bits,
-                offset,
-            }),
-            Some(WireType::StartGroup | WireType::EndGroup) => Err(DecodeError::Group {
-                field: field as u32,
-            }),
+            None => Err(DecodeError::InvalidWireType { wire_type: bits, offset }),
+            Some(WireType::StartGroup | WireType::EndGroup) => {
+                Err(DecodeError::Group { field: field as u32 })
+            }
             Some(_) => Ok(raw as u32),
         }
     }
@@ -100,26 +93,16 @@ impl<'a> Reader<'a> {
     /// Length-delimited sub-reader one level deeper; fails past RECURSION_LIMIT.
     pub fn nested(&mut self) -> Result<Reader<'a>, DecodeError> {
         if self.depth >= RECURSION_LIMIT {
-            return Err(DecodeError::RecursionLimit {
-                limit: RECURSION_LIMIT,
-            });
+            return Err(DecodeError::RecursionLimit { limit: RECURSION_LIMIT });
         }
         let buf = self.read_bytes()?;
-        Ok(Reader {
-            buf,
-            pos: 0,
-            depth: self.depth + 1,
-        })
+        Ok(Reader { buf, pos: 0, depth: self.depth + 1 })
     }
 
     /// Length-delimited sub-reader at the same depth, for packed repeated scalars.
     pub fn packed(&mut self) -> Result<Reader<'a>, DecodeError> {
         let buf = self.read_bytes()?;
-        Ok(Reader {
-            buf,
-            pos: 0,
-            depth: self.depth,
-        })
+        Ok(Reader { buf, pos: 0, depth: self.depth })
     }
 
     pub fn skip(&mut self, tag: u32) -> Result<(), DecodeError> {
@@ -128,10 +111,7 @@ impl<'a> Reader<'a> {
 
     pub fn read_unknown(&mut self, tag: u32, into: &mut UnknownFields) -> Result<(), DecodeError> {
         let value = self.read_value(tag)?;
-        into.push(UnknownField {
-            field: wire::tag_field(tag),
-            value,
-        });
+        into.push(UnknownField { field: wire::tag_field(tag), value });
         Ok(())
     }
 
@@ -144,13 +124,10 @@ impl<'a> Reader<'a> {
                 .read_bytes()
                 .map(|bytes| UnknownValue::LengthDelimited(bytes.to_vec())),
             Some(WireType::Fixed32) => self.read_fixed32().map(UnknownValue::Fixed32),
-            Some(WireType::StartGroup | WireType::EndGroup) => Err(DecodeError::Group {
-                field: wire::tag_field(tag),
-            }),
-            None => Err(DecodeError::InvalidWireType {
-                wire_type: bits,
-                offset: self.pos,
-            }),
+            Some(WireType::StartGroup | WireType::EndGroup) => {
+                Err(DecodeError::Group { field: wire::tag_field(tag) })
+            }
+            None => Err(DecodeError::InvalidWireType { wire_type: bits, offset: self.pos }),
         }
     }
 
@@ -253,10 +230,7 @@ mod tests {
         );
         assert_eq!(
             Reader::new(&[0x0e]).read_tag(),
-            Err(DecodeError::InvalidWireType {
-                wire_type: 6,
-                offset: 0
-            })
+            Err(DecodeError::InvalidWireType { wire_type: 6, offset: 0 })
         );
     }
 
@@ -283,9 +257,7 @@ mod tests {
         let past_limit = wrap(RECURSION_LIMIT + 1);
         assert_eq!(
             descend(&mut Reader::new(&past_limit)),
-            Err(DecodeError::RecursionLimit {
-                limit: RECURSION_LIMIT
-            })
+            Err(DecodeError::RecursionLimit { limit: RECURSION_LIMIT })
         );
     }
 

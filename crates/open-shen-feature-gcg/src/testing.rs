@@ -106,19 +106,9 @@ const CAPTURE: Plugin = Plugin {
 
 /// Game 1 as world challenge 1; levels 1 to 3; slots 1 and 2 open at once, 3 and 4 at 2 and 3.
 pub(crate) fn gcg_tables() -> GcgTables {
-    let characters = (1..=4).map(|id| GcgCharRow {
-        id,
-        ..GcgCharRow::default()
-    });
-    let cards = (101..=120).map(|id| GcgCardRow {
-        id,
-        ..GcgCardRow::default()
-    });
-    let level = |level, exp| GcgLevelRow {
-        level,
-        exp,
-        reward_id: RewardId(0),
-    };
+    let characters = (1..=4).map(|id| GcgCharRow { id, ..GcgCharRow::default() });
+    let cards = (101..=120).map(|id| GcgCardRow { id, ..GcgCardRow::default() });
+    let level = |level, exp| GcgLevelRow { level, exp, reward_id: RewardId(0) };
     let slot = |id, unlock_cond: &str, unlock_param| GcgDeckStorageRow {
         id,
         unlock_cond: unlock_cond.to_owned(),
@@ -131,19 +121,9 @@ pub(crate) fn gcg_tables() -> GcgTables {
         slot(4, "DUEL_LEVEL", 3),
     ];
 
-    let game = GcgGameRow {
-        id: 1,
-        ..GcgGameRow::default()
-    };
-    let reward = GcgGameRewardRow {
-        level_id: 1,
-        ..GcgGameRewardRow::default()
-    };
-    let world_level = GcgWorldLevelRow {
-        id: 1,
-        level_id: 1,
-        ..GcgWorldLevelRow::default()
-    };
+    let game = GcgGameRow { id: 1, ..GcgGameRow::default() };
+    let reward = GcgGameRewardRow { level_id: 1, ..GcgGameRewardRow::default() };
+    let world_level = GcgWorldLevelRow { id: 1, level_id: 1, ..GcgWorldLevelRow::default() };
     let face = GcgCardFaceRow {
         id: 10101,
         card_id: 101,
@@ -191,10 +171,7 @@ pub(crate) fn gcg_tables() -> GcgTables {
 }
 
 fn guide_group() -> GcgGameGroupRow {
-    GcgGameGroupRow {
-        id: GUIDE_GROUP,
-        level_list: vec![1],
-    }
+    GcgGameGroupRow { id: GUIDE_GROUP, level_list: vec![1] }
 }
 
 fn arena_schedules() -> Vec<GcgArenaScheduleRow> {
@@ -213,10 +190,7 @@ fn pve_challenge() -> GcgPveChallengeRow {
     GcgPveChallengeRow {
         id: PVE_CHALLENGE,
         schedule_id: PVE_SCHEDULE,
-        level_list: vec![GcgPveLevel {
-            id: 1,
-            base_score: 1000,
-        }],
+        level_list: vec![GcgPveLevel { id: 1, base_score: 1000 }],
         affix_lists: vec![vec![101], vec![100_121]],
     }
 }
@@ -238,23 +212,14 @@ fn pve_affixes() -> Vec<GcgPveAffixRow> {
 }
 
 fn stages(id: u32, schedule_id: u32) -> Table<GcgPveStageRow> {
-    let stage = GcgPveStageRow {
-        id,
-        schedule_id,
-        game_id: 1,
-        rounds: 0,
-    };
+    let stage = GcgPveStageRow { id, schedule_id, game_id: 1, rounds: 0 };
     Table::from_rows("stages", vec![stage]).unwrap()
 }
 
 /// Game 1's enemy cards 3 and 4; card 2 scores in another game only.
 fn infinite_scores() -> Vec<GcgPveInfiniteScoreRow> {
-    let score = |id, game_id, card_id, score| GcgPveInfiniteScoreRow {
-        id,
-        game_id,
-        card_id,
-        score,
-    };
+    let score =
+        |id, game_id, card_id, score| GcgPveInfiniteScoreRow { id, game_id, card_id, score };
     vec![
         score(1, 1, 3, 800),
         score(2, 1, 4, 300),
@@ -275,20 +240,12 @@ fn pve_round_limit() -> GcgChallengeRow {
 
 /// 7.2's row: three losses or five wins end a run.
 pub(crate) fn arena_value() -> GcgArenaValueRow {
-    GcgArenaValueRow {
-        id: 1,
-        match_id: 201,
-        fail_limit: 3,
-        win_limit: 5,
-    }
+    GcgArenaValueRow { id: 1, match_id: 201, fail_limit: 3, win_limit: 5 }
 }
 
 /// Three sitting points, each seating using all of them.
 fn tavern_points() -> Vec<GcgScenePointRow> {
-    let sit = |id| GcgScenePointRow {
-        id,
-        motion_type: GcgPointMotionType::Sit,
-    };
+    let sit = |id| GcgScenePointRow { id, motion_type: GcgPointMotionType::Sit };
     vec![sit(101), sit(102), sit(103)]
 }
 
@@ -307,20 +264,13 @@ fn tavern_seatings() -> Vec<GcgSceneDistributionRow> {
 }
 
 fn tavern_regulars() -> Vec<GcgSceneConstNpcRow> {
-    let regular = |id| GcgSceneConstNpcRow {
-        id,
-        level_id: id,
-        ..GcgSceneConstNpcRow::default()
-    };
+    let regular = |id| GcgSceneConstNpcRow { id, level_id: id, ..GcgSceneConstNpcRow::default() };
     (1..=3).map(regular).collect()
 }
 
 pub(crate) fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    let closed = |id| OpenStateRow {
-        id,
-        ..OpenStateRow::default()
-    };
+    let closed = |id| OpenStateRow { id, ..OpenStateRow::default() };
     let open_states = vec![
         closed(LEVEL_OPEN_STATE.0),
         closed(DECK_SYSTEM_OPEN_STATE.0),
@@ -362,10 +312,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         item_type: ItemType::Material,
         stack_limit,
         use_on_gain: true,
-        item_use: vec![ItemUse {
-            use_op,
-            use_param: vec![param.to_owned()],
-        }],
+        item_use: vec![ItemUse { use_op, use_param: vec![param.to_owned()] }],
         ..MaterialRow::default()
     };
     let materials = vec![
@@ -459,10 +406,7 @@ impl Harness {
 
     pub fn give(&mut self, item_id: ItemId, count: u32) {
         let reason = ActionReason::new(ActionReasonType::GM);
-        let line = ItemCount {
-            item: item_id,
-            count,
-        };
+        let line = ItemCount { item: item_id, count };
         item::grant(&mut self.world, self.player, &[line], reason);
         self.settle();
     }

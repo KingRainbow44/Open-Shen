@@ -126,27 +126,17 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
     use gcg_message::Message as Out;
 
     match msg {
-        Msg::PhaseChange {
-            before,
-            after,
-            allowed,
-            offered,
-            can_refresh,
-        } => Out::PhaseChange(GCGMsgPhaseChange {
-            before_phase: phase(*before),
-            after_phase: phase(*after),
-            allow_controller_list: allowed_list(allowed),
-            allow_controller_map: allowed_map(allowed),
-            detail: (!offered.is_empty()).then(|| discover(offered, *can_refresh)),
-            ..GCGMsgPhaseChange::default()
-        }),
-        Msg::AddCards {
-            controller,
-            zone,
-            cards,
-            reason,
-            pos,
-        } => Out::AddCards(GCGMsgAddCards {
+        Msg::PhaseChange { before, after, allowed, offered, can_refresh } => {
+            Out::PhaseChange(GCGMsgPhaseChange {
+                before_phase: phase(*before),
+                after_phase: phase(*after),
+                allow_controller_list: allowed_list(allowed),
+                allow_controller_map: allowed_map(allowed),
+                detail: (!offered.is_empty()).then(|| discover(offered, *can_refresh)),
+                ..GCGMsgPhaseChange::default()
+            })
+        }
+        Msg::AddCards { controller, zone, cards, reason, pos } => Out::AddCards(GCGMsgAddCards {
             card_guid_list: guids(cards),
             zone: zone_type(*zone),
             controller_id: controller.wire(),
@@ -154,34 +144,26 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             reason: GCGReason(enum_value(reason.wire())),
             ..GCGMsgAddCards::default()
         }),
-        Msg::RemoveCards {
-            controller,
-            zone,
-            cards,
-            reason,
-        } => Out::RemoveCards(GCGMsgRemoveCards {
-            card_guid_list: guids(cards),
-            controller_id: controller.wire(),
-            reason: GCGReason(enum_value(reason.wire())),
-            zone: zone_type(*zone),
-            ..GCGMsgRemoveCards::default()
-        }),
-        Msg::MoveCard {
-            controller,
-            from,
-            to,
-            cards,
-            failed,
-            reason,
-        } => Out::MoveCard(GCGMsgMoveCard {
-            fail_guid_list: guids(failed),
-            card_guid_list: guids(cards),
-            to: zone_type(*to),
-            reason: GCGReason(enum_value(reason.wire())),
-            controller_id: controller.wire(),
-            from: zone_type(*from),
-            ..GCGMsgMoveCard::default()
-        }),
+        Msg::RemoveCards { controller, zone, cards, reason } => {
+            Out::RemoveCards(GCGMsgRemoveCards {
+                card_guid_list: guids(cards),
+                controller_id: controller.wire(),
+                reason: GCGReason(enum_value(reason.wire())),
+                zone: zone_type(*zone),
+                ..GCGMsgRemoveCards::default()
+            })
+        }
+        Msg::MoveCard { controller, from, to, cards, failed, reason } => {
+            Out::MoveCard(GCGMsgMoveCard {
+                fail_guid_list: guids(failed),
+                card_guid_list: guids(cards),
+                to: zone_type(*to),
+                reason: GCGReason(enum_value(reason.wire())),
+                controller_id: controller.wire(),
+                from: zone_type(*from),
+                ..GCGMsgMoveCard::default()
+            })
+        }
         Msg::NewCard { card } => Out::NewCard(GCGMsgNewCard {
             card: Some(shown_card(card, catalog)),
             ..GCGMsgNewCard::default()
@@ -197,62 +179,41 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             }),
             ..GCGMsgCardHenshin::default()
         }),
-        Msg::SelectOnStage {
-            controller,
-            card,
-            reason,
-        } => Out::SelectOnStage(GCGMsgSelectOnStage {
-            reason: GCGReason(enum_value(reason.wire())),
-            controller_id: controller.wire(),
-            card_guid: card.get(),
-            ..GCGMsgSelectOnStage::default()
-        }),
-        Msg::SelectOnStageByEffect {
-            controller,
-            card,
-            skill,
-        } => Out::SelectOnStageByEffect(GCGMsgSelectOnStageByEffect {
-            controller_id: controller.wire(),
-            skill_id: skill.0,
-            card_guid: card.get(),
-            ..GCGMsgSelectOnStageByEffect::default()
-        }),
-        Msg::DiceRoll {
-            controller,
-            faces,
-            count,
-        } => Out::DiceRoll(GCGMsgDiceRoll {
+        Msg::SelectOnStage { controller, card, reason } => {
+            Out::SelectOnStage(GCGMsgSelectOnStage {
+                reason: GCGReason(enum_value(reason.wire())),
+                controller_id: controller.wire(),
+                card_guid: card.get(),
+                ..GCGMsgSelectOnStage::default()
+            })
+        }
+        Msg::SelectOnStageByEffect { controller, card, skill } => {
+            Out::SelectOnStageByEffect(GCGMsgSelectOnStageByEffect {
+                controller_id: controller.wire(),
+                skill_id: skill.0,
+                card_guid: card.get(),
+                ..GCGMsgSelectOnStageByEffect::default()
+            })
+        }
+        Msg::DiceRoll { controller, faces, count } => Out::DiceRoll(GCGMsgDiceRoll {
             dice_side_list: sides(faces),
             controller_id: controller.wire(),
             dice_num: *count,
             ..GCGMsgDiceRoll::default()
         }),
-        Msg::DiceReroll {
-            controller,
-            selected,
-            faces,
-        } => Out::DiceReroll(GCGMsgDiceReroll {
+        Msg::DiceReroll { controller, selected, faces } => Out::DiceReroll(GCGMsgDiceReroll {
             dice_side_list: slot_sides(faces),
             select_dice_index_list: selected.clone(),
             controller_id: controller.wire(),
             ..GCGMsgDiceReroll::default()
         }),
-        Msg::CostDice {
-            controller,
-            selected,
-            reason,
-        } => Out::CostDice(GCGMsgCostDice {
+        Msg::CostDice { controller, selected, reason } => Out::CostDice(GCGMsgCostDice {
             select_dice_index_list: selected.clone(),
             controller_id: controller.wire(),
             reason: GCGReason(enum_value(reason.wire())),
             ..GCGMsgCostDice::default()
         }),
-        Msg::AddDice {
-            controller,
-            before,
-            after,
-            reason,
-        } => Out::AddDice(GCGMsgAddDice {
+        Msg::AddDice { controller, before, after, reason } => Out::AddDice(GCGMsgAddDice {
             before_dice_map: match reason {
                 Reason::Gm => side_map(before, |_, _| true),
                 _ => side_map(before, |slot, _| changed(before, after, slot)),
@@ -267,31 +228,22 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             reason: GCGReason(enum_value(reason.wire())),
             ..GCGMsgAddDice::default()
         }),
-        Msg::DiceCount {
-            controller,
-            before,
-            after,
-            reason,
-        } => Out::AddDice(GCGMsgAddDice {
+        Msg::DiceCount { controller, before, after, reason } => Out::AddDice(GCGMsgAddDice {
             change_count: count_change(*before, *after),
             controller_id: controller.wire(),
             reason: GCGReason(enum_value(reason.wire())),
             ..GCGMsgAddDice::default()
         }),
-        Msg::TokenChange {
-            card,
-            token,
-            before,
-            after,
-            reason,
-        } => Out::TokenChange(GCGMsgTokenChange {
-            before: token_value(*before),
-            card_guid: card.get(),
-            reason: GCGReason(enum_value(reason.wire())),
-            after: token_value(*after),
-            token_type: token.0,
-            ..GCGMsgTokenChange::default()
-        }),
+        Msg::TokenChange { card, token, before, after, reason } => {
+            Out::TokenChange(GCGMsgTokenChange {
+                before: token_value(*before),
+                card_guid: card.get(),
+                reason: GCGReason(enum_value(reason.wire())),
+                after: token_value(*after),
+                token_type: token.0,
+                ..GCGMsgTokenChange::default()
+            })
+        }
         Msg::UseSkill { card, skill } => Out::UseSkill(GCGMsgUseSkill {
             skill_id: skill.0,
             card_guid: card.get(),
@@ -363,32 +315,25 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             skill_id: skill.0,
             ..GCGMsgReactionEnd::default()
         }),
-        Msg::ModifyAdd {
-            controller,
-            owner,
-            cards,
-            reason,
-            pos,
-        } => Out::ModifyAdd(GCGMsgModifyAdd {
-            card_guid_list: guids(cards),
-            controller_id: controller.wire(),
-            reason: GCGReason(enum_value(reason.wire())),
-            owner_card_guid: owner.get(),
-            pos: *pos,
-            ..GCGMsgModifyAdd::default()
-        }),
-        Msg::ModifyRemove {
-            controller,
-            owner,
-            cards,
-            reason,
-        } => Out::ModifyRemove(GCGMsgModifyRemove {
-            card_guid_list: guids(cards),
-            reason: GCGReason(enum_value(reason.wire())),
-            controller_id: controller.wire(),
-            owner_card_guid: owner.get(),
-            ..GCGMsgModifyRemove::default()
-        }),
+        Msg::ModifyAdd { controller, owner, cards, reason, pos } => {
+            Out::ModifyAdd(GCGMsgModifyAdd {
+                card_guid_list: guids(cards),
+                controller_id: controller.wire(),
+                reason: GCGReason(enum_value(reason.wire())),
+                owner_card_guid: owner.get(),
+                pos: *pos,
+                ..GCGMsgModifyAdd::default()
+            })
+        }
+        Msg::ModifyRemove { controller, owner, cards, reason } => {
+            Out::ModifyRemove(GCGMsgModifyRemove {
+                card_guid_list: guids(cards),
+                reason: GCGReason(enum_value(reason.wire())),
+                controller_id: controller.wire(),
+                owner_card_guid: owner.get(),
+                ..GCGMsgModifyRemove::default()
+            })
+        }
         Msg::Pass { controller } => Out::Pass(GCGMsgPass {
             controller_id: controller.wire(),
             ..GCGMsgPass::default()
@@ -412,20 +357,16 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             card_guid: card.get(),
             ..GCGMsgCharDie::default()
         }),
-        Msg::WaitingListChange {
-            controller,
-            cur_index,
-        } => Out::WaitingListChange(GCGMsgWaitingListChange {
-            controller_id: controller.wire(),
-            cur_index: *cur_index,
-            ..GCGMsgWaitingListChange::default()
-        }),
-        Msg::OpTimer {
-            controller,
-            phase: timed,
-            begin,
-            deadline,
-        } => Out::OpTimer(op_timer(*controller, *timed, *begin, *deadline, epoch_ms)),
+        Msg::WaitingListChange { controller, cur_index } => {
+            Out::WaitingListChange(GCGMsgWaitingListChange {
+                controller_id: controller.wire(),
+                cur_index: *cur_index,
+                ..GCGMsgWaitingListChange::default()
+            })
+        }
+        Msg::OpTimer { controller, phase: timed, begin, deadline } => {
+            Out::OpTimer(op_timer(*controller, *timed, *begin, *deadline, epoch_ms))
+        }
         Msg::GameOver { winner, reason } => Out::GameOver(GCGMsgGameOver {
             end_reason: GCGEndReason(enum_value(reason.wire())),
             win_controller_id: winner.map_or(0, Controller::wire),
@@ -438,24 +379,21 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             controller_id: controller.wire(),
             ..GCGMsgCostRevise::default()
         }),
-        Msg::DiscoverRefresh {
-            controller,
-            offered,
-            count,
-        } => Out::DiscoverRefresh(GCGMsgDiscoverRefresh {
-            guid_list: guids(offered),
-            refresh_count: *count,
-            controller_id: controller.wire(),
-            ..GCGMsgDiscoverRefresh::default()
-        }),
-        Msg::CharacterOrder {
-            controller,
-            characters,
-        } => Out::ChangeCharacterIndex(GCGMsgChangeCharacterIndex {
-            new_character_index_list: guids(characters),
-            controller_id: controller.wire(),
-            ..GCGMsgChangeCharacterIndex::default()
-        }),
+        Msg::DiscoverRefresh { controller, offered, count } => {
+            Out::DiscoverRefresh(GCGMsgDiscoverRefresh {
+                guid_list: guids(offered),
+                refresh_count: *count,
+                controller_id: controller.wire(),
+                ..GCGMsgDiscoverRefresh::default()
+            })
+        }
+        Msg::CharacterOrder { controller, characters } => {
+            Out::ChangeCharacterIndex(GCGMsgChangeCharacterIndex {
+                new_character_index_list: guids(characters),
+                controller_id: controller.wire(),
+                ..GCGMsgChangeCharacterIndex::default()
+            })
+        }
         Msg::DiscoverRefreshCount { controller, count } => {
             Out::DiscoverRefreshCount(GCGMsgDiscoverRefreshCount {
                 controller_id: controller.wire(),
@@ -623,10 +561,7 @@ pub(crate) fn skill_preview_notify(preview: &SkillPreview) -> GCGSkillPreviewNot
     let skill_preview_list: Vec<GCGSkillPreviewInfo> = preview
         .skills
         .iter()
-        .map(|(skill, result)| GCGSkillPreviewInfo {
-            skill_id: skill.0,
-            ..preview_info(result)
-        })
+        .map(|(skill, result)| GCGSkillPreviewInfo { skill_id: skill.0, ..preview_info(result) })
         .collect();
     // 7.2 reads only this copy, keyed by skill and target; 0 is a skill with no target choice.
     let skill_target_preview_list = skill_preview_list
@@ -897,16 +832,12 @@ pub(crate) fn operation_from(op: &GCGOperation) -> Result<Operation, WireError> 
     };
 
     let operation = match op {
-        Op::OpRedraw(redraw) => Operation::Redraw {
-            cards: card_guids(&redraw.card_list)?,
-        },
+        Op::OpRedraw(redraw) => Operation::Redraw { cards: card_guids(&redraw.card_list)? },
         Op::OpSelectOnStage(select) => Operation::SelectOnStage {
             character: card_guid(select.card_guid)?,
             dice: select.cost_dice_index_list.clone(),
         },
-        Op::OpReroll(reroll) => Operation::Reroll {
-            dice: reroll.dice_index_list.clone(),
-        },
+        Op::OpReroll(reroll) => Operation::Reroll { dice: reroll.dice_index_list.clone() },
         Op::OpAttack(attack) => Operation::Attack {
             skill: SkillId(attack.skill_id),
             dice: attack.cost_dice_index_list.clone(),
@@ -924,9 +855,7 @@ pub(crate) fn operation_from(op: &GCGOperation) -> Result<Operation, WireError> 
             skill: SkillId(vehicle.skill_id),
             dice: vehicle.cost_dice_index_list.clone(),
         },
-        Op::OpDiscover(discover) => Operation::Discover {
-            card: card_guid(discover.card_guid)?,
-        },
+        Op::OpDiscover(discover) => Operation::Discover { card: card_guid(discover.card_guid)? },
         Op::OpDiscoverRefresh(_) => Operation::DiscoverRefresh,
         Op::OpChangeCharacterIndex(reorder) => Operation::ChangeCharacterIndex {
             characters: reorder
@@ -943,10 +872,7 @@ pub(crate) fn operation_from(op: &GCGOperation) -> Result<Operation, WireError> 
 /// `GCGOperationReboot` carries lists; tuning spends exactly one card on exactly one die.
 fn tune(cards: &[u32], dice: &[u32]) -> Result<Operation, WireError> {
     match (cards, dice) {
-        ([card], [die]) => Ok(Operation::Tune {
-            card: card_guid(*card)?,
-            die: *die,
-        }),
+        ([card], [die]) => Ok(Operation::Tune { card: card_guid(*card)?, die: *die }),
         _ => Err(WireError::Unsupported("reboot of several cards or dice")),
     }
 }
@@ -1018,10 +944,7 @@ fn modify_zones(duel: &Duel, characters: &[CardGuid]) -> BTreeMap<u32, GCGZone> 
 }
 
 fn zone(cards: &[CardGuid]) -> GCGZone {
-    GCGZone {
-        card_list: guids(cards),
-        ..GCGZone::default()
-    }
+    GCGZone { card_list: guids(cards), ..GCGZone::default() }
 }
 
 fn picture(seat: &SeatShow) -> ProfilePicture {
@@ -1175,10 +1098,7 @@ mod tests {
     }
 
     fn operation(op: gcg_operation::Op) -> GCGOperation {
-        GCGOperation {
-            op: Some(op),
-            ..GCGOperation::default()
-        }
+        GCGOperation { op: Some(op), ..GCGOperation::default() }
     }
 
     #[test]
@@ -1186,9 +1106,7 @@ mod tests {
         let pack = Pack {
             action: ActionKind::Pass,
             controller: Some(Controller::B),
-            msgs: vec![Msg::Pass {
-                controller: Controller::B,
-            }],
+            msgs: vec![Msg::Pass { controller: Controller::B }],
         };
 
         let notify = pack_notify(&[pack], &test_catalog(), 0, 3);
@@ -1205,9 +1123,7 @@ mod tests {
         let pack = Pack {
             action: ActionKind::Pass,
             controller: None,
-            msgs: vec![Msg::UpdateController {
-                allowed: vec![Controller::A],
-            }],
+            msgs: vec![Msg::UpdateController { allowed: vec![Controller::A] }],
         };
 
         let notify = pack_notify(&[pack], &test_catalog(), 0, 0);
@@ -1234,20 +1150,10 @@ mod tests {
             usable_cards: vec![CardId(332_011)],
             tunes: vec![(guid(30), DieFace::Of(Element::Pyro))],
         };
-        let owner = Msg::CostRevise {
-            controller: Controller::A,
-            revise: Some(revise),
-        };
-        let opponent = Msg::CostRevise {
-            controller: Controller::B,
-            revise: None,
-        };
+        let owner = Msg::CostRevise { controller: Controller::A, revise: Some(revise) };
+        let opponent = Msg::CostRevise { controller: Controller::B, revise: None };
 
-        let pair = |key, value| Uint32Pair {
-            key,
-            value,
-            ..Uint32Pair::default()
-        };
+        let pair = |key, value| Uint32Pair { key, value, ..Uint32Pair::default() };
         let info = GCGCostReviseInfo {
             select_on_stage_cost_list: vec![GCGSelectOnStageCostInfo {
                 cost_list: vec![pair(10, 1)],
@@ -1294,14 +1200,8 @@ mod tests {
             hp_before: 10,
             hp_after: 6,
             details: vec![
-                DamageDetail {
-                    card: Some(guid(12)),
-                    skill: SkillId(3033181),
-                },
-                DamageDetail {
-                    card: None,
-                    skill: SkillId(101),
-                },
+                DamageDetail { card: Some(guid(12)), skill: SkillId(3033181) },
+                DamageDetail { card: None, skill: SkillId(101) },
             ],
         };
 
@@ -1383,10 +1283,7 @@ mod tests {
             offered: vec![guid(31), guid(32)],
             count: 1,
         };
-        let count = Msg::DiscoverRefreshCount {
-            controller: Controller::B,
-            count: 1,
-        };
+        let count = Msg::DiscoverRefreshCount { controller: Controller::B, count: 1 };
 
         let refreshed = message(&refresh, &test_catalog(), 0);
         let counted = message(&count, &test_catalog(), 0);
@@ -1411,10 +1308,7 @@ mod tests {
 
     #[test]
     fn a_discover_end_names_the_picker_and_the_picked_card() {
-        let end = Msg::DiscoverEnd {
-            controller: Controller::B,
-            card: guid(32),
-        };
+        let end = Msg::DiscoverEnd { controller: Controller::B, card: guid(32) };
 
         let ended = message(&end, &test_catalog(), 0);
 
@@ -1448,10 +1342,7 @@ mod tests {
 
     #[test]
     fn a_sides_element_mastery_maps_to_its_7_2_message_case() {
-        let change = Msg::ElementMasteryChange {
-            controller: Controller::B,
-            value: 16,
-        };
+        let change = Msg::ElementMasteryChange { controller: Controller::B, value: 16 };
 
         let sent = message(&change, &test_catalog(), 0);
 
@@ -1590,10 +1481,7 @@ mod tests {
 
     #[test]
     fn a_char_die_names_the_defeated_characters_controller() {
-        let die = Msg::CharDie {
-            controller: Controller::B,
-            card: guid(5),
-        };
+        let die = Msg::CharDie { controller: Controller::B, card: guid(5) };
 
         let gcg_message::Message::CharDie(die) = message(&die, &test_catalog(), 0) else {
             panic!("a char die");
@@ -1627,9 +1515,7 @@ mod tests {
 
     #[test]
     fn an_intention_change_removes_the_listed_skills() {
-        let change = Msg::PveIntentionChange {
-            removed: vec![(guid(4), vec![SkillId(33021)])],
-        };
+        let change = Msg::PveIntentionChange { removed: vec![(guid(4), vec![SkillId(33021)])] };
 
         let gcg_message::Message::PveIntentionChange(change) = message(&change, &test_catalog(), 0)
         else {
@@ -1650,11 +1536,8 @@ mod tests {
     fn the_snapshot_lists_the_current_intentions_of_a_pve_side() {
         let catalog = test_catalog();
         let mut opponent = seat_setup(SeatKind::Fixed);
-        opponent.intentions = vec![PlannedIntention {
-            round: 1,
-            slot: 1,
-            skills: vec![SkillId(12011)],
-        }];
+        opponent.intentions =
+            vec![PlannedIntention { round: 1, slot: 1, skills: vec![SkillId(12011)] }];
         let setup = DuelSetup {
             rule: TestCatalog::RULE,
             first: FirstHand::Fixed(Controller::A),
@@ -1671,10 +1554,7 @@ mod tests {
         }
         for controller in Controller::ALL {
             let character = duel.field(controller).characters[0];
-            let op = Operation::SelectOnStage {
-                character,
-                dice: Vec::new(),
-            };
+            let op = Operation::SelectOnStage { character, dice: Vec::new() };
             duel.apply(&catalog, controller, op, DuelTime(0)).unwrap();
         }
 
@@ -1694,10 +1574,7 @@ mod tests {
     fn the_snapshot_lists_each_side_s_reserve_as_its_waiting_list() {
         let catalog = test_catalog();
         let mut opponent = seat_setup(SeatKind::Fixed);
-        opponent.reserve = vec![ReserveCard {
-            id: CardId(1101),
-            cond_count: 2,
-        }];
+        opponent.reserve = vec![ReserveCard { id: CardId(1101), cond_count: 2 }];
         let setup = DuelSetup {
             rule: TestCatalog::RULE,
             first: FirstHand::Fixed(Controller::A),
@@ -1750,10 +1627,7 @@ mod tests {
             first: FirstHand::Fixed(Controller::A),
             seats: [seat_setup(SeatKind::Built), seat_setup(SeatKind::Built)],
             timers: None,
-            mode: DuelMode {
-                discover_refreshes: 2,
-                ..DuelMode::default()
-            },
+            mode: DuelMode { discover_refreshes: 2, ..DuelMode::default() },
             last_round: None,
         };
         let meta = RoomMeta {
@@ -1774,19 +1648,14 @@ mod tests {
         }
         for controller in Controller::ALL {
             let character = duel.field(controller).characters[0];
-            let select = Operation::SelectOnStage {
-                character,
-                dice: Vec::new(),
-            };
+            let select = Operation::SelectOnStage { character, dice: Vec::new() };
             duel.apply(&catalog, controller, select, now).unwrap();
         }
         for controller in Controller::ALL {
             let reroll = Operation::Reroll { dice: Vec::new() };
             duel.apply(&catalog, controller, reroll, now).unwrap();
         }
-        let add = Operation::Gm(GmChange::AddHand {
-            card: CardId(event),
-        });
+        let add = Operation::Gm(GmChange::AddHand { card: CardId(event) });
         duel.apply(&catalog, Controller::A, add, now).unwrap();
         let card = *duel.field(Controller::A).hand.last().unwrap();
         let play = Operation::PlayCard {
@@ -1811,10 +1680,7 @@ mod tests {
 
     #[test]
     fn a_waiting_list_change_names_the_side_and_how_many_have_entered() {
-        let change = Msg::WaitingListChange {
-            controller: Controller::B,
-            cur_index: 3,
-        };
+        let change = Msg::WaitingListChange { controller: Controller::B, cur_index: 3 };
 
         let gcg_message::Message::WaitingListChange(change) = message(&change, &test_catalog(), 0)
         else {
@@ -1999,10 +1865,7 @@ mod tests {
 
         assert_eq!(
             operation_from(&operation(gcg_operation::Op::OpAttack(attack))),
-            Ok(Operation::Attack {
-                skill: SkillId(11011),
-                dice: vec![0, 2],
-            })
+            Ok(Operation::Attack { skill: SkillId(11011), dice: vec![0, 2] })
         );
         assert_eq!(
             operation_from(&operation(gcg_operation::Op::OpPlayCard(play))),
@@ -2015,15 +1878,9 @@ mod tests {
         );
         assert_eq!(
             operation_from(&operation(gcg_operation::Op::OpReboot(reboot))),
-            Ok(Operation::Tune {
-                card: guid(12),
-                die: 4,
-            })
+            Ok(Operation::Tune { card: guid(12), die: 4 })
         );
-        let discover = GCGOperationDiscover {
-            card_guid: 7,
-            ..GCGOperationDiscover::default()
-        };
+        let discover = GCGOperationDiscover { card_guid: 7, ..GCGOperationDiscover::default() };
         assert_eq!(
             operation_from(&operation(gcg_operation::Op::OpDiscover(discover))),
             Ok(Operation::Discover { card: guid(7) })
@@ -2036,10 +1893,7 @@ mod tests {
         };
         assert_eq!(
             operation_from(&operation(gcg_operation::Op::OpVehicle(vehicle))),
-            Ok(Operation::Attack {
-                skill: SkillId(3130031),
-                dice: vec![1, 3],
-            })
+            Ok(Operation::Attack { skill: SkillId(3130031), dice: vec![1, 3] })
         );
         let refresh = gcg_operation::Op::OpDiscoverRefresh(GCGOperationDiscoverRefresh::default());
         assert_eq!(
@@ -2054,9 +1908,7 @@ mod tests {
             operation_from(&operation(gcg_operation::Op::OpChangeCharacterIndex(
                 reorder
             ))),
-            Ok(Operation::ChangeCharacterIndex {
-                characters: vec![guid(3), guid(1), guid(2)],
-            })
+            Ok(Operation::ChangeCharacterIndex { characters: vec![guid(3), guid(1), guid(2)] })
         );
         assert_eq!(
             operation_from(&GCGOperation::default()),
@@ -2104,11 +1956,7 @@ mod tests {
 
     #[test]
     fn a_skill_preview_fills_each_option_as_official_to_client_does() {
-        let hit = HpChange {
-            sum: -2,
-            damaged: true,
-            healed: true,
-        };
+        let hit = HpChange { sum: -2, damaged: true, healed: true };
         let frozen = ReactionPreview {
             reactions: vec![(TokenKey::ATTACH_HYDRO, TokenKey::ATTACH_CRYO)],
             kept: vec![TokenKey::ATTACH_DENDRO],
@@ -2126,21 +1974,13 @@ mod tests {
             reactions: BTreeMap::from([(guid(4), frozen)]),
             tokens: BTreeMap::from([(
                 guid(1),
-                vec![TokenPreview {
-                    token: TokenKey::ENERGY,
-                    before: 0,
-                    after: 1,
-                }],
+                vec![TokenPreview { token: TokenKey::ENERGY, before: 0, after: 1 }],
             )]),
             added: vec![status],
             removed: Vec::new(),
             switched: vec![(guid(4), guid(5))],
         };
-        let heal = HpChange {
-            sum: 1,
-            damaged: false,
-            healed: true,
-        };
+        let heal = HpChange { sum: 1, damaged: false, healed: true };
         let switch = SwitchPreview {
             to: guid(2),
             quick: true,
@@ -2224,11 +2064,7 @@ mod tests {
 
     #[test]
     fn each_skill_preview_also_goes_out_keyed_by_no_target() {
-        let hit = HpChange {
-            sum: -3,
-            damaged: true,
-            healed: false,
-        };
+        let hit = HpChange { sum: -3, damaged: true, healed: false };
         let preview = SkillPreview {
             controller: Controller::B,
             active: guid(4),
@@ -2257,11 +2093,7 @@ mod tests {
 
     #[test]
     fn a_card_preview_names_its_hand_card_and_target() {
-        let hit = HpChange {
-            sum: -2,
-            damaged: true,
-            healed: false,
-        };
+        let hit = HpChange { sum: -2, damaged: true, healed: false };
         let preview = SkillPreview {
             controller: Controller::A,
             active: guid(1),

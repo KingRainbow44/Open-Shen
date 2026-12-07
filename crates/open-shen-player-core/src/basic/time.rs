@@ -86,10 +86,7 @@ pub(crate) fn stamp_login(world: &mut World, player: Entity) {
     times.cur = times.cur.max(now);
     world.entity_mut(player).insert(times);
 
-    let kind = PlayerEventKind::LoggedIn {
-        last: times.last,
-        now,
-    };
+    let kind = PlayerEventKind::LoggedIn { last: times.last, now };
     emit_player(world, player, kind);
 }
 
@@ -198,10 +195,7 @@ pub(crate) fn on_clock_shifted(world: &mut World, _: &WallClockShifted) {
         .collect();
 
     for (uid, notify) in notifies {
-        let server_time = ServerTimeNotify {
-            server_time: now.0,
-            ..Default::default()
-        };
+        let server_time = ServerTimeNotify { server_time: now.0, ..Default::default() };
         send(world, Recipient::Player(uid), server_time);
         send(world, Recipient::Player(uid), notify);
     }
@@ -285,9 +279,7 @@ pub(crate) fn clear_client_lock(world: &mut World, player: Entity) {
     world
         .entity_mut(player)
         .insert(ClientTimeLock(GameTimeLock::Free));
-    let kind = PlayerEventKind::ClientTimeLockChanged {
-        lock: GameTimeLock::Free,
-    };
+    let kind = PlayerEventKind::ClientTimeLockChanged { lock: GameTimeLock::Free };
     emit_player(world, player, kind);
 }
 
@@ -352,10 +344,7 @@ mod tests {
 
     fn pause_req(harness: &mut Harness, is_paused: bool) -> PlayerSetPauseRsp {
         let ctx = harness.ctx();
-        let req = PlayerSetPauseReq {
-            is_paused,
-            ..Default::default()
-        };
+        let req = PlayerSetPauseReq { is_paused, ..Default::default() };
         let rsp = on_set_pause(&mut harness.world, &ctx, req);
         harness.settle();
         rsp
@@ -363,10 +352,7 @@ mod tests {
 
     fn lock_notify(harness: &mut Harness, is_lock: bool) {
         let ctx = harness.ctx();
-        let notify = ClientLockGameTimeNotify {
-            is_lock,
-            ..Default::default()
-        };
+        let notify = ClientLockGameTimeNotify { is_lock, ..Default::default() };
         on_client_lock_game_time(&mut harness.world, &ctx, notify);
         harness.settle();
     }
@@ -416,13 +402,7 @@ mod tests {
         harness.login();
 
         let times = harness.world.get::<LoginTimes>(harness.player).copied();
-        assert_eq!(
-            times,
-            Some(LoginTimes {
-                last: NOW,
-                cur: later
-            })
-        );
+        assert_eq!(times, Some(LoginTimes { last: NOW, cur: later }));
         assert_eq!(logins(&harness), [(UnixMillis(0), NOW), (NOW, later)]);
     }
 
@@ -566,10 +546,7 @@ mod tests {
             sent.entry(uid).or_default().push(outbound.packet);
         }
 
-        let server_time = ServerTimeNotify {
-            server_time: later.0,
-            ..Default::default()
-        };
+        let server_time = ServerTimeNotify { server_time: later.0, ..Default::default() };
         let time = |is_paused, player_time| PlayerTimeNotify {
             is_paused,
             player_time,
@@ -618,10 +595,10 @@ mod tests {
     fn a_pause_in_co_op_is_accepted_and_ignored() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        harness.world.entity_mut(player).insert(WorldFacts {
-            players: 2,
-            ..Default::default()
-        });
+        harness
+            .world
+            .entity_mut(player)
+            .insert(WorldFacts { players: 2, ..Default::default() });
         harness.settle();
         let rsp = pause_req(&mut harness, true);
         assert_eq!(rsp.retcode, 0);
@@ -636,10 +613,10 @@ mod tests {
         pause_req(&mut harness, true);
         harness.sent();
         let player = harness.player;
-        harness.world.entity_mut(player).insert(WorldFacts {
-            players: 2,
-            ..Default::default()
-        });
+        harness
+            .world
+            .entity_mut(player)
+            .insert(WorldFacts { players: 2, ..Default::default() });
         harness.settle();
         assert_eq!(clock_state(&harness), ClockState::Running);
         assert_eq!(

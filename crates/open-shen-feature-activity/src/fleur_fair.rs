@@ -294,10 +294,7 @@ fn open_music(
         ..FleurFairMusicRecordBin::default()
     };
     let records = levels.iter().map(|&level| (level, record(level))).collect();
-    let music = FleurFairMusicBin {
-        records,
-        ..FleurFairMusicBin::default()
-    };
+    let music = FleurFairMusicBin { records, ..FleurFairMusicBin::default() };
     saved.musics.insert(row.id, music);
 }
 
@@ -1098,10 +1095,7 @@ mod tests {
         assert_eq!(info.content_close_time, day_secs(18));
         let balloon = &info.minigame_info_map[&1001];
         assert_eq!((balloon.open_time, balloon.is_open), (day_secs(1), true));
-        let best = FleurFairBalloonInfo {
-            best_score: 640,
-            ..FleurFairBalloonInfo::default()
-        };
+        let best = FleurFairBalloonInfo { best_score: 640, ..FleurFairBalloonInfo::default() };
         assert_eq!(balloon.detail, Some(MinigameDetail::BalloonInfo(best)));
         let late = &info.minigame_info_map[&1002];
         assert_eq!((late.open_time, late.is_open), (day_secs(4), false));

@@ -182,10 +182,7 @@ fn select_fish(
                 limit.min_num + below(span + 1)
             });
 
-            FishStock {
-                gen_num: 0,
-                max_num,
-            }
+            FishStock { gen_num: 0, max_num }
         });
     }
 
@@ -305,14 +302,8 @@ mod tests {
         let picked = select_fish(&row, &table, &valid, 5, &mut save, &mut lowest);
 
         assert_eq!(picked, [33, 33, 11, 11, 11]);
-        let any = FishStock {
-            gen_num: 2,
-            max_num: 2,
-        };
-        let day = FishStock {
-            gen_num: 3,
-            max_num: 0,
-        };
+        let any = FishStock { gen_num: 2, max_num: 2 };
+        let day = FishStock { gen_num: 3, max_num: 0 };
         assert_eq!(
             save.stocks,
             BTreeMap::from([(FishStockType::Any, any), (FishStockType::Day, day)])

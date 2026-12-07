@@ -80,10 +80,7 @@ pub(crate) fn apply_exp(
     max_level: u32,
     gain: u32,
 ) -> ExpApplied {
-    let mut applied = ExpApplied {
-        level,
-        exp: exp.saturating_add(gain),
-    };
+    let mut applied = ExpApplied { level, exp: exp.saturating_add(gain) };
     while applied.level < max_level {
         let Some(need) = required(applied.level) else {
             break;
@@ -173,10 +170,7 @@ pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> AvatarExpOutcome 
         world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id),
         world.get::<AvatarCore>(avatar).copied(),
     ) else {
-        return AvatarExpOutcome {
-            old_level: 0,
-            new_level: 0,
-        };
+        return AvatarExpOutcome { old_level: 0, new_level: 0 };
     };
     let data = world.resource::<GameData>().0.clone();
     let tables = data.avatar();
@@ -184,11 +178,7 @@ pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> AvatarExpOutcome 
     let required = |level| tables.levels.get(level).map(|row| row.exp);
     let applied = apply_exp(&required, before.level, before.exp, max, exp);
 
-    let after = AvatarCore {
-        level: applied.level,
-        exp: applied.exp,
-        ..before
-    };
+    let after = AvatarCore { level: applied.level, exp: applied.exp, ..before };
     if after != before {
         world.entity_mut(avatar).insert(after);
     }
@@ -201,10 +191,7 @@ pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> AvatarExpOutcome 
     if after.level != before.level {
         emit_level_up(world, avatar, before.level, after.level);
     }
-    AvatarExpOutcome {
-        old_level: before.level,
-        new_level: after.level,
-    }
+    AvatarExpOutcome { old_level: before.level, new_level: after.level }
 }
 
 fn emit_level_up(world: &mut World, avatar: Entity, old_level: u32, new_level: u32) {
@@ -214,11 +201,7 @@ fn emit_level_up(world: &mut World, avatar: Entity, old_level: u32, new_level: u
     ) else {
         return;
     };
-    let kind = PlayerEventKind::AvatarLevelUp {
-        guid,
-        old_level,
-        new_level,
-    };
+    let kind = PlayerEventKind::AvatarLevelUp { guid, old_level, new_level };
     emit_player(world, player, kind);
 }
 
@@ -264,10 +247,7 @@ pub fn check_upgrade(
     let mora = ((gain as f32 * ratio) as u32).max(1);
     let cost = Cost(vec![
         ItemCount { item, count },
-        ItemCount {
-            item: MORA,
-            count: mora,
-        },
+        ItemCount { item: MORA, count: mora },
     ]);
     let cost = check_cost(world, player, &cost, ActionReasonType::AVATAR_UPGRADE)?;
 
@@ -277,11 +257,7 @@ pub fn check_upgrade(
         return Err(Retcode::FAIL);
     }
 
-    Ok(UpgradePlan {
-        avatar,
-        exp: gain,
-        cost,
-    })
+    Ok(UpgradePlan { avatar, exp: gain, cost })
 }
 
 pub fn upgrade(world: &mut World, plan: UpgradePlan) -> AvatarExpOutcome {
@@ -348,10 +324,8 @@ pub fn check_promote(world: &World, player: Entity, guid: Guid) -> Result<Promot
 
     let mut cost = Cost(next.cost_items.clone());
     if next.scoin_cost > 0 {
-        cost.0.push(ItemCount {
-            item: MORA,
-            count: next.scoin_cost,
-        });
+        cost.0
+            .push(ItemCount { item: MORA, count: next.scoin_cost });
     }
     let reason = ActionReasonType::AVATAR_PROMOTE;
     let cost =
@@ -374,10 +348,7 @@ fn set_promote_level(world: &mut World, avatar: Entity, before: AvatarCore, prom
     let proud_before = inherent_proud(world, avatar);
     let extra_before = skill::extra_index_of(world, avatar);
 
-    let after = AvatarCore {
-        promote_level,
-        ..before
-    };
+    let after = AvatarCore { promote_level, ..before };
     world.entity_mut(avatar).insert(after);
     let data = world.resource::<GameData>().0.clone();
     super::open_depots(world, avatar, data.avatar());
@@ -430,10 +401,7 @@ fn emit_promoted(world: &mut World, avatar: Entity, promote_level: u32) {
     ) else {
         return;
     };
-    let kind = PlayerEventKind::AvatarPromoted {
-        guid,
-        promote_level,
-    };
+    let kind = PlayerEventKind::AvatarPromoted { guid, promote_level };
     emit_player(world, player, kind);
 }
 
@@ -482,25 +450,14 @@ pub fn check_extra_level(
     let reason = ActionReasonType::AVATAR_EXTRA_LEVEL_UPGRADE;
     let cost = check_cost(world, player, &cost, reason)?;
 
-    Ok(ExtraLevelPlan {
-        avatar,
-        to_level: step.to_level,
-        cost,
-    })
+    Ok(ExtraLevelPlan { avatar, to_level: step.to_level, cost })
 }
 
 /// Pays and sets the step's level with no exp; props, scene info and event as `add_exp`'s.
 pub fn extra_level(world: &mut World, plan: ExtraLevelPlan) -> AvatarExpOutcome {
-    let ExtraLevelPlan {
-        avatar,
-        to_level,
-        cost,
-    } = plan;
+    let ExtraLevelPlan { avatar, to_level, cost } = plan;
     let Some(before) = world.get::<AvatarCore>(avatar).copied() else {
-        return AvatarExpOutcome {
-            old_level: 0,
-            new_level: 0,
-        };
+        return AvatarExpOutcome { old_level: 0, new_level: 0 };
     };
     pay(world, cost);
     set_level(world, avatar, before, to_level)
@@ -512,21 +469,14 @@ fn set_level(
     before: AvatarCore,
     level: u32,
 ) -> AvatarExpOutcome {
-    let after = AvatarCore {
-        level,
-        exp: 0,
-        ..before
-    };
+    let after = AvatarCore { level, exp: 0, ..before };
     world.entity_mut(avatar).insert(after);
     props::rebuild_base(world, avatar);
     info::write_scene_info(world, avatar);
     info::send_changed_props(world, avatar, &before);
     emit_level_up(world, avatar, before.level, level);
 
-    AvatarExpOutcome {
-        old_level: before.level,
-        new_level: level,
-    }
+    AvatarExpOutcome { old_level: before.level, new_level: level }
 }
 
 /// Official GM `BREAK` then `LEVEL`: promote raised a step at a time to the row `level` needs.
@@ -567,10 +517,7 @@ pub fn set_level_by_gm(
         core.promote_level = promote_level;
     }
     if level == core.level {
-        return Ok(AvatarExpOutcome {
-            old_level: level,
-            new_level: level,
-        });
+        return Ok(AvatarExpOutcome { old_level: level, new_level: level });
     }
 
     Ok(set_level(world, avatar, core, level))
@@ -735,10 +682,7 @@ mod tests {
     fn fund(harness: &mut Harness, items: &[(ItemId, u32)]) {
         let items: Vec<_> = items
             .iter()
-            .map(|(item, count)| ItemCount {
-                item: *item,
-                count: *count,
-            })
+            .map(|(item, count)| ItemCount { item: *item, count: *count })
             .collect();
         let player = harness.player;
         grant(
@@ -767,13 +711,7 @@ mod tests {
     #[test]
     fn six_heros_wits_take_an_avatar_from_1_to_19_with_13600_exp() {
         let applied = apply_exp(&required, 1, 0, 20, 6 * 20000);
-        assert_eq!(
-            applied,
-            ExpApplied {
-                level: 19,
-                exp: 13600
-            }
-        );
+        assert_eq!(applied, ExpApplied { level: 19, exp: 13600 });
     }
 
     #[test]
@@ -783,25 +721,13 @@ mod tests {
         let short_cap = apply_exp(&required, 18, 100, 19, 13000);
         assert_eq!(short_cap, ExpApplied { level: 19, exp: 0 });
         let unwalked = apply_exp(&required, 3, 1699, 20, 0);
-        assert_eq!(
-            unwalked,
-            ExpApplied {
-                level: 3,
-                exp: 1699
-            }
-        );
+        assert_eq!(unwalked, ExpApplied { level: 3, exp: 1699 });
     }
 
     #[test]
     fn a_missing_next_level_row_stops_the_walk_with_the_exp_capped_at_the_row() {
         let applied = apply_exp(&required, 20, 0, 40, 30000);
-        assert_eq!(
-            applied,
-            ExpApplied {
-                level: 20,
-                exp: 14875
-            }
-        );
+        assert_eq!(applied, ExpApplied { level: 20, exp: 14875 });
     }
 
     #[test]
@@ -825,13 +751,7 @@ mod tests {
         let player = harness.player;
         let plan = check_upgrade(&harness.world, player, guid, HEROS_WIT, 6).unwrap();
         let outcome = upgrade(&mut harness.world, plan);
-        assert_eq!(
-            outcome,
-            AvatarExpOutcome {
-                old_level: 1,
-                new_level: 19
-            }
-        );
+        assert_eq!(outcome, AvatarExpOutcome { old_level: 1, new_level: 19 });
         assert_eq!(core(&harness, avatar), (19, 13600, 0));
         assert_eq!(count(&harness.world, player, HEROS_WIT), 0);
         assert_eq!(count(&harness.world, player, ItemId(202)), 30000 - 24000);
@@ -945,13 +865,7 @@ mod tests {
         let hp_before = base_hp(before);
 
         let outcome = add_exp(&mut harness.world, avatar, 1000 + 1325 + 5);
-        assert_eq!(
-            outcome,
-            AvatarExpOutcome {
-                old_level: 1,
-                new_level: 3
-            }
-        );
+        assert_eq!(outcome, AvatarExpOutcome { old_level: 1, new_level: 3 });
         let sources = harness.world.get::<PropSources>(avatar).unwrap();
         assert!((base_hp(sources) - 3.0 * hp_before).abs() < 0.01);
         let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
@@ -965,11 +879,7 @@ mod tests {
         let props: Vec<_> = notify.prop_map.into_iter().collect();
         assert_eq!(props, [(1001, 5), (4001, 3)]);
         harness.settle();
-        let level_up = PlayerEventKind::AvatarLevelUp {
-            guid,
-            old_level: 1,
-            new_level: 3,
-        };
+        let level_up = PlayerEventKind::AvatarLevelUp { guid, old_level: 1, new_level: 3 };
         assert!(harness.events().contains(&level_up));
     }
 
@@ -1068,10 +978,7 @@ mod tests {
         assert_eq!(proud.proud_skill_list, [903_101, 903_201]);
         assert_eq!(proud.entity_id, 0);
         harness.settle();
-        let promoted = PlayerEventKind::AvatarPromoted {
-            guid,
-            promote_level: 1,
-        };
+        let promoted = PlayerEventKind::AvatarPromoted { guid, promote_level: 1 };
         assert!(harness.events().contains(&promoted));
         let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
         assert_eq!(scene.inherent_proud_skill_list, [903_101, 903_201]);
@@ -1109,10 +1016,7 @@ mod tests {
     fn the_promote_handler_answers_the_check_retcode() {
         let (mut harness, _, guid) = with_avatar();
         let ctx = harness.ctx();
-        let req = AvatarPromoteReq {
-            guid: guid.0,
-            ..Default::default()
-        };
+        let req = AvatarPromoteReq { guid: guid.0, ..Default::default() };
         let rsp = on_avatar_promote(&mut harness.world, &ctx, req);
         assert_eq!(rsp.retcode, Retcode::AVATAR_LEVEL_LESS_THAN.0);
         assert_eq!(rsp.guid, guid.0);
@@ -1210,13 +1114,7 @@ mod tests {
 
         let plan = check_extra_level(&harness.world, player, guid).unwrap();
         let outcome = extra_level(&mut harness.world, plan);
-        assert_eq!(
-            outcome,
-            AvatarExpOutcome {
-                old_level: 40,
-                new_level: 45
-            }
-        );
+        assert_eq!(outcome, AvatarExpOutcome { old_level: 40, new_level: 45 });
         assert_eq!(core(&harness, avatar), (45, 0, 1));
         assert_eq!(count(&harness.world, player, STELLA), 2);
         assert!((base_hp(&harness, avatar) - 45.0 * level_1_hp).abs() < 0.01);
@@ -1228,11 +1126,7 @@ mod tests {
         let props: Vec<_> = notify.prop_map.into_iter().collect();
         assert_eq!(props, [(4001, 45)]);
         harness.settle();
-        let level_up = PlayerEventKind::AvatarLevelUp {
-            guid,
-            old_level: 40,
-            new_level: 45,
-        };
+        let level_up = PlayerEventKind::AvatarLevelUp { guid, old_level: 40, new_level: 45 };
         assert!(harness.events().contains(&level_up));
 
         let plan = check_extra_level(&harness.world, player, guid).unwrap();
@@ -1284,10 +1178,7 @@ mod tests {
 
         let outcome = set_level_by_gm(&mut harness.world, avatar, 30);
 
-        let raised = AvatarExpOutcome {
-            old_level: 1,
-            new_level: 30,
-        };
+        let raised = AvatarExpOutcome { old_level: 1, new_level: 30 };
         assert_eq!(outcome, Ok(raised));
         assert_eq!(core(&harness, avatar), (30, 0, 1));
         let data = harness.world.resource::<GameData>().0.clone();
@@ -1307,15 +1198,8 @@ mod tests {
         assert!(kinds.contains(&MessageKind::ProudSkillChangeNotify));
         harness.settle();
         let events = harness.events();
-        let promoted = PlayerEventKind::AvatarPromoted {
-            guid,
-            promote_level: 1,
-        };
-        let level_up = PlayerEventKind::AvatarLevelUp {
-            guid,
-            old_level: 1,
-            new_level: 30,
-        };
+        let promoted = PlayerEventKind::AvatarPromoted { guid, promote_level: 1 };
+        let level_up = PlayerEventKind::AvatarLevelUp { guid, old_level: 1, new_level: 30 };
         assert!(events.contains(&promoted));
         assert!(events.contains(&level_up));
     }
@@ -1345,10 +1229,11 @@ mod tests {
             .events()
             .into_iter()
             .filter_map(|event| match event {
-                PlayerEventKind::AvatarPromoted {
-                    guid: promoted,
-                    promote_level,
-                } if promoted == guid => Some(promote_level),
+                PlayerEventKind::AvatarPromoted { guid: promoted, promote_level }
+                    if promoted == guid =>
+                {
+                    Some(promote_level)
+                }
                 _ => None,
             })
             .collect();
@@ -1384,10 +1269,7 @@ mod tests {
     fn the_extra_level_handler_answers_both_levels_on_success_and_none_on_a_refusal() {
         let (mut harness, avatar, guid) = with_avatar();
         let ctx = harness.ctx();
-        let req = AvatarExtraLevelUpgradeReq {
-            avatar_guid: guid.0,
-            ..Default::default()
-        };
+        let req = AvatarExtraLevelUpgradeReq { avatar_guid: guid.0, ..Default::default() };
         let refused = on_avatar_extra_level_upgrade(&mut harness.world, &ctx, req.clone());
         assert_eq!(refused.retcode, Retcode::FAIL.0);
         let levels = (refused.avatar_guid, refused.old_level, refused.cur_level);

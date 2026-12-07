@@ -179,10 +179,7 @@ fn go_home(cx: &mut WorldCx<'_>, uid: Uid, reason: QuitReason) {
 }
 
 fn quit(reason: QuitReason) -> PlayerQuitFromMpNotify {
-    PlayerQuitFromMpNotify {
-        reason,
-        ..PlayerQuitFromMpNotify::default()
-    }
+    PlayerQuitFromMpNotify { reason, ..PlayerQuitFromMpNotify::default() }
 }
 
 /// Official `changeMyWorldToSingleMode`: single at once when alone, else kick every guest first.
@@ -239,13 +236,7 @@ pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
         refresh_facts(world);
         rescale_monsters(world);
     } else {
-        emit(
-            world,
-            PlayerLeftWorld {
-                host: key.owner,
-                uid,
-            },
-        );
+        emit(world, PlayerLeftWorld { host: key.owner, uid });
         if !world.resource::<PlayerIndex>().is_empty() {
             let line = hint(world, uid, Hint::LeaveWorld);
             send(world, Recipient::World { except: None }, line);
@@ -313,10 +304,7 @@ mod tests {
     use crate::runtime::testing::Sent;
     use crate::seam::facts::tests::{ELECTRO, HYDRO, PYRO, PYRO_TWO, obtained, resonance_pack};
 
-    const KEY: WorldKey = WorldKey {
-        kind: WorldKind::Big,
-        owner: HOST,
-    };
+    const KEY: WorldKey = WorldKey { kind: WorldKind::Big, owner: HOST };
 
     fn host_and_guests(guests: &[Uid]) -> (Arc<Registry>, World) {
         let registry = testing::registry();
@@ -401,9 +389,7 @@ mod tests {
             state: State::TIMEOUT,
             ..PlayerPreEnterMpNotify::default()
         };
-        let others = Recipient::World {
-            except: Some(GUEST),
-        };
+        let others = Recipient::World { except: Some(GUEST) };
         vec![(others, timeout.into())]
     }
 
@@ -478,10 +464,7 @@ mod tests {
                 .insert(OnField { slot, weapon_id });
         }
         world.entity_mut(team[0]).insert(CurrentAvatar);
-        let active = ActiveTeam {
-            avatars: team.clone(),
-            current: team[0],
-        };
+        let active = ActiveTeam { avatars: team.clone(), current: team[0] };
         world.entity_mut(host).insert(active);
         (host, team)
     }

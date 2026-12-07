@@ -172,15 +172,9 @@ struct Caps {
     by_player: u32,
 }
 
-const DIE: VisionContext = VisionContext {
-    kind: VisionType::DIE,
-    param: 0,
-};
+const DIE: VisionContext = VisionContext { kind: VisionType::DIE, param: 0 };
 
-const MISS: VisionContext = VisionContext {
-    kind: VisionType::MISS,
-    param: 0,
-};
+const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
 fn on_quick_use(world: &mut World, ctx: &HandlerCtx, req: QuickUseWidgetReq) -> QuickUseWidgetRsp {
     let material = world
@@ -502,13 +496,7 @@ fn use_widget(
     uid: Uid,
     plan: WidgetUsePlan,
 ) -> Result<(), Retcode> {
-    if let WidgetEffect::CreateGadget {
-        gadget,
-        pos,
-        rot,
-        retract,
-    } = plan.effect.clone()
-    {
+    if let WidgetEffect::CreateGadget { gadget, pos, rot, retract } = plan.effect.clone() {
         create(world, player, uid, &plan, gadget, pos, retract)?;
         let placing = Placing {
             gadget,
@@ -549,17 +537,8 @@ fn check_effect(
     plan: &WidgetUsePlan,
 ) -> Result<(), Retcode> {
     match plan.effect {
-        WidgetEffect::SpawnGadget {
-            gadget,
-            pos,
-            max_in_scene,
-            max_by_player,
-            ..
-        } => {
-            let caps = Caps {
-                in_scene: max_in_scene,
-                by_player: max_by_player,
-            };
+        WidgetEffect::SpawnGadget { gadget, pos, max_in_scene, max_by_player, .. } => {
+            let caps = Caps { in_scene: max_in_scene, by_player: max_by_player };
             check_spawn(world, player, uid, plan.kind, gadget, pos, caps)
         }
         WidgetEffect::RetractGadget { entity_id } => creator_gadget(world, uid, entity_id)
@@ -638,11 +617,7 @@ fn placement(world: &mut World, player: Entity, uid: Uid, gadget: GadgetId) -> P
         .filter_map(|avatar| world.get::<Transform>(avatar).map(|at| at.pos))
         .collect();
 
-    Placement {
-        owned,
-        avatar,
-        fighting,
-    }
+    Placement { owned, avatar, fighting }
 }
 
 /// Official `checkGadgetCreate`: the player's count, the avatar, its distance, combat nearby.
@@ -746,27 +721,12 @@ fn execute(
 ) -> Result<(), Retcode> {
     match effect {
         WidgetEffect::None | WidgetEffect::DetectNearby { .. } => Ok(()),
-        WidgetEffect::SpawnGadget {
-            gadget,
-            pos,
-            rot,
-            lasting,
-            anchor,
-            ..
-        } => {
+        WidgetEffect::SpawnGadget { gadget, pos, rot, lasting, anchor, .. } => {
             let source = anchor.map_or(placed_as, Source::Anchor);
-            let placing = Placing {
-                gadget,
-                pos,
-                rot,
-                lasting,
-                source,
-            };
+            let placing = Placing { gadget, pos, rot, lasting, source };
             spawn(world, player, uid, placing)
         }
-        WidgetEffect::CreateGadget {
-            gadget, pos, rot, ..
-        } => {
+        WidgetEffect::CreateGadget { gadget, pos, rot, .. } => {
             let placing = Placing {
                 gadget,
                 pos,
@@ -802,11 +762,7 @@ fn execute(
                 Retcode::FAIL
             }),
         WidgetEffect::Transfer { scene, pos, rot } => {
-            let dest = TransferDest::Pos {
-                scene_id: scene,
-                pos,
-                rot: Some(rot),
-            };
+            let dest = TransferDest::Pos { scene_id: scene, pos, rot: Some(rot) };
             begin_transfer(world, player, dest, TransferReason::AnchorPoint).map(drop)
         }
         WidgetEffect::SetTeamGlobalValue { key, value } => {
@@ -1154,10 +1110,8 @@ fn retract_entity(world: &mut World, entity: Entity, vision: VisionContext) {
         return;
     }
     if let Some(entity_id) = entity_id {
-        let destroyed = WidgetGadgetDestroyNotify {
-            entity_id,
-            ..WidgetGadgetDestroyNotify::default()
-        };
+        let destroyed =
+            WidgetGadgetDestroyNotify { entity_id, ..WidgetGadgetDestroyNotify::default() };
         send(world, Recipient::Player(placed.owner), destroyed);
     }
     if let Some(gadget) = gadget {
@@ -1278,10 +1232,7 @@ mod tests {
 
     const AVATAR: Vec3 = Vec3::new(100.0, 200.0, 300.0);
 
-    const BUILDER_CAPS: Caps = Caps {
-        in_scene: 5,
-        by_player: 1,
-    };
+    const BUILDER_CAPS: Caps = Caps { in_scene: 5, by_player: 1 };
 
     fn gadget(source: Source) -> WidgetGadget {
         WidgetGadget {
@@ -1295,10 +1246,7 @@ mod tests {
     }
 
     fn standing_at(pos: Vec3) -> Standing {
-        Standing {
-            scene: SceneId(3),
-            pos,
-        }
+        Standing { scene: SceneId(3), pos }
     }
 
     fn anchor(id: u32, scene: SceneId) -> AnchorPoint {
@@ -1331,25 +1279,14 @@ mod tests {
 
     #[test]
     fn a_non_finite_location_is_a_float_error() {
-        let vector = |x| {
-            Some(Vector {
-                x,
-                ..Vector::default()
-            })
-        };
+        let vector = |x| Some(Vector { x, ..Vector::default() });
         let fine = WidgetCreateLocationInfo {
             pos: vector(1.0),
             rot: None,
             ..WidgetCreateLocationInfo::default()
         };
-        let broken = WidgetCreateLocationInfo {
-            rot: vector(f32::NAN),
-            ..fine.clone()
-        };
-        let endless = WidgetCreateLocationInfo {
-            pos: vector(f32::INFINITY),
-            ..fine.clone()
-        };
+        let broken = WidgetCreateLocationInfo { rot: vector(f32::NAN), ..fine.clone() };
+        let endless = WidgetCreateLocationInfo { pos: vector(f32::INFINITY), ..fine.clone() };
 
         assert!(is_finite(&fine));
         assert!(!is_finite(&broken) && !is_finite(&endless));
@@ -1357,10 +1294,7 @@ mod tests {
 
     #[test]
     fn the_creator_is_refused_in_a_dungeon_and_past_the_player_cap() {
-        let full = Placement {
-            owned: 1,
-            ..alone()
-        };
+        let full = Placement { owned: 1, ..alone() };
 
         assert_eq!(
             check_before_use(Some(SceneKind::Dungeon)),
@@ -1379,10 +1313,7 @@ mod tests {
         let near = AVATAR + Vec3::new(79.0, 0.0, 0.0);
         let far = AVATAR + Vec3::new(0.0, 0.0, 81.0);
         let nowhere = Vec3::new(f32::NAN, 0.0, 0.0);
-        let no_avatar = Placement {
-            avatar: None,
-            ..alone()
-        };
+        let no_avatar = Placement { avatar: None, ..alone() };
 
         assert_eq!(refuse_create(&POT, &alone(), near), Ok(()));
         assert_eq!(
@@ -1409,10 +1340,7 @@ mod tests {
             fighting: vec![AVATAR + Vec3::new(50.0, 0.0, 0.0)],
             ..alone()
         };
-        let peaceful = WidgetGadgetRow {
-            is_combat_destroy: false,
-            ..POT
-        };
+        let peaceful = WidgetGadgetRow { is_combat_destroy: false, ..POT };
 
         assert_eq!(
             refuse_create(&POT, &nearby, AVATAR),
@@ -1443,14 +1371,8 @@ mod tests {
             location_info: Some(location.clone()),
             ..WidgetCreatorInfo::default()
         };
-        let quick = |param| QuickUseWidgetReq {
-            param,
-            ..QuickUseWidgetReq::default()
-        };
-        let bag = |op_info| WidgetDoBagReq {
-            op_info,
-            ..WidgetDoBagReq::default()
-        };
+        let quick = |param| QuickUseWidgetReq { param, ..QuickUseWidgetReq::default() };
+        let bag = |op_info| WidgetDoBagReq { op_info, ..WidgetDoBagReq::default() };
         use quick_use_widget_req::Param;
         use widget_do_bag_req::OpInfo;
 
@@ -1469,14 +1391,8 @@ mod tests {
 
     #[test]
     fn the_avatar_is_checked_before_the_home_scene() {
-        let home = Building {
-            home: true,
-            ..building()
-        };
-        let nobody_home = Building {
-            avatar: None,
-            ..home
-        };
+        let home = Building { home: true, ..building() };
+        let nobody_home = Building { avatar: None, ..home };
         let builder = WidgetKind::GadgetBuilder;
 
         assert_eq!(
@@ -1494,15 +1410,8 @@ mod tests {
         let builder = WidgetKind::GadgetBuilder;
         let far = AVATAR + Vec3::new(51.0, 0.0, 0.0);
         let nowhere = Vec3::new(f32::NAN, 0.0, 0.0);
-        let mine_placed = Building {
-            owned: 1,
-            in_scene: 1,
-            ..building()
-        };
-        let scene_full = Building {
-            in_scene: 5,
-            ..building()
-        };
+        let mine_placed = Building { owned: 1, in_scene: 1, ..building() };
+        let scene_full = Building { in_scene: 5, ..building() };
         let refuse = |at: &Building, pos| refuse_spawn(builder, at, pos, BUILDER_CAPS);
 
         assert_eq!(refuse(&building(), AVATAR), Ok(()));
@@ -1554,14 +1463,8 @@ mod tests {
         let teapot = gadget(Source::Creator);
         let near = standing_at(AVATAR + Vec3::new(80.0, 0.0, 0.0));
         let far = standing_at(AVATAR + Vec3::new(0.0, 0.0, 81.0));
-        let elsewhere = Standing {
-            scene: SceneId(4),
-            ..near
-        };
-        let kept_anywhere = WidgetGadgetRow {
-            is_distance_destroy: false,
-            ..POT
-        };
+        let elsewhere = Standing { scene: SceneId(4), ..near };
+        let kept_anywhere = WidgetGadgetRow { is_distance_destroy: false, ..POT };
 
         assert!(!far_away(&POT, &teapot, near));
         assert!(far_away(&POT, &teapot, far));
@@ -1575,14 +1478,8 @@ mod tests {
         let teapot = gadget(Source::Creator);
         let within = standing_at(AVATAR + Vec3::new(40.0, 0.0, 0.0));
         let beyond = standing_at(AVATAR + Vec3::new(0.0, 41.0, 0.0));
-        let elsewhere = Standing {
-            scene: SceneId(4),
-            ..within
-        };
-        let peaceful = WidgetGadgetRow {
-            is_combat_destroy: false,
-            ..POT
-        };
+        let elsewhere = Standing { scene: SceneId(4), ..within };
+        let peaceful = WidgetGadgetRow { is_combat_destroy: false, ..POT };
 
         assert!(near_combat(&POT, &teapot, within));
         assert!(!near_combat(&POT, &teapot, beyond));
@@ -1596,10 +1493,7 @@ mod tests {
         let builder = gadget(Source::Placed);
         let within = standing_at(AVATAR + Vec3::new(39.0, 0.0, 0.0));
         let at_reach = standing_at(AVATAR + Vec3::new(0.0, 40.0, 0.0));
-        let elsewhere = Standing {
-            scene: SceneId(4),
-            ..within
-        };
+        let elsewhere = Standing { scene: SceneId(4), ..within };
 
         assert!(bonfire_near_fight(40.0, &bonfire, within));
         assert!(!bonfire_near_fight(40.0, &bonfire, at_reach));
@@ -1617,10 +1511,7 @@ mod tests {
     fn only_the_entered_scenes_anchors_without_a_gadget_respawn() {
         let mut world = World::new();
         let [kept, other_scene, created] = [(); 3].map(|_| world.spawn_empty().id());
-        let in_scene_4 = WidgetGadget {
-            scene: SceneId(4),
-            ..gadget(Source::Anchor(3))
-        };
+        let in_scene_4 = WidgetGadget { scene: SceneId(4), ..gadget(Source::Anchor(3)) };
         let placed = [
             (kept, gadget(Source::Anchor(1))),
             (other_scene, in_scene_4),

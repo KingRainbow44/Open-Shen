@@ -155,10 +155,7 @@ fn claim_cost(
     statue: StatueDef,
     cost_type: ResinCostType,
 ) -> Result<ClaimCost, Retcode> {
-    let original = ItemCount {
-        item: statue.cost_item,
-        count: statue.cost_count,
-    };
+    let original = ItemCount { item: statue.cost_item, count: statue.cost_count };
     if cost_type == ResinCostType::NORMAL {
         return Ok(ClaimCost::Items(original));
     }
@@ -371,10 +368,7 @@ mod tests {
             ley_line: ley_line_tables(),
             ..ActivityTables::default()
         });
-        let dungeon = DungeonRow {
-            id: DUNGEON,
-            ..DungeonRow::default()
-        };
+        let dungeon = DungeonRow { id: DUNGEON, ..DungeonRow::default() };
         let domain = |id, statue_drop| DungeonRow {
             id,
             statue_cost_id: RESIN,
@@ -450,11 +444,7 @@ mod tests {
             reliquary(RELIQUARY_WITHOUT_ROWS, DOMAIN),
             reliquary(RELIQUARY_WITHOUT_TREE, DOMAIN_WITHOUT_TREE),
         ];
-        let ore = LeyLineDropItem {
-            item_id: ORE,
-            count: 12,
-            weight: 2,
-        };
+        let ore = LeyLineDropItem { item_id: ORE, count: 12, weight: 2 };
         let drops = LeyLineReliquaryDropRow {
             reliquary_id: RELIQUARY,
             dungeon_id: DOMAIN,
@@ -519,12 +509,7 @@ mod tests {
             .id();
         world.resource_mut::<Outbox>().take();
 
-        Fixture {
-            world,
-            registry,
-            owner,
-            scene,
-        }
+        Fixture { world, registry, owner, scene }
     }
 
     fn join_guest(fixture: &mut Fixture) {
@@ -536,10 +521,7 @@ mod tests {
     }
 
     fn settled(fixture: &Fixture, outcome: DungeonOutcome, uids: &[Uid]) -> DungeonSettled {
-        let player = |uid: &Uid| PlayerSettle {
-            uid: *uid,
-            stats: PlayerStats::default(),
-        };
+        let player = |uid: &Uid| PlayerSettle { uid: *uid, stats: PlayerStats::default() };
         DungeonSettled {
             scene: fixture.scene,
             dungeon_id: DUNGEON,
@@ -625,20 +607,13 @@ mod tests {
         let resin = ItemCount { item: RESIN, count };
         grant(&mut fixture.world, fixture.owner, &[resin], reason);
 
-        let hard = LeyLineFight {
-            difficulty: 3,
-            ..fight()
-        };
+        let hard = LeyLineFight { difficulty: 3, ..fight() };
         fight_won(&mut fixture.world, fixture.owner, &hard, 90);
         fixture
     }
 
     fn ore(count: u32) -> ItemParam {
-        ItemParam {
-            item_id: ORE.0,
-            count,
-            ..ItemParam::default()
-        }
+        ItemParam { item_id: ORE.0, count, ..ItemParam::default() }
     }
 
     #[test]
@@ -668,10 +643,7 @@ mod tests {
     #[test]
     fn a_stand_in_claim_without_drop_rows_grants_three_statue_rolls() {
         let mut fixture = with_resin(30);
-        let condensed = ItemCount {
-            item: CONDENSED_RESIN,
-            count: 1,
-        };
+        let condensed = ItemCount { item: CONDENSED_RESIN, count: 1 };
         let reason = ActionReason::new(ActionReasonType::GM);
         grant(&mut fixture.world, fixture.owner, &[condensed], reason);
         pick(&mut fixture, RELIQUARY_WITHOUT_ROWS);
@@ -734,10 +706,7 @@ mod tests {
         let statue = domain_statue(&fixture.world, DOMAIN).unwrap();
         let cost = |cost_type| claim_cost(&fixture.world, statue, cost_type);
 
-        let resin = ItemCount {
-            item: RESIN,
-            count: 20,
-        };
+        let resin = ItemCount { item: RESIN, count: 20 };
         assert_eq!(cost(ResinCostType::NORMAL), Ok(ClaimCost::Items(resin)));
         let refused = Err(Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR);
         assert_eq!(cost(ResinCostType::MATERIAL), refused);

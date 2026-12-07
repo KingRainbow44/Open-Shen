@@ -47,12 +47,7 @@ mod tests {
             base_energy: DynamicFloat::Const(1.0),
             ratio: DynamicFloat::Key(key_hash("Ratio")),
         };
-        let site = LocalId::ModifierMixin {
-            modifier: 0,
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
+        let site = LocalId::ModifierMixin { modifier: 0, mixin: 0, config: 0, action: 0 };
         let revive = mixin(
             MixinKind::ReviveElemEnergy,
             MixinParams::ReviveElemEnergy(params),

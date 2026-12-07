@@ -227,10 +227,7 @@ mod tests {
         assert_eq!(row.transform_base_count, 1);
         assert_eq!(
             row.transform_results,
-            [ItemCount {
-                item: ItemId(202),
-                count: 10
-            }]
+            [ItemCount { item: ItemId(202), count: 10 }]
         );
     }
 

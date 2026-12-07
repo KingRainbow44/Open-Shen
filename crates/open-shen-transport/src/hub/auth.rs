@@ -15,10 +15,8 @@ pub struct HubSecret(Box<[u8]>);
 
 impl HubSecret {
     pub fn load(path: &Path) -> Result<Self, HubError> {
-        let bytes = std::fs::read(path).map_err(|source| HubError::Secret {
-            path: path.to_owned(),
-            source,
-        })?;
+        let bytes = std::fs::read(path)
+            .map_err(|source| HubError::Secret { path: path.to_owned(), source })?;
         Self::from_bytes(&bytes)
     }
 

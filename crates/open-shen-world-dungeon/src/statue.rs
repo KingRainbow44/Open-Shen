@@ -111,10 +111,7 @@ pub fn apply(world: &mut World, plan: &StatuePlan) {
     );
     raise(world, event);
 
-    let claimed = DungeonStatueClaimed {
-        uid: plan.uid,
-        dungeon_id: plan.dungeon_id,
-    };
+    let claimed = DungeonStatueClaimed { uid: plan.uid, dungeon_id: plan.dungeon_id };
     emit(world, claimed);
 }
 
@@ -160,10 +157,7 @@ mod tests {
 
         let plan = claim(&mut harness, FIGHT, ResinCostType::NORMAL).unwrap();
 
-        let cost = ItemCount {
-            item: ORIGINAL_RESIN,
-            count: 20,
-        };
+        let cost = ItemCount { item: ORIGINAL_RESIN, count: 20 };
         assert_eq!(
             (plan.cost, plan.drop, plan.drop_count),
             (ClaimCost::Items(cost), STATUE_DROP, 1)
@@ -181,10 +175,7 @@ mod tests {
         let double = plan(&harness.world, player, gadget, ResinCostType::NORMAL, 2).unwrap();
         let condensed = plan(&harness.world, player, gadget, ResinCostType::CONDENSE, 2);
 
-        let cost = ItemCount {
-            item: ORIGINAL_RESIN,
-            count: 40,
-        };
+        let cost = ItemCount { item: ORIGINAL_RESIN, count: 40 };
         assert_eq!(
             (double.cost, double.drop_count),
             (ClaimCost::Items(cost), 2)
@@ -198,10 +189,7 @@ mod tests {
 
         let plan = claim(&mut harness, FIGHT, ResinCostType::CONDENSE).unwrap();
 
-        let cost = ItemCount {
-            item: CONDENSED_RESIN,
-            count: 1,
-        };
+        let cost = ItemCount { item: CONDENSED_RESIN, count: 1 };
         assert_eq!((plan.cost, plan.drop_count), (ClaimCost::Items(cost), 3));
     }
 
@@ -215,10 +203,7 @@ mod tests {
         let transient = plan(&harness.world, player, gadget, ResinCostType::TIMING, 1).unwrap();
         let primogems = plan(&harness.world, player, gadget, ResinCostType::HCOIN, 1).unwrap();
 
-        let one = ItemCount {
-            item: TRANSIENT_RESIN,
-            count: 1,
-        };
+        let one = ItemCount { item: TRANSIENT_RESIN, count: 1 };
         let transient_cost = ClaimCost::Items(one);
         assert_eq!((transient.cost, transient.drop_count), (transient_cost, 3));
         let primogem_cost = ClaimCost::Primogems;
@@ -289,10 +274,7 @@ mod tests {
             .insert_resource(ReunionPrivilegeRead(daily_privilege));
         let refused = claim(&mut other, FIGHT, ResinCostType::REUNION_PRIVILEGE);
 
-        let cost = ItemCount {
-            item: ORIGINAL_RESIN,
-            count: 40,
-        };
+        let cost = ItemCount { item: ORIGINAL_RESIN, count: 40 };
         assert_eq!(
             (doubled.cost, doubled.drop_count),
             (ClaimCost::Items(cost), 2)
@@ -306,10 +288,7 @@ mod tests {
 
         let plan = claim(&mut harness, FIGHT, ResinCostType::OP_ACTIVITY).unwrap();
 
-        let cost = ItemCount {
-            item: ORIGINAL_RESIN,
-            count: 20,
-        };
+        let cost = ItemCount { item: ORIGINAL_RESIN, count: 20 };
         assert_eq!(plan.cost, ClaimCost::Items(cost));
     }
 
@@ -364,10 +343,7 @@ mod tests {
         );
 
         assert_eq!(again, Err(Retcode::GADGET_STATUE_OPENED));
-        let claimed = DungeonStatueClaimed {
-            uid: OWNER,
-            dungeon_id: FIGHT,
-        };
+        let claimed = DungeonStatueClaimed { uid: OWNER, dungeon_id: FIGHT };
         assert_eq!(harness.events::<DungeonStatueClaimed>(), [claimed]);
         assert!(
             harness

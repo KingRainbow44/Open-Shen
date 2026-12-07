@@ -71,10 +71,7 @@ pub(crate) fn on_bargain_finished(world: &mut World, event: &BargainFinished) {
     } else {
         row.fail_coin_num
     };
-    let bargain = VintageBargainBin {
-        price,
-        ..VintageBargainBin::default()
-    };
+    let bargain = VintageBargainBin { price, ..VintageBargainBin::default() };
     detail.bargains.insert(bargain_id, bargain);
     write_detail(world, player, activity, &detail);
 }
@@ -218,10 +215,7 @@ fn deliver(
         if named || param.count == 0 || param.count.saturating_add(done) > num {
             return Err(Retcode::FAIL);
         }
-        lines.push(ItemCount {
-            item: ItemId(param.item_id),
-            count: param.count,
-        });
+        lines.push(ItemCount { item: ItemId(param.item_id), count: param.count });
         coin = coin.saturating_add(param.count.saturating_mul(price));
     }
     let cost = Cost(lines.clone());
@@ -329,12 +323,7 @@ pub(crate) fn send_dividend(
         return;
     };
 
-    let dividend = SendVintageDividend {
-        from,
-        to,
-        schedule_id,
-        max_length,
-    };
+    let dividend = SendVintageDividend { from, to, schedule_id, max_length };
     request(world, dividend);
 }
 
@@ -515,10 +504,7 @@ mod tests {
     };
 
     fn hold(harness: &mut Harness, count: u32) {
-        let items = [ItemCount {
-            item: MARKET_QUEST_ITEM,
-            count,
-        }];
+        let items = [ItemCount { item: MARKET_QUEST_ITEM, count }];
         let reason = ActionReason::new(ActionReasonType::GM);
 
         item::grant(&mut harness.world, harness.player, &items, reason);
@@ -527,11 +513,7 @@ mod tests {
     }
 
     fn finish_bargain(harness: &mut Harness, bargain_id: u32, succeeded: bool) {
-        let event = BargainFinished {
-            uid: UID,
-            bargain_id,
-            succeeded,
-        };
+        let event = BargainFinished { uid: UID, bargain_id, succeeded };
 
         emit(&mut harness.world, event);
         harness.settle();
@@ -668,11 +650,7 @@ mod tests {
             bargains: BTreeMap::from([(MARKET_BARGAIN, bargain)]),
             ..VintageDetailBin::default()
         };
-        let param = |item_id, count| ItemParam {
-            item_id,
-            count,
-            ..ItemParam::default()
-        };
+        let param = |item_id, count| ItemParam { item_id, count, ..ItemParam::default() };
 
         let info = market_info(&test_pack(), &detail);
 
@@ -715,10 +693,7 @@ mod tests {
     }
 
     fn talk(harness: &mut Harness) {
-        let event = TalkFinished {
-            uid: UID,
-            talk_id: NPC_TALK,
-        };
+        let event = TalkFinished { uid: UID, talk_id: NPC_TALK };
         emit(&mut harness.world, event);
         harness.settle();
     }
@@ -766,10 +741,7 @@ mod tests {
         let mut harness = opened();
         let open_until = |harness: &mut Harness, last_round| {
             edit(harness, |detail| {
-                let npc = VintageNpcEventBin {
-                    last_round,
-                    ..VintageNpcEventBin::default()
-                };
+                let npc = VintageNpcEventBin { last_round, ..VintageNpcEventBin::default() };
                 detail
                     .market
                     .get_or_insert_default()
@@ -823,10 +795,7 @@ mod tests {
     #[test]
     fn a_coin_grant_is_refused_up_front_without_a_vintage_or_past_u32() {
         let check = |harness: &mut Harness, coin, count| {
-            let items = [ItemCount {
-                item: ItemId(coin),
-                count,
-            }];
+            let items = [ItemCount { item: ItemId(coin), count }];
             let reason = ActionReason::new(ActionReasonType::GM);
             let player = harness.player;
             item::check_grant(&mut harness.world, player, &items, reason)
@@ -846,10 +815,8 @@ mod tests {
     #[test]
     fn coin_items_land_on_the_opening_vintage_and_never_in_the_bag() {
         let mut harness = Harness::open_in(VINTAGE, store_pack());
-        let items = [(COIN_B, 300), (COIN_C, 40)].map(|(item, count)| ItemCount {
-            item: ItemId(item),
-            count,
-        });
+        let items = [(COIN_B, 300), (COIN_C, 40)]
+            .map(|(item, count)| ItemCount { item: ItemId(item), count });
 
         item::grant(
             &mut harness.world,

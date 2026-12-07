@@ -196,10 +196,7 @@ fn create_pattern(world: &mut World, intent: CreatePatternGroup) {
     let revise_level = intent
         .revise_level
         .unwrap_or_else(|| super::rand_task::last_zone_level(world, scene));
-    let place = PatternPlace {
-        pos: intent.pos,
-        revise_level,
-    };
+    let place = PatternPlace { pos: intent.pos, revise_level };
     let created = create_pattern_group(
         world,
         scene,
@@ -428,10 +425,7 @@ fn set_scene_tag(world: &mut World, intent: SetSceneTag) {
         TagOp::Add => tags::TagOp::Add,
         TagOp::Del => tags::TagOp::Remove,
     };
-    let op = SceneTagOp {
-        tag: SceneTagId(intent.tag),
-        op,
-    };
+    let op = SceneTagOp { tag: SceneTagId(intent.tag), op };
 
     if let Err(error) = tags::set_scene_tag(world, intent.scene_id, op) {
         warn!("{intent:?} refused: {error}");
@@ -542,12 +536,7 @@ fn set_climate_area(world: &mut World, intent: SetClimateArea) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
-    let SetClimateArea {
-        scene_id,
-        area_id,
-        climate_type,
-        ..
-    } = intent;
+    let SetClimateArea { scene_id, area_id, climate_type, .. } = intent;
 
     if let Err(error) = modify_climate_area(world, scene_id, area_id, climate_type, 0.0) {
         warn!("{intent:?} refused: {error}");
@@ -661,15 +650,8 @@ fn transfer_to_scene_point(world: &mut World, intent: TransferToScenePoint) {
 
     let scene_id = intent.scene_id;
     let dest = match &intent.point {
-        ScenePoint::Named(name) => TransferDest::DummyPoint {
-            scene_id,
-            name: name.clone(),
-        },
-        ScenePoint::Placed { pos, rot } => TransferDest::Pos {
-            scene_id,
-            pos: *pos,
-            rot: *rot,
-        },
+        ScenePoint::Named(name) => TransferDest::DummyPoint { scene_id, name: name.clone() },
+        ScenePoint::Placed { pos, rot } => TransferDest::Pos { scene_id, pos: *pos, rot: *rot },
     };
     if let Err(retcode) = begin_transfer(world, player, dest, TransferReason::TalkExec) {
         warn!("{intent:?} refused: {retcode:?}");
@@ -755,10 +737,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
             constants: open_shen_world_group::consts::SANDBOX_TABLES.to_vec(),
         };
         let mut vm = Vm::new(cache, &sandbox, VmLimits::default()).unwrap();
-        let spec = |grid_width_m, range_m| VisionSpec {
-            grid_width_m,
-            range_m,
-        };
+        let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
         let vision = VisionTable::from_rows(&[
             (VisionLevel::Normal, spec(100, 250)),
             (VisionLevel::LittleRemote, spec(250, 500)),

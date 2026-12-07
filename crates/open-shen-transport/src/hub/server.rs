@@ -123,10 +123,7 @@ pub async fn serve_hub(
 }
 
 async fn bind(address: &HubAddress, has_secret: bool) -> Result<Listener, HubError> {
-    let bind_error = |source| HubError::Bind {
-        address: address.to_string(),
-        source,
-    };
+    let bind_error = |source| HubError::Bind { address: address.to_string(), source };
     match address {
         #[cfg(unix)]
         HubAddress::Unix(path) => {
@@ -271,14 +268,7 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
             return None;
         }
     };
-    let Frame::Hello {
-        version,
-        name,
-        inbox,
-        client_nonce,
-        proof,
-    } = hello
-    else {
+    let Frame::Hello { version, name, inbox, client_nonce, proof } = hello else {
         refuse(
             writer,
             HubErrCode::HelloRequired,
@@ -318,10 +308,7 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
         return None;
     };
     metrics::hub_connections(1.0);
-    let lease = ConnLease {
-        hub: hub.clone(),
-        conn,
-    };
+    let lease = ConnLease { hub: hub.clone(), conn };
     let hello_ok = Frame::HelloOk {
         version: PROTOCOL_VERSION,
         hub_incarnation: hub.incarnation,
@@ -375,11 +362,7 @@ async fn apply(
 ) -> Result<(), (HubErrCode, String)> {
     match frame {
         Frame::Sub { sid: 0, .. } => Err((HubErrCode::BadFrame, "sid 0 is the inbox".into())),
-        Frame::Sub {
-            sid,
-            subject,
-            group,
-        } => {
+        Frame::Sub { sid, subject, group } => {
             let subject = Subject::parse(&subject).map_err(invalid_subject)?;
             let group = group
                 .as_deref()
@@ -396,11 +379,7 @@ async fn apply(
             lease.hub.router().unsubscribe(lease.conn, sid);
             Ok(())
         }
-        Frame::Pub {
-            target,
-            reply,
-            payload,
-        } => {
+        Frame::Pub { target, reply, payload } => {
             if target.starts_with(INBOX_PREFIX) && !is_inbox_target(&target) {
                 return Err((HubErrCode::InvalidSubject, format!("bad inbox {target:?}")));
             }
@@ -472,12 +451,7 @@ async fn write_loop<W: AsyncWrite + Unpin>(
 
 fn delivery_frame(delivery: Delivery) -> Frame {
     match delivery {
-        Delivery::Message {
-            sid,
-            subject,
-            reply,
-            payload,
-        } => Frame::Msg {
+        Delivery::Message { sid, subject, reply, payload } => Frame::Msg {
             sid,
             target: subject.to_string(),
             reply: reply.map(|reply| reply.as_str().to_owned()),
@@ -489,9 +463,7 @@ fn delivery_frame(delivery: Delivery) -> Frame {
             reply: None,
             payload,
         },
-        Delivery::NoResponders { to } => Frame::NoResponders {
-            reply: to.as_str().to_owned(),
-        },
+        Delivery::NoResponders { to } => Frame::NoResponders { reply: to.as_str().to_owned() },
     }
 }
 
@@ -672,10 +644,7 @@ mod tests {
 
         assert!(matches!(
             peer.read().await,
-            Some(Frame::Err {
-                code: HubErrCode::PayloadTooLarge,
-                ..
-            })
+            Some(Frame::Err { code: HubErrCode::PayloadTooLarge, .. })
         ));
         assert_eq!(peer.read().await, None);
     }
@@ -690,13 +659,7 @@ mod tests {
 
             let refused = peer.read().await;
             assert!(
-                matches!(
-                    refused,
-                    Some(Frame::Err {
-                        code: HubErrCode::BadFrame,
-                        ..
-                    })
-                ),
+                matches!(refused, Some(Frame::Err { code: HubErrCode::BadFrame, .. })),
                 "{bad}: {refused:?}"
             );
         }
@@ -805,11 +768,7 @@ mod tests {
         stalled.hello(None, &inbox(1)).await;
         assert!(matches!(stalled.read().await, Some(Frame::HelloOk { .. })));
         stalled
-            .send(&Frame::Sub {
-                sid: 1,
-                subject: "dev.game.a".into(),
-                group: None,
-            })
+            .send(&Frame::Sub { sid: 1, subject: "dev.game.a".into(), group: None })
             .await;
         let publish = || {
             let payload = Bytes::from_static(&[0; 512]);
@@ -844,10 +803,7 @@ mod tests {
         let refused = peer.read().await;
         assert!(matches!(
             refused,
-            Some(Frame::Err {
-                code: HubErrCode::Unauthorized,
-                ..
-            })
+            Some(Frame::Err { code: HubErrCode::Unauthorized, .. })
         ));
         assert_eq!(peer.read().await, None);
     }
@@ -866,10 +822,7 @@ mod tests {
         let refused = peer.read().await;
         assert!(matches!(
             refused,
-            Some(Frame::Err {
-                code: HubErrCode::Unauthorized,
-                ..
-            })
+            Some(Frame::Err { code: HubErrCode::Unauthorized, .. })
         ));
     }
 
@@ -887,10 +840,7 @@ mod tests {
         let refused = replay.read().await;
         assert!(matches!(
             refused,
-            Some(Frame::Err {
-                code: HubErrCode::Unauthorized,
-                ..
-            })
+            Some(Frame::Err { code: HubErrCode::Unauthorized, .. })
         ));
     }
 
@@ -916,10 +866,7 @@ mod tests {
         };
         write_frame(&mut writer, &hello).await.unwrap();
 
-        let Some(Frame::HelloOk {
-            proof, max_payload, ..
-        }) = reader.next().await.unwrap()
-        else {
+        let Some(Frame::HelloOk { proof, max_payload, .. }) = reader.next().await.unwrap() else {
             panic!("expected HELLO_OK");
         };
         assert!(proof.is_empty());
@@ -974,11 +921,7 @@ mod tests {
         let hub = Hub::new(LIMIT, None);
         let cases = [
             (
-                Frame::Sub {
-                    sid: 1,
-                    subject: "Dev.game.a".into(),
-                    group: None,
-                },
+                Frame::Sub { sid: 1, subject: "Dev.game.a".into(), group: None },
                 HubErrCode::InvalidSubject,
             ),
             (
@@ -991,11 +934,7 @@ mod tests {
             ),
             (Frame::Challenge { nonce: [0; 32] }, HubErrCode::BadFrame),
             (
-                Frame::Sub {
-                    sid: 0,
-                    subject: "dev.game.a".into(),
-                    group: None,
-                },
+                Frame::Sub { sid: 0, subject: "dev.game.a".into(), group: None },
                 HubErrCode::BadFrame,
             ),
             (
@@ -1062,10 +1001,7 @@ mod tests {
                 let _game = game;
                 while let Some(request) = service.next().await {
                     request
-                        .reply(&Envelope {
-                            uid: marker,
-                            ..Envelope::default()
-                        })
+                        .reply(&Envelope { uid: marker, ..Envelope::default() })
                         .await
                         .unwrap();
                 }

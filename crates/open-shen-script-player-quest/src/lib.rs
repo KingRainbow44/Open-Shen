@@ -11,11 +11,7 @@ use open_shen_lua::{LuaError, Vm};
 use open_shen_world_group::VmInstallers;
 use open_shen_world_group::event::GroupEventHooks;
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "script-player-quest",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "script-player-quest", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_script::PLUGIN);

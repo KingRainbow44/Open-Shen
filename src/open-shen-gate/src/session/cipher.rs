@@ -25,11 +25,7 @@ pub(crate) enum OutboundKey {
 
 impl Cipher {
     pub fn new(region: XorPad) -> Self {
-        Self {
-            region,
-            session: None,
-            inbound: InboundKey::Region,
-        }
+        Self { region, session: None, inbound: InboundKey::Region }
     }
 
     pub fn inbound(&self) -> InboundKey {

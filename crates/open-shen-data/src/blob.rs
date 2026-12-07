@@ -91,10 +91,7 @@ impl SealedBlob {
             actual += io::copy(&mut decoder.take(rest), &mut io::sink())?;
         }
         if actual != u64::from(declared) {
-            return Err(BlobError::LengthMismatch {
-                declared,
-                actual: actual as usize,
-            });
+            return Err(BlobError::LengthMismatch { declared, actual: actual as usize });
         }
         Ok(())
     }
@@ -111,10 +108,7 @@ impl SealedBlob {
             return Err(BlobError::UnknownVersion(header[4]));
         }
         if header[5] != kind as u8 {
-            return Err(BlobError::WrongKind {
-                expected: kind,
-                found: header[5],
-            });
+            return Err(BlobError::WrongKind { expected: kind, found: header[5] });
         }
         let reserved = [header[6], header[7]];
         if reserved != [0, 0] {
@@ -202,10 +196,7 @@ mod tests {
         let error = sealed.open(BlobKind::Player).unwrap_err();
         assert!(matches!(
             error,
-            BlobError::WrongKind {
-                expected: BlobKind::Player,
-                found: 2
-            }
+            BlobError::WrongKind { expected: BlobKind::Player, found: 2 }
         ));
     }
 
@@ -249,11 +240,7 @@ mod tests {
         let error = SealedBlob::seal(BlobKind::Block, &noise).unwrap_err();
         assert!(matches!(
             error,
-            BlobError::TooLargeSealed {
-                kind: BlobKind::Block,
-                limit: 262_144,
-                ..
-            }
+            BlobError::TooLargeSealed { kind: BlobKind::Block, limit: 262_144, .. }
         ));
     }
 
@@ -307,10 +294,7 @@ mod tests {
             .unwrap_err();
         assert!(matches!(
             error,
-            BlobError::LengthMismatch {
-                declared: 9,
-                actual: 100
-            }
+            BlobError::LengthMismatch { declared: 9, actual: 100 }
         ));
     }
 
@@ -337,10 +321,7 @@ mod tests {
             .unwrap_err();
         assert!(matches!(
             error,
-            BlobError::LengthMismatch {
-                declared: 9,
-                actual: 10
-            }
+            BlobError::LengthMismatch { declared: 9, actual: 10 }
         ));
     }
 }

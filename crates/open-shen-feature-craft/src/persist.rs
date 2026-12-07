@@ -213,10 +213,7 @@ mod tests {
             unlocked: BTreeSet::from([4]),
             queues: BTreeMap::from([(1, VecDeque::from([100, 160]))]),
         };
-        let escoffier = EscoffierCooks {
-            last_cook: UnixMillis(1_795_003_200_000),
-            cooks: 3,
-        };
+        let escoffier = EscoffierCooks { last_cook: UnixMillis(1_795_003_200_000), cooks: 3 };
 
         let mut bytes = Vec::new();
         cook_to_bin(&cooking, &compounds, escoffier).encode(&mut bytes);

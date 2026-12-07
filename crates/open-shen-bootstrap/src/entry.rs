@@ -42,17 +42,11 @@ where
             eprintln!("{error}\n{USAGE}");
             Exit::BadConfig
         }
-        Ok(ServerArgs {
-            mode: RunMode::Help,
-            ..
-        }) => {
+        Ok(ServerArgs { mode: RunMode::Help, .. }) => {
             println!("open-shen-{} {USAGE}", kind.label());
             Exit::Clean
         }
-        Ok(ServerArgs {
-            mode: RunMode::Version,
-            ..
-        }) => {
+        Ok(ServerArgs { mode: RunMode::Version, .. }) => {
             println!("open-shen-{} {}", kind.label(), env!("CARGO_PKG_VERSION"));
             Exit::Clean
         }

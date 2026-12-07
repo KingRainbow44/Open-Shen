@@ -63,9 +63,7 @@ impl<R: Row> Table<R> {
 
 impl<R: Row> Default for Table<R> {
     fn default() -> Self {
-        Self {
-            rows: Box::default(),
-        }
+        Self { rows: Box::default() }
     }
 }
 
@@ -117,9 +115,7 @@ impl<R: Row> MultiTable<R> {
 
 impl<R: Row> Default for MultiTable<R> {
     fn default() -> Self {
-        Self {
-            rows: Box::default(),
-        }
+        Self { rows: Box::default() }
     }
 }
 

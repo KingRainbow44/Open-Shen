@@ -135,17 +135,10 @@ impl Attendance {
 mod tests {
     use super::*;
 
-    const RULES: Rules = Rules {
-        daily_max: 1600,
-        stages: 4,
-        resin_per_stage: 30,
-    };
+    const RULES: Rules = Rules { daily_max: 1600, stages: 4, resin_per_stage: 30 };
 
     fn with_points(points: u32) -> Attendance {
-        Attendance {
-            points,
-            ..Attendance::default()
-        }
+        Attendance { points, ..Attendance::default() }
     }
 
     #[test]
@@ -195,10 +188,7 @@ mod tests {
 
     #[test]
     fn taking_at_the_shared_cap_is_refused_with_reward_max() {
-        let mut attendance = Attendance {
-            taken: 1,
-            ..with_points(1600)
-        };
+        let mut attendance = Attendance { taken: 1, ..with_points(1600) };
 
         assert_eq!(
             attendance.take(RULES, 3),
@@ -244,10 +234,7 @@ mod tests {
 
     #[test]
     fn spent_resin_moves_one_stage_per_resin_price_from_the_store() {
-        let mut attendance = Attendance {
-            long_term: 2000,
-            ..with_points(0)
-        };
+        let mut attendance = Attendance { long_term: 2000, ..with_points(0) };
 
         attendance.spend_resin(RULES, 40);
         let after_forty = (attendance.points, attendance.resin_carry);
@@ -260,14 +247,8 @@ mod tests {
 
     #[test]
     fn spent_resin_moves_no_more_than_the_store_holds_or_the_bar_has_room_for() {
-        let mut short_store = Attendance {
-            long_term: 100,
-            ..with_points(0)
-        };
-        let mut nearly_full = Attendance {
-            long_term: 1000,
-            ..with_points(1500)
-        };
+        let mut short_store = Attendance { long_term: 100, ..with_points(0) };
+        let mut nearly_full = Attendance { long_term: 1000, ..with_points(1500) };
 
         short_store.spend_resin(RULES, 60);
         nearly_full.spend_resin(RULES, 30);

@@ -139,10 +139,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
     };
     cx.world.entity_mut(player).insert((
         input.versions.clone(),
-        LoginInfo {
-            kind,
-            is_new: input.is_new,
-        },
+        LoginInfo { kind, is_new: input.is_new },
         PlayerCreatedAt(input.created_at),
         ClientLanguage(LanguageType(raw_language)),
         ClientToken(input.req.client_token),
@@ -224,10 +221,7 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
     }
     let token = ClientToken(input.req.client_token);
     let platform = LoginPlatform(input.req.platform_type);
-    let info = LoginInfo {
-        kind: LoginKind::Relogin,
-        is_new: false,
-    };
+    let info = LoginInfo { kind: LoginKind::Relogin, is_new: false };
     let now = cx.world.resource::<WallClock>().now();
     // Restamped as official `Player::login` does; the old `PingClock` fails the timescale check.
     cx.world
@@ -376,10 +370,7 @@ fn attach(cx: &mut WorldCx<'_>, input: &LoginInput, mut online: OnlineEntry) -> 
         leave_world(cx, input.uid, LeaveReason::Kick(reason));
         return false;
     }
-    let route = Route::InWorld {
-        uid: input.uid,
-        world: input.world.clone(),
-    };
+    let route = Route::InWorld { uid: input.uid, world: input.world.clone() };
     if cx.env().sessions.set_route(&input.session, route) {
         return true;
     }
@@ -448,10 +439,7 @@ mod tests {
 
     fn push(world: &mut World, player: Entity, seq: u32) {
         let uid = world.get::<PlayerUid>(player).unwrap().0;
-        let ping = PingRsp {
-            seq,
-            ..PingRsp::default()
-        };
+        let ping = PingRsp { seq, ..PingRsp::default() };
         world
             .resource_mut::<Outbox>()
             .send(Recipient::Player(uid), ping);
@@ -919,10 +907,7 @@ mod tests {
                 ..TunnelSessionOpen::default()
             };
             harness.gate.open_with(session, &open, None);
-            let req = PlayerLoginReq {
-                client_token: session,
-                ..PlayerLoginReq::default()
-            };
+            let req = PlayerLoginReq { client_token: session, ..PlayerLoginReq::default() };
             harness.gate.send_packet(session, req.into(), 1);
             harness.node.commit().await;
             if session == 7 {
@@ -940,10 +925,7 @@ mod tests {
         let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
         for session in [7, 8] {
             harness.gate.open_login(session, UID, u64::from(session));
-            let req = PlayerLoginReq {
-                client_token: 7,
-                ..PlayerLoginReq::default()
-            };
+            let req = PlayerLoginReq { client_token: 7, ..PlayerLoginReq::default() };
             harness.gate.send_packet(session, req.into(), 1);
             harness.node.commit().await;
             if session == 7 {

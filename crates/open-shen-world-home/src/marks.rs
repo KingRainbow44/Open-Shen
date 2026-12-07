@@ -50,10 +50,7 @@ pub fn mark_points(
     module: &ModuleState,
     safe_point: impl Fn(SceneId) -> Option<Vec3>,
 ) -> HomeMarkPointNotify {
-    let marker = Marker {
-        tables,
-        suite_furniture,
-    };
+    let marker = Marker { tables, suite_furniture };
     let scenes = module.scenes.values().map(|scene| HomeMarkPointSceneData {
         furniture_list: marker.scene(scene),
         safe_point_pos: safe_point(scene.scene_id).map(to_vector),
@@ -218,10 +215,7 @@ mod tests {
     const TELEPORT: ItemId = ItemId(373501);
     const PAIMON: ItemId = ItemId(368134);
     const SUITE_FURNITURE: ItemId = ItemId(377101);
-    const OFFSET: TransferOffset = TransferOffset {
-        pos: Vec3::new(0.0, 0.0, 2.0),
-        yaw: 45.0,
-    };
+    const OFFSET: TransferOffset = TransferOffset { pos: Vec3::new(0.0, 0.0, 2.0), yaw: 45.0 };
 
     fn tables() -> HomeTables {
         let row = |id: ItemId, special: &str| HomeFurnitureRow {
@@ -254,10 +248,7 @@ mod tests {
     }
 
     fn at(id: ItemId, guid: u32, pos: Vec3, rot: Vec3) -> Furniture {
-        Furniture {
-            pose: Pose { pos, rot },
-            ..piece(id, guid)
-        }
+        Furniture { pose: Pose { pos, rot }, ..piece(id, guid) }
     }
 
     fn module(scenes: Vec<SceneArrangement>) -> ModuleState {
@@ -375,10 +366,7 @@ mod tests {
             ],
             npcs: vec![PlacedNpc {
                 avatar_id: COMPANION,
-                pose: Pose {
-                    pos: east,
-                    rot: quarter,
-                },
+                pose: Pose { pos: east, rot: quarter },
                 costume_id: 0,
             }],
             ..BlockArrangement::default()
@@ -389,10 +377,7 @@ mod tests {
             ..SceneArrangement::default()
         };
         let mut tables = tables();
-        let centre = HomeBlockCenter {
-            pos: Vec3::new(100.0, 0.0, 0.0),
-            rot: quarter,
-        };
+        let centre = HomeBlockCenter { pos: Vec3::new(100.0, 0.0, 0.0), rot: quarter };
         tables.block_centers = HashMap::from([(ROOM, BTreeMap::from([(1, centre)]))]);
 
         let notify = mark_points(&tables, SUITE_FURNITURE, &module(vec![scene]), |_| None);

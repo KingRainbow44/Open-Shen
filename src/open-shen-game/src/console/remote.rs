@@ -96,11 +96,7 @@ impl RemoteCommands {
                 .into_iter()
                 .filter_map(ServerId::new)
                 .collect();
-            table.rows.push(RemoteCommand {
-                info,
-                target,
-                servers,
-            });
+            table.rows.push(RemoteCommand { info, target, servers });
         }
         // Names first, so an alias never shadows another row's name; then the first alias wins.
         for (index, row) in table.rows.iter().enumerate() {
@@ -167,10 +163,7 @@ mod tests {
                 ..Default::default()
             })
             .collect();
-        ListCommandsRsp {
-            commands,
-            ..Default::default()
-        }
+        ListCommandsRsp { commands, ..Default::default() }
     }
 
     #[test]

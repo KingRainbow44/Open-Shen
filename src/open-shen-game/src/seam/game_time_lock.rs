@@ -15,10 +15,9 @@ pub(super) fn register(r: &mut Registrar) {
 
 fn player_event(world: &mut World, event: &PlayerEvent) {
     match &event.kind {
-        PlayerEventKind::PropChanged {
-            prop: PlayerProp::IsGameTimeLocked,
-            ..
-        } => follow_prop(world, event.player),
+        PlayerEventKind::PropChanged { prop: PlayerProp::IsGameTimeLocked, .. } => {
+            follow_prop(world, event.player)
+        }
         PlayerEventKind::ClientTimeLockChanged { lock } => {
             let lock = match lock {
                 GameTimeLock::Free => TimeLock::Running,
@@ -90,12 +89,7 @@ mod tests {
                 .unwrap();
             world.entity_mut(player).insert(OwnedWorld::default());
 
-            Self {
-                registry,
-                world,
-                react: parts.react,
-                player,
-            }
+            Self { registry, world, react: parts.react, player }
         }
 
         fn settle(&mut self) {
@@ -159,9 +153,7 @@ mod tests {
         let locked = PlayerEvent {
             uid: OWNER,
             player: owner.player,
-            kind: PlayerEventKind::ClientTimeLockChanged {
-                lock: GameTimeLock::Locked,
-            },
+            kind: PlayerEventKind::ClientTimeLockChanged { lock: GameTimeLock::Locked },
         };
         emit(&mut owner.world, locked);
         owner.settle();

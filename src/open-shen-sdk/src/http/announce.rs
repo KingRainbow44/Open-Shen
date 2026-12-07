@@ -155,10 +155,7 @@ impl Announcements {
                 lang: entry.lang.clone(),
             });
         }
-        Ok(Self {
-            entries,
-            timezone_hours: config.timezone,
-        })
+        Ok(Self { entries, timezone_hours: config.timezone })
     }
 
     /// Entries live at `now_s` matching `lang`, grouped by kind.
@@ -264,10 +261,7 @@ impl Announcements {
 fn read_content(id: u32, file: &str, static_dir: Option<&Path>) -> Result<String, AnnError> {
     let dir = static_dir.ok_or(AnnError::NoStaticDir(id))?;
     if !is_asset_path(file) {
-        return Err(AnnError::BadFileName {
-            id,
-            file: file.to_owned(),
-        });
+        return Err(AnnError::BadFileName { id, file: file.to_owned() });
     }
     let path = dir.join(ASSET_DIR).join(file);
     std::fs::read_to_string(&path).map_err(|source| AnnError::Read {
@@ -446,10 +440,7 @@ mod tests {
     }
 
     fn board_of(entries: Vec<EntryConfig>) -> Announcements {
-        let config = AnnouncementsConfig {
-            timezone: 0,
-            entry: entries,
-        };
+        let config = AnnouncementsConfig { timezone: 0, entry: entries };
         Announcements::load(&config, None).unwrap()
     }
 
@@ -527,10 +518,7 @@ mod tests {
         fs::write(dir.join(ASSET_DIR).join("welcome.html"), "<p>hello</p>").unwrap();
         let mut from_file = entry(7, AnnKind::System, 0, 200);
         from_file.content_file = Some("welcome.html".into());
-        let config = AnnouncementsConfig {
-            timezone: 0,
-            entry: vec![from_file],
-        };
+        let config = AnnouncementsConfig { timezone: 0, entry: vec![from_file] };
         let board = Announcements::load(&config, Some(&dir)).unwrap();
         fs::remove_dir_all(&dir).unwrap();
         let content = board.content(100, "", BASE);
@@ -564,10 +552,7 @@ mod tests {
     fn a_content_file_without_a_static_dir_fails_to_load() {
         let mut from_file = entry(1, AnnKind::System, 0, 1);
         from_file.content_file = Some("a.html".into());
-        let config = AnnouncementsConfig {
-            timezone: 0,
-            entry: vec![from_file],
-        };
+        let config = AnnouncementsConfig { timezone: 0, entry: vec![from_file] };
         let error = Announcements::load(&config, None).unwrap_err();
         assert!(matches!(error, AnnError::NoStaticDir(1)));
     }

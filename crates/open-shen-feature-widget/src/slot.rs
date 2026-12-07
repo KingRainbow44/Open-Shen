@@ -107,11 +107,7 @@ pub fn set_slot(
 /// Official `doClearSlot`: an empty slot clears silently.
 fn clear(slots: &mut WidgetSlots, tag: SlotTag, changes: &mut Vec<SlotChange>) {
     if let Some(material) = slots.slot_mut(tag).take() {
-        changes.push(SlotChange {
-            tag,
-            op: WidgetSlotOp::DETACH,
-            material,
-        });
+        changes.push(SlotChange { tag, op: WidgetSlotOp::DETACH, material });
     }
 }
 
@@ -181,11 +177,7 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
         let Some(material) = slots.get(tag) else {
             continue;
         };
-        let change = SlotChange {
-            tag,
-            op: WidgetSlotOp::ATTACH,
-            material,
-        };
+        let change = SlotChange { tag, op: WidgetSlotOp::ATTACH, material };
         let effect = ability_effect(&data, change).or_else(|| light_stone_on_login(&data, change));
         if let Some(effect) = effect {
             request(world, ApplyWidgetEffect { uid, effect });
@@ -493,14 +485,8 @@ mod tests {
         set(WEATHER_WIZARD, WidgetSlotOp::DETACH);
 
         let scope = AbilityScope::Team;
-        let attach = |group: &str| WidgetEffect::AttachAbility {
-            group: group.to_owned(),
-            scope,
-        };
-        let detach = |group: &str| WidgetEffect::DetachAbility {
-            group: group.to_owned(),
-            scope,
-        };
+        let attach = |group: &str| WidgetEffect::AttachAbility { group: group.to_owned(), scope };
+        let detach = |group: &str| WidgetEffect::DetachAbility { group: group.to_owned(), scope };
         assert_eq!(
             harness.effects(),
             [
@@ -619,14 +605,8 @@ mod tests {
         set(TRIGGER, WidgetSlotOp::DETACH);
 
         let effect = |attach, group: &str, scope| match attach {
-            true => WidgetEffect::AttachAbility {
-                group: group.to_owned(),
-                scope,
-            },
-            false => WidgetEffect::DetachAbility {
-                group: group.to_owned(),
-                scope,
-            },
+            true => WidgetEffect::AttachAbility { group: group.to_owned(), scope },
+            false => WidgetEffect::DetachAbility { group: group.to_owned(), scope },
         };
         let (team, none) = (AbilityScope::Team, AbilityScope::NoneFilter);
         assert_eq!(
@@ -676,10 +656,7 @@ mod tests {
 
         let group = CRYSTAL_ABILITY.to_owned();
         let scope = AbilityScope::Team;
-        let attach = WidgetEffect::AttachAbility {
-            group: group.clone(),
-            scope,
-        };
+        let attach = WidgetEffect::AttachAbility { group: group.clone(), scope };
         assert_eq!(
             harness.effects(),
             [attach, WidgetEffect::DetachAbility { group, scope }]

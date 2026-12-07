@@ -182,11 +182,7 @@ fn add_team_energy(
             Layer::WithAbility,
         );
         let amount = match gain {
-            EnergyGain::Ball {
-                element: ball,
-                same,
-                other,
-            } => ball_energy(
+            EnergyGain::Ball { element: ball, same, other } => ball_energy(
                 ball,
                 element,
                 same,
@@ -507,27 +503,15 @@ mod tests {
     #[test]
     fn an_elem_energy_item_reads_element_same_and_other_times_count() {
         let particle = item_use(ItemUseOp::AddElemEnergy, &["1", "3", "1", "", ""]);
-        let gain = EnergyGain::Ball {
-            element: ElementType::Fire,
-            same: 6.0,
-            other: 2.0,
-        };
+        let gain = EnergyGain::Ball { element: ElementType::Fire, same: 6.0, other: 2.0 };
         assert_eq!(item_energy(&particle, 2), Some(gain));
 
         let food = item_use(ItemUseOp::AddElemEnergy, &["1", "50", "", "", ""]);
-        let gain = EnergyGain::Ball {
-            element: ElementType::Fire,
-            same: 50.0,
-            other: 0.0,
-        };
+        let gain = EnergyGain::Ball { element: ElementType::Fire, same: 50.0, other: 0.0 };
         assert_eq!(item_energy(&food, 1), Some(gain));
 
         let clear = item_use(ItemUseOp::AddElemEnergy, &["", "2", "2"]);
-        let gain = EnergyGain::Ball {
-            element: ElementType::None,
-            same: 2.0,
-            other: 2.0,
-        };
+        let gain = EnergyGain::Ball { element: ElementType::None, same: 2.0, other: 2.0 };
         assert_eq!(item_energy(&clear, 1), Some(gain));
 
         let short = item_use(ItemUseOp::AddElemEnergy, &["1", "50"]);
@@ -680,10 +664,10 @@ mod tests {
     fn a_dead_avatar_gets_no_item_energy() {
         let mut scene = Scene::new();
         let [current, other] = team(&mut scene, [1.0, 1.0]);
-        scene.world.entity_mut(other).insert(Life {
-            state: LifeState::Dead,
-            ..Life::ALIVE
-        });
+        scene
+            .world
+            .entity_mut(other)
+            .insert(Life { state: LifeState::Dead, ..Life::ALIVE });
 
         let added = add_energy(
             &mut scene.world,

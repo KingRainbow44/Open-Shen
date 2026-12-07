@@ -110,14 +110,8 @@ mod tests {
 
     #[test]
     fn finish_challenge_matches_the_scene_group_and_index_outside_a_dungeon() {
-        let other_index = ChallengeSuccess {
-            index: 102,
-            ..success()
-        };
-        let other_scene = ChallengeSuccess {
-            scene_id: SceneId(5),
-            ..success()
-        };
+        let other_index = ChallengeSuccess { index: 102, ..success() };
+        let other_scene = ChallengeSuccess { scene_id: SceneId(5), ..success() };
         let params = ["0,133220053,0", "3", "101", "", ""];
 
         assert_eq!(cur_after(params, &[success(), other_index, other_scene]), 1);
@@ -139,10 +133,7 @@ mod tests {
 
     #[test]
     fn finish_challenge_in_duration_needs_the_time_within_its_limit() {
-        let slow = ChallengeSuccess {
-            duration_s: 121,
-            ..success()
-        };
+        let slow = ChallengeSuccess { duration_s: 121, ..success() };
         let params = ["133220053", "111167", "101", "120", ""];
 
         assert_eq!(cur_after(params, &[success(), slow]), 1);
@@ -150,10 +141,7 @@ mod tests {
 
     #[test]
     fn a_zero_challenge_id_matches_by_index() {
-        let other_id = ChallengeSuccess {
-            challenge_id: 5,
-            ..success()
-        };
+        let other_id = ChallengeSuccess { challenge_id: 5, ..success() };
         let params = ["133220053", "0", "101", "120", ""];
 
         assert_eq!(cur_after(params, &[other_id]), 1);
@@ -168,10 +156,7 @@ mod tests {
             10,
         );
         harness.add(ID, &watcher);
-        let late = ChallengeSuccess {
-            left_time_s: 59,
-            ..success()
-        };
+        let late = ChallengeSuccess { left_time_s: 59, ..success() };
 
         harness.feed(WatcherEvent::ChallengeSucceeded(success()));
         harness.feed(WatcherEvent::ChallengeSucceeded(late));

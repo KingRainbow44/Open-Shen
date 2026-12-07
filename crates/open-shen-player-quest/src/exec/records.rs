@@ -161,10 +161,7 @@ mod tests {
             &["lumine"],
         );
 
-        let change = ChangeCurrentAvatar {
-            uid: UID,
-            avatar_id: AvatarId(10000005),
-        };
+        let change = ChangeCurrentAvatar { uid: UID, avatar_id: AvatarId(10000005) };
         assert_eq!(harness.intents(), [format!("{change:?}")]);
         assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
     }

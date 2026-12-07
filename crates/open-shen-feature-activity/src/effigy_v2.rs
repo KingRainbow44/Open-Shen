@@ -52,10 +52,7 @@ pub fn room_finished(
         return debug!("effigy V2 room {gallery_id} settled off a V2 level dungeon {dungeon}");
     }
 
-    let room = FinishedRoom {
-        gallery_id,
-        difficulty,
-    };
+    let room = FinishedRoom { gallery_id, difficulty };
     let kind = WatcherTriggerType::EffigyChallengeV2FinishRoom;
     watcher::report_with(world, player, kind, &room, finish_room_step);
 }

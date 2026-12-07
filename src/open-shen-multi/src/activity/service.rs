@@ -61,10 +61,7 @@ impl ActivityService {
         };
         let revision = self.change(edit).await?;
 
-        Ok(SetCalendarEntriesRsp {
-            revision,
-            ..SetCalendarEntriesRsp::default()
-        })
+        Ok(SetCalendarEntriesRsp { revision, ..SetCalendarEntriesRsp::default() })
     }
 
     pub(crate) async fn remove(
@@ -77,10 +74,7 @@ impl ActivityService {
         };
         let revision = self.change(edit).await?;
 
-        Ok(RemoveCalendarEntriesRsp {
-            revision,
-            ..RemoveCalendarEntriesRsp::default()
-        })
+        Ok(RemoveCalendarEntriesRsp { revision, ..RemoveCalendarEntriesRsp::default() })
     }
 
     /// Write-through: the cache takes the edit once stored; a maybe-stored save is announced too.
@@ -131,10 +125,7 @@ impl ActivityService {
     }
 
     async fn announce(&self, revision: u64) {
-        let notify = ActivityChangedNotify {
-            revision,
-            ..ActivityChangedNotify::default()
-        };
+        let notify = ActivityChangedNotify { revision, ..ActivityChangedNotify::default() };
         let route = self.broker.topic(&game::ACTIVITY_CHANGED);
         let context = Context::default();
         if let Err(error) = self.broker.publish(&route, &notify, &context).await {
@@ -219,11 +210,7 @@ mod tests {
         assert_eq!(changed.next().await.unwrap().message.revision, 1);
 
         let remove = RemoveCalendarEntriesReq {
-            keys: vec![CalendarKeyBin {
-                kind: 1,
-                id: 10,
-                ..CalendarKeyBin::default()
-            }],
+            keys: vec![CalendarKeyBin { kind: 1, id: 10, ..CalendarKeyBin::default() }],
             ..RemoveCalendarEntriesReq::default()
         };
         assert_eq!(activity.remove(remove.clone()).await.unwrap().revision, 2);
@@ -334,10 +321,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn pack_entries_are_served_until_an_operator_entry_takes_their_id() {
         let fixture = Fixture::new().await;
-        let pack = CalendarEntryBin {
-            origin: 1,
-            ..calendar_entry(1, 10)
-        };
+        let pack = CalendarEntryBin { origin: 1, ..calendar_entry(1, 10) };
         let activity = with_pack(&fixture, vec![pack.clone()]);
 
         let fresh = activity.get().await.unwrap();
@@ -352,11 +336,7 @@ mod tests {
         assert_eq!(stored_calendar(&fixture).entries.len(), 1);
 
         let remove = RemoveCalendarEntriesReq {
-            keys: vec![CalendarKeyBin {
-                kind: 1,
-                id: 10,
-                ..CalendarKeyBin::default()
-            }],
+            keys: vec![CalendarKeyBin { kind: 1, id: 10, ..CalendarKeyBin::default() }],
             ..RemoveCalendarEntriesReq::default()
         };
         activity.remove(remove).await.unwrap();

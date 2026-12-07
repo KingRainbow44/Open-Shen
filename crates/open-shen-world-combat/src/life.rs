@@ -165,10 +165,9 @@ fn change_life(
         LifeState::Dead => info.die_type,
         _ => PlayerDieType::None,
     };
-    world.entity_mut(entity).insert(Life {
-        state: to,
-        die_type,
-    });
+    world
+        .entity_mut(entity)
+        .insert(Life { state: to, die_type });
     let hp_left = world.get::<FightProps>(entity).map(FightProps::cur_hp);
     if to == LifeState::Dead && dead_hp == DeadHp::Zeroed && hp_left.is_some_and(|hp| hp > 0.0) {
         write_hp(world, entity, 0.0, None, None, false);
@@ -396,10 +395,7 @@ mod tests {
         let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 1000.0)]));
         let reviver = scene.monster(with_base(&[(FightProp::BaseHp, 50.0)]));
         scene.show(avatar);
-        let moved = Motion {
-            last_reliable_seq: 7,
-            ..Motion::default()
-        };
+        let moved = Motion { last_reliable_seq: 7, ..Motion::default() };
         scene.world.entity_mut(avatar).insert(moved);
         dead(&mut scene, avatar);
         scene.events::<LifeStateChanged>();

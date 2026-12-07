@@ -122,11 +122,7 @@ pub fn start_father(
     if fail_on_wipe {
         specs.push(spec(CondKind::Survive, 0, Vec::new()));
     }
-    let cx = InitCx {
-        now_ms,
-        is_child: false,
-        guarded_hp: None,
-    };
+    let cx = InitCx { now_ms, is_child: false, guarded_hp: None };
     let conds: Option<Vec<Cond>> = specs.iter().map(|spec| Cond::new(spec, cx)).collect();
     let conds = conds.ok_or(ChallengeError::BadParams(index))?;
     finish_players_challenges(world, group, Some(index));
@@ -206,9 +202,5 @@ fn start_child(world: &mut World, group: Entity, father: ChallengeIndex, index: 
 }
 
 fn spec(kind: CondKind, param_index: u32, params: Vec<u32>) -> CondSpec {
-    CondSpec {
-        kind,
-        param_index,
-        params,
-    }
+    CondSpec { kind, param_index, params }
 }

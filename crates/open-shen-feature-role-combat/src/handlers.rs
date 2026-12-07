@@ -707,10 +707,7 @@ mod tests {
     }
 
     fn request_page(harness: &mut Harness) -> RoleCombatOpenPageRsp {
-        let req = RoleCombatOpenPageReq {
-            flag: true,
-            ..RoleCombatOpenPageReq::default()
-        };
+        let req = RoleCombatOpenPageReq { flag: true, ..RoleCombatOpenPageReq::default() };
         harness.request(req)
     }
 
@@ -977,10 +974,7 @@ mod tests {
     fn the_run_coin_never_moves_the_pose_shop_coin_on_its_prop() {
         let mut harness = Harness::new();
         let player = harness.player;
-        let three_poses = [ItemCount {
-            item: ItemId(206),
-            count: 3,
-        }];
+        let three_poses = [ItemCount { item: ItemId(206), count: 3 }];
         item::grant(
             &mut harness.world,
             player,

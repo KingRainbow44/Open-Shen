@@ -219,10 +219,7 @@ mod tests {
                 predicates: Vec::new(),
                 params: MixinParams::None,
             };
-            let slot = MixinSlot {
-                source: MixinSource::Modifier(key),
-                local_id: 1,
-            };
+            let slot = MixinSlot { source: MixinSource::Modifier(key), local_id: 1 };
 
             hook(&mut self.harness.world, &ctx, &mixin, slot).unwrap();
             self.harness.settle();
@@ -245,9 +242,7 @@ mod tests {
             let player = self.harness.player(uid);
             let world = &mut self.harness.world;
             let avatar = current_avatar(world, player).unwrap();
-            let real = Avatar {
-                avatar_id: AvatarId(10_000_007),
-            };
+            let real = Avatar { avatar_id: AvatarId(10_000_007) };
 
             world.entity_mut(avatar).insert(real);
             leave_world(world, player);

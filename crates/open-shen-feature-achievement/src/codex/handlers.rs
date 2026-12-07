@@ -24,10 +24,7 @@ pub(crate) fn on_query_kills(
 ) -> QueryCodexMonsterBeKilledNumRsp {
     let mut seen = HashSet::new();
     if !req.codex_id_list.iter().all(|id| seen.insert(*id)) {
-        return QueryCodexMonsterBeKilledNumRsp {
-            retcode: Retcode::FAIL.0,
-            ..Default::default()
-        };
+        return QueryCodexMonsterBeKilledNumRsp { retcode: Retcode::FAIL.0, ..Default::default() };
     }
 
     let codex = world.get::<Codex>(ctx.player).cloned().unwrap_or_default();
@@ -142,10 +139,7 @@ fn mark_viewed(world: &mut World, player: Entity, req: ViewCodexReq) -> ViewCode
             ..Default::default()
         });
     }
-    ViewCodexRsp {
-        type_data_list,
-        ..Default::default()
-    }
+    ViewCodexRsp { type_data_list, ..Default::default() }
 }
 
 pub(crate) fn on_set_read(
@@ -221,10 +215,8 @@ mod tests {
     use crate::testing::{GEM, Harness};
 
     fn query(harness: &mut Harness, ids: &[u32]) -> QueryCodexMonsterBeKilledNumRsp {
-        let req = QueryCodexMonsterBeKilledNumReq {
-            codex_id_list: ids.to_vec(),
-            ..Default::default()
-        };
+        let req =
+            QueryCodexMonsterBeKilledNumReq { codex_id_list: ids.to_vec(), ..Default::default() };
         let ctx = harness.ctx();
         harness.run(|world, _| on_query_kills(world, &ctx, req))
     }
@@ -238,10 +230,7 @@ mod tests {
     }
 
     fn view(harness: &mut Harness, data: Vec<CodexTypeData>) -> ViewCodexRsp {
-        let req = ViewCodexReq {
-            type_data_list: data,
-            ..Default::default()
-        };
+        let req = ViewCodexReq { type_data_list: data, ..Default::default() };
         let ctx = harness.ctx();
         harness.run(|world, _| on_view(world, &ctx, req))
     }
@@ -431,10 +420,7 @@ mod tests {
         record_in(&mut harness, CodexInput::AnimalSeen { monster_id: BIRD });
         record_in(
             &mut harness,
-            CodexInput::WeaponPromoted {
-                item: SWORD,
-                promote_level: 2,
-            },
+            CodexInput::WeaponPromoted { item: SWORD, promote_level: 2 },
         );
         view(
             &mut harness,
@@ -476,11 +462,7 @@ mod tests {
     fn set_read_needs_an_unlocked_push_tip_entry() {
         let mut harness = Harness::new();
         let set = |harness: &mut Harness, codex_id| {
-            let req = SetCodexPushtipsReadReq {
-                type_id: 6,
-                codex_id,
-                ..Default::default()
-            };
+            let req = SetCodexPushtipsReadReq { type_id: 6, codex_id, ..Default::default() };
             let ctx = harness.ctx();
             harness.run(|world, _| on_set_read(world, &ctx, req))
         };

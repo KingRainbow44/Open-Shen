@@ -117,11 +117,7 @@ pub(crate) fn player(world: &mut World, registry: &Registry, uid: Uid, kind: Sce
         }
         _ => (SceneId(1001), Entity::PLACEHOLDER),
     };
-    let presence = ScenePresence {
-        scene,
-        scene_id,
-        kind,
-    };
+    let presence = ScenePresence { scene, scene_id, kind };
     let mut entity = world.entity_mut(player);
     entity.insert(presence);
     if !entity.contains::<PlayerLocation>() {
@@ -166,11 +162,7 @@ pub(crate) fn into_dungeon(world: &mut World, player: Entity, kind: DungeonKind)
     def.kind = kind;
     let scene_id = def.scene_id;
     let scene = world.spawn(DungeonScene::new(def, HOST, None)).id();
-    let presence = ScenePresence {
-        scene,
-        scene_id,
-        kind: SceneKind::Dungeon,
-    };
+    let presence = ScenePresence { scene, scene_id, kind: SceneKind::Dungeon };
     world.entity_mut(player).insert(presence);
 }
 
@@ -183,10 +175,7 @@ pub(crate) fn bound_for(world: &mut World, player: Entity, dest: Destination) {
         pos: Vec3::default(),
         same_scene: SameScene::No,
     };
-    let vision = VisionContext {
-        kind: VisionType::TRANSPORT,
-        param: 0,
-    };
+    let vision = VisionContext { kind: VisionType::TRANSPORT, param: 0 };
     let entering = Entering {
         token: EnterToken(1000),
         state: EnterState::Notified,
@@ -338,13 +327,7 @@ impl Coop {
         let locate = harness
             .serve_locate(move |req| locate(&games, &held.lock().unwrap(), req))
             .await;
-        Self {
-            harness,
-            peer,
-            pending,
-            services,
-            locate,
-        }
+        Self { harness, peer, pending, services, locate }
     }
 
     pub(crate) fn gate(&mut self, session: u32) -> &mut Gate {
@@ -420,10 +403,7 @@ impl Coop {
     pub(crate) async fn born_as(&mut self, session: u32, uid: Uid, avatar_id: u32) {
         self.gate(session)
             .open_login(session, uid.0, u64::from(session));
-        let login = PlayerLoginReq {
-            client_token: session,
-            ..PlayerLoginReq::default()
-        };
+        let login = PlayerLoginReq { client_token: session, ..PlayerLoginReq::default() };
         self.gate(session).send_packet(session, login.into(), 1);
         self.harness.node.commit().await;
         self.harness.answer_load(None, 0).await;
@@ -582,10 +562,7 @@ impl Coop {
             ..TunnelSessionOpen::default()
         };
         self.gate(session).open_with(session, &open, None);
-        let login = PlayerLoginReq {
-            client_token: session,
-            ..PlayerLoginReq::default()
-        };
+        let login = PlayerLoginReq { client_token: session, ..PlayerLoginReq::default() };
         self.gate(session).send_packet(session, login.into(), 0);
         self.harness.node.commit().await;
         self.harness.answer_load(Some(blob), version).await;
@@ -596,10 +573,7 @@ impl Coop {
     pub(crate) async fn relogin(&mut self, session: u32, uid: Uid) -> Vec<Packet> {
         self.gate(session)
             .open_login(session, uid.0, u64::from(session));
-        let login = PlayerLoginReq {
-            client_token: session,
-            ..PlayerLoginReq::default()
-        };
+        let login = PlayerLoginReq { client_token: session, ..PlayerLoginReq::default() };
         self.gate(session).send_packet(session, login.into(), 0);
         self.harness.node.commit().await;
         self.logged_in(session).await
@@ -668,12 +642,7 @@ fn locate(
             Some((_, game_id)) => (PlayerPresence::ONLINE, *game_id),
             None => continue,
         };
-        players.push(Located {
-            uid: *uid,
-            presence,
-            game_id,
-            ..Located::default()
-        });
+        players.push(Located { uid: *uid, presence, game_id, ..Located::default() });
     }
     LocatePlayersRsp {
         retcode: Retcode::SUCC.0,

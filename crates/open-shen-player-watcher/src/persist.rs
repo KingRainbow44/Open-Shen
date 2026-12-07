@@ -185,10 +185,7 @@ mod tests {
         watchers
             .active
             .insert(WatcherId::new(WatcherKind::Achievement, 81001), live);
-        let saved = Saved {
-            cur: 7,
-            vars: Vars::from([(2, -4)]),
-        };
+        let saved = Saved { cur: 7, vars: Vars::from([(2, -4)]) };
         watchers
             .dormant
             .insert(WatcherId::new(WatcherKind::Activity, 81001), saved);

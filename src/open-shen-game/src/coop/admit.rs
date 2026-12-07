@@ -154,9 +154,7 @@ fn slot_expired(world: &mut World, fired: Fired) {
         return;
     };
 
-    let others = Recipient::World {
-        except: Some(guest),
-    };
+    let others = Recipient::World { except: Some(guest) };
     send(world, others, pre_enter(guest, nickname, State::TIMEOUT));
     if here {
         debug!("{guest} never entered the world within its slot, sent home");
@@ -247,10 +245,7 @@ pub(crate) enum CoopReason {
 /// Picks the world for a login with a transfer target; the own world is started on a fallback.
 pub(crate) async fn admit(env: &RuntimeEnv, uid: Uid, target: Target) -> Admission {
     let own = || env.directory.get_or_start(big(uid), env);
-    let fallback = |retcode| Admission::Fallback {
-        world: own(),
-        retcode,
-    };
+    let fallback = |retcode| Admission::Fallback { world: own(), retcode };
     let host = match target {
         Target::Player(host) if host == uid => {
             let reason = coop_reason(CoopReason::Back, None);
@@ -268,11 +263,7 @@ pub(crate) async fn admit(env: &RuntimeEnv, uid: Uid, target: Target) -> Admissi
         return fallback(Retcode::MP_OWNER_NOT_ENTER);
     };
     match world.run(move |cx| host_admits(cx.world, uid)).await {
-        Ok(Ok(arrival)) => Admission::Join {
-            world,
-            role: WorldRole::Guest,
-            arrival,
-        },
+        Ok(Ok(arrival)) => Admission::Join { world, role: WorldRole::Guest, arrival },
         Ok(Err(retcode)) => fallback(retcode),
         Err(error) => {
             debug!("{uid} could not reach the world of {host}: {error}");
@@ -282,16 +273,8 @@ pub(crate) async fn admit(env: &RuntimeEnv, uid: Uid, target: Target) -> Admissi
 }
 
 fn join_own(world: WorldHandle, reason: TransferReason, from: ArrivalFrom) -> Admission {
-    let arrival = Arrival {
-        dest: TransferDest::Resume,
-        reason,
-        from,
-    };
-    Admission::Join {
-        world,
-        role: WorldRole::Owner,
-        arrival,
-    }
+    let arrival = Arrival { dest: TransferDest::Resume, reason, from };
+    Admission::Join { world, role: WorldRole::Owner, arrival }
 }
 
 #[cfg(all(feature = "world-home", feature = "feature-home"))]
@@ -302,11 +285,7 @@ async fn admit_home(
     fallback: impl FnOnce(Retcode) -> Admission,
 ) -> Admission {
     match super::home_entry::admit_home(env, uid, owner).await {
-        Ok((world, arrival)) => Admission::Join {
-            world,
-            role: WorldRole::Guest,
-            arrival,
-        },
+        Ok((world, arrival)) => Admission::Join { world, role: WorldRole::Guest, arrival },
         Err(retcode) => fallback(retcode),
     }
 }
@@ -552,9 +531,7 @@ pub(crate) fn arrived(world: &mut World, guest: Uid) {
     after(world, root, SLOT_TTL, u64::from(guest.0), slot_expired);
 
     // Not to the guest: unattached, it would read this ahead of its `PlayerLoginRsp`.
-    let others = Recipient::World {
-        except: Some(guest),
-    };
+    let others = Recipient::World { except: Some(guest) };
     send(world, others, pre_enter(guest, nickname, State::START));
 }
 
@@ -617,10 +594,7 @@ pub(crate) fn to_multi(world: &mut World, host: Uid) {
 }
 
 pub(crate) fn big(owner: Uid) -> WorldKey {
-    WorldKey {
-        kind: WorldKind::Big,
-        owner,
-    }
+    WorldKey { kind: WorldKind::Big, owner }
 }
 
 #[cfg(test)]
@@ -852,11 +826,7 @@ mod tests {
         let mut location = world.get_mut::<PlayerLocation>(host).unwrap();
         (location.pos, location.rot) = (pos, rot);
 
-        TransferDest::Pos {
-            scene_id: SceneId(3),
-            pos,
-            rot: Some(rot),
-        }
+        TransferDest::Pos { scene_id: SceneId(3), pos, rot: Some(rot) }
     }
 
     #[test]
@@ -923,11 +893,7 @@ mod tests {
         testing::bound_for(&mut world, host, dest);
         testing::ready(&mut world, host);
         let arrival = host_admits(&mut world, GUEST).unwrap();
-        let joined = TransferDest::Pos {
-            scene_id: SceneId(3),
-            pos,
-            rot: Some(rot),
-        };
+        let joined = TransferDest::Pos { scene_id: SceneId(3), pos, rot: Some(rot) };
         assert_eq!(arrival.dest, joined);
     }
 
@@ -968,11 +934,7 @@ mod tests {
         (presence.scene_id, presence.kind) = (SceneId(1001), SceneKind::Dungeon);
         allow(&mut world, GUEST, NOW.0 + 60_000);
         let arrival = host_admits(&mut world, GUEST).unwrap();
-        let dest = TransferDest::Pos {
-            scene_id: SceneId(3),
-            pos,
-            rot: Some(rot),
-        };
+        let dest = TransferDest::Pos { scene_id: SceneId(3), pos, rot: Some(rot) };
         assert_eq!(arrival.dest, dest);
     }
 
@@ -1061,12 +1023,7 @@ mod tests {
     async fn a_transfer_to_the_own_uid_is_the_own_world_as_owner() {
         let env = testing::env();
         let admission = admit(&env, GUEST, Target::Player(GUEST)).await;
-        let Admission::Join {
-            world,
-            role,
-            arrival,
-        } = admission
-        else {
+        let Admission::Join { world, role, arrival } = admission else {
             panic!("the own world always admits");
         };
         assert_eq!((world.key(), role), (big(GUEST), WorldRole::Owner));
@@ -1084,12 +1041,7 @@ mod tests {
             from: ArrivalFrom::OwnHome,
         };
         let admission = admit(&env, GUEST, Target::Own(back)).await;
-        let Admission::Join {
-            world,
-            role,
-            arrival,
-        } = admission
-        else {
+        let Admission::Join { world, role, arrival } = admission else {
             panic!("the own world always admits");
         };
         assert_eq!((world.key(), role), (big(GUEST), WorldRole::Owner));
@@ -1212,9 +1164,7 @@ mod tests {
         arrived(&mut world, second);
 
         let sent = testing::sent(&mut world);
-        let others = Recipient::World {
-            except: Some(second),
-        };
+        let others = Recipient::World { except: Some(second) };
         let [(pre_to, Packet::PlayerPreEnterMpNotify(pre))] = sent.as_slice() else {
             panic!("an arrival sends the pre-enter alone: {sent:?}");
         };
@@ -1248,10 +1198,7 @@ mod tests {
     }
 
     fn done(uid: Uid) -> SceneEnterDone {
-        SceneEnterDone {
-            uid,
-            scene_id: SceneId(3),
-        }
+        SceneEnterDone { uid, scene_id: SceneId(3) }
     }
 
     fn lines(sent: &[(Recipient, Packet)]) -> Vec<(Recipient, PlayerChatNotify)> {
@@ -1333,18 +1280,8 @@ mod tests {
             tokio::time::timeout(second, coop.gate(9).events.recv()).await
         {
             let (sessions, kind, body) = match event {
-                TunnelEvent::Frame {
-                    session,
-                    kind,
-                    body,
-                    ..
-                } => (vec![session.get()], kind, body),
-                TunnelEvent::Fanout {
-                    sessions,
-                    kind,
-                    body,
-                    ..
-                } => (
+                TunnelEvent::Frame { session, kind, body, .. } => (vec![session.get()], kind, body),
+                TunnelEvent::Fanout { sessions, kind, body, .. } => (
                     sessions.iter().map(|session| session.get()).collect(),
                     kind,
                     body,
@@ -1450,12 +1387,6 @@ mod tests {
         entered(&mut world, guest);
 
         let joined = testing::emitted::<PlayerJoinedWorld>(&mut world, &registry);
-        assert_eq!(
-            joined,
-            [PlayerJoinedWorld {
-                host: HOST,
-                uid: GUEST
-            }]
-        );
+        assert_eq!(joined, [PlayerJoinedWorld { host: HOST, uid: GUEST }]);
     }
 }

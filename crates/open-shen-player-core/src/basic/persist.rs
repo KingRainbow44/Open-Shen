@@ -102,9 +102,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         DailyReset {
             last_boundary: UnixMillis(bin.last_daily_boundary_ms),
         },
-        Registration {
-            at: UnixMillis(bin.register_time_ms),
-        },
+        Registration { at: UnixMillis(bin.register_time_ms) },
         PausableClock::new(bin.player_time_ms, now),
         GuidSeq(bin.guid_seq),
         LevelRewardsTaken(bin.reward_taken_levels.iter().copied().collect()),
@@ -117,12 +115,8 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             last: UnixMillis(bin.last_login_time_ms),
             cur: UnixMillis(bin.cur_login_time_ms),
         },
-        BirthdayBenefit {
-            last_year: bin.birthday_benefit_year,
-        },
-        ChatBlock {
-            end_secs: bin.chat_block_end_time,
-        },
+        BirthdayBenefit { last_year: bin.birthday_benefit_year },
+        ChatBlock { end_secs: bin.chat_block_end_time },
     ));
     // Saves from before the mark: the birthday mail only goes out on a birthday login.
     if bin.login_on_birthday || bin.birthday_benefit_year > 0 {
@@ -381,9 +375,7 @@ mod tests {
             logins,
             BirthdayBenefit { last_year: 2025 },
             LoginOnBirthday,
-            ChatBlock {
-                end_secs: 1_800_000_000,
-            },
+            ChatBlock { end_secs: 1_800_000_000 },
         ));
         entity
             .get_mut::<PlayerProps>()
@@ -424,9 +416,7 @@ mod tests {
         let benefit = BirthdayBenefit { last_year: 2025 };
         assert_eq!(world.get::<BirthdayBenefit>(player), Some(&benefit));
         assert!(world.get::<LoginOnBirthday>(player).is_some());
-        let block = ChatBlock {
-            end_secs: 1_800_000_000,
-        };
+        let block = ChatBlock { end_secs: 1_800_000_000 };
         assert_eq!(world.get::<ChatBlock>(player), Some(&block));
     }
 

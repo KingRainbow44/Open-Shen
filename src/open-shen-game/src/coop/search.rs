@@ -53,10 +53,7 @@ fn on_info(world: &mut World, ctx: &HandlerCtx, req: GetOnlinePlayerInfoReq) {
         }
     };
 
-    let request = GetMpStatusReq {
-        uid: target.0,
-        ..GetMpStatusReq::default()
-    };
+    let request = GetMpStatusReq { uid: target.0, ..GetMpStatusReq::default() };
     let answer = move |reply| info_rsp(target, reply);
     ask(world, ctx, &multi::MP_STATUS_GET, request, answer);
 }
@@ -131,10 +128,7 @@ fn info_rsp(target: Uid, reply: Result<GetMpStatusRsp, String>) -> GetOnlinePlay
         return rsp;
     };
     if reply.retcode != Retcode::SUCC.0 {
-        return GetOnlinePlayerInfoRsp {
-            retcode: reply.retcode,
-            ..rsp
-        };
+        return GetOnlinePlayerInfoRsp { retcode: reply.retcode, ..rsp };
     }
     let Some(listing) = &reply.listing else {
         return rsp;

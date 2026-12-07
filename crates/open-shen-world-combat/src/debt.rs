@@ -81,11 +81,7 @@ pub fn change_hp_debts(
         send_debt_reason(world, avatar, change, reason);
     }
 
-    Some(HpDebtChange {
-        before,
-        after,
-        reason,
-    })
+    Some(HpDebtChange { before, after, reason })
 }
 
 /// `LimitHpDebtsByTagMixin` added: debts under `tags` stop at `max_hp * ratio` over today's debt.
@@ -385,23 +381,11 @@ mod tests {
         scene.clear();
 
         let paid = heal_paying_debts(&mut scene.world, avatar, 200.0, false);
-        assert_eq!(
-            paid,
-            DebtHeal {
-                repaid: 200.0,
-                healed: 0.0
-            }
-        );
+        assert_eq!(paid, DebtHeal { repaid: 200.0, healed: 0.0 });
         assert_eq!((debt(&scene, avatar), hp(&scene, avatar)), (100.0, 500.0));
 
         let both = heal_paying_debts(&mut scene.world, avatar, 250.0, false);
-        assert_eq!(
-            both,
-            DebtHeal {
-                repaid: 100.0,
-                healed: 150.0
-            }
-        );
+        assert_eq!(both, DebtHeal { repaid: 100.0, healed: 150.0 });
         assert_eq!((debt(&scene, avatar), hp(&scene, avatar)), (0.0, 650.0));
     }
 

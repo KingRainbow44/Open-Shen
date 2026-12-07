@@ -421,10 +421,7 @@ pub(crate) fn givings_to_bin(givings: &Givings) -> GivingCompBin {
             ..Default::default()
         }
     });
-    GivingCompBin {
-        records: records.collect(),
-        ..Default::default()
-    }
+    GivingCompBin { records: records.collect(), ..Default::default() }
 }
 
 /// A giving the pack no longer has is dropped.
@@ -478,22 +475,12 @@ mod tests {
 
         let loaded = talks_from_bin(TalkCompBin::decode(&bytes[..]).unwrap());
 
-        assert_eq!(
-            loaded,
-            TalkBook {
-                current: None,
-                ..book
-            }
-        );
+        assert_eq!(loaded, TalkBook { current: None, ..book });
     }
 
     #[test]
     fn givings_round_trip_and_drop_one_the_pack_lacks() {
-        let record = |finished, last_group| GivingRecord {
-            finished,
-            last_group,
-            gadget: None,
-        };
+        let record = |finished, last_group| GivingRecord { finished, last_group, gadget: None };
         let gadget = GivingRecord {
             gadget: Some(GadgetGiving {
                 group_id: 199001018,
@@ -569,13 +556,7 @@ mod tests {
         let loaded = daily_from_bin(bin, &test_tables().daily);
 
         let kept = BTreeMap::from([(DAILY_SCENE, task)]);
-        assert_eq!(
-            loaded,
-            DailyTasks {
-                tasks: kept,
-                ..daily
-            }
-        );
+        assert_eq!(loaded, DailyTasks { tasks: kept, ..daily });
     }
 
     #[test]

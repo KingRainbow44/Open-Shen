@@ -162,11 +162,7 @@ impl TalkTables {
             list.sort_unstable();
         }
 
-        Self {
-            talks,
-            by_main,
-            led_from,
-        }
+        Self { talks, by_main, led_from }
     }
 
     pub fn talks_of(&self, main: MainQuestId) -> &[TalkId] {

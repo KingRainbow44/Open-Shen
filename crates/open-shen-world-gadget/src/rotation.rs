@@ -62,12 +62,7 @@ impl Quat {
     /// Official `Quaternion::fromAxisAngle`, the angle in degrees.
     pub(crate) fn from_axis_angle(axis: Vec3, angle: f32) -> Self {
         let (s, c) = (angle.to_radians() / 2.0).sin_cos();
-        Self {
-            x: axis.x * s,
-            y: axis.y * s,
-            z: axis.z * s,
-            w: c,
-        }
+        Self { x: axis.x * s, y: axis.y * s, z: axis.z * s, w: c }
     }
 
     /// Official `Quaternion::toAxisAngle`: the angle in degrees, `[0, 360]`.
@@ -139,12 +134,7 @@ pub fn child_pose(
     local_rot: Vec3,
 ) -> (Vec3, Vec3) {
     let parent = Quat::from_euler(parent_rot);
-    let point = Quat {
-        x: offset.x,
-        y: offset.y,
-        z: offset.z,
-        w: 0.0,
-    };
+    let point = Quat { x: offset.x, y: offset.y, z: offset.z, w: 0.0 };
     let turned = parent * point * parent.inverse();
     let pos = parent_pos + Vec3::new(turned.x, turned.y, turned.z);
 
@@ -160,10 +150,7 @@ pub(crate) fn round_turn(from: Vec3, to: Vec3, rounds: i32) -> AxisAngle {
         rounds => rounds as f32,
     };
 
-    AxisAngle {
-        axis,
-        angle: angle + 360.0 * rounds,
-    }
+    AxisAngle { axis, angle: angle + 360.0 * rounds }
 }
 
 /// Official `RoutePoint::getAxisByRotAngleType`.

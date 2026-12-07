@@ -129,11 +129,8 @@ fn hp_percent(world: &World, entity: Entity) -> f32 {
 fn set_invincible(cx: &mut ScriptCx, config_id: u32, on: bool) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let config_id = ConfigId(config_id);
-    let monster =
-        member(cx.world, group, MemberKind::Monster, config_id).ok_or(ScriptError::NoEntity {
-            group_id: cx.frame.group_id,
-            config_id,
-        })?;
+    let monster = member(cx.world, group, MemberKind::Monster, config_id)
+        .ok_or(ScriptError::NoEntity { group_id: cx.frame.group_id, config_id })?;
 
     let mut entity = cx.world.entity_mut(monster);
     let mut guards = entity.entry::<HpGuards>().or_default().into_mut();

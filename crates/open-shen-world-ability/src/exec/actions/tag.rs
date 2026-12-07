@@ -40,10 +40,7 @@ pub(super) fn change_tag(
         is_add: params.is_add,
         ..EntityTagChangeNotify::default()
     };
-    let everyone = Recipient::Scene {
-        scene,
-        except: None,
-    };
+    let everyone = Recipient::Scene { scene, except: None };
     send(world, everyone, notify);
     Ok(())
 }
@@ -67,10 +64,7 @@ mod tests {
     use crate::exec::testing::{Stage, action, on_added};
 
     fn change(tag: &str, is_add: bool) -> Site {
-        let params = ChangeTagParams {
-            tag: tag.to_owned(),
-            is_add,
-        };
+        let params = ChangeTagParams { tag: tag.to_owned(), is_add };
         action(ActionKind::ChangeTag, ActionParams::Tag(params))
     }
 
@@ -139,10 +133,7 @@ mod tests {
             is_add: false,
             ..EntityTagChangeNotify::default()
         };
-        let everyone = Recipient::Scene {
-            scene,
-            except: None,
-        };
+        let everyone = Recipient::Scene { scene, except: None };
         assert_eq!(stage.harness.sent(), [(everyone, notify)]);
     }
 

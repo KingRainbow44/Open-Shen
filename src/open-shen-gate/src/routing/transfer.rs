@@ -244,13 +244,7 @@ mod tests {
     }
 
     async fn replayed_login(game: &mut Tunnel) -> (ClientSeq, Box<PlayerLoginReq>) {
-        let TunnelEvent::Frame {
-            kind,
-            client_seq,
-            body,
-            ..
-        } = next_event(game).await
-        else {
+        let TunnelEvent::Frame { kind, client_seq, body, .. } = next_event(game).await else {
             panic!("expected the replayed login");
         };
         assert_eq!(kind, MessageKind::PlayerLoginReq);
@@ -431,10 +425,8 @@ mod tests {
         .await;
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
-        harness.routing.login = Some(CachedLogin {
-            request: Box::default(),
-            client_seq: ClientSeq(3),
-        });
+        harness.routing.login =
+            Some(CachedLogin { request: Box::default(), client_seq: ClientSeq(3) });
         let _listener = game_listener(&bus, GAME).await;
         let tunnel = deps.tunnel(GAME).await.unwrap();
         harness.routing.phase = Phase::Routed { tunnel };

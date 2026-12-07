@@ -73,10 +73,7 @@ pub(crate) fn on_enter_scene_ready(
         match entering.origin.same_scene() {
             SameScene::Yes => {
                 if let Some(avatar) = current_avatar(world, ctx.player) {
-                    let miss = VisionContext {
-                        kind: VisionType::MISS,
-                        param: 0,
-                    };
+                    let miss = VisionContext { kind: VisionType::MISS, param: 0 };
                     hide_avatar(world, avatar, miss);
                 }
                 reset_view(world, ctx.player);
@@ -135,13 +132,7 @@ pub(crate) fn on_scene_init_finish(
     run_team_updated(world);
     cutscene::player_entered(world, scene, ctx.uid);
     let scene_id = entering.dest.scene_id;
-    emit(
-        world,
-        SceneInitFinished {
-            uid: ctx.uid,
-            scene_id,
-        },
-    );
+    emit(world, SceneInitFinished { uid: ctx.uid, scene_id });
     rsp(Retcode::SUCC, entering.token.0)
 }
 
@@ -181,13 +172,7 @@ pub(crate) fn on_enter_scene_done(
         }
     }
     let scene_id = entering.dest.scene_id;
-    emit(
-        world,
-        SceneEnterDone {
-            uid: ctx.uid,
-            scene_id,
-        },
-    );
+    emit(world, SceneEnterDone { uid: ctx.uid, scene_id });
     rsp(Retcode::SUCC, entering.token.0)
 }
 
@@ -199,10 +184,7 @@ fn place_at_dest(world: &mut World, player: Entity, avatar: Entity, dest: &Desti
     else {
         return;
     };
-    let transform = Transform {
-        pos: dest.pos,
-        rot: dest.rot,
-    };
+    let transform = Transform { pos: dest.pos, rot: dest.rot };
     world.entity_mut(avatar).insert(transform);
     place_player(world, player, scene, dest.pos, dest.rot);
 }
@@ -273,11 +255,7 @@ mod tests {
     use crate::testing;
 
     fn here(pos: Vec3) -> TransferDest {
-        TransferDest::Pos {
-            scene_id: SceneId(3),
-            pos,
-            rot: None,
-        }
+        TransferDest::Pos { scene_id: SceneId(3), pos, rot: None }
     }
 
     #[test]
@@ -522,9 +500,7 @@ mod tests {
         let owner = harness.player(harness.owner);
         harness.set_layout(SceneId(3), testing::layout());
         harness.give_team(harness.owner);
-        let login = crate::enter::LoginEnter {
-            kind: crate::enter::LoginEnterKind::Fresh,
-        };
+        let login = crate::enter::LoginEnter { kind: crate::enter::LoginEnterKind::Fresh };
         let token = crate::enter::begin_login_enter(&mut harness.world, owner, login).unwrap();
         let ctx = harness.ctx(harness.owner);
 

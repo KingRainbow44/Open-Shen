@@ -118,10 +118,7 @@ fn member(world: &World, tables: &AvatarTables, avatar: Entity) -> Option<FieldM
         .and_then(|row| tables.skills.get(row.energy_skill))
         .map_or(ElementType::None, |skill| skill.cost_elem_type);
 
-    Some(FieldMember {
-        element,
-        promote_level,
-    })
+    Some(FieldMember { element, promote_level })
 }
 
 /// Each row's open config as a talent, and the abilities its `AddAbility` mixins name.
@@ -233,10 +230,7 @@ mod tests {
     fn field(elements: &[ElementType]) -> Vec<FieldMember> {
         elements
             .iter()
-            .map(|element| FieldMember {
-                element: *element,
-                promote_level: 0,
-            })
+            .map(|element| FieldMember { element: *element, promote_level: 0 })
             .collect()
     }
 
@@ -294,9 +288,7 @@ mod tests {
             current: SkillDepotId(9003),
             depots: Default::default(),
         };
-        let avatar = Avatar {
-            avatar_id: crate::basic::testing::OTHER_AVATAR,
-        };
+        let avatar = Avatar { avatar_id: crate::basic::testing::OTHER_AVATAR };
         let count = harness
             .world
             .query::<&Avatar>()
@@ -310,10 +302,7 @@ mod tests {
         let avatar = wind_avatar(harness);
         let trial = TrialAvatar {
             trial_id: TrialId(1),
-            grant: TrialGrant::Quest {
-                main: MainQuestId(306),
-                quest: QuestId(30602),
-            },
+            grant: TrialGrant::Quest { main: MainQuestId(306), quest: QuestId(30602) },
         };
         harness.world.entity_mut(avatar).insert(trial);
         avatar

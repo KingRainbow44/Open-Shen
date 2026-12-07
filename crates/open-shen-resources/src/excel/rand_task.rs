@@ -117,11 +117,7 @@ mod tests {
     use super::*;
 
     fn band(min_zone_level: u32, max_zone_level: u32, revise_level: u32) -> RandTaskLevelRow {
-        RandTaskLevelRow {
-            min_zone_level,
-            max_zone_level,
-            revise_level,
-        }
+        RandTaskLevelRow { min_zone_level, max_zone_level, revise_level }
     }
 
     #[test]

@@ -173,10 +173,7 @@ mod tests {
         named(&mut harness, guest, "Paimon", 10_000_046);
         let gone = Uid(404);
 
-        let settled = CrucibleSettle {
-            uids: vec![UID, gone, GUEST],
-            ..won(240, 8)
-        };
+        let settled = CrucibleSettle { uids: vec![UID, gone, GUEST], ..won(240, 8) };
         settle(&mut harness, &settled);
         harness.relog();
 
@@ -234,14 +231,8 @@ mod tests {
     #[test]
     fn a_loss_another_play_a_zero_cost_time_or_a_closed_activity_records_nothing() {
         let mut harness = Harness::open(CRUCIBLE);
-        let lost = CrucibleSettle {
-            is_win: false,
-            ..won(240, 8)
-        };
-        let other_play = CrucibleSettle {
-            play_type: 2,
-            ..won(240, 8)
-        };
+        let lost = CrucibleSettle { is_win: false, ..won(240, 8) };
+        let other_play = CrucibleSettle { play_type: 2, ..won(240, 8) };
 
         settle(&mut harness, &lost);
         settle(&mut harness, &other_play);
@@ -266,9 +257,7 @@ mod tests {
         let activity = ActivityId(CRUCIBLE);
         let unread = detail(&harness.world, player, activity);
 
-        let reads = MpPlayReads {
-            target_pos: target_of_crucible,
-        };
+        let reads = MpPlayReads { target_pos: target_of_crucible };
         harness.world.insert_resource(reads);
         let read = detail(&harness.world, player, activity);
 

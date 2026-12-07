@@ -178,12 +178,8 @@ impl HubClient {
         subject: &Subject,
         payload: Bytes,
     ) -> Result<(), BackendError> {
-        self.send(Frame::Pub {
-            target: subject.to_string(),
-            reply: None,
-            payload,
-        })
-        .await
+        self.send(Frame::Pub { target: subject.to_string(), reply: None, payload })
+            .await
     }
 
     /// The timeout covers the wait for a full command buffer, so a request never outlives it.
@@ -195,11 +191,7 @@ impl HubClient {
     ) -> Result<Bytes, BackendError> {
         let send = |to: ReplyTo| {
             let reply = Some(to.as_str().to_owned());
-            self.send(Frame::Pub {
-                target: subject.to_string(),
-                reply,
-                payload,
-            })
+            self.send(Frame::Pub { target: subject.to_string(), reply, payload })
         };
         self.core.request(timeout, send).await
     }
@@ -217,11 +209,7 @@ impl HubClient {
             subject::Delivery::Queue(group) => Some(group.as_str().to_owned()),
         };
         let (sid, receiver) = self.core.add_sub();
-        let sub = Frame::Sub {
-            sid,
-            subject: subject.to_string(),
-            group,
-        };
+        let sub = Frame::Sub { sid, subject: subject.to_string(), group };
         if let Err(error) = self.send(sub).await {
             self.core.remove_sub(sid);
             return Err(error);
@@ -354,12 +342,9 @@ impl Task {
             write_frame(&mut writer, &hello).await?;
             writer.flush().await?;
             let (hub_incarnation, max_payload, proof) = match reader.next().await? {
-                Some(Frame::HelloOk {
-                    hub_incarnation,
-                    max_payload,
-                    proof,
-                    ..
-                }) => (hub_incarnation, max_payload, proof),
+                Some(Frame::HelloOk { hub_incarnation, max_payload, proof, .. }) => {
+                    (hub_incarnation, max_payload, proof)
+                }
                 Some(Frame::Err { code, text }) => return Err(HubError::Refused { code, text }),
                 _ => return Err(io::Error::from(io::ErrorKind::InvalidData).into()),
             };
@@ -468,21 +453,10 @@ impl Task {
     /// Hands a hub frame to the core; a `PING` returns the `PONG` to send back.
     fn deliver(&self, frame: Frame) -> Result<Option<Frame>, HubError> {
         let delivery = match frame {
-            Frame::Msg {
-                sid: 0,
-                target,
-                payload,
-                ..
-            } => Delivery::Reply {
-                to: ReplyTo::new(target),
-                payload,
-            },
-            Frame::Msg {
-                sid,
-                target,
-                reply,
-                payload,
-            } => Delivery::Message {
+            Frame::Msg { sid: 0, target, payload, .. } => {
+                Delivery::Reply { to: ReplyTo::new(target), payload }
+            }
+            Frame::Msg { sid, target, reply, payload } => Delivery::Message {
                 sid,
                 subject: Subject::parse(&target).map_err(|error| {
                     io::Error::new(
@@ -493,9 +467,7 @@ impl Task {
                 reply: reply.map(ReplyTo::new),
                 payload,
             },
-            Frame::NoResponders { reply } => Delivery::NoResponders {
-                to: ReplyTo::new(reply),
-            },
+            Frame::NoResponders { reply } => Delivery::NoResponders { to: ReplyTo::new(reply) },
             Frame::Ping { nonce } => return Ok(Some(Frame::Pong { nonce })),
             Frame::Pong { .. } => return Ok(None),
             Frame::Err { code, text } => return Err(HubError::Refused { code, text }),
@@ -758,10 +730,7 @@ mod tests {
                 .request(&subject("a"), Bytes::new(), Duration::from_secs(60))
                 .await
         });
-        let Some(Delivery::Message {
-            reply: Some(to), ..
-        }) = listener.recv().await
-        else {
+        let Some(Delivery::Message { reply: Some(to), .. }) = listener.recv().await else {
             panic!("expected the request");
         };
 

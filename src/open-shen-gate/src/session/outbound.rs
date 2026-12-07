@@ -103,11 +103,7 @@ impl<'s> Outbound<'s> {
         }
         self.session.closing = Some(reason);
         let conv = self.session.handle.conv;
-        let command = DriverCmd::CloseAfterFlush {
-            conv,
-            reason,
-            deadline,
-        };
+        let command = DriverCmd::CloseAfterFlush { conv, reason, deadline };
         self.session.queued.push(command);
     }
 
@@ -161,11 +157,7 @@ impl<'s> Outbound<'s> {
         let conv = self.session.handle.conv;
         for message in messages {
             gate_metrics::count_frame(Direction::Outbound, version.name());
-            let command = DriverCmd::Send {
-                conv,
-                message,
-                flush,
-            };
+            let command = DriverCmd::Send { conv, message, flush };
             self.session.queued.push(command);
         }
 
@@ -321,20 +313,12 @@ mod tests {
     async fn head_carries_the_client_seq_and_sent_ms() {
         let (mut core, mut commands) = detected();
         let before = UnixMillis::now();
-        let rsp = Packet::PingRsp(Box::new(PingRsp {
-            seq: 4,
-            ..Default::default()
-        }));
+        let rsp = Packet::PingRsp(Box::new(PingRsp { seq: 4, ..Default::default() }));
         Outbound::new(&mut core)
             .send(&rsp, ClientSeq(12), Flush::Now, OutboundKey::Region)
             .unwrap();
         core.flush_queued().await.unwrap();
-        let Ok(DriverCmd::Send {
-            conv,
-            mut message,
-            flush,
-        }) = commands.try_recv()
-        else {
+        let Ok(DriverCmd::Send { conv, mut message, flush }) = commands.try_recv() else {
             panic!("nothing queued");
         };
         assert_eq!((conv, flush), (core.handle.conv, Flush::Now));
@@ -520,11 +504,8 @@ mod tests {
         assert!(commands.try_recv().is_err());
         core.flush_queued().await.unwrap();
         assert!(matches!(commands.try_recv(), Ok(DriverCmd::Send { .. })));
-        let Ok(DriverCmd::CloseAfterFlush {
-            conv: closed,
-            reason,
-            deadline: at,
-        }) = commands.try_recv()
+        let Ok(DriverCmd::CloseAfterFlush { conv: closed, reason, deadline: at }) =
+            commands.try_recv()
         else {
             panic!("no close after the frame");
         };

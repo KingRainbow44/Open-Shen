@@ -33,9 +33,7 @@ pub struct HomeSceneConfig {
 
 impl Default for HomeSceneConfig {
     fn default() -> Self {
-        Self {
-            leave_room_at_main_house: true,
-        }
+        Self { leave_room_at_main_house: true }
     }
 }
 
@@ -100,9 +98,7 @@ pub fn born_dest(arrangement: &SceneArrangement) -> TransferDest {
             pos: born.pos,
             rot: Some(born.rot),
         },
-        None => TransferDest::Born {
-            scene_id: arrangement.scene_id,
-        },
+        None => TransferDest::Born { scene_id: arrangement.scene_id },
     }
 }
 
@@ -171,20 +167,14 @@ pub fn transfer(
         find_transfer_point(data.home(), module, guid).ok_or(Retcode::FAIL)?
     };
 
-    let dest = TransferDest::Pos {
-        scene_id,
-        pos: pose.pos,
-        rot: Some(pose.rot),
-    };
+    let dest = TransferDest::Pos { scene_id, pos: pose.pos, rot: Some(pose.rot) };
     begin_transfer(world, player, dest, TransferReason::HomeSceneJump).map(|_| ())
 }
 
 /// Official safe point: the exterior's scene script born pose, from either live scene.
 pub fn transfer_to_safe_point(world: &mut World, player: Entity) -> Result<(), Retcode> {
     let module = current_module(world).ok_or(Retcode::FAIL)?;
-    let dest = TransferDest::Born {
-        scene_id: module.exterior,
-    };
+    let dest = TransferDest::Born { scene_id: module.exterior };
     begin_transfer(world, player, dest, TransferReason::HomeSceneJump).map(|_| ())
 }
 
@@ -376,10 +366,7 @@ mod tests {
             ..HomeFurnitureRow::default()
         });
         tables.furniture = Table::from_rows("furniture", rows).unwrap();
-        let offset = TransferOffset {
-            pos: Vec3::new(0.0, 0.0, 2.0),
-            yaw: 45.0,
-        };
+        let offset = TransferOffset { pos: Vec3::new(0.0, 0.0, 2.0), yaw: 45.0 };
         tables.transfer_offsets = HashMap::from([(TELEPORT, offset)]);
         tables
     }
@@ -387,10 +374,7 @@ mod tests {
     fn teleport(guid: u32) -> Furniture {
         Furniture {
             furniture_id: TELEPORT,
-            pose: Pose {
-                pos: EAST,
-                rot: QUARTER,
-            },
+            pose: Pose { pos: EAST, rot: QUARTER },
             guid,
             ..Furniture::default()
         }
@@ -403,10 +387,7 @@ mod tests {
     #[test]
     fn a_teleport_point_lands_past_its_block_centre_by_its_turned_offset_and_yaw() {
         let mut tables = teleport_tables();
-        let centre = HomeBlockCenter {
-            pos: Vec3::new(100.0, 0.0, 0.0),
-            rot: QUARTER,
-        };
+        let centre = HomeBlockCenter { pos: Vec3::new(100.0, 0.0, 0.0), rot: QUARTER };
         tables.block_centers = HashMap::from([(ROOM, BTreeMap::from([(1, centre)]))]);
         let mut room = ModuleState::new(&tables, 1, 1).unwrap().scenes[&ROOM].clone();
         let block = room.blocks.get_mut(&1).unwrap();

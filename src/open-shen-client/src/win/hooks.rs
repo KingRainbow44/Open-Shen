@@ -61,10 +61,7 @@ pub(super) fn install(config: &PatchConfig) -> Result<usize, Vec<InstallError>> 
     };
     match (find_exports(&mut failures), scanned) {
         (Some(exports), Some((base, report))) if failures.is_empty() => {
-            let sites = Sites {
-                base,
-                report: &report,
-            };
+            let sites = Sites { base, report: &report };
             enable(config, &sites, &exports).map_err(|e| vec![e])
         }
         _ => Err(failures),
@@ -88,10 +85,7 @@ fn scan_client() -> Result<(usize, ScanReport), PeError> {
                 header.mapped_len(),
             )
         };
-        Ok(SectionView {
-            bytes,
-            rva: header.virtual_address,
-        })
+        Ok(SectionView { bytes, rva: header.virtual_address })
     };
     let report = ScanReport::scan(&view(Section::Text)?, &view(Section::Il2cpp)?);
     Ok((base as usize, report))
@@ -169,12 +163,7 @@ fn find_exports(failures: &mut Vec<InstallError>) -> Option<Exports> {
     let open_request = unsafe { transmute::<RawExport, winhttp::OpenRequestFn>(open_request) };
     // SAFETY: the address is `WinHttpCloseHandle`, whose signature the alias spells out.
     let close_handle = unsafe { transmute::<RawExport, winhttp::CloseHandleFn>(close_handle) };
-    Some(Exports {
-        getaddrinfo,
-        connect,
-        open_request,
-        close_handle,
-    })
+    Some(Exports { getaddrinfo, connect, open_request, close_handle })
 }
 
 fn enable(

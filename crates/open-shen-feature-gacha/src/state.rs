@@ -101,10 +101,7 @@ mod tests {
         };
         record.pity.guarantees = BTreeMap::from([(0, 7), (1, 7)]);
         record.pity.triggered = BTreeSet::from([0, 1]);
-        record.pity.wish = Some(Wish {
-            item: ItemId(11501),
-            progress: 1,
-        });
+        record.pity.wish = Some(Wish { item: ItemId(11501), progress: 1 });
         record
     }
 

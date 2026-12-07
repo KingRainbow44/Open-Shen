@@ -252,11 +252,7 @@ pub fn skill_info_notify(world: &World, avatar: Entity) -> Option<AvatarSkillInf
         return None;
     }
 
-    Some(AvatarSkillInfoNotify {
-        guid: guid.0,
-        skill_map,
-        ..Default::default()
-    })
+    Some(AvatarSkillInfoNotify { guid: guid.0, skill_map, ..Default::default() })
 }
 
 fn all_avatars(world: &World, player: Entity) -> Vec<Entity> {
@@ -296,10 +292,7 @@ fn satiation_data_notify(world: &World, player: Entity) -> Option<AvatarSatiatio
         .filter(|avatar| avatar_info(world, *avatar).is_some())
         .filter_map(|avatar| read(world, avatar))
         .collect();
-    Some(AvatarSatiationDataNotify {
-        satiation_data_list,
-        ..Default::default()
-    })
+    Some(AvatarSatiationDataNotify { satiation_data_list, ..Default::default() })
 }
 
 /// The avatar part of the login burst.
@@ -510,10 +503,7 @@ mod tests {
 
     fn unlock_every_talent(harness: &mut Harness, avatar: Entity) {
         let player = harness.player;
-        let items = [ItemCount {
-            item: CONSTELLATION,
-            count: 3,
-        }];
+        let items = [ItemCount { item: CONSTELLATION, count: 3 }];
         crate::item::grant(
             &mut harness.world,
             player,
@@ -720,9 +710,7 @@ mod tests {
     fn an_avatar_missing_from_the_pack_is_kept_and_hidden() {
         let mut harness = Harness::spawned();
         let avatar = obtain_other(&mut harness);
-        let unknown = Avatar {
-            avatar_id: AvatarId(42),
-        };
+        let unknown = Avatar { avatar_id: AvatarId(42) };
         harness.world.entity_mut(avatar).insert(unknown);
         let envelope = harness.snapshot();
 

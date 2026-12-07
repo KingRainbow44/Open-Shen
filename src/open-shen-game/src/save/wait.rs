@@ -249,10 +249,7 @@ mod tests {
     fn blocks_acked_before_the_leave_hold_nothing_back() {
         let cache = SaveWaitCache::default();
         let mut waiting_entry = entry(3);
-        let clean = WaitingBlock {
-            acked: true,
-            ..waiting(2)
-        };
+        let clean = WaitingBlock { acked: true, ..waiting(2) };
         waiting_entry.blocks = BTreeMap::from([(BlockId(1), clean)]);
         cache.insert(UID, waiting_entry);
         let (key, version) = player(3);

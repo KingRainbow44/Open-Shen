@@ -150,10 +150,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         let owner_id = EntityId::from_raw(notify.owner_entity_id);
         match living_owner {
             Some(owner) => {
-                let marked = LocalGadgetOwner {
-                    scene,
-                    id: owner_id,
-                };
+                let marked = LocalGadgetOwner { scene, id: owner_id };
                 world.entity_mut(owner).insert(marked);
             }
             None if notify.owner_entity_id != 0 => {
@@ -198,10 +195,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         authority: AuthorityRule::Owner(holder),
         id: SpawnId::FromClient(EntityId::from_raw(notify.entity_id)),
     };
-    let meet = VisionContext {
-        kind: VisionType::MEET,
-        param: ctx.uid.0,
-    };
+    let meet = VisionContext { kind: VisionType::MEET, param: ctx.uid.0 };
     if let Err(error) = spawn_entities_except(world, vec![(Some(entity), spec)], meet, ctx.uid) {
         world.despawn(entity);
         refuse(ctx.uid, &notify, &error.to_string());
@@ -332,10 +326,7 @@ fn notify_owner_left(outbox: &mut Outbox, scene: Entity, owner: EntityId) {
         entity_id: owner.raw(),
         ..EvtLocalGadgetOwnerLeaveSceneNotify::default()
     };
-    let to = Recipient::Scene {
-        scene,
-        except: None,
-    };
+    let to = Recipient::Scene { scene, except: None };
     outbox.send(to, left);
 }
 
@@ -540,10 +531,7 @@ mod tests {
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     /// A 7.2 arrow's id as the client sends it: category 4 under the client's top bit.
     const ARROW: u32 = 0xA030_0444;
-    const REPLACE: VisionContext = VisionContext {
-        kind: VisionType::REPLACE,
-        param: 0,
-    };
+    const REPLACE: VisionContext = VisionContext { kind: VisionType::REPLACE, param: 0 };
 
     struct Field {
         harness: Harness,
@@ -567,12 +555,7 @@ mod tests {
         harness.give_hp(avatar, 100.0);
         harness.sent_kinds();
 
-        Field {
-            harness,
-            scene,
-            monster,
-            avatar,
-        }
+        Field { harness, scene, monster, avatar }
     }
 
     impl Field {
@@ -580,16 +563,8 @@ mod tests {
         fn arrow(&self, entity_id: u32) -> EvtCreateGadgetNotify {
             let monster = self.harness.entity_id(self.monster).raw();
             EvtCreateGadgetNotify {
-                init_pos: Some(Vector {
-                    x: 150.0,
-                    y: 1.5,
-                    z: 152.0,
-                    ..Vector::default()
-                }),
-                init_euler_angles: Some(Vector {
-                    y: 262.0,
-                    ..Vector::default()
-                }),
+                init_pos: Some(Vector { x: 150.0, y: 1.5, z: 152.0, ..Vector::default() }),
+                init_euler_angles: Some(Vector { y: 262.0, ..Vector::default() }),
                 owner_entity_id: monster,
                 prop_owner_entity_id: monster,
                 config_id: PLAIN.0,
@@ -602,10 +577,7 @@ mod tests {
 
         /// The owner ids each `EvtLocalGadgetOwnerLeaveSceneNotify` sent to the scene names.
         fn owner_left(&mut self) -> Vec<u32> {
-            let scene = Recipient::Scene {
-                scene: self.scene,
-                except: None,
-            };
+            let scene = Recipient::Scene { scene: self.scene, except: None };
             let sent = self.harness.sent::<EvtLocalGadgetOwnerLeaveSceneNotify>();
             assert!(sent.iter().all(|(to, _)| *to == scene));
             sent.into_iter().map(|(_, left)| left.entity_id).collect()
@@ -613,9 +585,7 @@ mod tests {
 
         /// The avatar's id once a by-owner arrow names it as owner.
         fn avatar_owned_arrow(&mut self) -> u32 {
-            let marker = Avatar {
-                avatar_id: open_shen_types::AvatarId(10000007),
-            };
+            let marker = Avatar { avatar_id: open_shen_types::AvatarId(10000007) };
             self.harness.world.entity_mut(self.avatar).insert(marker);
             let avatar = self.harness.entity_id(self.avatar).raw();
             let mut by_owner = self.arrow(ARROW);
@@ -709,10 +679,7 @@ mod tests {
         field.harness.notify(OWNER, field.arrow(ARROW));
 
         let arrow = field.gadget(ARROW).expect("the arrow is in the scene");
-        let origin = OriginOwner {
-            group,
-            config_id: ConfigId(1),
-        };
+        let origin = OriginOwner { group, config_id: ConfigId(1) };
         assert_eq!(field.harness.world.get::<OriginOwner>(arrow), Some(&origin));
         del_sub_entities(&mut field.harness.world, group, ConfigId(1));
         assert_eq!(field.gadget(ARROW), None);
@@ -834,11 +801,7 @@ mod tests {
             combat_data: CombatData::EntityMove(EntityMoveInfo {
                 entity_id: ARROW,
                 motion_info: Some(MotionInfo {
-                    pos: Some(Vector {
-                        x: 151.0,
-                        z: 151.0,
-                        ..Vector::default()
-                    }),
+                    pos: Some(Vector { x: 151.0, z: 151.0, ..Vector::default() }),
                     state: MotionState::RUN,
                     ..MotionInfo::default()
                 }),
@@ -885,11 +848,7 @@ mod tests {
         field.harness.notify(OWNER, field.arrow(ARROW));
         field.harness.sent_kinds();
         let motion = MotionInfo {
-            pos: Some(Vector {
-                x: 151.0,
-                z: 151.0,
-                ..Vector::default()
-            }),
+            pos: Some(Vector { x: 151.0, z: 151.0, ..Vector::default() }),
             state: MotionState::RUN,
             ..MotionInfo::default()
         };
@@ -916,10 +875,7 @@ mod tests {
         reset_view(&mut field.harness.world, owner);
         let missed = field.harness.sent::<SceneEntityDisappearNotify>();
         assert!(missed.iter().all(|(to, _)| *to == Recipient::Player(OWNER)));
-        let left = LeftScene {
-            uid: OWNER,
-            scene_id: BIG_WORLD,
-        };
+        let left = LeftScene { uid: OWNER, scene_id: BIG_WORLD };
         emit(&mut field.harness.world, left);
         field.harness.settle();
         let gone = field.harness.sent::<SceneEntityDisappearNotify>();
@@ -1039,10 +995,7 @@ mod tests {
             &CombatLimits::default(),
         );
 
-        let HitVerdict::Apply(AcceptedHit {
-            attacker, reason, ..
-        }) = verdict
-        else {
+        let HitVerdict::Apply(AcceptedHit { attacker, reason, .. }) = verdict else {
             panic!("the arrow's hit is refused: {verdict:?}");
         };
         assert_eq!((attacker, reason), (Some(arrow), HpReason::SubMonster));
@@ -1105,17 +1058,11 @@ mod tests {
     fn a_bad_client_gadget_is_dropped() {
         let mut field = field();
         let mut outside = field.arrow(ARROW);
-        outside.init_pos = Some(Vector {
-            x: -10.0,
-            ..Vector::default()
-        });
+        outside.init_pos = Some(Vector { x: -10.0, ..Vector::default() });
         let mut unknown = field.arrow(ARROW);
         unknown.config_id = 1;
         let mut not_finite = field.arrow(ARROW);
-        not_finite.init_euler_angles = Some(Vector {
-            y: f32::NAN,
-            ..Vector::default()
-        });
+        not_finite.init_euler_angles = Some(Vector { y: f32::NAN, ..Vector::default() });
 
         for bad in [outside, unknown, not_finite] {
             field.harness.notify(OWNER, bad);
@@ -1287,10 +1234,7 @@ mod tests {
         let mut field = field();
         field.harness.notify(OWNER, field.arrow(ARROW));
 
-        let left = LeftScene {
-            uid: OWNER,
-            scene_id: BIG_WORLD,
-        };
+        let left = LeftScene { uid: OWNER, scene_id: BIG_WORLD };
         emit(&mut field.harness.world, left);
         field.harness.settle();
 
@@ -1331,9 +1275,7 @@ mod tests {
     #[test]
     fn an_avatar_owner_leaving_the_scene_tells_the_scene_once() {
         let mut field = field();
-        let marker = Avatar {
-            avatar_id: open_shen_types::AvatarId(10000007),
-        };
+        let marker = Avatar { avatar_id: open_shen_types::AvatarId(10000007) };
         field.harness.world.entity_mut(field.avatar).insert(marker);
         let avatar = field.harness.entity_id(field.avatar).raw();
         let mut by_owner = field.arrow(ARROW);
@@ -1450,10 +1392,7 @@ mod tests {
             entity_id: gone,
             ..EvtLocalGadgetOwnerLeaveSceneNotify::default()
         };
-        let scene = Recipient::Scene {
-            scene: field.scene,
-            except: None,
-        };
+        let scene = Recipient::Scene { scene: field.scene, except: None };
         assert_eq!(
             field.harness.sent::<EvtLocalGadgetOwnerLeaveSceneNotify>(),
             [(scene, left)]
@@ -1610,12 +1549,7 @@ mod tests {
         let room = harness.room();
         harness.enter(OWNER, room, AT);
         let notify = EvtCreateGadgetNotify {
-            init_pos: Some(Vector {
-                x: 150.0,
-                y: 1.5,
-                z: 152.0,
-                ..Vector::default()
-            }),
+            init_pos: Some(Vector { x: 150.0, y: 1.5, z: 152.0, ..Vector::default() }),
             config_id: PLAIN.0,
             entity_id: ARROW,
             forward_type: ForwardType::ONLY_SERVER,
@@ -1679,10 +1613,7 @@ mod tests {
     }
 
     const SUPERCONDUCT: &str = "ElementAbility_Superconductor";
-    const SUPERCONDUCT_SITE: LocalId = LocalId::AbilityAction {
-        config: 0,
-        action: 0,
-    };
+    const SUPERCONDUCT_SITE: LocalId = LocalId::AbilityAction { config: 0, action: 0 };
 
     /// The plain pack with a Superconduct ability of one modifier and one attack site.
     fn superconduct_data() -> ResourcePack {
@@ -1742,16 +1673,12 @@ mod tests {
         harness.give_hp(avatar, 100.0);
         harness.give_hp(first, 100.0);
         harness.give_hp(second, 100.0);
-        harness.world.entity_mut(avatar).insert(Avatar {
-            avatar_id: AvatarId(10000042),
-        });
+        harness
+            .world
+            .entity_mut(avatar)
+            .insert(Avatar { avatar_id: AvatarId(10000042) });
 
-        let mut field = Field {
-            harness,
-            scene,
-            monster: first,
-            avatar,
-        };
+        let mut field = Field { harness, scene, monster: first, avatar };
         let mut skill = field.arrow(ARROW);
         skill.owner_entity_id = field.harness.entity_id(avatar).raw();
         skill.prop_owner_entity_id = skill.owner_entity_id;

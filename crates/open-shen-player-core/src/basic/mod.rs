@@ -162,10 +162,7 @@ fn fill_missing_stamina(world: &mut World, player: Entity, limit: StaminaValue) 
     world
         .entity_mut(player)
         .entry::<Stamina>()
-        .or_insert(Stamina {
-            cur_persist: limit,
-            cur_temporary: StaminaValue(0),
-        });
+        .or_insert(Stamina { cur_persist: limit, cur_temporary: StaminaValue(0) });
 }
 
 fn on_login(world: &mut World, player: Entity) {

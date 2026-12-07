@@ -16,15 +16,9 @@ use crate::error::SceneError;
 use crate::ids::InScene;
 use crate::team::current_avatar;
 
-const MEET: VisionContext = VisionContext {
-    kind: VisionType::MEET,
-    param: 0,
-};
+const MEET: VisionContext = VisionContext { kind: VisionType::MEET, param: 0 };
 
-const MISS: VisionContext = VisionContext {
-    kind: VisionType::MISS,
-    param: 0,
-};
+const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
 /// A group region as the eye point notify describes it; the script crate fills it.
 #[derive(Clone, Debug, PartialEq)]
@@ -86,10 +80,7 @@ pub fn set_eye_point(
     let spawn = SpawnSpec {
         scene: presence.scene,
         category: EntityCategory::EyePoint,
-        transform: Transform {
-            pos: spec.region.pos,
-            rot: Vec3::ZERO,
-        },
+        transform: Transform { pos: spec.region.pos, rot: Vec3::ZERO },
         visibility: Visibility::Hidden,
         authority: AuthorityRule::Owner(uid),
         id: SpawnId::Allocate,
@@ -232,18 +223,12 @@ mod tests {
         let spec = SpawnSpec {
             scene,
             category: EntityCategory::Region,
-            transform: Transform {
-                pos,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos, rot: Vec3::ZERO },
             visibility: Visibility::Hidden,
             authority: AuthorityRule::Host,
             id: SpawnId::Allocate,
         };
-        let born = VisionContext {
-            kind: VisionType::BORN,
-            param: 0,
-        };
+        let born = VisionContext { kind: VisionType::BORN, param: 0 };
         spawn_entities(&mut harness.world, vec![(None, spec)], born).unwrap()[0]
     }
 
@@ -383,10 +368,7 @@ mod tests {
         let first = set(&mut harness, owner, region, 4);
         harness.clear_sent();
 
-        let again = EyePointSpec {
-            fix_lod_level: 5,
-            ..spec(&harness, region, 4)
-        };
+        let again = EyePointSpec { fix_lod_level: 5, ..spec(&harness, region, 4) };
         let second = set_eye_point(&mut harness.world, owner, again).unwrap();
 
         assert_eq!(first, second);
@@ -484,10 +466,7 @@ mod tests {
         crate::entity::despawn_entities(
             &mut harness.world,
             &[region],
-            VisionContext {
-                kind: VisionType::MISS,
-                param: 0,
-            },
+            VisionContext { kind: VisionType::MISS, param: 0 },
         );
 
         let held = eye_point(&harness.world, owner).cloned();

@@ -85,12 +85,7 @@ impl Fixture {
             ClockOffset::default(),
         );
 
-        Self {
-            bus,
-            service: Arc::new(service),
-            db,
-            _tasks: tasks,
-        }
+        Self { bus, service: Arc::new(service), db, _tasks: tasks }
     }
 
     pub(crate) fn db(&self) -> MutexGuard<'_, DbState> {
@@ -144,10 +139,7 @@ pub(crate) async fn online_on_game_four(fixture: &Fixture) {
                     ..PlayerLocation::default()
                 })
                 .collect();
-            let reply = LocatePlayersRsp {
-                players,
-                ..LocatePlayersRsp::default()
-            };
+            let reply = LocatePlayersRsp { players, ..LocatePlayersRsp::default() };
             request.reply(&reply).await.unwrap();
         }
     });
@@ -155,17 +147,10 @@ pub(crate) async fn online_on_game_four(fixture: &Fixture) {
 
 pub(crate) fn item_body(item: u32, count: u32) -> MailBody {
     let attachment = MailAttachment {
-        item: Some(ItemCount {
-            item,
-            count,
-            ..ItemCount::default()
-        }),
+        item: Some(ItemCount { item, count, ..ItemCount::default() }),
         ..MailAttachment::default()
     };
-    MailBody {
-        items: vec![attachment],
-        ..MailBody::default()
-    }
+    MailBody { items: vec![attachment], ..MailBody::default() }
 }
 
 /// Serves `multi.*` with the store's `data_version <=` rule, `offline_op.append`, `player.exists`.
@@ -226,10 +211,7 @@ pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<
                     ..MultiBlob::default()
                 })
                 .collect();
-            let reply = LoadMultiBlobsRsp {
-                blobs,
-                ..LoadMultiBlobsRsp::default()
-            };
+            let reply = LoadMultiBlobsRsp { blobs, ..LoadMultiBlobsRsp::default() };
             request.reply(&reply).await.unwrap();
         }
     });
@@ -352,10 +334,7 @@ fn save_row(db: &mut DbState, blob: MultiBlob) -> Option<SaveMultiBlobRsp> {
 fn append_op(db: &mut DbState, uid: u32, request: u64) -> Option<AppendOfflineOpRsp> {
     db.appends.push((uid, request));
     if let Some(result) = db.refuse_appends {
-        return Some(AppendOfflineOpRsp {
-            result,
-            ..AppendOfflineOpRsp::default()
-        });
+        return Some(AppendOfflineOpRsp { result, ..AppendOfflineOpRsp::default() });
     }
 
     let next = db.queued.len() as u64 + 1;
@@ -371,9 +350,5 @@ fn append_op(db: &mut DbState, uid: u32, request: u64) -> Option<AppendOfflineOp
     } else {
         AppendResult::DUPLICATE
     };
-    Some(AppendOfflineOpRsp {
-        seq,
-        result,
-        ..AppendOfflineOpRsp::default()
-    })
+    Some(AppendOfflineOpRsp { seq, result, ..AppendOfflineOpRsp::default() })
 }

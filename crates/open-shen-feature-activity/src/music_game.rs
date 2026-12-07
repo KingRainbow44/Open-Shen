@@ -194,11 +194,7 @@ mod tests {
     }
 
     fn song(music_id: u32, level_id: Vec<u32>, watcher_list: Vec<u32>) -> MusicInfoRow {
-        MusicInfoRow {
-            music_id,
-            level_id,
-            watcher_list,
-        }
+        MusicInfoRow { music_id, level_id, watcher_list }
     }
 
     fn music_row(activity_id: u32, watchers: Vec<u32>) -> NewActivityRow {
@@ -286,10 +282,7 @@ mod tests {
         harness.settle();
 
         let notifies = harness.sent_of::<ActivityInfoNotify>();
-        let unlocked = MusicGameRecord {
-            is_unlock: true,
-            ..MusicGameRecord::default()
-        };
+        let unlocked = MusicGameRecord { is_unlock: true, ..MusicGameRecord::default() };
         let levels: BTreeMap<u32, MusicGameRecord> = records(&harness)
             .music_game_record_map
             .into_iter()

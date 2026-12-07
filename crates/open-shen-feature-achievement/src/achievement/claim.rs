@@ -72,10 +72,7 @@ pub(crate) fn on_take_reward(
             ..Default::default()
         };
     };
-    TakeAchievementRewardRsp {
-        retcode: retcode.0,
-        ..Default::default()
-    }
+    TakeAchievementRewardRsp { retcode: retcode.0, ..Default::default() }
 }
 
 /// A taken goal is echoed with no grant; a complete goal without a reward stays untaken.
@@ -134,10 +131,7 @@ pub(crate) fn on_take_goal_reward(
             ..Default::default()
         };
     };
-    TakeAchievementGoalRewardRsp {
-        retcode: retcode.0,
-        ..Default::default()
-    }
+    TakeAchievementGoalRewardRsp { retcode: retcode.0, ..Default::default() }
 }
 
 /// Official `getGoalProgress` at its total: every non-disused achievement of the goal has an entry.
@@ -162,11 +156,7 @@ fn reward_items(data: &ResourcePack, reward_id: RewardId) -> Option<Vec<ItemCoun
 
 /// Official `getMergedItemParamVec`: other items as given, then materials summed by ascending id.
 fn merged(data: &ResourcePack, items: &[ItemCount]) -> Vec<ItemParam> {
-    let param = |item_id, count| ItemParam {
-        item_id,
-        count,
-        ..Default::default()
-    };
+    let param = |item_id, count| ItemParam { item_id, count, ..Default::default() };
     let mut params = Vec::new();
     let mut materials: BTreeMap<u32, u32> = BTreeMap::new();
     for line in items {
@@ -218,10 +208,8 @@ mod tests {
     fn finished(ids: &[AchievementId]) -> Achievements {
         let mut state = Achievements::default();
         for &id in ids {
-            let entry = crate::achievement::state::Entry {
-                status: Status::Finished,
-                finished_at_secs: 1,
-            };
+            let entry =
+                crate::achievement::state::Entry { status: Status::Finished, finished_at_secs: 1 };
             state.entries.insert(id, entry);
         }
         state
@@ -280,11 +268,7 @@ mod tests {
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!(rsp.id_list, [ONE_ORE.0, COLLECT.0]);
-        let gems = ItemParam {
-            item_id: GEM.0,
-            count: 10,
-            ..Default::default()
-        };
+        let gems = ItemParam { item_id: GEM.0, count: 10, ..Default::default() };
         assert_eq!(rsp.item_list, [gems]);
         assert_eq!(harness.count(GEM), 10);
         let entries = harness.achievements().entries;

@@ -277,12 +277,7 @@ impl Startabilities {
     }
 
     fn read<T>(&self, main: MainQuestId, look: impl FnOnce(&Startability) -> T) -> T {
-        let Memo {
-            plugins,
-            handlers,
-            by_main,
-            ..
-        } = &*self.memo;
+        let Memo { plugins, handlers, by_main, .. } = &*self.memo;
         let mut by_main = by_main.lock().unwrap_or_else(PoisonError::into_inner);
         let found = by_main.entry(main).or_insert_with(|| {
             let exhibitions = exhibitions_of(&self.pack);
@@ -630,10 +625,7 @@ mod tests {
         );
     }
 
-    static CORE_CONDS: &[CondHandler] = &[CondHandler {
-        needs: Needs::Core,
-        ..TEST_CONDS[0]
-    }];
+    static CORE_CONDS: &[CondHandler] = &[CondHandler { needs: Needs::Core, ..TEST_CONDS[0] }];
 
     /// A world over `subs` with the test handlers and no registry, so no plugins.
     fn world_over(subs: Vec<SubQuestRow>) -> World {
@@ -676,10 +668,7 @@ mod tests {
         let mut world = world_over(vec![activity_quest()]);
         assert!(!Startabilities::of(&world).is_startable(MAIN));
 
-        world.insert_resource(Handlers {
-            conds: CORE_CONDS,
-            ..TEST_HANDLERS
-        });
+        world.insert_resource(Handlers { conds: CORE_CONDS, ..TEST_HANDLERS });
         let core = Startabilities::of(&world).is_startable(MAIN);
 
         let mut pack = ResourcePack::for_tests("7.2.0");

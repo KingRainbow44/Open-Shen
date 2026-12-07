@@ -125,13 +125,7 @@ mod tests {
 
         let melt = aura.apply(Pyro, &table, ALL_RULES);
 
-        assert_eq!(
-            melt,
-            Some(Reaction {
-                id: 101,
-                skill: SkillId(101)
-            })
-        );
+        assert_eq!(melt, Some(Reaction { id: 101, skill: SkillId(101) }));
         assert_eq!(aura.elements(), [Dendro]);
     }
 

@@ -331,10 +331,7 @@ pub(crate) const MONSTER_UNLOCK_QUEST: u32 = 392;
 
 fn reward(reward_id: RewardId, lines: &[(ItemId, u32)]) -> RewardRow {
     let lines = lines.iter().map(|&(item, count)| ItemCount { item, count });
-    RewardRow {
-        reward_id,
-        reward_item_list: lines.collect(),
-    }
+    RewardRow { reward_id, reward_item_list: lines.collect() }
 }
 
 /// Levels 1 to 3 draw two requests from group 1, level 4 from group 2; one may be accepted.
@@ -440,10 +437,7 @@ fn city_target(id: u32, level: u32) -> InvestigationTargetRow {
 }
 
 fn city_level(level: u32, cost: u32, action_vec: Vec<CityLevelupAction>) -> CityLevelupRow {
-    let consume_item = CityLevelupCost {
-        item_id: OCULUS,
-        item_num: cost,
-    };
+    let consume_item = CityLevelupCost { item_id: OCULUS, item_num: cost };
     CityLevelupRow {
         city_id: CITY,
         level,
@@ -478,10 +472,7 @@ fn city_levels() -> Vec<CityLevelupRow> {
 }
 
 fn offering_level(offering_id: u32, level: u32, cost: u32) -> OfferingLevelRow {
-    let consume = ItemCount {
-        item: FRUIT,
-        count: cost,
-    };
+    let consume = ItemCount { item: FRUIT, count: cost };
     OfferingLevelRow {
         offering_id,
         level,
@@ -610,11 +601,8 @@ fn offering_tables() -> (Vec<OfferingOpenStateRow>, Vec<OfferingVersionRow>) {
         },
         shrine_open(),
     ];
-    let version = |id, level_limit| OfferingVersionRow {
-        id,
-        offering_id: OFFERING_STEP,
-        level_limit,
-    };
+    let version =
+        |id, level_limit| OfferingVersionRow { id, offering_id: OFFERING_STEP, level_limit };
     (open_states, vec![version(1, 2), version(2, 3)])
 }
 
@@ -637,10 +625,7 @@ fn pari_rows() -> Vec<OfferingPariRow> {
 }
 
 fn scene_tables() -> SceneTables {
-    let city = CityRow {
-        city_id: CITY,
-        area_id_vec: vec![AREA_1, AREA_2],
-    };
+    let city = CityRow { city_id: CITY, area_id_vec: vec![AREA_1, AREA_2] };
     let area = |id| WorldAreaRow {
         id,
         scene_id: SceneId(CITY_SCENE),
@@ -662,9 +647,7 @@ fn scene_tables() -> SceneTables {
             };
             (PointId(id), point)
         };
-        ScenePoints {
-            points: ids.iter().map(config).collect(),
-        }
+        ScenePoints { points: ids.iter().map(config).collect() }
     };
     let points = HashMap::from([
         (
@@ -781,26 +764,15 @@ fn blossom_tables(tables: &mut ExplorationTables) {
             ..blossom_refresh(BLOSSOM_AREA, BlossomRefreshType::Exp, 1)
         },
     ];
-    let open = BlossomOpenRow {
-        city_id: CITY,
-        open_level: 1,
-    };
-    let order = |id, order| BlossomSectionOrderRow {
-        id,
-        city_id: CITY,
-        section_id: id,
-        order,
-    };
+    let open = BlossomOpenRow { city_id: CITY, open_level: 1 };
+    let order = |id, order| BlossomSectionOrderRow { id, city_id: CITY, section_id: id, order };
     let chest = BlossomChestRow {
         id: 1,
         resin: BLOSSOM_RESIN,
         refresh_type: BlossomRefreshType::Scoin,
         ..BlossomChestRow::default()
     };
-    let revise = ReviseLevelGrowRow {
-        id: 1,
-        grade: vec![BLOSSOM_REVISE_LEVEL, 6],
-    };
+    let revise = ReviseLevelGrowRow { id: 1, grade: vec![BLOSSOM_REVISE_LEVEL, 6] };
     tables.blossom_refreshes = Table::from_rows("blossoms", refreshes).unwrap();
     tables.blossom_camps = Table::from_rows("camps", blossom_camps()).unwrap();
     tables.blossom_opens = Table::from_rows("blossom opens", vec![open]).unwrap();
@@ -901,10 +873,7 @@ fn tribal_tables(tables: &mut ExplorationTables, entrances_closed: bool) {
     let donation = |id, city_id| DonationRow {
         id,
         city_id,
-        cost_item_list: vec![ItemCount {
-            item: FRUIT,
-            count: DONATION_FRUIT,
-        }],
+        cost_item_list: vec![ItemCount { item: FRUIT, count: DONATION_FRUIT }],
     };
     let mut donations: Vec<_> = DONATIONS.map(|id| donation(id, TRIBE_CITY)).into();
     donations.push(donation(DONATION_ELSEWHERE, CITY));
@@ -973,10 +942,7 @@ fn routine_tables(tables: &mut ExplorationTables) {
         group_id: routine_group(routine_id),
         tag,
         reward_id: ROUTINE_REWARD,
-        finish_content: RoutineFinishContent {
-            finish_type,
-            progress,
-        },
+        finish_content: RoutineFinishContent { finish_type, progress },
         ..RoutineDetailRow::default()
     };
     let [special_1, special_2] = ROUTINE_SPECIAL;
@@ -1044,10 +1010,7 @@ fn group_link_tables(tables: &mut ExplorationTables) {
         is_default_activate: true,
         ..GroupLinksBundleRow::default()
     };
-    let reward = GroupLinksBundleRewardRow {
-        reward_id: LINK_REWARD,
-        drop_id: LINK_DROP,
-    };
+    let reward = GroupLinksBundleRewardRow { reward_id: LINK_REWARD, drop_id: LINK_DROP };
     tables.group_link_bundles = Table::from_rows("bundles", vec![paid, unpaid]).unwrap();
     tables.group_link_rewards = Table::from_rows("bundle rewards", vec![reward]).unwrap();
 }
@@ -1077,10 +1040,7 @@ fn group_link_activities() -> ActivityTables {
 
 /// Gems capped under the group link drop type, and counted under the step and auto offerings'.
 fn item_limits() -> ItemLimits {
-    let gem = ItemLimitKey {
-        item_type: ItemType::Material,
-        index: GEM.0,
-    };
+    let gem = ItemLimitKey { item_type: ItemType::Material, index: GEM.0 };
     let link = OutputLimit {
         caps: [(gem, LINK_BUNDLE_GEMS / 2)].into(),
         forbiddable: [gem].into(),
@@ -1142,10 +1102,7 @@ fn region_search_tables(tables: &mut ExplorationTables) {
         revise_level: 1,
         ..RegionSearchRow::default()
     };
-    let cond = |cond_type, param: &[u32]| RegionSearchCond {
-        cond_type,
-        param: param.to_vec(),
-    };
+    let cond = |cond_type, param: &[u32]| RegionSearchCond { cond_type, param: param.to_vec() };
     let activity_cond = cond(RegionSearchCondType::ActivityCond, &[RS_ACTIVITY, RS_COND]);
     let first = RegionSearchCondRow {
         id: RS_FIRST,
@@ -1240,10 +1197,7 @@ fn death_zone_tables(tables: &mut ExplorationTables) {
         group_list: vec![ZONE_GROUP],
         ..DeathZoneConfig::default()
     };
-    let closed = DeathZoneConfig {
-        id: CLOSED_ZONE,
-        ..DeathZoneConfig::default()
-    };
+    let closed = DeathZoneConfig { id: CLOSED_ZONE, ..DeathZoneConfig::default() };
     tables.death_zones = Table::from_rows("death zones", vec![open, closed]).unwrap();
 
     let outside = DeathRegionLevelRow {
@@ -1388,12 +1342,7 @@ fn regional_play_tables(tables: &mut ExplorationTables) {
         anti(3, 330.0),
     ];
     tables.michiae_anti_erosions = Table::from_rows("anti erosions", antis).unwrap();
-    let area_1 = MichiaeErosionAreaRow {
-        area_id: 1,
-        a1: 15.0,
-        a2: 1.5,
-        a3: 1.5,
-    };
+    let area_1 = MichiaeErosionAreaRow { area_id: 1, a1: 15.0, a2: 1.5, a3: 1.5 };
     let areas = vec![MichiaeErosionAreaRow::default(), area_1];
     tables.michiae_erosion_areas = Table::from_rows("areas", areas).unwrap();
 }
@@ -1620,10 +1569,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
     let chapters = vec![
         chapter(CHAPTER_1, &[CHAPTER_2]),
         chapter(CHAPTER_2, &[]),
-        InvestigationRow {
-            unlock_level: 20,
-            ..chapter(CHAPTER_LEVEL, &[])
-        },
+        InvestigationRow { unlock_level: 20, ..chapter(CHAPTER_LEVEL, &[]) },
         InvestigationRow {
             unlock_open_state_type: "OPEN_STATE_HOME".into(),
             ..chapter(CHAPTER_HOME, &[])
@@ -1639,10 +1585,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
         target(TARGET_LOCKED, CHAPTER_2),
         city_target(TARGET_CITY_2, 2),
         city_target(TARGET_CITY_3, 3),
-        InvestigationTargetRow {
-            progress: 0,
-            ..target(TARGET_ZERO, CHAPTER_LEVEL)
-        },
+        InvestigationTargetRow { progress: 0, ..target(TARGET_ZERO, CHAPTER_LEVEL) },
     ];
     let level_20 = MapMarkCreateCondition {
         condition_type: MapMarkConditionType::PlayerLevelAtLeast,
@@ -1698,10 +1641,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
 
 fn test_pack(entrances_closed: bool) -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    let closed = |id| OpenStateRow {
-        id,
-        ..OpenStateRow::default()
-    };
+    let closed = |id| OpenStateRow { id, ..OpenStateRow::default() };
     let manual = OpenStateRow {
         id: MANUAL_OPEN_STATE,
         default_state: true,
@@ -1722,10 +1662,7 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         open_states: Table::from_rows("open states", open_states).unwrap(),
         ..AvatarTables::default()
     });
-    let weapon = WeaponRow {
-        id: FISHER_WEAPON,
-        ..WeaponRow::default()
-    };
+    let weapon = WeaponRow { id: FISHER_WEAPON, ..WeaponRow::default() };
     pack.set_weapon(WeaponTables {
         weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
         ..WeaponTables::default()
@@ -1736,10 +1673,7 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         stack_limit: 99_999,
         ..MaterialRow::default()
     };
-    let widget = MaterialRow {
-        stack_limit: 1,
-        ..material(WIDGET)
-    };
+    let widget = MaterialRow { stack_limit: 1, ..material(WIDGET) };
     let var_item = |id, params: &[&str]| MaterialRow {
         use_on_gain: true,
         item_use: vec![ItemUse {
@@ -2109,10 +2043,7 @@ impl Harness {
     }
 
     pub fn set_offering_level(&mut self, player: Entity, offering_id: u32, level: u32) {
-        let record = OfferingRecord {
-            level,
-            ..OfferingRecord::default()
-        };
+        let record = OfferingRecord { level, ..OfferingRecord::default() };
         let offerings = self.world.get::<Offerings>(player);
         let mut offerings = offerings.cloned().unwrap_or_default();
         offerings.0.insert(offering_id, record);
@@ -2158,10 +2089,7 @@ impl Harness {
     }
 
     pub fn offer(&mut self, offering_id: u32) -> PlayerOfferingRsp {
-        let req = PlayerOfferingReq {
-            offering_id,
-            ..PlayerOfferingReq::default()
-        };
+        let req = PlayerOfferingReq { offering_id, ..PlayerOfferingReq::default() };
         let rsp = self.call(offering::on_offering, req);
         self.settle();
         rsp
@@ -2284,10 +2212,7 @@ impl Harness {
     }
 
     pub fn take_chapter(&mut self, id: u32) -> i32 {
-        let req = TakeInvestigationRewardReq {
-            id,
-            ..TakeInvestigationRewardReq::default()
-        };
+        let req = TakeInvestigationRewardReq { id, ..TakeInvestigationRewardReq::default() };
         let rsp = self.call(investigation::on_take_reward, req);
         self.settle();
         rsp.retcode

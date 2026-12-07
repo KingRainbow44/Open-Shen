@@ -66,10 +66,9 @@ pub(crate) fn attach(world: &mut World, entity: Entity, scene: Entity, gadget_id
     };
 
     let state = station_state(track, lines, scene_time_ms(world, scene));
-    world.entity_mut(entity).insert(SnezhnayaTrain {
-        state,
-        caller: None,
-    });
+    world
+        .entity_mut(entity)
+        .insert(SnezhnayaTrain { state, caller: None });
 }
 
 /// A station train stopped at the start of its first line, at its track's speed.
@@ -179,10 +178,7 @@ pub(crate) fn on_call(world: &mut World, ctx: &HandlerCtx, req: SnezhnayaTrainCa
         return;
     }
 
-    let called = PlayerTrainCalled {
-        uid: ctx.uid,
-        state: Some(state),
-    };
+    let called = PlayerTrainCalled { uid: ctx.uid, state: Some(state) };
     emit(world, called);
 }
 
@@ -279,10 +275,7 @@ fn spawn_train(
         return;
     };
 
-    let train = SnezhnayaTrain {
-        state,
-        caller: Some(caller),
-    };
+    let train = SnezhnayaTrain { state, caller: Some(caller) };
     let entity = world.spawn(train).id();
     let spawn = GadgetSpawn {
         entity: Some(entity),
@@ -676,10 +669,7 @@ mod tests {
         call(&mut harness, OWNER, Some(requested(ALONG_X, 0, 0.0)));
         call(&mut harness, GUEST, Some(requested(ALONG_X, 0, 0.5)));
 
-        let left = LeftScene {
-            uid: GUEST,
-            scene_id: BIG_WORLD,
-        };
+        let left = LeftScene { uid: GUEST, scene_id: BIG_WORLD };
         emit(&mut harness.world, left);
         harness.settle();
 
@@ -772,9 +762,7 @@ mod tests {
 
     #[test]
     fn a_station_train_spawns_with_its_tracks_state() {
-        let on = SnezhnayaTrainRules {
-            station_state: true,
-        };
+        let on = SnezhnayaTrainRules { station_state: true };
         let (harness, train) = station_train_harness(on);
 
         let held = harness.world.get::<SnezhnayaTrain>(train).cloned().unwrap();

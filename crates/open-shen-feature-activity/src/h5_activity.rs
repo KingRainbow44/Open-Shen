@@ -857,10 +857,7 @@ mod tests {
     #[test]
     fn a_schedule_gone_from_the_pack_takes_its_watchers_and_their_progress() {
         let mut harness = Harness::with_h5(tables(10, Vec::new()));
-        let record = H5Activity {
-            activity_id: EVENT,
-            ..H5Activity::default()
-        };
+        let record = H5Activity { activity_id: EVENT, ..H5Activity::default() };
         let player = harness.player;
         harness
             .world
@@ -887,10 +884,7 @@ mod tests {
             ..schedule(closed, end, end)
         };
         let mut h5 = tables(10, vec![tail, open]);
-        let three_steps = H5ActivityWatcherRow {
-            progress: 3,
-            ..watcher_row(ONCE, false, 1)
-        };
+        let three_steps = H5ActivityWatcherRow { progress: 3, ..watcher_row(ONCE, false, 1) };
         let watchers = vec![
             watcher_row(DAILY, true, 1),
             three_steps,

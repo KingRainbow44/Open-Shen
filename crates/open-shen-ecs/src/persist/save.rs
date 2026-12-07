@@ -268,15 +268,10 @@ pub fn snapshot(
                     ..dirty.save
                 };
                 let mut data = Vec::new();
-                (entry.save)(&save, &mut data).map_err(|source| PersistError::Part {
-                    tag: entry.tag,
-                    source,
-                })?;
+                (entry.save)(&save, &mut data)
+                    .map_err(|source| PersistError::Part { tag: entry.tag, source })?;
                 outcome.encoded += 1;
-                StoredBlob {
-                    schema: entry.schema,
-                    data: data.into(),
-                }
+                StoredBlob { schema: entry.schema, data: data.into() }
             }
         };
         outcome

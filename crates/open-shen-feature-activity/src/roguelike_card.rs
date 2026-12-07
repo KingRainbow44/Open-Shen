@@ -214,10 +214,7 @@ pub fn draw_cards(world: &mut World, player: Entity, group_id: u32) -> Result<Ca
         if stage.card_cell_id == row.cell_id {
             let cards = stage.offered_cards.clone();
             send_offer(world, player, &cards);
-            return Ok(CardsDrawn {
-                cards: Some(cards),
-                replaced,
-            });
+            return Ok(CardsDrawn { cards: Some(cards), replaced });
         }
         if !stage.is_offer_refreshable || stage.drawn_cells.contains(&row.cell_id) {
             return Err(Retcode::FAIL);
@@ -348,10 +345,7 @@ pub fn select_card(world: &mut World, player: Entity, card_id: u32) -> Result<Ca
     write_detail(world, player, activity, &detail);
     report_picks(world, player, card.card_type.code(), 1, Picks::Picked);
     report_curses(world, player, applied.curses);
-    let marks = Marks {
-        marked: &applied.marked,
-        lifted: &lifted,
-    };
+    let marks = Marks { marked: &applied.marked, lifted: &lifted };
     let team = std::mem::take(&mut applied.team);
     let values = values(world, player, &stage, &before, marks, team);
     send_applied(world, player, tables, &stage, applied);
@@ -397,10 +391,7 @@ pub fn trigger_curse(world: &mut World, player: Entity) -> Result<RoguelikeValue
     let stage = stage.clone();
     write_detail(world, player, activity, &detail);
     report_curses(world, player, applied.curses);
-    let marks = Marks {
-        marked: &applied.marked,
-        lifted: &[],
-    };
+    let marks = Marks { marked: &applied.marked, lifted: &[] };
     let team = std::mem::take(&mut applied.team);
     let values = values(world, player, &stage, &before, marks, team);
     send_applied(world, player, tables, &stage, applied);
@@ -421,10 +412,7 @@ pub fn entered_level(world: &World, player: Entity) -> RoguelikeValues {
     let team = totals.team_values(stage).into_iter();
     let team = team.map(|(key, value)| (key, TeamValue::Set(value)));
     let avatars = noheal_values(world, player, stage, &stage.noheal_guids, &totals.noheal);
-    RoguelikeValues {
-        team: team.collect(),
-        avatars,
-    }
+    RoguelikeValues { team: team.collect(), avatars }
 }
 
 /// Official `onPlayerEnterRoguelikeDungeon`'s notifies, sent once the entry's values are set.
@@ -947,11 +935,7 @@ fn room_done(tables: &RoguelikeTables, stage: &RoguelikeStageBin, cell_id: u32) 
         state_event(cell, group_id, FINISH, None)
     });
 
-    CardRoomDone {
-        cell_id,
-        group_id,
-        state,
-    }
+    CardRoomDone { cell_id, group_id, state }
 }
 
 fn close_offer(stage: &mut RoguelikeStageBin) {
@@ -1281,12 +1265,8 @@ mod tests {
             curse(3, 2, static_combat(MONSTER_BUFF, "1")),
             curse(4, 2, effect(E::RandomAvatarNoheal, NOHEAL, "1")),
         ];
-        let curse_pool = |id, pool_id, group_id| RoguelikeCursePoolRow {
-            id,
-            pool_id,
-            group_id,
-            weight: 10,
-        };
+        let curse_pool =
+            |id, pool_id, group_id| RoguelikeCursePoolRow { id, pool_id, group_id, weight: 10 };
         tables.roguelike = RoguelikeTables {
             stages: Table::from_rows("stages", vec![stage]).unwrap(),
             weights: Table::from_rows("weights", weights).unwrap(),

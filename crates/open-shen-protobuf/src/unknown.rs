@@ -185,10 +185,7 @@ mod tests {
         assert_eq!(
             captured,
             [
-                UnknownField {
-                    field: 986,
-                    value: UnknownValue::Varint(150)
-                },
+                UnknownField { field: 986, value: UnknownValue::Varint(150) },
                 UnknownField {
                     field: 2,
                     value: UnknownValue::Fixed64(0x0807_0605_0403_0201)
@@ -211,10 +208,7 @@ mod tests {
         assert!(unknown.0.is_none());
         assert!(unknown.is_empty());
         assert_eq!(size_of::<UnknownFields>(), size_of::<usize>());
-        unknown.push(UnknownField {
-            field: 1,
-            value: UnknownValue::Varint(0),
-        });
+        unknown.push(UnknownField { field: 1, value: UnknownValue::Varint(0) });
         assert!(!unknown.is_empty());
         assert_eq!(unknown.iter().count(), 1);
     }

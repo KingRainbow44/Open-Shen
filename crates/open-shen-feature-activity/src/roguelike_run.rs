@@ -685,11 +685,7 @@ pub fn monster_died(world: &mut World, player: Entity, stage_id: u32) {
     stage.kill_monster_num = stage.kill_monster_num.saturating_add(1);
 
     write_detail(world, player, activity, &detail);
-    let kills = Kills {
-        stage_id,
-        count: 1,
-        at_run_end: false,
-    };
+    let kills = Kills { stage_id, count: 1, at_run_end: false };
     watcher::report_with(
         world,
         player,
@@ -764,10 +760,7 @@ fn stage_bin(detail: &mut RoguelikeDetailBin, stage_id: u32) -> &mut RoguelikeSt
         .get(at)
         .is_none_or(|bin| bin.stage_id != stage_id)
     {
-        let bin = RoguelikeStageBin {
-            stage_id,
-            ..RoguelikeStageBin::default()
-        };
+        let bin = RoguelikeStageBin { stage_id, ..RoguelikeStageBin::default() };
         detail.stages.insert(at, bin);
     }
     &mut detail.stages[at]
@@ -823,11 +816,7 @@ mod tests {
             stage(2, STORY_QUEST, vec![]),
             stage(3, 0, vec![]),
         ];
-        let rune = |id| RoguelikeRuneRow {
-            id,
-            is_default_unlock: true,
-            default_use_count: 2,
-        };
+        let rune = |id| RoguelikeRuneRow { id, is_default_unlock: true, default_use_count: 2 };
         let weight = |id, stage, level, dungeon_id| RoguelikeDungeonWeightRow {
             id,
             stage,
@@ -1454,10 +1443,7 @@ mod tests {
         let (mut harness, _) = harness();
         let player = harness.player;
         let reason = ActionReasonType::QUEST_REWARD.into();
-        let coins = [ItemCount {
-            item: COIN_C,
-            count: 30,
-        }];
+        let coins = [ItemCount { item: COIN_C, count: 30 }];
         let checked = item::check_grant(&mut harness.world, player, &coins, reason);
         harness.sent();
 
@@ -1480,10 +1466,7 @@ mod tests {
         let mut harness = Harness::new();
         let player = harness.player;
         let reason = ActionReasonType::QUEST_REWARD.into();
-        let coins = [ItemCount {
-            item: COIN_C,
-            count: 30,
-        }];
+        let coins = [ItemCount { item: COIN_C, count: 30 }];
 
         let checked = item::check_grant(&mut harness.world, player, &coins, reason);
         let spend = check_coin(&harness.world, player, RoguelikeCoin::C, 1);
@@ -1507,14 +1490,8 @@ mod tests {
         let player = harness.player;
         let reason = ActionReasonType::QUEST_REWARD.into();
         let coins = [
-            ItemCount {
-                item: COIN_A,
-                count: 30,
-            },
-            ItemCount {
-                item: COIN_B,
-                count: 40,
-            },
+            ItemCount { item: COIN_A, count: 30 },
+            ItemCount { item: COIN_B, count: 40 },
         ];
         let checked = item::check_grant(&mut harness.world, player, &coins, reason);
         harness.sent();

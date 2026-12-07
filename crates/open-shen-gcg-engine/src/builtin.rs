@@ -317,10 +317,7 @@ mod tests {
         duel.apply(&catalog, Controller::A, Operation::Pass, T0)
             .unwrap();
         give_omni(&mut duel, Controller::B, 8);
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         let refused = duel.apply(&catalog, Controller::B, attack, T0);
 
         assert_eq!(hp(&duel), [8, 10, 10]);
@@ -559,10 +556,7 @@ mod tests {
     /// `A`'s active character uses its 3 dice Normal Attack on Omni dice.
     fn a_attacks(duel: &mut Duel, catalog: &CardCatalog) -> Vec<Pack> {
         give_omni(duel, Controller::A, 3);
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         duel.apply(catalog, Controller::A, attack, T0).unwrap()
     }
 
@@ -600,9 +594,7 @@ mod tests {
             .build();
         let mut duel = in_main(&catalog, [0, 0]);
         let target = foes(&duel)[0];
-        let on_standby = Place::Status {
-            on: Target::OwnCharacter(CardId(1201)),
-        };
+        let on_standby = Place::Status { on: Target::OwnCharacter(CardId(1201)) };
         create(&mut duel, &catalog, Controller::A, ARTIFACT, on_standby);
         let foe_tokens = &mut duel.cards.get_mut(&target).unwrap().tokens;
         foe_tokens.insert(TokenKey::ABC_ELEMENT_MASTERY_ADD, 50);
@@ -635,10 +627,7 @@ mod tests {
         assert_eq!(duel.active(Controller::B), Some(foes[2]));
         let hp_of = |guid| duel.character(guid).unwrap().hp;
         assert_eq!([hp_of(foes[0]), hp_of(foes[1]), hp_of(foes[2])], [7, 10, 9]);
-        let reordered = Msg::CharacterOrder {
-            controller: Controller::B,
-            characters: order,
-        };
+        let reordered = Msg::CharacterOrder { controller: Controller::B, characters: order };
         assert!(msgs(&packs).contains(&&reordered));
     }
 
@@ -910,10 +899,7 @@ mod tests {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             return;
         };
-        let pack = PackDir::open(&ResourcesConfig {
-            path: PathBuf::from(path),
-        })
-        .unwrap();
+        let pack = PackDir::open(&ResourcesConfig { path: PathBuf::from(path) }).unwrap();
         let tables = GcgTables::load(&pack).unwrap();
 
         let catalog = CardCatalog::load(&tables).unwrap();
@@ -1060,12 +1046,7 @@ mod tests {
     }
 
     fn play(card: CardGuid, paid: u32, targets: Vec<CardGuid>) -> Operation {
-        Operation::PlayCard {
-            card,
-            dice: dice(paid),
-            targets,
-            replace: None,
-        }
+        Operation::PlayCard { card, dice: dice(paid), targets, replace: None }
     }
 
     /// The active character's Normal Attack, whose skill id is the test character's id then 1.
@@ -1156,10 +1137,7 @@ mod tests {
         let mut duel = in_mode(&catalog, practice());
         let on_active = Place::Status { on: Target::Active };
         create(&mut duel, &catalog, Controller::A, VEHICLE, on_active);
-        let technique = Operation::Attack {
-            skill: SkillId(VEHICLE_SKILL),
-            dice: dice(2),
-        };
+        let technique = Operation::Attack { skill: SkillId(VEHICLE_SKILL), dice: dice(2) };
 
         let at_full_cost = duel.apply(&catalog, Controller::A, technique, T0);
         duel.apply(&catalog, Controller::B, Operation::Pass, T0)
@@ -1213,10 +1191,7 @@ mod tests {
             amount: Value::Const(10),
             target: Target::Standby,
         };
-        let revive = Effect::Revive {
-            hp: Value::Const(1),
-            target: Target::AllCharacters,
-        };
+        let revive = Effect::Revive { hp: Value::Const(1), target: Target::AllCharacters };
 
         run(&mut duel, &catalog, active, defeat);
         let defeated = attachment_ids(&duel, standby);
@@ -1404,10 +1379,7 @@ mod tests {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             return;
         };
-        let pack = PackDir::open(&ResourcesConfig {
-            path: PathBuf::from(path),
-        })
-        .unwrap();
+        let pack = PackDir::open(&ResourcesConfig { path: PathBuf::from(path) }).unwrap();
         let tables = GcgTables::load(&pack).unwrap();
 
         let catalog = CardCatalog::load(&tables).unwrap();
@@ -1422,10 +1394,7 @@ mod tests {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             return;
         };
-        let pack = PackDir::open(&ResourcesConfig {
-            path: PathBuf::from(path),
-        })
-        .unwrap();
+        let pack = PackDir::open(&ResourcesConfig { path: PathBuf::from(path) }).unwrap();
         let tables = GcgTables::load(&pack).unwrap();
 
         let catalog = CardCatalog::load(&tables).unwrap();
@@ -1438,10 +1407,7 @@ mod tests {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             return;
         };
-        let pack = PackDir::open(&ResourcesConfig {
-            path: PathBuf::from(path),
-        })
-        .unwrap();
+        let pack = PackDir::open(&ResourcesConfig { path: PathBuf::from(path) }).unwrap();
         let tables = GcgTables::load(&pack).unwrap();
 
         let catalog = CardCatalog::load(&tables).unwrap();

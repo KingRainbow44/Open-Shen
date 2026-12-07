@@ -28,10 +28,8 @@ const FIREWORM_ESCAPE: &str = "CONST_VALUE_FIREWORM_ESCAPE_PARMA";
 
 const PASS_EVERY: Duration = Duration::from_secs(1);
 
-pub(crate) const ESCAPE: VisionContext = VisionContext {
-    kind: VisionType::GATHER_ESCAPE,
-    param: 0,
-};
+pub(crate) const ESCAPE: VisionContext =
+    VisionContext { kind: VisionType::GATHER_ESCAPE, param: 0 };
 
 /// Unix seconds, 0 for unset, as official compares them.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -86,10 +84,7 @@ impl EnvAnimalRules {
             max_blinks: fireworm(2),
         };
 
-        Ok(Self {
-            far_away: FarAway { radius_m, after_s },
-            fireworm,
-        })
+        Ok(Self { far_away: FarAway { radius_m, after_s }, fireworm })
     }
 }
 
@@ -157,10 +152,7 @@ impl EnvAnimal {
 
 /// Official `MonsterEnvAnimalComp::checkAndDisappearOnTime`: the far-away step alone.
 pub(crate) fn far_away_due(since_s: &mut u64, now_s: u64, far: bool, after_s: u32) -> bool {
-    let mut animal = EnvAnimal {
-        far_away_since_s: *since_s,
-        ..EnvAnimal::default()
-    };
+    let mut animal = EnvAnimal { far_away_since_s: *since_s, ..EnvAnimal::default() };
     let pass = Pass {
         now_s,
         far_from_all: Some(far),
@@ -223,10 +215,7 @@ pub(crate) fn reward(pack: &ResourcePack, gadget_id: GadgetId) -> Result<Interac
         .filter(|item| item.count > 0)
         .copied()
         .collect();
-    Ok(InteractReward::Items {
-        items,
-        limit: ItemLimit::EnvAnimal,
-    })
+    Ok(InteractReward::Items { items, limit: ItemLimit::EnvAnimal })
 }
 
 /// Official `interact` after the grant: dead, then `VISION_PICKUP`.
@@ -379,11 +368,8 @@ mod tests {
         }
     }
 
-    const FIREWORM_RULES: FirewormEscape = FirewormEscape {
-        radius_m: 3,
-        appear_radius_m: 5,
-        max_blinks: 2,
-    };
+    const FIREWORM_RULES: FirewormEscape =
+        FirewormEscape { radius_m: 3, appear_radius_m: 5, max_blinks: 2 };
 
     #[test]
     fn an_animal_far_from_every_avatar_dies_strictly_after_the_far_away_time() {
@@ -411,10 +397,7 @@ mod tests {
 
     #[test]
     fn an_animal_escapes_strictly_after_its_alive_time() {
-        let mut animal = EnvAnimal {
-            disappear_at_s: T + 60,
-            ..EnvAnimal::default()
-        };
+        let mut animal = EnvAnimal { disappear_at_s: T + 60, ..EnvAnimal::default() };
         assert_eq!(animal.step(&seen(T + 60, false, false)), None);
         assert_eq!(
             animal.step(&seen(T + 61, false, false)),
@@ -443,10 +426,7 @@ mod tests {
 
     #[test]
     fn without_the_rows_nothing_leaves_but_the_alive_time() {
-        let mut animal = EnvAnimal {
-            disappear_at_s: T + 10,
-            ..EnvAnimal::default()
-        };
+        let mut animal = EnvAnimal { disappear_at_s: T + 10, ..EnvAnimal::default() };
         let bare = |now_s| Pass {
             far_from_all: None,
             near_escape: None,
@@ -475,14 +455,8 @@ mod tests {
             const_row(REFRESH, &["6", "40", "5", "5", "200", ""]),
             const_row(FIREWORM_ESCAPE, &["3", "5", "2", "", "", ""]),
         ]));
-        let far_away = FarAway {
-            radius_m: 40,
-            after_s: 5,
-        };
-        let expected = EnvAnimalRules {
-            far_away,
-            fireworm: FIREWORM_RULES,
-        };
+        let far_away = FarAway { radius_m: 40, after_s: 5 };
+        let expected = EnvAnimalRules { far_away, fireworm: FIREWORM_RULES };
         assert_eq!(read, Ok(expected));
         let still = EnvAnimalRules::from_const_values(&const_values(vec![
             const_row(REFRESH, &["6", "40", "5"]),
@@ -498,15 +472,9 @@ mod tests {
         assert!(FIREWORM_RULES.blinks_after(0));
         assert!(FIREWORM_RULES.blinks_after(1));
         assert!(!FIREWORM_RULES.blinks_after(2));
-        let no_radius = FirewormEscape {
-            radius_m: 0,
-            ..FIREWORM_RULES
-        };
+        let no_radius = FirewormEscape { radius_m: 0, ..FIREWORM_RULES };
         assert!(!no_radius.blinks_after(0));
-        let no_appear = FirewormEscape {
-            appear_radius_m: 0,
-            ..FIREWORM_RULES
-        };
+        let no_appear = FirewormEscape { appear_radius_m: 0, ..FIREWORM_RULES };
         assert!(!no_appear.blinks_after(0));
     }
 
@@ -531,15 +499,9 @@ mod tests {
             blink_near: Some(true),
             ..seen(now_s, far, false)
         };
-        let mut dying = EnvAnimal {
-            far_away_since_s: T,
-            ..EnvAnimal::default()
-        };
+        let mut dying = EnvAnimal { far_away_since_s: T, ..EnvAnimal::default() };
         assert_eq!(dying.step(&blinking(T + 6, true)), Some(Leave::Die));
-        let mut old = EnvAnimal {
-            disappear_at_s: T,
-            ..EnvAnimal::default()
-        };
+        let mut old = EnvAnimal { disappear_at_s: T, ..EnvAnimal::default() };
         assert_eq!(old.step(&blinking(T + 1, false)), Some(Leave::Timeout));
     }
 
@@ -582,12 +544,7 @@ mod tests {
         let animal = harness.gadget(group, 1).expect("spawned by the builder");
         harness.sent::<SceneEntityDisappearNotify>();
         harness.sent::<LifeStateChangeNotify>();
-        Fixture {
-            harness,
-            group,
-            avatar,
-            animal,
-        }
+        Fixture { harness, group, avatar, animal }
     }
 
     impl Fixture {
@@ -626,14 +583,8 @@ mod tests {
         );
         assert_eq!(planned.effect, InteractEffect::Capture);
         assert_eq!(planned.gadget_id, BUTTERFLY);
-        let wing = ItemCount {
-            item: BUTTERFLY_WING,
-            count: 1,
-        };
-        let expected = InteractReward::Items {
-            items: vec![wing],
-            limit: ItemLimit::EnvAnimal,
-        };
+        let wing = ItemCount { item: BUTTERFLY_WING, count: 1 };
+        let expected = InteractReward::Items { items: vec![wing], limit: ItemLimit::EnvAnimal };
         assert_eq!(planned.reward, expected);
         let started = fixture.try_catch(InteractOp::Start).unwrap();
         assert_eq!(started.effect, InteractEffect::None);
@@ -696,10 +647,7 @@ mod tests {
         interact::apply(&mut fixture.harness.world, planned);
         fixture.harness.settle();
 
-        let caught = EnvAnimalCaught {
-            uid: OWNER,
-            animal_id: BUTTERFLY.0,
-        };
+        let caught = EnvAnimalCaught { uid: OWNER, animal_id: BUTTERFLY.0 };
         assert_eq!(fixture.harness.events::<EnvAnimalCaught>(), [caught]);
     }
 
@@ -747,14 +695,8 @@ mod tests {
     }
 
     fn with_rules(harness: &mut Harness) {
-        let far_away = FarAway {
-            radius_m: 40,
-            after_s: 5,
-        };
-        let rules = EnvAnimalRules {
-            far_away,
-            fireworm: FIREWORM_RULES,
-        };
+        let far_away = FarAway { radius_m: 40, after_s: 5 };
+        let rules = EnvAnimalRules { far_away, fireworm: FIREWORM_RULES };
         harness.world.insert_resource(rules);
     }
 

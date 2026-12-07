@@ -258,10 +258,7 @@ mod tests {
     fn a_local_or_account_command_with_a_target_fails_the_build() {
         let local = |target| CommandSpec {
             target,
-            kind: SpecKind::Local {
-                check: no_args,
-                exec: report,
-            },
+            kind: SpecKind::Local { check: no_args, exec: report },
             ..spec("report", &[], "command.report")
         };
         let account = |target| CommandSpec {
@@ -310,19 +307,13 @@ mod tests {
 
     #[test]
     fn only_a_builtin_may_have_no_node() {
-        let help = CommandSpec {
-            node: None,
-            ..spec("help", &[], "command.help")
-        };
+        let help = CommandSpec { node: None, ..spec("help", &[], "command.help") };
         let give = CommandSpec {
             node: None,
             kind: SpecKind::Op(give_op),
             ..spec("give", &[], "command.give")
         };
-        let rain = CommandSpec {
-            node: None,
-            ..custom("rain", TargetRule::Online)
-        };
+        let rain = CommandSpec { node: None, ..custom("rain", TargetRule::Online) };
 
         assert!(CommandRegistry::new(vec![help]).is_ok());
         assert_eq!(
@@ -341,10 +332,7 @@ mod tests {
             spec("give", &[], "command.give"),
             spec("heal", &[], "command.heal"),
             spec("kick", &[], "command.kick"),
-            CommandSpec {
-                node: None,
-                ..spec("help", &["?"], "command.help")
-            },
+            CommandSpec { node: None, ..spec("help", &["?"], "command.help") },
         ])
         .unwrap();
         let held = PermissionSet::parse("command.*,-command.heal").unwrap();

@@ -45,10 +45,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
     send(
         world,
         to.clone(),
-        PlayerLevelRewardUpdateNotify {
-            level_list,
-            ..Default::default()
-        },
+        PlayerLevelRewardUpdateNotify { level_list, ..Default::default() },
     );
     let open_state_map = world
         .get::<OpenStates>(player)
@@ -57,10 +54,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
     send(
         world,
         to,
-        OpenStateUpdateNotify {
-            open_state_map,
-            ..Default::default()
-        },
+        OpenStateUpdateNotify { open_state_map, ..Default::default() },
     );
     audit::send_audit_data(world, player, AuditKind::Signature);
 }

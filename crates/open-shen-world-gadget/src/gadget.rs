@@ -159,30 +159,15 @@ pub struct GadgetSpawn<'a> {
     pub level: u32,
 }
 
-pub(crate) const BORN: VisionContext = VisionContext {
-    kind: VisionType::BORN,
-    param: 0,
-};
+pub(crate) const BORN: VisionContext = VisionContext { kind: VisionType::BORN, param: 0 };
 
-pub(crate) const MISS: VisionContext = VisionContext {
-    kind: VisionType::MISS,
-    param: 0,
-};
+pub(crate) const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
-pub(crate) const REFRESH: VisionContext = VisionContext {
-    kind: VisionType::REFRESH,
-    param: 0,
-};
+pub(crate) const REFRESH: VisionContext = VisionContext { kind: VisionType::REFRESH, param: 0 };
 
-pub(crate) const DIE: VisionContext = VisionContext {
-    kind: VisionType::DIE,
-    param: 0,
-};
+pub(crate) const DIE: VisionContext = VisionContext { kind: VisionType::DIE, param: 0 };
 
-pub(crate) const PICKUP: VisionContext = VisionContext {
-    kind: VisionType::PICKUP,
-    param: 0,
-};
+pub(crate) const PICKUP: VisionContext = VisionContext { kind: VisionType::PICKUP, param: 0 };
 
 /// Official `changeLifeState(LIFE_DEAD)` then `VISION_DIE`; notifies even with no `Life`.
 pub(crate) fn leave_dead(world: &mut World, gadget: Entity) {
@@ -385,9 +370,7 @@ pub(crate) fn vision_level(world: &World, name: &str) -> VisionLevel {
 /// A script gadget's `drop_id`, its roll under official `getGadgetItemLimitType`.
 fn die_drop(world: &World, scene: Entity, script: &GadgetScript, drop: DropId) -> DieDrop {
     let data = &world.resource::<GameData>().0;
-    let spawned_by = SpawnedBy::Script {
-        is_oneoff: script.is_oneoff,
-    };
+    let spawned_by = SpawnedBy::Script { is_oneoff: script.is_oneoff };
     let tag = script.drop_tag.as_deref();
     let dungeon = in_dungeon(world, scene);
     let chest_drops = &data.drops().chest_drops;
@@ -475,9 +458,7 @@ fn insert_kind(
         }
         GadgetType::EchoShell if script.and_then(|script| script.interact_id).is_none() => {
             let voice_id = script.and_then(|script| script.arguments.first().copied());
-            let shell = EchoShell {
-                voice_id: voice_id.unwrap_or(0),
-            };
+            let shell = EchoShell { voice_id: voice_id.unwrap_or(0) };
             world.entity_mut(entity).insert(shell);
         }
         GadgetType::UIInteractGadget if script.and_then(|script| script.interact_id).is_none() => {
@@ -893,10 +874,7 @@ mod tests {
         let config = hooks.group_member.unwrap()(&harness.world, gadget);
         let gadget_id = hooks.gadget_id.unwrap()(&harness.world, gadget);
 
-        let expected = ConfigRef {
-            group: GroupId(7),
-            config: ConfigId(1),
-        };
+        let expected = ConfigRef { group: GroupId(7), config: ConfigId(1) };
         assert_eq!(config, Some(expected));
         assert_eq!(gadget_id, Some(PLAIN));
     }
@@ -1051,10 +1029,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
             panic!("no gadget member");
         };
-        let expected = OfferingInfo {
-            offering_id: 1,
-            ..OfferingInfo::default()
-        };
+        let expected = OfferingInfo { offering_id: 1, ..OfferingInfo::default() };
         assert_eq!(
             gadget.content,
             Some(scene_gadget_info::Content::OfferingInfo(expected))
@@ -1176,10 +1151,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
             panic!("no gadget member");
         };
-        let expected = WorktopInfo {
-            option_list: vec![1, 3],
-            ..WorktopInfo::default()
-        };
+        let expected = WorktopInfo { option_list: vec![1, 3], ..WorktopInfo::default() };
         assert_eq!(
             gadget.content,
             Some(scene_gadget_info::Content::Worktop(expected))
@@ -1284,10 +1256,7 @@ mod tests {
             level: 1,
         };
         let chest = spawn_gadget(&mut harness.world, spawn).unwrap();
-        let synced = AbilitySyncStateInfo {
-            is_inited: true,
-            ..AbilitySyncStateInfo::default()
-        };
+        let synced = AbilitySyncStateInfo { is_inited: true, ..AbilitySyncStateInfo::default() };
         let mut info = SceneEntityInfo::default();
         info.entity_authority_info
             .get_or_insert_default()

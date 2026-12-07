@@ -492,11 +492,7 @@ groups = {
         assert!(first.dynamic_load);
         assert_eq!(
             first.replaceable,
-            Some(Replaceable {
-                value: true,
-                version: 3,
-                new_bin_only: true
-            })
+            Some(Replaceable { value: true, version: 3, new_bin_only: true })
         );
         assert_eq!(first.business_type, Some(4));
         assert!(first.life_cycle.is_empty());

@@ -972,10 +972,7 @@ mod tests {
 
         assert_eq!(
             row.cost_items,
-            [ItemCount {
-                item: ItemId(104301),
-                count: 2
-            }]
+            [ItemCount { item: ItemId(104301), count: 2 }]
         );
         assert_eq!(row.add_props.len(), 1);
         assert_eq!(row.add_props[0].prop_type, FightProp::AttackPercent);
@@ -1175,10 +1172,7 @@ mod tests {
                 (ExpeditionOpenCondType::Level, 0, 0),
             ]
         );
-        let reward = ExpeditionTimeReward {
-            htime: 4,
-            reward_drop_id: DropId(205010100),
-        };
+        let reward = ExpeditionTimeReward { htime: 4, reward_drop_id: DropId(205010100) };
         assert_eq!(row.time_reward_vec, [reward]);
         assert_eq!(row.city_id, 1);
     }

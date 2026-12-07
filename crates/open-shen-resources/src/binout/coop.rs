@@ -53,10 +53,7 @@ impl From<CoopFile> for MainCoopConfig {
         let save_points = file.save_point_map.into_values();
         let temp_vars = file.coop_temp_value_map.into_values();
         let temp_var = |entry: TempValueEntry| {
-            let var = CoopTempVar {
-                is_coop_var: entry.is_coop_var,
-                value: entry.value,
-            };
+            let var = CoopTempVar { is_coop_var: entry.is_coop_var, value: entry.value };
             (entry.id, var)
         };
 
@@ -116,10 +113,7 @@ mod tests {
             config.save_points,
             BTreeMap::from([(101, true), (10201, false)])
         );
-        let var = CoopTempVar {
-            is_coop_var: true,
-            value: -2,
-        };
+        let var = CoopTempVar { is_coop_var: true, value: -2 };
         assert_eq!(config.temp_vars, BTreeMap::from([(3, var)]));
     }
 

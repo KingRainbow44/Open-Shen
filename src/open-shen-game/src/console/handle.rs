@@ -72,9 +72,7 @@ impl ConsoleHandle {
         let Some(console) = self.get() else {
             return Executed::lines(vec!["error: the game is not serving".to_owned()]);
         };
-        let caller = Caller::Console {
-            server: console.env.broker.identity().id,
-        };
+        let caller = Caller::Console { server: console.env.broker.identity().id };
         let all = PermissionSet::all();
         let call = LineCall {
             caller,
@@ -90,10 +88,7 @@ impl ConsoleHandle {
 
 impl Executed {
     fn lines(lines: Vec<String>) -> Self {
-        Self {
-            lines,
-            target: TargetChange::Keep,
-        }
+        Self { lines, target: TargetChange::Keep }
     }
 }
 
@@ -145,11 +140,7 @@ impl Console {
             LineResult::SetTarget(None) => {
                 (Ok(vec!["target cleared".to_owned()]), TargetChange::Clear)
             }
-            LineResult::Denied {
-                command,
-                target,
-                node,
-            } => {
+            LineResult::Denied { command, target, node } => {
                 let refused = AdminError::PermissionDenied(node.as_str().to_owned());
                 self.audit_refusal(&call.caller, &command, target, &refused)
                     .await;
@@ -159,11 +150,7 @@ impl Console {
                 let unknown = AdminError::UnknownCommand(format!("{name}; type help"));
                 (Err(unknown), TargetChange::Keep)
             }
-            LineResult::Local {
-                command,
-                exec,
-                args,
-            } => {
+            LineResult::Local { command, exec, args } => {
                 let ran = self.local(&call.caller, command, exec, args).await;
                 (ran, TargetChange::Keep)
             }
@@ -565,10 +552,7 @@ mod tests {
                 ..RegisteredCommand::default()
             })
             .collect();
-        ListCommandsRsp {
-            commands,
-            ..ListCommandsRsp::default()
-        }
+        ListCommandsRsp { commands, ..ListCommandsRsp::default() }
     }
 
     #[tokio::test]

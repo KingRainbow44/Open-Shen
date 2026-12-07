@@ -316,14 +316,8 @@ fn pack() -> ResourcePack {
         area(5, SceneId(3), WorldAreaType::Level1, CITYLESS_AREA, 0),
     ];
     let cities = vec![
-        CityRow {
-            city_id: 1,
-            area_id_vec: vec![AREA, UNSHAPED_AREA],
-        },
-        CityRow {
-            city_id: 2,
-            area_id_vec: vec![LOCKED_WORLD_AREA],
-        },
+        CityRow { city_id: 1, area_id_vec: vec![AREA, UNSHAPED_AREA] },
+        CityRow { city_id: 2, area_id_vec: vec![LOCKED_WORLD_AREA] },
     ];
     let square = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
     let road_points = square.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec();
@@ -406,9 +400,7 @@ fn pack() -> ResourcePack {
         bottom: -100.0,
         ..WeatherAreaShape::default()
     };
-    let rainy_areas = WeatherAreaShapes {
-        areas: [(RAINY.0 + 100, rainy_shape)].into(),
-    };
+    let rainy_areas = WeatherAreaShapes { areas: [(RAINY.0 + 100, rainy_shape)].into() };
     let mut point_arrays = ScenePointArrays::default();
     point_arrays
         .insert("scene3_point_array.json", SceneId(3), vec![route_array()])
@@ -616,15 +608,12 @@ impl Harness {
             ..SceneAvatarInfo::default()
         };
         self.world.entity_mut(avatar).insert((
-            Avatar {
-                avatar_id: AvatarId(10000007),
-            },
+            Avatar { avatar_id: AvatarId(10000007) },
             AvatarSceneInfo(info),
         ));
-        self.world.entity_mut(player).insert(ActiveTeam {
-            avatars: vec![avatar],
-            current: avatar,
-        });
+        self.world
+            .entity_mut(player)
+            .insert(ActiveTeam { avatars: vec![avatar], current: avatar });
         place_player(&mut self.world, player, scene, pos, Vec3::ZERO);
         let avatar = self.spawn(
             Some(avatar),
@@ -660,9 +649,7 @@ impl Harness {
             ..SceneAvatarInfo::default()
         };
         self.world.entity_mut(avatar).insert((
-            Avatar {
-                avatar_id: AvatarId(10000000 + n),
-            },
+            Avatar { avatar_id: AvatarId(10000000 + n) },
             AvatarSceneInfo(info),
         ));
         avatar
@@ -672,10 +659,9 @@ impl Harness {
     pub fn give_team(&mut self, uid: Uid) -> Vec<Entity> {
         let avatars = vec![self.team_avatar(uid, 1), self.team_avatar(uid, 2)];
         let player = self.player(uid);
-        self.world.entity_mut(player).insert(ActiveTeam {
-            avatars: avatars.clone(),
-            current: avatars[0],
-        });
+        self.world
+            .entity_mut(player)
+            .insert(ActiveTeam { avatars: avatars.clone(), current: avatars[0] });
         avatars
     }
 
@@ -737,9 +723,7 @@ impl Harness {
         self.set_layout(SceneId(3), layout());
         self.give_team(uid);
         let player = self.player(uid);
-        let login = LoginEnter {
-            kind: LoginEnterKind::Fresh,
-        };
+        let login = LoginEnter { kind: LoginEnterKind::Fresh };
         begin_login_enter(&mut self.world, player, login).unwrap();
         self.ready_and_init(uid);
         player
@@ -758,9 +742,7 @@ impl Harness {
         self.give_team(uid);
         let player = self.player(uid);
         let arrival = Arrival {
-            dest: TransferDest::Born {
-                scene_id: SceneId(3),
-            },
+            dest: TransferDest::Born { scene_id: SceneId(3) },
             reason: TransferReason::TeamJoin,
             from: ArrivalFrom::Elsewhere,
         };
@@ -807,18 +789,12 @@ impl Harness {
         let spec = SpawnSpec {
             scene,
             category,
-            transform: Transform {
-                pos,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos, rot: Vec3::ZERO },
             visibility,
             authority,
             id: SpawnId::Allocate,
         };
-        let vision = VisionContext {
-            kind: VisionType::MEET,
-            param: 0,
-        };
+        let vision = VisionContext { kind: VisionType::MEET, param: 0 };
         spawn_entities(&mut self.world, vec![(target, spec)], vision).unwrap()[0]
     }
 

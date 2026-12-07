@@ -47,10 +47,7 @@ pub(crate) fn act(world: &mut World, gadget: Entity, uid: Uid, act: ShellAct) {
             report_death(world, gadget, from, source_eid, None);
             leave_dead(world, gadget);
         }
-        ShellAct::Played {
-            shell_type,
-            reminder,
-        } => {
+        ShellAct::Played { shell_type, reminder } => {
             let evt = ScriptEvent {
                 param1: from.config_id.0.into(),
                 param2: shell_type.into(),
@@ -188,10 +185,7 @@ mod tests {
     #[test]
     fn a_played_echo_shell_raises_its_interact_event_and_stays() {
         let (mut harness, group, shell) = harness();
-        let played = ShellAct::Played {
-            shell_type: 3,
-            reminder: 1111271,
-        };
+        let played = ShellAct::Played { shell_type: 3, reminder: 1111271 };
 
         finish(&mut harness, shell, played);
 

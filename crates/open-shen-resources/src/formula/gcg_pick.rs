@@ -113,10 +113,7 @@ pub fn find_rule(
     row.check().map_err(DraftRuleError::Unfinishable)?;
     if characters < size(row.candidates.count) {
         let count = row.candidates.count;
-        return Err(DraftRuleError::PoolTooSmall {
-            pool: characters,
-            count,
-        });
+        return Err(DraftRuleError::PoolTooSmall { pool: characters, count });
     }
 
     Ok(PickRule { row, pool })
@@ -148,29 +145,18 @@ fn wiki_draft(tables: &GcgTables, match_id: u32, game_id: u32) -> Option<GcgPick
         .pick_groups
         .iter()
         .filter(|group| (newest..=newest + 1).contains(&edition_block(group.id)))
-        .map(|group| GcgPickSeen {
-            id: group.id,
-            drafts: 0,
-        })
+        .map(|group| GcgPickSeen { id: group.id, drafts: 0 })
         .collect();
 
-    let round = |round, picker, pick_num| GcgPickRoundRow {
-        round,
-        picker,
-        pick_num,
-        duration_s: None,
-    };
+    let round =
+        |round, picker, pick_num| GcgPickRoundRow { round, picker, pick_num, duration_s: None };
     let rounds = vec![
         round(1, GcgPicker::First, 1),
         round(2, GcgPicker::Second, 2),
         round(3, GcgPicker::First, 2),
         round(4, GcgPicker::Second, 1),
     ];
-    let candidates = GcgPickCandidates {
-        source: GcgPickSource::PickGroup,
-        count: 0,
-        seen,
-    };
+    let candidates = GcgPickCandidates { source: GcgPickSource::PickGroup, count: 0, seen };
 
     Some(GcgPickDraftRow {
         business_type: BUSINESS_MATCH,
@@ -396,10 +382,7 @@ impl PickDraft {
         now_s: u32,
         below: Below<'_>,
     ) -> Self {
-        let seat = |uid| Seat {
-            uid,
-            ..Seat::default()
-        };
+        let seat = |uid| Seat { uid, ..Seat::default() };
         let mut draft = Self {
             rounds,
             candidates,
@@ -492,10 +475,10 @@ impl PickDraft {
     /// The current round as the client takes it, the last one once finished.
     pub fn round_info(&self) -> PickRound {
         let round = self.shown_round();
-        let seats = self.seats.iter().map(|seat| SeatPicks {
-            uid: seat.uid,
-            picks: seat.picks.clone(),
-        });
+        let seats = self
+            .seats
+            .iter()
+            .map(|seat| SeatPicks { uid: seat.uid, picks: seat.picks.clone() });
         let turn = turn_seat(round.picker);
         let cur_uid = turn.map_or(BOTH_PICK, |seat| self.seats[seat].uid);
         let cur_pick_list = self.tentative(&round, turn);
@@ -687,20 +670,11 @@ mod tests {
         pick_num: u32,
         duration_s: Option<u32>,
     ) -> GcgPickRoundRow {
-        GcgPickRoundRow {
-            round,
-            picker,
-            pick_num,
-            duration_s,
-        }
+        GcgPickRoundRow { round, picker, pick_num, duration_s }
     }
 
     fn candidate(id: u32, weight: u32, character: u32) -> PickCandidate {
-        PickCandidate {
-            id,
-            weight,
-            character,
-        }
+        PickCandidate { id, weight, character }
     }
 
     fn candidates(ids: &[u32]) -> Vec<PickCandidate> {
@@ -1037,10 +1011,7 @@ mod tests {
     fn a_match_draft_is_found_by_match_id_and_a_journey_one_by_game_id() {
         let tables = tables_with(vec![rule(2, 7001, 41, 6), rule(13, 8101, 0, 6)], 6);
 
-        let key = DraftKey::Match {
-            match_id: 41,
-            game_id: 7001,
-        };
+        let key = DraftKey::Match { match_id: 41, game_id: 7001 };
         let matched = find_rule(&tables, key, &every(6)).unwrap();
         let journey = tables_with(vec![rule(13, 1, 0, 6)], 6);
         let journey = find_rule(&journey, DraftKey::Game(1), &every(6)).unwrap();
@@ -1056,10 +1027,7 @@ mod tests {
     #[test]
     fn match_zero_takes_no_journey_row_and_a_game_key_only_a_journey_row() {
         let tables = tables_with(vec![rule(13, 1, 0, 6), rule(2, 2, 0, 6)], 6);
-        let match_zero = DraftKey::Match {
-            match_id: 0,
-            game_id: 1,
-        };
+        let match_zero = DraftKey::Match { match_id: 0, game_id: 1 };
 
         assert_eq!(
             find_rule(&tables, match_zero, &every(6)),
@@ -1102,10 +1070,7 @@ mod tests {
         let big = rule(2, 1, 43, 7);
         let tables = tables_with(vec![unknown, big], 6);
 
-        let key = |match_id| DraftKey::Match {
-            match_id,
-            game_id: 1,
-        };
+        let key = |match_id| DraftKey::Match { match_id, game_id: 1 };
         let errors: Vec<DraftRuleError> = [DraftKey::Game(40), key(41), key(43)]
             .into_iter()
             .map(|key| find_rule(&tables, key, &every(6)).unwrap_err())
@@ -1174,10 +1139,8 @@ mod tests {
     fn a_talent_of_a_character_outside_the_deck_is_never_drawn() {
         let mut tables = tables_with(Vec::new(), 2);
         tables.limits.copy_limit = 10;
-        let talents = [(201, 1), (202, 2)].map(|(id, related_character_id)| GcgDeckCardRow {
-            id,
-            related_character_id,
-        });
+        let talents = [(201, 1), (202, 2)]
+            .map(|(id, related_character_id)| GcgDeckCardRow { id, related_character_id });
         tables.deck_cards = Table::from_rows("deck cards", talents.to_vec()).unwrap();
         let mut deck = picked_deck(&tables, &[1]);
         let mut next = 0;
@@ -1234,10 +1197,7 @@ mod tests {
     #[test]
     fn a_heated_battle_match_without_an_overlay_row_takes_the_wiki_draft() {
         let tables = edition_tables();
-        let key = DraftKey::Match {
-            match_id: 109,
-            game_id: 25,
-        };
+        let key = DraftKey::Match { match_id: 109, game_id: 25 };
 
         let draft = find_rule(&tables, key, &every_edition()).unwrap().row;
 
@@ -1265,10 +1225,7 @@ mod tests {
     #[test]
     fn a_wiki_draft_with_fewer_playable_characters_than_its_picks_is_closed() {
         let tables = edition_tables();
-        let key = DraftKey::Match {
-            match_id: 109,
-            game_id: 25,
-        };
+        let key = DraftKey::Match { match_id: 109, game_id: 25 };
         let mut playable = every_edition();
         playable.remove(&171_104);
 
@@ -1284,10 +1241,7 @@ mod tests {
     fn an_overlay_row_overrides_the_wiki_draft_and_a_journey_has_no_wiki_draft() {
         let mut tables = edition_tables();
         tables.pick_drafts = Table::from_rows("drafts", vec![rule(2, 25, 109, 6)]).unwrap();
-        let key = DraftKey::Match {
-            match_id: 109,
-            game_id: 25,
-        };
+        let key = DraftKey::Match { match_id: 109, game_id: 25 };
 
         let draft = find_rule(&tables, key, &every_edition()).unwrap();
 

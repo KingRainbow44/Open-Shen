@@ -75,10 +75,7 @@ impl GateTable {
         let index = pick(candidates.len()).min(candidates.len() - 1);
         let (&server, entry) = candidates.swap_remove(index);
         entry.pending += 1;
-        Some(Chosen {
-            server,
-            address: entry.address.clone(),
-        })
+        Some(Chosen { server, address: entry.address.clone() })
     }
 }
 
@@ -129,10 +126,7 @@ fn address(endpoint: &str) -> Result<GateAddress, &'static str> {
     if host.is_empty() || !host.bytes().all(usable) {
         return Err("bad host");
     }
-    Ok(GateAddress::Domain {
-        name: host.to_owned(),
-        port,
-    })
+    Ok(GateAddress::Domain { name: host.to_owned(), port })
 }
 
 #[cfg(test)]
@@ -162,10 +156,7 @@ mod tests {
     }
 
     fn ip(host: &str) -> GateAddress {
-        GateAddress::Ip {
-            host: host.into(),
-            port: 22101,
-        }
+        GateAddress::Ip { host: host.into(), port: 22101 }
     }
 
     fn first(_: usize) -> usize {

@@ -139,10 +139,7 @@ fn pack_dir() -> Option<PackDir> {
 }
 
 fn vision_table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -249,13 +246,7 @@ impl Prologue {
         });
         let avatar = spawn_avatar(&mut world, player, scene);
         let group = load_group(&mut world, scene, PROLOGUE, GroupOrigin::Block).unwrap();
-        let mut prologue = Self {
-            world,
-            registry,
-            react: parts.react,
-            group,
-            avatar,
-        };
+        let mut prologue = Self { world, registry, react: parts.react, group, avatar };
         prologue.settle();
 
         prologue
@@ -308,10 +299,7 @@ impl Prologue {
         let entity = CreateEntityInfo {
             level: 1,
             pos: Some(to_vector(TEAR_SPOT)),
-            rot: Some(Vector {
-                y: 78.99,
-                ..Vector::default()
-            }),
+            rot: Some(Vector { y: 78.99, ..Vector::default() }),
             scene_id: BIG_WORLD.0,
             entity: Some(create_entity_info::Entity::ItemId(DVALINS_TEAR.0)),
             entity_create_info: Some(create_entity_info::EntityCreateInfo::Gadget(gadget)),
@@ -328,10 +316,7 @@ impl Prologue {
     /// The eye follows the current avatar, so a pickup sees what stands near it.
     fn stand_at(&mut self, pos: Vec3) {
         let avatar = self.in_scene(self.avatar.raw()).unwrap();
-        let field = OnField {
-            slot: 0,
-            weapon_id: EntityId::from_raw(0),
-        };
+        let field = OnField { slot: 0, weapon_id: EntityId::from_raw(0) };
         let mut avatar = self.world.entity_mut(avatar);
         avatar.insert((field, CurrentAvatar));
         avatar.get_mut::<Transform>().unwrap().pos = pos;
@@ -407,12 +392,7 @@ impl Prologue {
 
     /// What player-quest's `REFRESH_GROUP_SUITE` exec requests.
     fn refresh_group_suite(&mut self, group_id: GroupId, suite: u32) {
-        let refresh = RefreshGroupSuite {
-            uid: OWNER,
-            scene_id: BIG_WORLD,
-            group_id,
-            suite,
-        };
+        let refresh = RefreshGroupSuite { uid: OWNER, scene_id: BIG_WORLD, group_id, suite };
         request(&mut self.world, refresh);
         self.settle();
     }
@@ -438,10 +418,7 @@ fn spawn_avatar(world: &mut World, player: Entity, scene: Entity) -> EntityId {
         authority: AuthorityRule::Owner(OWNER),
         id: SpawnId::Allocate,
     };
-    let meet = VisionContext {
-        kind: VisionType::MEET,
-        param: 0,
-    };
+    let meet = VisionContext { kind: VisionType::MEET, param: 0 };
     let spawned = spawn_entities(world, vec![(Some(object), spec)], meet).unwrap();
 
     world.get::<InScene>(spawned[0]).unwrap().id
@@ -939,10 +916,8 @@ fn a_drowned_hilichurl_dies_and_a_drowned_boss_lives() {
     let boss = prologue.spawn_monster(BOREAS);
 
     for entity_id in [hilichurl, boss] {
-        let rsp: SceneEntityDrownRsp = prologue.request(SceneEntityDrownReq {
-            entity_id,
-            ..SceneEntityDrownReq::default()
-        });
+        let rsp: SceneEntityDrownRsp =
+            prologue.request(SceneEntityDrownReq { entity_id, ..SceneEntityDrownReq::default() });
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
     }
 

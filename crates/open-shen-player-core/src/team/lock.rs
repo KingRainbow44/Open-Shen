@@ -49,21 +49,14 @@ pub fn lock_guids(world: &mut World, player: Entity, guids: &[Guid]) -> Result<(
         Some(held) => held.replaced.clone(),
         None => world.get::<MpTeam>(player).cloned(),
     };
-    let lock = QuestTeamLock {
-        guids: guids.to_vec(),
-        lead,
-        replaced,
-    };
+    let lock = QuestTeamLock { guids: guids.to_vec(), lead, replaced };
     let in_mp = WorldFacts::of(world, player).in_mp();
 
     let mut entity = world.entity_mut(player);
     entity.insert(lock).remove::<SpecifiedTeam>();
     // Official writes the lock into the scene team, which in co-op is the player's share.
     if in_mp {
-        let share = MpTeam {
-            avatars: guids.to_vec(),
-            lead,
-        };
+        let share = MpTeam { avatars: guids.to_vec(), lead };
         entity.insert(share);
     }
 

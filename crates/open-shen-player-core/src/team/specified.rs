@@ -92,10 +92,7 @@ fn hold_scene_team(world: &mut World, player: Entity, guids: &[Guid], lead: Guid
     if guids.is_empty() {
         world.entity_mut(player).remove::<SpecifiedTeam>();
     } else {
-        let team = SpecifiedTeam {
-            guids: guids.to_vec(),
-            lead,
-        };
+        let team = SpecifiedTeam { guids: guids.to_vec(), lead };
         world.entity_mut(player).insert(team);
     }
 }

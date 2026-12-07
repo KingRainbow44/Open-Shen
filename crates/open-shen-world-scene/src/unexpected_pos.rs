@@ -79,11 +79,7 @@ fn check_unexpected_pos(world: &mut World, player: Entity) {
         return;
     };
 
-    let dest = TransferDest::Pos {
-        scene_id: scene,
-        pos,
-        rot: Some(rot),
-    };
+    let dest = TransferDest::Pos { scene_id: scene, pos, rot: Some(rot) };
     match begin_transfer(world, player, dest, TransferReason::Gm) {
         Ok(_) => debug!("{player} was off scene {scene}'s open area, sent to its safe point"),
         Err(retcode) => warn!("{player} off scene {scene}'s open area stays: {retcode:?}"),

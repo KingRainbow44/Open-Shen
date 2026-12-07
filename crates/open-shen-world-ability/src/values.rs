@@ -319,14 +319,7 @@ pub(crate) fn write_server_global_value(
         value,
         ..ServerGlobalValueChangeNotify::default()
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
+    send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
 /// The entity's scene and the id clients know it by; the scene root is `SCENE_ENTITY_ID`.
@@ -380,10 +373,7 @@ mod tests {
 
     fn entry(key: ability_string::Type, value: f32) -> AbilityScalarValueEntry {
         AbilityScalarValueEntry {
-            key: Some(AbilityString {
-                r#type: Some(key),
-                ..AbilityString::default()
-            }),
+            key: Some(AbilityString { r#type: Some(key), ..AbilityString::default() }),
             value: Some(ability_scalar_value_entry::Value::FloatValue(value)),
             ..AbilityScalarValueEntry::default()
         }
@@ -497,11 +487,8 @@ mod tests {
         harness.settle();
 
         let changed = harness.events::<TeamServerGlobalValueChanged>();
-        let expected = TeamServerGlobalValueChanged {
-            uid: OWNER,
-            key: "SGV_Block".into(),
-            value: 1.0,
-        };
+        let expected =
+            TeamServerGlobalValueChanged { uid: OWNER, key: "SGV_Block".into(), value: 1.0 };
         assert_eq!(changed, [expected]);
     }
 
@@ -557,10 +544,7 @@ mod tests {
         ));
 
         let sent = harness.sent::<ServerGlobalValueChangeNotify>();
-        let everyone = Recipient::Scene {
-            scene,
-            except: None,
-        };
+        let everyone = Recipient::Scene { scene, except: None };
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, everyone);
         assert_eq!(sent[0].1.key_hash, key_hash("SGV_Shield").0.0);

@@ -87,12 +87,7 @@ fn obtain_by_card(
     depots.open_current(data.avatar(), 0);
     world.entity_mut(avatar).insert((
         Avatar { avatar_id },
-        AvatarCore {
-            level: 1,
-            exp: 0,
-            promote_level: 0,
-            born,
-        },
+        AvatarCore { level: 1, exp: 0, promote_level: 0, born },
         depots,
         AvatarFetter::default(),
     ));
@@ -126,11 +121,7 @@ fn obtain_by_card(
     emit_player(
         world,
         player,
-        PlayerEventKind::AvatarObtained {
-            guid,
-            avatar_id,
-            reason,
-        },
+        PlayerEventKind::AvatarObtained { guid, avatar_id, reason },
     );
     ObtainOutcome::Created { guid }
 }
@@ -189,10 +180,7 @@ fn grant_initial_weapon(world: &mut World, player: Entity, item_id: ItemId) -> O
 
 /// The avatar is not in the roster yet, so none of the wear checks apply.
 fn wear_initial_weapon(world: &mut World, avatar: Entity, weapon: Entity) {
-    let equipment = Equipment {
-        weapon: Some(weapon),
-        ..Default::default()
-    };
+    let equipment = Equipment { weapon: Some(weapon), ..Default::default() };
     world.entity_mut(avatar).insert(equipment);
     world.entity_mut(weapon).insert(EquippedBy(avatar));
 }
@@ -297,11 +285,7 @@ impl RareGrowth {
         let &[stars, _, item, _, constellations, ..] = param.as_slice() else {
             return None;
         };
-        Some(Self {
-            stars,
-            item: ItemId(item),
-            constellations,
-        })
+        Some(Self { stars, item: ItemId(item), constellations })
     }
 
     /// The item's tutorial: a five-star character already at six constellations gives one.
@@ -313,10 +297,7 @@ impl RareGrowth {
     ) -> Option<ItemCount> {
         let maxed = talents >= self.constellations && self.stars == 5 && self.item.0 != 0;
         let five_star = is_five_star(tables, avatar_id)?;
-        (maxed && five_star).then_some(ItemCount {
-            item: self.item,
-            count: 1,
-        })
+        (maxed && five_star).then_some(ItemCount { item: self.item, count: 1 })
     }
 }
 
@@ -425,12 +406,7 @@ mod tests {
         let avatar = by_id(world, harness.player, OTHER_AVATAR).unwrap();
         assert_eq!(world.get::<ObjectGuid>(avatar), Some(&ObjectGuid(guid)));
         assert_eq!(world.get::<Avatar>(avatar).unwrap().avatar_id, OTHER_AVATAR);
-        let core = AvatarCore {
-            level: 1,
-            exp: 0,
-            promote_level: 0,
-            born: NOW,
-        };
+        let core = AvatarCore { level: 1, exp: 0, promote_level: 0, born: NOW };
         assert_eq!(world.get::<AvatarCore>(avatar), Some(&core));
         let depots = world.get::<AvatarDepots>(avatar).unwrap();
         assert_eq!(depots.current, SkillDepotId(9003));
@@ -480,12 +456,7 @@ mod tests {
     fn a_skipped_add_notify_sends_nothing() {
         let mut harness = Harness::spawned();
         let outcome = obtain_other(&mut harness, AddNotify::Skip);
-        assert_eq!(
-            outcome,
-            ObtainOutcome::Created {
-                guid: Guid::new(UID, 1)
-            }
-        );
+        assert_eq!(outcome, ObtainOutcome::Created { guid: Guid::new(UID, 1) });
         let kinds: Vec<_> = harness.sent().iter().map(|packet| packet.kind()).collect();
         assert!(!kinds.contains(&MessageKind::AvatarAddNotify));
     }
@@ -531,10 +502,7 @@ mod tests {
         let mut harness = Harness::spawned();
         obtain_other(&mut harness, AddNotify::Skip);
         let again = obtain_other(&mut harness, AddNotify::Send);
-        let items = vec![ItemCount {
-            item: CONSTELLATION,
-            count: 1,
-        }];
+        let items = vec![ItemCount { item: CONSTELLATION, count: 1 }];
         assert_eq!(again, ObtainOutcome::Converted { items });
         assert_eq!(count(&harness.world, harness.player), 1);
         let player = harness.player;
@@ -686,10 +654,7 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let aether = born_aether(&mut harness);
-        let facts = WorldFacts {
-            players: 2,
-            ..WorldFacts::default()
-        };
+        let facts = WorldFacts { players: 2, ..WorldFacts::default() };
         harness.world.entity_mut(player).insert(facts);
 
         obtain_other(&mut harness, AddNotify::Send);
@@ -754,10 +719,7 @@ mod tests {
 
         let again = obtain_other(&mut harness, AddNotify::Send);
 
-        let items = vec![ItemCount {
-            item: STELLA,
-            count: 1,
-        }];
+        let items = vec![ItemCount { item: STELLA, count: 1 }];
         assert_eq!(again, ObtainOutcome::Converted { items });
         assert_eq!(
             crate::item::count(&harness.world, harness.player, STELLA),
@@ -774,10 +736,7 @@ mod tests {
         let mut harness = Harness::spawned();
         obtain_other(&mut harness, AddNotify::Skip);
         set_talents(&mut harness, 5);
-        let held = ItemCount {
-            item: CONSTELLATION,
-            count: 1,
-        };
+        let held = ItemCount { item: CONSTELLATION, count: 1 };
         grant(
             &mut harness.world,
             harness.player,
@@ -787,10 +746,7 @@ mod tests {
 
         let again = obtain_other(&mut harness, AddNotify::Send);
 
-        let items = vec![ItemCount {
-            item: STELLA,
-            count: 1,
-        }];
+        let items = vec![ItemCount { item: STELLA, count: 1 }];
         assert_eq!(again, ObtainOutcome::Converted { items });
         let count = constellation_count(&harness.world, harness.player, OTHER_AVATAR);
         assert_eq!(count, 6);
@@ -839,10 +795,7 @@ mod tests {
         });
 
         assert_eq!(duplicate_items(&pack, OTHER_AVATAR, 6), []);
-        let constellation = ItemCount {
-            item: CONSTELLATION,
-            count: 1,
-        };
+        let constellation = ItemCount { item: CONSTELLATION, count: 1 };
         assert_eq!(duplicate_items(&pack, OTHER_AVATAR, 5), [constellation]);
     }
 

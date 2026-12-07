@@ -107,11 +107,7 @@ fn answer_cur_region(
     query: &CurRegionQuery,
     client_ip: IpAddr,
 ) -> Result<Sealed, DispatchError> {
-    let ask = Ask {
-        region,
-        query,
-        client_ip,
-    };
+    let ask = Ask { region, query, client_ip };
     let now = shared.now();
     let decision = {
         let maintenance = shared.maintenance();

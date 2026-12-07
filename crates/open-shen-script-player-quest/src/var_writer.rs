@@ -73,10 +73,7 @@ mod tests {
     }
 
     fn on_member(harness: &mut Harness, kind: EventType, config_id: i64) {
-        let evt = ScriptEvent {
-            param1: config_id,
-            ..ScriptEvent::default()
-        };
+        let evt = ScriptEvent { param1: config_id, ..ScriptEvent::default() };
         harness.raise(kind, evt);
     }
 

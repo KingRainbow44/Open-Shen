@@ -28,10 +28,7 @@ fn set_force(cx: &mut ScriptCx, force_id: u32, state: ForceState) -> Result<i64,
         .world
         .get::<SceneRoot>(scene)
         .copied()
-        .ok_or(ScriptError::BadArgument {
-            name: "context",
-            message: "no scene".to_owned(),
-        })?;
+        .ok_or(ScriptError::BadArgument { name: "context", message: "no scene".to_owned() })?;
     if !root.kind.is_player_scene() {
         let changed = match state {
             ForceState::Unlocked => unlock_instance_force(cx.world, scene, force_id),
@@ -124,10 +121,7 @@ mod tests {
         );
         let owner = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
         assert!(scene_points(&harness.world, owner, SceneId(3)).is_none());
-        let to = Recipient::Scene {
-            scene: harness.scene,
-            except: None,
-        };
+        let to = Recipient::Scene { scene: harness.scene, except: None };
         let unlock = |force| -> Packet {
             SceneForceUnlockNotify {
                 force_id_list: vec![force],

@@ -121,10 +121,7 @@ pub(crate) fn world_with_avatars(avatars: &[AvatarId]) -> (World, Entity) {
         prefab_path_hash: PathHash(u64::from(id.0)),
         ..AvatarRow::default()
     };
-    let weapon_row = WeaponRow {
-        id: blade,
-        ..WeaponRow::default()
-    };
+    let weapon_row = WeaponRow { id: blade, ..WeaponRow::default() };
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(AvatarTables {
         avatars: Table::from_rows("avatars", avatars.iter().map(avatar_row).collect()).unwrap(),

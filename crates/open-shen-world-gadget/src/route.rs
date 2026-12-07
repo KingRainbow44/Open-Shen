@@ -81,10 +81,7 @@ impl ArrayMotion {
                 degrees_per_s: point.rot_speed,
             }
         } else if point.rot_speed != 0.0 {
-            Turn::Towards {
-                to: point.rotation,
-                degrees_per_s: point.rot_speed,
-            }
+            Turn::Towards { to: point.rotation, degrees_per_s: point.rot_speed }
         } else {
             Turn::Face(point.rotation)
         };
@@ -324,10 +321,7 @@ impl SimRoute {
             RotType::None | RotType::Angle => rot,
         };
 
-        Some(Pose {
-            pos: point.pos,
-            rot,
-        })
+        Some(Pose { pos: point.pos, rot })
     }
 
     pub(crate) fn point_id(&self, index: i32) -> Option<u32> {
@@ -384,10 +378,7 @@ impl SimRoute {
             RotType::None => prev,
             RotType::Angle => {
                 let angle = target.wait_turn.angle + progress * target.move_turn.angle;
-                let turn = AxisAngle {
-                    axis: self.angle_axis,
-                    angle,
-                };
+                let turn = AxisAngle { axis: self.angle_axis, angle };
                 turned(target.rot, turn)
             }
             RotType::Round => {
@@ -412,10 +403,7 @@ impl SimRoute {
             RotType::Angle => self.angle_axis,
             RotType::Round => target.wait_turn.axis,
         };
-        let turn = AxisAngle {
-            axis,
-            angle: progress * target.wait_turn.angle,
-        };
+        let turn = AxisAngle { axis, angle: progress * target.wait_turn.angle };
 
         turned(target.rot, turn)
     }
@@ -463,10 +451,7 @@ impl SimRoute {
         };
         out.rot = match motion.turn {
             Turn::Face(to) | Turn::Towards { to, .. } => turn_towards(prev.rot, to, progress),
-            Turn::Spin {
-                axis,
-                degrees_per_s,
-            } => {
+            Turn::Spin { axis, degrees_per_s } => {
                 let spun_ms = out.route_time_ms - out.route_time_ms.min(base);
                 spin(prev.rot, axis, 0.001 * (degrees_per_s * spun_ms as f32))
             }
@@ -537,10 +522,7 @@ impl SimRoute {
             }
             let wait = self.point(next).map_or(0, |point| point.wait_ms);
             span -= span.min(leg.saturating_add(wait));
-            from = Pose {
-                pos: out.pos,
-                rot: out.rot,
-            };
+            from = Pose { pos: out.pos, rot: out.rot };
             index = next;
         }
     }
@@ -584,16 +566,12 @@ fn arrive(point: &SimPoint, motion: ArrayMotion, prev: Pose, time_ms: &mut u32) 
             }
             to
         }
-        Turn::Spin {
-            axis,
-            degrees_per_s,
-        } => spin(prev.rot, axis, degrees_per_s * 0.001 * *time_ms as f32),
+        Turn::Spin { axis, degrees_per_s } => {
+            spin(prev.rot, axis, degrees_per_s * 0.001 * *time_ms as f32)
+        }
     };
 
-    Pose {
-        pos: point.pos,
-        rot,
-    }
+    Pose { pos: point.pos, rot }
 }
 
 /// Official `(int)` of a float time.
@@ -635,10 +613,7 @@ pub(crate) fn simulate(route: &SimRoute, platform: &Platform, at: Pose, now: u32
 
     let start = platform.start_scene_ms;
     let last = platform.last_update_ms.min(now);
-    let leg_start = Pose {
-        pos: platform.from,
-        rot: platform.from_rot,
-    };
+    let leg_start = Pose { pos: platform.from, rot: platform.from_rot };
     let from = if start < last {
         leg_start
     } else {
@@ -648,10 +623,7 @@ pub(crate) fn simulate(route: &SimRoute, platform: &Platform, at: Pose, now: u32
         out.route_time_ms = last.saturating_sub(platform.temp_start_ms);
         route.towards(platform.start_index, leg_start, time_ms, true, &mut out);
         out.route_time_ms = platform.route_time_ms;
-        Pose {
-            pos: out.pos,
-            rot: out.rot,
-        }
+        Pose { pos: out.pos, rot: out.rot }
     };
     if start <= now {
         out.ignore_reach = false;
@@ -746,10 +718,7 @@ mod tests {
     }
 
     fn still(pos: Vec3) -> Pose {
-        Pose {
-            pos,
-            rot: Vec3::ZERO,
-        }
+        Pose { pos, rot: Vec3::ZERO }
     }
 
     fn sim(route: &SceneRoute) -> SimRoute {
@@ -780,10 +749,7 @@ mod tests {
 
     /// Running since `start` at point `index`, last updated then.
     fn running(index: i32, start: u32, from: Vec3) -> Platform {
-        let script = GadgetScript {
-            route_id: Some(1),
-            ..gadget_script()
-        };
+        let script = GadgetScript { route_id: Some(1), ..gadget_script() };
         Platform {
             run: PlatformRun::Running,
             start_index: index,
@@ -819,10 +785,7 @@ mod tests {
         let points = [
             array_point(11, 0.0, 10.0),
             array_point(12, 20.0, 10.0),
-            PlatformPoint {
-                time: 1.5,
-                ..array_point(13, 20.0, 0.0)
-            },
+            PlatformPoint { time: 1.5, ..array_point(13, 20.0, 0.0) },
             array_point(14, 50.0, 0.0),
         ];
         let route = array(SceneRouteType::OneWay, &points, Vec3::new(-10.0, 0.0, 0.0)).unwrap();
@@ -899,10 +862,7 @@ mod tests {
         let off = Vec3::new(-10.0, 0.0, 0.0);
         let route = array(SceneRouteType::OneWay, &points, off).unwrap();
         assert_eq!(temp_delay_ms(&route, 0, still(off)), 1000);
-        let platform = Platform {
-            start_scene_ms: 1000,
-            ..running(0, 0, off)
-        };
+        let platform = Platform { start_scene_ms: 1000, ..running(0, 0, off) };
 
         let on_the_way = simulate(&route, &platform, still(off), 400);
         assert_eq!(on_the_way.pos, Vec3::new(-6.0, 0.0, 0.0));
@@ -1054,14 +1014,8 @@ mod tests {
     #[test]
     fn a_route_without_a_rot_type_keeps_the_platform_rotation() {
         let route = SimRoute::new(&pair(SceneRouteType::Loop, RotType::None), yaw(30.0));
-        let platform = Platform {
-            from_rot: yaw(30.0),
-            ..running(0, 0, Vec3::ZERO)
-        };
-        let at = Pose {
-            pos: Vec3::ZERO,
-            rot: yaw(30.0),
-        };
+        let platform = Platform { from_rot: yaw(30.0), ..running(0, 0, Vec3::ZERO) };
+        let at = Pose { pos: Vec3::ZERO, rot: yaw(30.0) };
 
         let half = simulate(&route, &platform, at, 1000);
         assert_yaw(&half, 30.0);
@@ -1184,10 +1138,7 @@ mod tests {
         let route = sim(&scene_route(SceneRouteType::OneWay, line()));
         let off = Vec3::new(-10.0, 0.0, 0.0);
         assert_eq!(temp_delay_ms(&route, 0, still(off)), 1000);
-        let platform = Platform {
-            start_scene_ms: 1000,
-            ..running(0, 0, off)
-        };
+        let platform = Platform { start_scene_ms: 1000, ..running(0, 0, off) };
 
         let on_the_way = simulate(&route, &platform, still(off), 400);
         assert_eq!(on_the_way.pos, Vec3::new(-6.0, 0.0, 0.0));
@@ -1206,10 +1157,7 @@ mod tests {
         let fresh = running(0, 0, Vec3::ZERO);
         assert_eq!(simulate(&route, &fresh, still(Vec3::ZERO), 0).reached, [0]);
 
-        let restarted = Platform {
-            first_trigger_remains: false,
-            ..fresh
-        };
+        let restarted = Platform { first_trigger_remains: false, ..fresh };
         assert!(
             simulate(&route, &restarted, still(Vec3::ZERO), 0)
                 .reached

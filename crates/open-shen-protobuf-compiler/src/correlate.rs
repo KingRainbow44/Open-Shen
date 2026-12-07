@@ -188,11 +188,7 @@ pub(crate) fn correlate(
         &mut numbering,
         diags,
     );
-    Pairing {
-        numbering,
-        paired,
-        version_only_commands,
-    }
+    Pairing { numbering, paired, version_only_commands }
 }
 
 fn check_version_options(message: &MessageDescriptor, options: &Options, diags: &mut Diagnostics) {

@@ -69,12 +69,7 @@ fn detect_among(
         Some((_, text)) => (DetectedBy::Ticket, Some(text)),
         None => (DetectedBy::CmdId, None),
     };
-    Ok(Detected {
-        version,
-        by,
-        client_version,
-        packet,
-    })
+    Ok(Detected { version, by, client_version, packet })
 }
 
 /// The version a verified ticket for this region names, with its text; else no ticket.

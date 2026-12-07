@@ -107,14 +107,10 @@ fn find(cx: &ScriptCx, gallery_id: u32, kind: GalleryKind) -> Result<Entity, Scr
 /// `{x, y, z}` with every axis, as official `getTableValue` reads the three.
 fn vector(name: &'static str, table: &Table) -> Result<Vec3, ScriptError> {
     let axis = |axis: &str| -> Result<f32, ScriptError> {
-        let value: Option<f32> = table.get(axis).map_err(|error| ScriptError::BadArgument {
-            name,
-            message: error.to_string(),
-        })?;
-        value.ok_or_else(|| ScriptError::BadArgument {
-            name,
-            message: format!("no {axis}"),
-        })
+        let value: Option<f32> = table
+            .get(axis)
+            .map_err(|error| ScriptError::BadArgument { name, message: error.to_string() })?;
+        value.ok_or_else(|| ScriptError::BadArgument { name, message: format!("no {axis}") })
     };
 
     Ok(Vec3::new(axis("x")?, axis("y")?, axis("z")?))

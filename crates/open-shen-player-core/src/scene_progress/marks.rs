@@ -147,10 +147,7 @@ pub(super) fn on_mark_map(world: &mut World, ctx: &HandlerCtx, req: MarkMapReq) 
     let mark = || from_point(req.mark.clone().unwrap_or_default());
     let op = match req.op {
         Operation::ADD => MarkOp::Add(mark()),
-        Operation::MOD => MarkOp::Modify {
-            old: req.old.clone().map(from_point),
-            new: mark(),
-        },
+        Operation::MOD => MarkOp::Modify { old: req.old.clone().map(from_point), new: mark() },
         Operation::DEL => MarkOp::Delete(mark()),
         Operation::GET => MarkOp::Get,
         _ => {
@@ -166,10 +163,7 @@ pub(super) fn on_mark_map(world: &mut World, ctx: &HandlerCtx, req: MarkMapReq) 
             mark_list: marks.into_iter().map(to_point).collect(),
             ..MarkMapRsp::default()
         },
-        Err(retcode) => MarkMapRsp {
-            retcode: retcode.0,
-            ..MarkMapRsp::default()
-        },
+        Err(retcode) => MarkMapRsp { retcode: retcode.0, ..MarkMapRsp::default() },
     }
 }
 
@@ -320,10 +314,7 @@ mod tests {
             old: Some(mark("home", 0.0)),
             new: mark("camp", 0.0),
         };
-        let missing_old = MarkOp::Modify {
-            old: None,
-            new: mark("camp", 0.0),
-        };
+        let missing_old = MarkOp::Modify { old: None, new: mark("camp", 0.0) };
         let stale = mark_map(world, player, stale);
         let missing_old = mark_map(world, player, missing_old);
         let moved = mark_map(world, player, MarkOp::Delete(mark("base", 2.0)));
@@ -354,10 +345,7 @@ mod tests {
     fn a_scene_without_marks_is_refused() {
         let mut harness = Harness::spawned();
         let (world, player) = (&mut harness.world, harness.player);
-        let in_dungeon = MapMark {
-            scene_id: DUNGEON,
-            ..mark("boss", 0.0)
-        };
+        let in_dungeon = MapMark { scene_id: DUNGEON, ..mark("boss", 0.0) };
 
         let refused = mark_map(world, player, MarkOp::Add(in_dungeon));
         let get = mark_map(world, player, MarkOp::Get);
@@ -370,16 +358,10 @@ mod tests {
     fn a_scene_whose_row_deletes_marks_refuses_every_op_on_them() {
         let mut harness = Harness::spawned();
         let (world, player) = (&mut harness.world, harness.player);
-        let deleted = MapMark {
-            scene_id: MARKS_DELETED,
-            ..mark("camp", 0.0)
-        };
+        let deleted = MapMark { scene_id: MARKS_DELETED, ..mark("camp", 0.0) };
 
         let added = mark_map(world, player, MarkOp::Add(deleted.clone()));
-        let moved = MarkOp::Modify {
-            old: Some(mark("camp", 0.0)),
-            new: deleted.clone(),
-        };
+        let moved = MarkOp::Modify { old: Some(mark("camp", 0.0)), new: deleted.clone() };
         let moved = mark_map(world, player, moved);
         let removed = mark_map(world, player, MarkOp::Delete(deleted));
         let kept = mark_map(world, player, MarkOp::Add(mark("camp", 0.0)));
@@ -395,10 +377,7 @@ mod tests {
         let mut harness = Harness::spawned();
         let saved = vec![
             mark("home", 0.0),
-            MapMark {
-                scene_id: MARKS_DELETED,
-                ..mark("camp", 0.0)
-            },
+            MapMark { scene_id: MARKS_DELETED, ..mark("camp", 0.0) },
         ];
         harness
             .world
@@ -418,12 +397,7 @@ mod tests {
         let pin = MapMarkPoint {
             scene_id: TEYVAT.0,
             name: "pin".to_owned(),
-            pos: Some(Vector {
-                x: 1.0,
-                y: 2.0,
-                z: 3.0,
-                ..Vector::default()
-            }),
+            pos: Some(Vector { x: 1.0, y: 2.0, z: 3.0, ..Vector::default() }),
             point_type: MapMarkPointType(2),
             from_type: MapMarkFromType(1),
             ..MapMarkPoint::default()
@@ -433,10 +407,7 @@ mod tests {
             op: Operation::ADD,
             ..MarkMapReq::default()
         };
-        let unknown = MarkMapReq {
-            op: Operation(7),
-            ..MarkMapReq::default()
-        };
+        let unknown = MarkMapReq { op: Operation(7), ..MarkMapReq::default() };
 
         let added = on_mark_map(&mut harness.world, &ctx, add);
         let refused = on_mark_map(&mut harness.world, &ctx, unknown);
@@ -458,10 +429,7 @@ mod tests {
             map_layer_id: 3701,
             ..MapMarkPoint::default()
         };
-        let renamed = MapMarkPoint {
-            name: "mine".to_owned(),
-            ..pin.clone()
-        };
+        let renamed = MapMarkPoint { name: "mine".to_owned(), ..pin.clone() };
         let add = MarkMapReq {
             mark: Some(pin.clone()),
             op: Operation::ADD,
@@ -503,10 +471,7 @@ mod tests {
             ..MarkMapReq::default()
         };
         let delete = MarkMapReq {
-            mark: Some(MapMarkPoint {
-                map_layer_id: 0,
-                ..pin
-            }),
+            mark: Some(MapMarkPoint { map_layer_id: 0, ..pin }),
             op: Operation::DEL,
             ..MarkMapReq::default()
         };

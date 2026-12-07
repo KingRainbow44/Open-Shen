@@ -30,11 +30,7 @@ pub struct AvatarFetter {
 impl Default for AvatarFetter {
     /// Official `FetterComp::init` raises level 0 to 1.
     fn default() -> Self {
-        Self {
-            level: 1,
-            exp: 0,
-            rewarded: BTreeSet::new(),
-        }
+        Self { level: 1, exp: 0, rewarded: BTreeSet::new() }
     }
 }
 
@@ -331,10 +327,7 @@ fn cond_holds(world: &World, avatar: Entity, fetter: &AvatarFetter, cond: &Fette
     };
     let core = world.get::<AvatarCore>(avatar);
     let quest = |kind| {
-        let key = CondKey {
-            kind,
-            params: [cond.param_list[0], 0],
-        };
+        let key = CondKey { kind, params: [cond.param_list[0], 0] };
         cond::eval(world, player, key)
     };
 
@@ -601,11 +594,7 @@ mod tests {
         let (mut harness, _, guid) = shown_avatar();
         let ctx = harness.ctx();
         let birthday = |month, day| SetPlayerBirthdayReq {
-            birthday: Some(Birthday {
-                month,
-                day,
-                ..Birthday::default()
-            }),
+            birthday: Some(Birthday { month, day, ..Birthday::default() }),
             ..SetPlayerBirthdayReq::default()
         };
 
@@ -654,11 +643,7 @@ mod tests {
     fn a_promotion_refreshes_the_avatar_s_entries_and_a_level_up_only_when_one_moved() {
         let (mut harness, avatar, guid) = shown_avatar();
         let player = harness.player;
-        let level_up = PlayerEventKind::AvatarLevelUp {
-            guid,
-            old_level: 1,
-            new_level: 2,
-        };
+        let level_up = PlayerEventKind::AvatarLevelUp { guid, old_level: 1, new_level: 2 };
 
         emit_player(&mut harness.world, player, level_up);
         harness.settle();
@@ -669,10 +654,7 @@ mod tests {
             .get_mut::<AvatarCore>(avatar)
             .unwrap()
             .promote_level = 1;
-        let promoted = PlayerEventKind::AvatarPromoted {
-            guid,
-            promote_level: 1,
-        };
+        let promoted = PlayerEventKind::AvatarPromoted { guid, promote_level: 1 };
         emit_player(&mut harness.world, player, promoted);
         harness.settle();
 
@@ -687,10 +669,7 @@ mod tests {
     fn a_pose_item_unlocks_its_pose_and_finishes_its_entry_once() {
         let (mut harness, _, guid) = shown_avatar();
         let player = harness.player;
-        let gain = [open_shen_types::ItemCount {
-            item: POSE_ITEM,
-            count: 1,
-        }];
+        let gain = [open_shen_types::ItemCount { item: POSE_ITEM, count: 1 }];
         let reason = ActionReasonType::GADGET_INTERACT.into();
 
         crate::item::grant(&mut harness.world, player, &gain, reason);
@@ -782,10 +761,7 @@ mod tests {
         crate::team::append_to_current(&mut harness.world, player, guid);
         harness.settle();
         let traveler = by_id(&harness.world, player, AETHER).unwrap();
-        let in_co_op = WorldFacts {
-            players: 2,
-            ..WorldFacts::default()
-        };
+        let in_co_op = WorldFacts { players: 2, ..WorldFacts::default() };
         harness.world.entity_mut(player).insert(in_co_op);
 
         harness.world.insert_resource(FieldAvatars(vec![traveler]));
@@ -906,10 +882,7 @@ mod tests {
         let (mut harness, avatar, guid) = with_avatar();
         harness.world.get_mut::<AvatarFetter>(avatar).unwrap().level = 10;
         let ctx = harness.ctx();
-        let req = AvatarFetterLevelRewardReq {
-            avatar_guid: guid.0,
-            ..Default::default()
-        };
+        let req = AvatarFetterLevelRewardReq { avatar_guid: guid.0, ..Default::default() };
 
         let rsp = on_avatar_fetter_level_reward(&mut harness.world, &ctx, req);
 
@@ -938,11 +911,7 @@ mod tests {
     #[test]
     fn friendship_round_trips() {
         let (mut harness, avatar, _) = with_avatar();
-        let fetter = AvatarFetter {
-            level: 4,
-            exp: 120,
-            rewarded: [10].into(),
-        };
+        let fetter = AvatarFetter { level: 4, exp: 120, rewarded: [10].into() };
         harness.world.entity_mut(avatar).insert(fetter.clone());
 
         let envelope = harness.snapshot();

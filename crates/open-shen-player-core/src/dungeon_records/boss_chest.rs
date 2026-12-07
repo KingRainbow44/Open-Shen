@@ -210,11 +210,7 @@ mod tests {
             row(DOMAIN, 0),
             row(STRAY_BOSS, 4040),
         ];
-        let serial = DungeonSerialRow {
-            id: 1003,
-            max_take_num: 1,
-            take_cost: 60,
-        };
+        let serial = DungeonSerialRow { id: 1003, max_take_num: 1, take_cost: 60 };
         let mut pack = test_pack();
         pack.set_dungeon(DungeonTables {
             dungeons: Table::from_rows("dungeons", dungeons).unwrap(),

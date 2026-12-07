@@ -136,12 +136,7 @@ fn change(world: &mut World, player: Entity, collection_type: u32, id: u32, from
         states.insert(id, to);
     }
 
-    let changed = AranaraStateChanged {
-        uid,
-        collection_type,
-        id,
-        state: to,
-    };
+    let changed = AranaraStateChanged { uid, collection_type, id, state: to };
     emit(world, changed);
     let notify = AddAranaraCollectionNotify {
         from_state: to_client(from),

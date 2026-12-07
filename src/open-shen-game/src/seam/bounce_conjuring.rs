@@ -181,10 +181,7 @@ mod tests {
                 match_sub_type: "MATCH_SUB_TYPE_BOUNCE_CONJURING".to_owned(),
                 ..MatchRow::default()
             };
-            let punish = MatchPunishRow {
-                times: 1,
-                punish_secs: 60,
-            };
+            let punish = MatchPunishRow { times: 1, punish_secs: 60 };
             pack.set_dungeon(DungeonTables {
                 galleries: Table::from_rows("galleries", vec![gallery]).unwrap(),
                 matches: Table::from_rows("matches", vec![bounce]).unwrap(),

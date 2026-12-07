@@ -23,11 +23,7 @@ pub(super) fn gadget_state_change(
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::GadgetState {
-        group_id,
-        config_id,
-        state,
-    }) = *event
+    let ContentEvent::World(QuestTrigger::GadgetState { group_id, config_id, state }) = *event
     else {
         return None;
     };
@@ -68,10 +64,8 @@ pub(super) fn pattern_group_clear_monster(
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::PatternGroupCleared {
-        pattern_id,
-        parent_quest,
-    }) = *event
+    let ContentEvent::World(QuestTrigger::PatternGroupCleared { pattern_id, parent_quest }) =
+        *event
     else {
         return None;
     };
@@ -84,11 +78,7 @@ pub(super) fn open_chest_with_gadget_id(
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::ChestOpened {
-        scene_id,
-        gadget_id,
-        area_id,
-    }) = *event
+    let ContentEvent::World(QuestTrigger::ChestOpened { scene_id, gadget_id, area_id }) = *event
     else {
         return None;
     };
@@ -154,11 +144,7 @@ pub(super) fn worktop_select(
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::WorktopSelect {
-        scene_id,
-        group_id,
-        config_id,
-    }) = *event
+    let ContentEvent::World(QuestTrigger::WorktopSelect { scene_id, group_id, config_id }) = *event
     else {
         return None;
     };
@@ -172,12 +158,8 @@ pub(super) fn seal_battle_result(
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::SealBattle {
-        scene_id,
-        group_id,
-        config_id,
-        win,
-    }) = *event
+    let ContentEvent::World(QuestTrigger::SealBattle { scene_id, group_id, config_id, win }) =
+        *event
     else {
         return None;
     };
@@ -278,9 +260,7 @@ mod tests {
             worktop_select(&cx, &selected(0, "3,133001,6"), &event),
             None
         );
-        let gadget = world(QuestTrigger::GadgetDestroyed {
-            gadget_id: GadgetId(1),
-        });
+        let gadget = world(QuestTrigger::GadgetDestroyed { gadget_id: GadgetId(1) });
         assert_eq!(
             worktop_select(&cx, &selected(0, "3,133001,5"), &gadget),
             None
@@ -311,10 +291,7 @@ mod tests {
         assert_eq!(seal_battle_result(&cx, &won, &ended(5, false)), None);
         assert_eq!(seal_battle_result(&cx, &won, &ended(6, true)), None);
 
-        let lost = QuestContent {
-            params: vec![0],
-            ..won.clone()
-        };
+        let lost = QuestContent { params: vec![0], ..won.clone() };
         assert_eq!(
             seal_battle_result(&cx, &lost, &ended(5, false)),
             Some(Step::Add(1))
@@ -356,20 +333,14 @@ mod tests {
     fn kill_monster_counts_one_per_kill() {
         let harness = Harness::new();
         let slime = content(QuestContentType::KillMonster, &[20010101, 0]);
-        let killed = |id| {
-            world(QuestTrigger::KillMonster {
-                monster_id: MonsterId(id),
-            })
-        };
+        let killed = |id| world(QuestTrigger::KillMonster { monster_id: MonsterId(id) });
 
         assert_eq!(
             kill_monster(&cx(&harness), &slime, &killed(20010101)),
             Some(Step::Add(1))
         );
         assert_eq!(kill_monster(&cx(&harness), &slime, &killed(20010201)), None);
-        let died = world(QuestTrigger::MonsterDie {
-            monster_id: MonsterId(20010101),
-        });
+        let died = world(QuestTrigger::MonsterDie { monster_id: MonsterId(20010101) });
         assert_eq!(kill_monster(&cx(&harness), &slime, &died), None);
     }
 
@@ -377,11 +348,7 @@ mod tests {
     fn monster_die_counts_its_monster_whatever_killed_it() {
         let harness = Harness::new();
         let slime = content(QuestContentType::MonsterDie, &[20010101, 0]);
-        let died = |id| {
-            world(QuestTrigger::MonsterDie {
-                monster_id: MonsterId(id),
-            })
-        };
+        let died = |id| world(QuestTrigger::MonsterDie { monster_id: MonsterId(id) });
 
         assert_eq!(
             monster_die(&cx(&harness), &slime, &died(20010101)),
@@ -394,11 +361,7 @@ mod tests {
     fn destroy_gadget_matches_its_gadget_id() {
         let harness = Harness::new();
         let rock = content(QuestContentType::DestroyGadget, &[70300014, 0]);
-        let destroyed = |id| {
-            world(QuestTrigger::GadgetDestroyed {
-                gadget_id: GadgetId(id),
-            })
-        };
+        let destroyed = |id| world(QuestTrigger::GadgetDestroyed { gadget_id: GadgetId(id) });
 
         assert_eq!(
             destroy_gadget(&cx(&harness), &rock, &destroyed(70300014)),
@@ -414,14 +377,8 @@ mod tests {
     fn interact_gadget_matches_the_gadget_id() {
         let harness = Harness::new();
         let harp = content(QuestContentType::InteractGadget, &[70700016, 0]);
-        let used = |id| {
-            world(QuestTrigger::InteractGadget {
-                gadget_id: GadgetId(id),
-            })
-        };
-        let destroyed = world(QuestTrigger::GadgetDestroyed {
-            gadget_id: GadgetId(70700016),
-        });
+        let used = |id| world(QuestTrigger::InteractGadget { gadget_id: GadgetId(id) });
+        let destroyed = world(QuestTrigger::GadgetDestroyed { gadget_id: GadgetId(70700016) });
 
         assert_eq!(
             interact_gadget(&cx(&harness), &harp, &used(70700016)),
@@ -448,11 +405,7 @@ mod tests {
     fn clear_group_monster_matches_its_group() {
         let harness = Harness::new();
         let camp = content(QuestContentType::ClearGroupMonster, &[133003051, 0]);
-        let cleared = |group| {
-            world(QuestTrigger::GroupCleared {
-                group_id: GroupId(group),
-            })
-        };
+        let cleared = |group| world(QuestTrigger::GroupCleared { group_id: GroupId(group) });
 
         assert_eq!(
             clear_group_monster(&cx(&harness), &camp, &cleared(133003051)),
@@ -469,10 +422,7 @@ mod tests {
         let harness = Harness::new();
         let rescue = content(QuestContentType::PatternGroupClearMonster, &[40, 0]);
         let cleared = |pattern_id, parent_quest| {
-            world(QuestTrigger::PatternGroupCleared {
-                pattern_id,
-                parent_quest,
-            })
+            world(QuestTrigger::PatternGroupCleared { pattern_id, parent_quest })
         };
         let step = |event| pattern_group_clear_monster(&cx(&harness), &rescue, &event);
 
@@ -480,9 +430,7 @@ mod tests {
         assert_eq!(step(cleared(41, MAIN)), None);
         assert_eq!(step(cleared(40, MainQuestId(MAIN.0 + 1))), None);
         assert_eq!(
-            step(world(QuestTrigger::GroupCleared {
-                group_id: GroupId(40)
-            })),
+            step(world(QuestTrigger::GroupCleared { group_id: GroupId(40) })),
             None
         );
     }

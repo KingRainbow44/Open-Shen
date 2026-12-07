@@ -367,10 +367,7 @@ fn own_show_avatar_info(world: &World, player: Entity, uid: u32) -> GetFriendSho
         .get::<Showcase>(player)
         .map(|showcase| showcase.avatars.clone())
         .unwrap_or_default();
-    let mut rsp = GetFriendShowAvatarInfoRsp {
-        uid,
-        ..GetFriendShowAvatarInfoRsp::default()
-    };
+    let mut rsp = GetFriendShowAvatarInfoRsp { uid, ..GetFriendShowAvatarInfoRsp::default() };
     for avatar_id in shown {
         let Some(info) = show_avatar_info(world, player, avatar_id) else {
             warn!("shown avatar {} has no show info", avatar_id.0);
@@ -535,11 +532,7 @@ mod tests {
     fn a_show_avatar_info_carries_the_avatar_its_weapon_and_the_max_stamina() {
         let (mut world, player) = world_with_avatars(&[AMBER]);
         let avatar = avatar::by_id(&world, player, AMBER).unwrap();
-        let fetter = avatar::AvatarFetter {
-            level: 4,
-            exp: 500,
-            rewarded: BTreeSet::from([2]),
-        };
+        let fetter = avatar::AvatarFetter { level: 4, exp: 500, rewarded: BTreeSet::from([2]) };
         world.entity_mut(avatar).insert(fetter);
 
         let info = show_avatar_info(&world, player, AMBER).unwrap();
@@ -557,10 +550,7 @@ mod tests {
         };
         assert_eq!(equip.item_id, 11_101);
         assert!(matches!(equip.detail, Some(show_equip::Detail::Weapon(_))));
-        let fetter = AvatarFetterInfo {
-            exp_level: 4,
-            ..AvatarFetterInfo::default()
-        };
+        let fetter = AvatarFetterInfo { exp_level: 4, ..AvatarFetterInfo::default() };
         assert_eq!(info.fetter_info, Some(fetter));
         assert_eq!(show_avatar_info(&world, player, KAEYA), None);
     }
@@ -603,10 +593,7 @@ mod tests {
     #[test]
     fn the_own_showcase_details_list_the_shown_avatars_in_order() {
         let (mut world, player) = world_with_avatars(&[AMBER, KAEYA]);
-        let showcase = Showcase {
-            avatars: vec![KAEYA, AMBER],
-            ..Showcase::default()
-        };
+        let showcase = Showcase { avatars: vec![KAEYA, AMBER], ..Showcase::default() };
         world.entity_mut(player).insert(showcase);
         let req = GetFriendShowAvatarInfoReq {
             uid: UID.0,
@@ -628,10 +615,7 @@ mod tests {
     #[test]
     fn a_shown_avatar_that_cannot_be_filled_fails_the_own_details() {
         let (mut world, player) = world_with_avatars(&[AMBER]);
-        let showcase = Showcase {
-            avatars: vec![KAEYA],
-            ..Showcase::default()
-        };
+        let showcase = Showcase { avatars: vec![KAEYA], ..Showcase::default() };
         world.entity_mut(player).insert(showcase);
         let req = GetFriendShowAvatarInfoReq {
             uid: UID.0,
@@ -667,18 +651,12 @@ mod tests {
         let (mut world, player) = world_with_avatars(&[AMBER, KAEYA]);
         let kaeya = avatar::by_id(&world, player, KAEYA).unwrap();
         world.entity_mut(kaeya).remove::<AvatarCore>();
-        let showcase = Showcase {
-            avatars: vec![KAEYA, AMBER],
-            ..Showcase::default()
-        };
+        let showcase = Showcase { avatars: vec![KAEYA, AMBER], ..Showcase::default() };
         world.entity_mut(player).insert(showcase);
 
         let published = show_avatar_info_list(&world, player);
 
-        let partly = ShowAvatarInfo {
-            avatar_id: KAEYA.0,
-            ..ShowAvatarInfo::default()
-        };
+        let partly = ShowAvatarInfo { avatar_id: KAEYA.0, ..ShowAvatarInfo::default() };
         assert_eq!(published.len(), 2);
         assert_eq!(published[0], partly);
         assert_eq!(published[1].avatar_id, AMBER.0);
@@ -733,10 +711,7 @@ mod tests {
     #[test]
     fn multis_answer_becomes_the_details_or_its_refusal() {
         let (mut world, player) = world_with_player();
-        let info = ShowAvatarInfo {
-            avatar_id: AMBER.0,
-            ..ShowAvatarInfo::default()
-        };
+        let info = ShowAvatarInfo { avatar_id: AMBER.0, ..ShowAvatarInfo::default() };
         let request = SocialRequest::ShowAvatars { of: OTHER };
         let shown = Ok(SocialReply::ShowAvatars(vec![info.clone()]));
         let hidden = Err(Retcode::PLAYER_NOT_SHOW_AVATAR);

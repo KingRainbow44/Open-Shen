@@ -83,11 +83,7 @@ mod tests {
     };
     use crate::exec::testing::{Stage, mixin};
 
-    const SITE: LocalId = LocalId::AbilityMixin {
-        mixin: 0,
-        config: 0,
-        action: 0,
-    };
+    const SITE: LocalId = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
 
     fn cost(ratio: f32, delta: f32) -> open_shen_resources::Site {
         let params = CostStaminaParams {

@@ -227,20 +227,17 @@ mod tests {
     fn place_companion(module: &mut ModuleState, scene: SceneId, avatar_id: AvatarId) {
         let arrangement = module.scenes.get_mut(&scene).unwrap();
         let block = arrangement.blocks.values_mut().next().unwrap();
-        block.npcs.push(PlacedNpc {
-            avatar_id,
-            ..PlacedNpc::default()
-        });
+        block
+            .npcs
+            .push(PlacedNpc { avatar_id, ..PlacedNpc::default() });
     }
 
     fn place_suite(module: &mut ModuleState, scene: SceneId, suite_id: u32, guid: u32) {
         let arrangement = module.scenes.get_mut(&scene).unwrap();
         let block = arrangement.blocks.values_mut().next().unwrap();
-        block.suites.push(FurnitureSuite {
-            suite_id,
-            guid,
-            ..FurnitureSuite::default()
-        });
+        block
+            .suites
+            .push(FurnitureSuite { suite_id, guid, ..FurnitureSuite::default() });
     }
 
     /// A home of `OWNER` with both companions and the summon suite in the exterior, nothing sent.
@@ -439,10 +436,7 @@ mod tests {
     #[test]
     fn both_requests_outside_a_home_world_are_refused() {
         let mut world = summon_world();
-        world.insert_resource(WorldOwner {
-            uid: OWNER,
-            kind: WorldKind::Big,
-        });
+        world.insert_resource(WorldOwner { uid: OWNER, kind: WorldKind::Big });
         world.remove_resource::<HomeRootEntity>();
 
         let started = summon(&mut world, OWNER, COMPANION, SUMMON_SUITE, GUID);

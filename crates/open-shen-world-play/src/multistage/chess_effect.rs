@@ -140,17 +140,11 @@ impl EffectKind {
                     gadgets: gadgets.unwrap_or_default(),
                 }
             }
-            Type::ModKillPoints => Self::ModKillPoints {
-                factor: p1.into(),
-                delta: p2.into(),
-            },
+            Type::ModKillPoints => Self::ModKillPoints { factor: p1.into(), delta: p2.into() },
             Type::GrantPoints => return Some((Self::GrantPoints(positive(p1)?), true)),
             Type::KillGears => return Some((Self::KillGears(positive(p1)?), true)),
             Type::RandomRemove => {
-                let remove = Self::RandomRemove {
-                    card_type: card_type(p1)?,
-                    count: positive(p2)?,
-                };
+                let remove = Self::RandomRemove { card_type: card_type(p1)?, count: positive(p2)? };
                 return Some((remove, true));
             }
             Type::PointsOnRoundEnd => Self::PointsOnRoundEnd(positive(p1)?.into()),
@@ -160,10 +154,7 @@ impl EffectKind {
                 max_cards: count(p2)?,
                 last_stack: 0,
             },
-            Type::ModCardCost => Self::ModCardCost {
-                factor: p1.into(),
-                card_type: card_type(p2)?,
-            },
+            Type::ModCardCost => Self::ModCardCost { factor: p1.into(), card_type: card_type(p2)? },
             Type::CardsTypeCountNoCost => Self::TypeCountNoCost {
                 card_type: card_type(p1)?,
                 goal: count(p2)?,
@@ -175,10 +166,9 @@ impl EffectKind {
                 perfect: count(p1)?.into(),
                 good: count(p2)?.into(),
             },
-            Type::FreeCardRefresh => Self::FreeCardRefresh {
-                step: positive(p1)?,
-                refreshes: BTreeMap::new(),
-            },
+            Type::FreeCardRefresh => {
+                Self::FreeCardRefresh { step: positive(p1)?, refreshes: BTreeMap::new() }
+            }
             Type::ModRefreshCost => Self::ModRefreshCost(p1.into()),
             Type::CardsCountStackSgv => Self::CardsCountStack {
                 key,
@@ -411,11 +401,9 @@ fn toggle(chess: &mut ChessPlay, at: EffectAt, sign: f64, env: &mut CardEnv) {
     let cards = &mut chess.cards;
 
     match kind {
-        EffectKind::SetSgv {
-            key,
-            value,
-            gadgets,
-        } => add_sgv(chess, &gadgets, &key, value * sign as f32),
+        EffectKind::SetSgv { key, value, gadgets } => {
+            add_sgv(chess, &gadgets, &key, value * sign as f32)
+        }
         EffectKind::ModKillPoints { factor, delta } => {
             cards.kill_points_factor += factor * sign;
             cards.kill_points_delta += delta * sign;
@@ -481,22 +469,11 @@ fn refresh_stack(chess: &mut ChessPlay, at: EffectAt, env: &mut CardEnv) {
     };
     let expired = effect.expired;
     let (key, value, stack, last) = match &mut effect.kind {
-        EffectKind::PickCardLte {
-            key,
-            value,
-            max_cards,
-            last_stack,
-        } => {
+        EffectKind::PickCardLte { key, value, max_cards, last_stack } => {
             let stack = u32::from(!expired && unique <= *max_cards);
             (key.clone(), *value, stack, last_stack)
         }
-        EffectKind::CardsCountStack {
-            key,
-            stack_value,
-            max_stack,
-            step,
-            last_stack,
-        } => {
+        EffectKind::CardsCountStack { key, stack_value, max_stack, step, last_stack } => {
             let unique = if expired { 0 } else { unique };
             let stack = (*max_stack).min(unique / *step);
             (key.clone(), *stack_value, stack, last_stack)
@@ -512,14 +489,7 @@ fn refresh_stack(chess: &mut ChessPlay, at: EffectAt, env: &mut CardEnv) {
             let stack = (*max_stack).min(points / *stack_points);
             (key.clone(), *stack_value, stack, last_stack)
         }
-        EffectKind::CardTypeStack {
-            key,
-            stack_value,
-            max_stack,
-            count,
-            last_stack,
-            ..
-        } => {
+        EffectKind::CardTypeStack { key, stack_value, max_stack, count, last_stack, .. } => {
             let count = if expired { 0 } else { *count };
             (
                 key.clone(),
@@ -563,12 +533,7 @@ pub(super) fn on_select(chess: &mut ChessPlay, row: &ChessCardRow, env: &mut Car
         let Some(effect) = effect_mut(chess, at) else {
             continue;
         };
-        let EffectKind::TypeCountNoCost {
-            card_type,
-            progress,
-            ..
-        } = &mut effect.kind
-        else {
+        let EffectKind::TypeCountNoCost { card_type, progress, .. } = &mut effect.kind else {
             continue;
         };
         if *card_type != Some(row.card_type) {
@@ -587,10 +552,7 @@ pub(super) fn on_select(chess: &mut ChessPlay, row: &ChessCardRow, env: &mut Car
         let Some(effect) = effect_mut(chess, at) else {
             continue;
         };
-        let EffectKind::CardTypeStack {
-            card_type, count, ..
-        } = &mut effect.kind
-        else {
+        let EffectKind::CardTypeStack { card_type, count, .. } = &mut effect.kind else {
             continue;
         };
         if *card_type == Some(row.card_type) {
@@ -671,12 +633,9 @@ pub(super) fn kill_points(chess: &ChessPlay, kill_score: u32) -> u32 {
 /// Official `getCardCost`.
 pub(super) fn card_cost(chess: &ChessPlay, row: &ChessCardRow) -> u32 {
     let free = started_kinds(chess).any(|kind| match kind {
-        EffectKind::TypeCountNoCost {
-            goal,
-            quality,
-            progress,
-            ..
-        } => progress >= goal && *quality == Some(row.card_quality_type),
+        EffectKind::TypeCountNoCost { goal, quality, progress, .. } => {
+            progress >= goal && *quality == Some(row.card_quality_type)
+        }
         _ => false,
     });
     if free {
@@ -728,11 +687,7 @@ pub(super) fn quality_weights(
         weight(ChessCardQuality::Good),
     );
     for kind in started_kinds(chess) {
-        if let EffectKind::ModQualityProb {
-            perfect: more_perfect,
-            good: more_good,
-        } = kind
-        {
+        if let EffectKind::ModQualityProb { perfect: more_perfect, good: more_good } = kind {
             perfect += more_perfect;
             good += more_good;
         }
@@ -831,10 +786,7 @@ mod tests {
     }
 
     fn keyed(row: ChessCardEffectRow, key: &str) -> ChessCardEffectRow {
-        ChessCardEffectRow {
-            effect_str_param: key.to_owned(),
-            ..row
-        }
+        ChessCardEffectRow { effect_str_param: key.to_owned(), ..row }
     }
 
     fn card(id: u32, card_type: ChessCardType, quality: ChessCardQuality) -> ChessCardRow {
@@ -947,10 +899,7 @@ mod tests {
 
     impl Bench {
         fn new() -> Self {
-            let player = ChessPlayer {
-                building_points: START,
-                ..ChessPlayer::default()
-            };
+            let player = ChessPlayer { building_points: START, ..ChessPlayer::default() };
             let chess = ChessPlay {
                 players: BTreeMap::from([(PICKER, player.clone()), (MATE, player)]),
                 ..ChessPlay::default()

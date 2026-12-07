@@ -105,10 +105,7 @@ impl AiTree {
         let mut budget = MAX_INLINED_NODES;
         let root = inline(parse(name, files)?, files, name, 0, &mut budget)?;
 
-        Ok(Self {
-            root,
-            protected: BTreeMap::new(),
-        })
+        Ok(Self { root, protected: BTreeMap::new() })
     }
 }
 
@@ -155,10 +152,7 @@ impl AiTrees {
             decks.insert(deck, tree);
         }
 
-        let trees = Self {
-            decks,
-            ..Self::default()
-        };
+        let trees = Self { decks, ..Self::default() };
 
         (trees, errors)
     }
@@ -187,10 +181,8 @@ fn parse(name: &str, files: &BTreeMap<String, Box<[u8]>>) -> Result<AiNode, AiEr
         .get(name)
         .ok_or_else(|| AiError::MissingTree(name.to_owned()))?;
 
-    serde_json::from_slice(bytes).map_err(|source| AiError::BadTree {
-        tree: name.to_owned(),
-        source,
-    })
+    serde_json::from_slice(bytes)
+        .map_err(|source| AiError::BadTree { tree: name.to_owned(), source })
 }
 
 /// Replaces each `Subtree` with its file's root; an include cycle runs into the depth limit.
@@ -283,10 +275,7 @@ mod tests {
     use crate::testing::in_main;
 
     fn assign(key: &str) -> AiNode {
-        AiNode::Assign {
-            key: key.to_owned(),
-            value: 1,
-        }
+        AiNode::Assign { key: key.to_owned(), value: 1 }
     }
 
     fn files(trees: &[(&str, &str)]) -> BTreeMap<String, Box<[u8]>> {
@@ -340,10 +329,7 @@ mod tests {
     #[test]
     fn a_switch_runs_the_arm_the_blackboard_names() {
         let node = AiNode::Sequence(vec![
-            AiNode::Assign {
-                key: "case".to_owned(),
-                value: 2,
-            },
+            AiNode::Assign { key: "case".to_owned(), value: 2 },
             AiNode::Switch {
                 on: "case".to_owned(),
                 arms: vec![(1, assign("one")), (2, assign("two"))],

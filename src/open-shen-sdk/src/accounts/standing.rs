@@ -119,9 +119,7 @@ mod tests {
         };
         assert_eq!(
             standing(&account, UnixMillis(15)),
-            Standing::Deleted {
-                purge_after: UnixMillis(20)
-            }
+            Standing::Deleted { purge_after: UnixMillis(20) }
         );
     }
 
@@ -140,10 +138,7 @@ mod tests {
         ));
         assert!(!still_shows(&banned(now), AccountChange::Banned, now));
         assert!(!still_shows(&row(), AccountChange::Banned, now));
-        let deleted = AccountRow {
-            deleted_at: Some(UnixMillis(10)),
-            ..row()
-        };
+        let deleted = AccountRow { deleted_at: Some(UnixMillis(10)), ..row() };
         assert!(still_shows(&deleted, AccountChange::Deleted, now));
         assert!(!still_shows(&row(), AccountChange::Deleted, now));
         assert!(still_shows(&row(), AccountChange::Permissions, now));

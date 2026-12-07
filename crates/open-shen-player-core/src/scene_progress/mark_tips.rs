@@ -89,9 +89,7 @@ mod tests {
             ),
         ]);
         let points = HashMap::from([(SceneId(3), ScenePoints { points })]);
-        let trial = |id| DungeonElementChallengeRow {
-            dungeon_id: DungeonId(id),
-        };
+        let trial = |id| DungeonElementChallengeRow { dungeon_id: DungeonId(id) };
         let trials = vec![trial(4022), trial(4023), trial(4024)];
 
         let mut pack = ResourcePack::for_tests("7.2.0");

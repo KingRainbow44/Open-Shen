@@ -133,11 +133,7 @@ impl<R: 'static> Planned<R> {
         key: LaneKey,
         work: impl Future<Output = Result<R, JobError>> + Send + 'static,
     ) -> Self {
-        Self {
-            key,
-            queued_version: None,
-            work: Box::pin(work),
-        }
+        Self { key, queued_version: None, work: Box::pin(work) }
     }
 
     fn superseding(mut self, version: u32) -> Self {
@@ -646,11 +642,7 @@ fn save_blocks(
                 ..BlockSaveResult::default()
             });
         }
-        Ok(SaveBlocksRsp {
-            retcode: SUCC,
-            results,
-            ..SaveBlocksRsp::default()
-        })
+        Ok(SaveBlocksRsp { retcode: SUCC, results, ..SaveBlocksRsp::default() })
     }))
 }
 
@@ -672,10 +664,7 @@ fn load_home(shared: &Shared, req: LoadHomeReq) -> Result<Planned<LoadHomeRsp>, 
     let uid = convert::uid(req.owner_uid)?;
     let store = Arc::clone(&shared.store);
     Ok(Planned::new(LaneKey::Home(uid), async move {
-        let mut reply = LoadHomeRsp {
-            retcode: SUCC,
-            ..LoadHomeRsp::default()
-        };
+        let mut reply = LoadHomeRsp { retcode: SUCC, ..LoadHomeRsp::default() };
         if let Some(home) = store.load_home(uid).await? {
             reply.exists = true;
             reply.data_version = home.data_version.0;
@@ -782,10 +771,7 @@ fn park(
     Ok(Planned::new(LaneKey::Player(dead.uid), async move {
         store.park_offline_op(&dead).await?;
         count_parked("park", 1);
-        Ok(ParkOfflineOpRsp {
-            retcode: SUCC,
-            ..ParkOfflineOpRsp::default()
-        })
+        Ok(ParkOfflineOpRsp { retcode: SUCC, ..ParkOfflineOpRsp::default() })
     }))
 }
 
@@ -906,10 +892,7 @@ fn held_import(
         let held = hold_offline(&broker, uid, hold_timeout).await?;
         if held != SUCC {
             debug!("import step for uid {uid} refused by node: retcode {held}");
-            return Ok(ImportPlayerRsp {
-                retcode: held,
-                ..ImportPlayerRsp::default()
-            });
+            return Ok(ImportPlayerRsp { retcode: held, ..ImportPlayerRsp::default() });
         }
 
         let outcome = step.await?;
@@ -962,10 +945,7 @@ fn gacha_append(
     let store = Arc::clone(&shared.store);
     Ok(Planned::new(LaneKey::Player(uid), async move {
         store.append_gacha_records(uid, &records).await?;
-        Ok(AppendGachaRecordsRsp {
-            retcode: SUCC,
-            ..AppendGachaRecordsRsp::default()
-        })
+        Ok(AppendGachaRecordsRsp { retcode: SUCC, ..AppendGachaRecordsRsp::default() })
     }))
 }
 
@@ -991,10 +971,7 @@ fn gacha_list(
 
 /// One lane per `(kind, owner)`, so one mailbox's saves keep their order across keys.
 fn multi_lane(key: MultiBlobKey) -> LaneKey {
-    LaneKey::Multi {
-        kind: u32::from(key.kind),
-        owner: key.owner,
-    }
+    LaneKey::Multi { kind: u32::from(key.kind), owner: key.owner }
 }
 
 fn multi_load(
@@ -1133,10 +1110,7 @@ mod tests {
         let invalid = client.request(&route, &save(0), &Context::default()).await;
         assert!(matches!(
             invalid,
-            Err(BrokerError::Remote {
-                status: FailStatus::BadRequest,
-                ..
-            })
+            Err(BrokerError::Remote { status: FailStatus::BadRequest, .. })
         ));
     }
 
@@ -1164,10 +1138,7 @@ mod tests {
         loop {
             match client.request(&route, &invalid, &Context::default()).await {
                 Err(BrokerError::NoResponders { .. }) => tokio::task::yield_now().await,
-                Err(BrokerError::Remote {
-                    status: FailStatus::BadRequest,
-                    ..
-                }) => return,
+                Err(BrokerError::Remote { status: FailStatus::BadRequest, .. }) => return,
                 other => panic!("an empty multi save was answered {other:?}"),
             }
         }
@@ -1193,10 +1164,7 @@ mod tests {
             blob: format!("v{version}").into_bytes(),
             ..MultiBlob::default()
         };
-        SaveMultiBlobReq {
-            blob: Some(blob),
-            ..SaveMultiBlobReq::default()
-        }
+        SaveMultiBlobReq { blob: Some(blob), ..SaveMultiBlobReq::default() }
     }
 
     async fn load_multi(client: &Broker, keys: &[u32]) -> Vec<(u32, u32)> {
@@ -1220,13 +1188,7 @@ mod tests {
     #[tokio::test]
     async fn multi_blob_saves_for_one_owner_run_in_order() {
         let (server, shared, client, shutdown) = serve_multi(4).await;
-        let release = block_lane(
-            &shared,
-            LaneKey::Multi {
-                kind: MAILBOX,
-                owner: OWNER,
-            },
-        );
+        let release = block_lane(&shared, LaneKey::Multi { kind: MAILBOX, owner: OWNER });
         let store = Arc::clone(&shared.store);
         let served = start(server, shared, &shutdown);
         until_multi_served(&client).await;
@@ -1365,10 +1327,7 @@ mod tests {
         until_served(&game).await;
 
         let route = game.route(&dbgate::PLAYER_DELETE);
-        let req = UidReq {
-            uid: 100_000_000,
-            ..UidReq::default()
-        };
+        let req = UidReq { uid: 100_000_000, ..UidReq::default() };
         let result = game.request(&route, &req, &Context::default()).await;
         let Err(BrokerError::Remote { status, error, .. }) = result else {
             panic!("a game deleted a player");
@@ -1405,10 +1364,7 @@ mod tests {
         let result = client.request(&route, &save(1), &Context::default()).await;
         assert!(matches!(
             result,
-            Err(BrokerError::Remote {
-                status: FailStatus::Unavailable,
-                ..
-            })
+            Err(BrokerError::Remote { status: FailStatus::Unavailable, .. })
         ));
         release.notify_one();
         shutdown.cancel();

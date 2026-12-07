@@ -64,12 +64,7 @@ fn team_started(world: &mut World, event: &CandidateTeamStarted) {
 
 /// A card game start runs 074's `check_can_match` first; its seat rides as the unit's deck.
 fn start_match(world: &mut World, intent: StartMatch) {
-    let StartMatch {
-        uid,
-        target,
-        mut players,
-        params,
-    } = intent;
+    let StartMatch { uid, target, mut players, params } = intent;
     let gcg = match target {
         MatchTarget::Gcg { match_id } => match card_game_deck(world, uid, match_id) {
             Ok(deck) => Some(deck),
@@ -285,9 +280,7 @@ fn answered<R>(answer: Result<R, String>, retcode: fn(&R) -> i32) -> Result<R, R
 
 fn added(answer: Result<AddMatchUnitRsp, String>) -> MultiReply {
     match answered(answer, |rsp| rsp.retcode) {
-        Ok(rsp) => MultiReply::Started {
-            estimate: Duration::from_millis(rsp.estimate_ms),
-        },
+        Ok(rsp) => MultiReply::Started { estimate: Duration::from_millis(rsp.estimate_ms) },
         Err(retcode) => MultiReply::Failed(retcode),
     }
 }
@@ -436,9 +429,9 @@ fn match_event(notify: MatchResultNotify) -> Option<(Uid, MatchEvent)> {
         Event::Formed(formed) => MatchEvent::TeamFormed {
             members: formed.members.into_iter().map(Uid).collect(),
         },
-        Event::Removed(removed) => MatchEvent::Removed {
-            reason: from_remove_reason(removed.reason)?,
-        },
+        Event::Removed(removed) => {
+            MatchEvent::Removed { reason: from_remove_reason(removed.reason)? }
+        }
         Event::Requeued(_) => MatchEvent::Requeued,
     };
     Some((uid, event))
@@ -542,10 +535,7 @@ mod tests {
     fn a_dungeon_start_in_a_multiplayer_world_asks_to_host() {
         let (_, mut world) = host_world();
         let dungeon = MatchTarget::Dungeon(DungeonId(5008));
-        let general = MatchTarget::General {
-            match_id: 101,
-            param: 0,
-        };
+        let general = MatchTarget::General { match_id: 101, param: 0 };
 
         let single = wants_host(&world, dungeon);
         set_mode(&mut world, WorldMode::Multi);
@@ -589,10 +579,7 @@ mod tests {
             fetch,
             Ok(SocialReply::Record(record)),
         );
-        let unfilled = MatchPlayer {
-            blacklist: Vec::new(),
-            ..player(coop::HOST)
-        };
+        let unfilled = MatchPlayer { blacklist: Vec::new(), ..player(coop::HOST) };
 
         let request = sync_request(&world, coop::HOST, vec![unfilled]);
 
@@ -608,10 +595,7 @@ mod tests {
 
     #[test]
     fn each_target_maps_to_its_match_kind_and_id() {
-        let general = MatchTarget::General {
-            match_id: 101,
-            param: 7,
-        };
+        let general = MatchTarget::General { match_id: 101, param: 7 };
         let cases = [
             TargetCase {
                 target: MatchTarget::Dungeon(DungeonId(5008)),
@@ -643,10 +627,7 @@ mod tests {
 
     #[test]
     fn a_unit_carries_its_params_and_each_players_hider_count() {
-        let general = MatchTarget::General {
-            match_id: 1001,
-            param: 0,
-        };
+        let general = MatchTarget::General { match_id: 1001, param: 0 };
 
         let request = add_request(
             general,
@@ -674,10 +655,7 @@ mod tests {
 
     #[test]
     fn an_added_unit_starts_with_its_estimate() {
-        let started = AddMatchUnitRsp {
-            estimate_ms: 90_000,
-            ..AddMatchUnitRsp::default()
-        };
+        let started = AddMatchUnitRsp { estimate_ms: 90_000, ..AddMatchUnitRsp::default() };
         let estimate = Duration::from_secs(90);
         assert_eq!(added(Ok(started)), MultiReply::Started { estimate });
     }
@@ -752,10 +730,7 @@ mod tests {
             guest_uid: GUEST.0,
             ..MatchGuestAgreed::default()
         };
-        let expected = MatchEvent::GuestAgreed {
-            host: HOST,
-            guest: GUEST,
-        };
+        let expected = MatchEvent::GuestAgreed { host: HOST, guest: GUEST };
         assert_eq!(converted(Event::GuestAgreed(agreed)), Some(expected));
     }
 
@@ -804,9 +779,7 @@ mod tests {
             agreed: vec![HOST.0, 0],
             ..MatchAgreed::default()
         };
-        let expected = MatchEvent::Agreed {
-            agreed: vec![HOST, Uid(0)],
-        };
+        let expected = MatchEvent::Agreed { agreed: vec![HOST, Uid(0)] };
         assert_eq!(converted(Event::Agreed(agreed)), Some(expected));
     }
 
@@ -834,19 +807,14 @@ mod tests {
             members: vec![HOST.0, GUEST.0],
             ..MatchTeamFormed::default()
         };
-        let expected = MatchEvent::TeamFormed {
-            members: vec![HOST, GUEST],
-        };
+        let expected = MatchEvent::TeamFormed { members: vec![HOST, GUEST] };
         assert_eq!(converted(Event::Formed(formed)), Some(expected));
     }
 
     #[test]
     fn every_removal_reason_reaches_the_removed_event() {
         for (reason, bin) in REASONS {
-            let removed = MatchRemoved {
-                reason: bin,
-                ..MatchRemoved::default()
-            };
+            let removed = MatchRemoved { reason: bin, ..MatchRemoved::default() };
             let expected = MatchEvent::Removed { reason };
             assert_eq!(converted(Event::Removed(removed)), Some(expected));
         }
@@ -866,11 +834,7 @@ mod tests {
 
     #[cfg(feature = "feature-gcg")]
     fn dismissed(reason: RemoveReason, uids: Vec<Uid>) -> MatchEvent {
-        MatchEvent::Dismissed {
-            reason,
-            uids,
-            requeued: false,
-        }
+        MatchEvent::Dismissed { reason, uids, requeued: false }
     }
 
     #[cfg(feature = "feature-gcg")]
@@ -886,9 +850,7 @@ mod tests {
         assert_eq!(refused(&world, other), None);
         let cancelled = dismissed(RemoveReason::Cancelled, vec![coop::HOST]);
         assert_eq!(refused(&world, cancelled), None);
-        let timed_out = MatchEvent::Removed {
-            reason: RemoveReason::ConfirmTimeout,
-        };
+        let timed_out = MatchEvent::Removed { reason: RemoveReason::ConfirmTimeout };
         assert_eq!(refused(&world, timed_out), Some(101));
         queued_for(&mut world, MatchTarget::Dungeon(DungeonId(5008)));
         assert_eq!(refused(&world, mine), None);
@@ -922,10 +884,7 @@ mod tests {
 
     #[test]
     fn a_push_without_an_event_is_dropped() {
-        let empty = MatchResultNotify {
-            uid: GUEST.0,
-            ..MatchResultNotify::default()
-        };
+        let empty = MatchResultNotify { uid: GUEST.0, ..MatchResultNotify::default() };
         assert_eq!(match_event(empty), None);
     }
 

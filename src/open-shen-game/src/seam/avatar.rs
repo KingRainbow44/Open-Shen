@@ -288,9 +288,7 @@ mod tests {
             promote_level: 0,
             born: UnixMillis(0),
         };
-        let avatar = Avatar {
-            avatar_id: AvatarId(10000007),
-        };
+        let avatar = Avatar { avatar_id: AvatarId(10000007) };
         let entity = world.spawn((avatar, core, ObjectGuid(Guid(7)))).id();
         (world, entity)
     }
@@ -321,10 +319,7 @@ mod tests {
         let (player, _) = owner_of(world, avatar).unwrap();
         let now = world.get::<PausableClock>(player).unwrap().now_ms();
 
-        let cooling = AffixCooldown {
-            start_ms: now,
-            cd_ms: AQUILA_CD_MS,
-        };
+        let cooling = AffixCooldown { start_ms: now, cd_ms: AQUILA_CD_MS };
         let cooldowns = AffixCooldowns([(AQUILA_AFFIX, cooling)].into());
         world.entity_mut(avatar).insert(cooldowns);
     }
@@ -348,10 +343,7 @@ mod tests {
             })
             .collect();
 
-        let meet = VisionContext {
-            kind: VisionType::MEET,
-            param: 0,
-        };
+        let meet = VisionContext { kind: VisionType::MEET, param: 0 };
         spawn_entities(world, specs, meet).unwrap();
     }
 
@@ -390,9 +382,7 @@ mod tests {
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
         let avatar = obtain_hero(&mut world, HOST);
         start_cooldown(&mut world, avatar);
-        let relogin = LoginEnter {
-            kind: LoginEnterKind::Relogin,
-        };
+        let relogin = LoginEnter { kind: LoginEnterKind::Relogin };
         begin_login_enter(&mut world, host, relogin).unwrap();
         testing::sent(&mut world);
 
@@ -416,9 +406,7 @@ mod tests {
                 let player = world.resource::<PlayerIndex>().get(HOST).unwrap();
                 let avatar = by_id(world, player, AvatarId(HERO)).unwrap();
                 start_cooldown(world, avatar);
-                let relogin = LoginEnter {
-                    kind: LoginEnterKind::Relogin,
-                };
+                let relogin = LoginEnter { kind: LoginEnterKind::Relogin };
                 begin_login_enter(world, player, relogin).unwrap();
                 world.get::<Entering>(player).unwrap().token.0
             })
@@ -482,9 +470,7 @@ mod tests {
                 let player = world.resource::<PlayerIndex>().get(HOST).unwrap();
                 let avatar = by_id(world, player, AvatarId(HERO)).unwrap();
                 start_affix_cooldown(world, avatar);
-                let relogin = LoginEnter {
-                    kind: LoginEnterKind::Relogin,
-                };
+                let relogin = LoginEnter { kind: LoginEnterKind::Relogin };
                 begin_login_enter(world, player, relogin).unwrap();
                 world.get::<Entering>(player).unwrap().token.0
             })
@@ -696,11 +682,7 @@ mod tests {
         let mut sources = world.get_mut::<PropSources>(avatar).unwrap();
         let base = PropMap(vec![(FightProp::BaseHp, 500.0)]);
         PropSources::set(&mut sources, PropSource::Base, base);
-        let saved = SavedCombat {
-            cur_hp: 321.0,
-            energy: 0.0,
-            life: LifeState::Alive,
-        };
+        let saved = SavedCombat { cur_hp: 321.0, energy: 0.0, life: LifeState::Alive };
         world.entity_mut(avatar).insert(saved);
         let mut info = snapshot();
 
@@ -710,10 +692,7 @@ mod tests {
         assert_eq!(info.fight_prop_map[&FightProp::MaxHp.code()], 500.0);
         assert_eq!(info.life_state, LifeState::Alive.code());
 
-        let dead = SavedCombat {
-            life: LifeState::Dead,
-            ..saved
-        };
+        let dead = SavedCombat { life: LifeState::Dead, ..saved };
         world.entity_mut(avatar).insert(dead);
         world_avatar_fields(&world, avatar, &mut info);
 
@@ -758,22 +737,11 @@ mod tests {
         let mut world = testing::world(&registry, HOST);
         let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
         let (avatar, guid) = hurt_hero(&mut world, 0.25);
-        let level_up = PlayerEventKind::AvatarLevelUp {
-            guid,
-            old_level: 1,
-            new_level: 2,
-        };
-        let promoted = PlayerEventKind::AvatarPromoted {
-            guid,
-            promote_level: 1,
-        };
+        let level_up = PlayerEventKind::AvatarLevelUp { guid, old_level: 1, new_level: 2 };
+        let promoted = PlayerEventKind::AvatarPromoted { guid, promote_level: 1 };
 
         let hurt = cur_hp(&world, avatar);
-        let event = |kind| PlayerEvent {
-            uid: HOST,
-            player,
-            kind,
-        };
+        let event = |kind| PlayerEvent { uid: HOST, player, kind };
         hp_full_after_level_up(&mut world, &event(level_up));
         let after_level_up = cur_hp(&world, avatar);
         set_hp_ratio(&mut world, avatar, 0.5);
@@ -797,17 +765,9 @@ mod tests {
             open_shen_world_combat::DieInfo::default(),
         )
         .unwrap();
-        let level_up = PlayerEventKind::AvatarLevelUp {
-            guid,
-            old_level: 1,
-            new_level: 2,
-        };
+        let level_up = PlayerEventKind::AvatarLevelUp { guid, old_level: 1, new_level: 2 };
 
-        let event = PlayerEvent {
-            uid: HOST,
-            player,
-            kind: level_up,
-        };
+        let event = PlayerEvent { uid: HOST, player, kind: level_up };
         hp_full_after_level_up(&mut world, &event);
 
         assert_eq!(cur_hp(&world, avatar), 0.0);

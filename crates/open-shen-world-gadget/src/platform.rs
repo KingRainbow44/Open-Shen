@@ -879,10 +879,9 @@ pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInf
     let rot_offset = match offset {
         None => MathQuaternion::default(),
         Some(PlatformOffset { rot: Some(rot), .. }) => quaternion(*rot),
-        Some(PlatformOffset { rot: None, .. }) => MathQuaternion {
-            w: 1.0,
-            ..MathQuaternion::default()
-        },
+        Some(PlatformOffset { rot: None, .. }) => {
+            MathQuaternion { w: 1.0, ..MathQuaternion::default() }
+        }
     };
 
     Some(PlatformInfo {
@@ -1263,10 +1262,7 @@ mod tests {
         start(&mut harness.world, gadget).unwrap();
         harness.settle();
 
-        let started = PlatformStarted {
-            gadget,
-            gadget_id: PLATFORM,
-        };
+        let started = PlatformStarted { gadget, gadget_id: PLATFORM };
         assert_eq!(harness.events::<PlatformStarted>(), [started]);
     }
 
@@ -1708,10 +1704,7 @@ mod tests {
 
     #[test]
     fn a_platform_route_carries_no_reach_event_like_official_to_client() {
-        let flagged = PlatformPoint {
-            is_reach_event: true,
-            ..point(Vec3::ZERO)
-        };
+        let flagged = PlatformPoint { is_reach_event: true, ..point(Vec3::ZERO) };
         let plain = point(Vec3::ZERO);
         for route_type in [RouteType::OneWay, RouteType::Loop] {
             let route = build_route(&[&flagged, &plain, &plain], route_type, false, AT).unwrap();

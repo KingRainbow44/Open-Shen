@@ -239,10 +239,8 @@ fn modify_father_challenge_property(
     (father, property, value): (u32, i64, i32),
 ) -> Result<i64, ScriptError> {
     let group = cx.group()?;
-    let property = FatherProperty::from_code(property).ok_or(ScriptError::BadArgument {
-        name: "property",
-        message: property.to_string(),
-    })?;
+    let property = FatherProperty::from_code(property)
+        .ok_or(ScriptError::BadArgument { name: "property", message: property.to_string() })?;
     let modified = modify_father(cx.world, group, ChallengeIndex(father), property, value);
     Ok(status(modified.is_ok()))
 }
@@ -253,10 +251,7 @@ fn points(table: &Table) -> Result<ChildPoints, ScriptError> {
         let value: Option<u32> = table.get(name).map_err(|error| bad(name, &error))?;
         Ok(value.unwrap_or(0))
     };
-    Ok(ChildPoints {
-        success: field("success")?,
-        fail: field("fail")?,
-    })
+    Ok(ChildPoints { success: field("success")?, fail: field("fail")? })
 }
 
 #[cfg(test)]

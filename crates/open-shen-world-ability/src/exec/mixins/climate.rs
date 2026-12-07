@@ -179,18 +179,10 @@ mod tests {
     const COLD: u32 = 1;
     const HOT_MONSTER: u32 = 4;
 
-    const SITE: LocalId = LocalId::AbilityMixin {
-        mixin: 0,
-        config: 0,
-        action: 0,
-    };
+    const SITE: LocalId = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
 
     fn query(climate_type: u32, source: ClimateSourceType, trend: ClimateTrendType) -> ResistQuery {
-        ResistQuery {
-            climate_type,
-            source,
-            trend,
-        }
+        ResistQuery { climate_type, source, trend }
     }
 
     fn resist(stage: AvatarStageType, climate_types: &[u32]) -> ClimateResist {
@@ -297,12 +289,7 @@ mod tests {
         let avatar = stage.avatar;
         let scene = stage.harness.big_world();
         let level = stage.harness.mp_level(scene);
-        let warmth = LocalId::ModifierMixin {
-            modifier: 0,
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
+        let warmth = LocalId::ModifierMixin { modifier: 0, mixin: 0, config: 0, action: 0 };
         let (_, site) = resist_site(AvatarStageType::Current, -999.0);
         let id = stage.ability_with(level, vec![(warmth, site)], &[], 1);
         let warm = AppliedModifier {

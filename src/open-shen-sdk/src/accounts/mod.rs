@@ -231,11 +231,7 @@ impl Accounts {
             .issue(account.id, TokenKind::Session, self.ttl.session, now)
             .await?;
         debug!("account {} logged in with a password", account.id);
-        Ok(Login {
-            account,
-            session,
-            created,
-        })
+        Ok(Login { account, session, created })
     }
 
     pub async fn login_session(

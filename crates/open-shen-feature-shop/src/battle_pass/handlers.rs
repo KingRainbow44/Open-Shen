@@ -404,11 +404,7 @@ pub(crate) fn on_take_reward(
 
     rsp.item_list = granted
         .into_iter()
-        .map(|(item_id, count)| ItemParam {
-            item_id,
-            count,
-            ..ItemParam::default()
-        })
+        .map(|(item_id, count)| ItemParam { item_id, count, ..ItemParam::default() })
         .collect();
     send_cur_schedule(world, player);
     save(world, player);
@@ -736,10 +732,7 @@ pub(crate) fn on_buy_level(
         Err(code) => code.0,
     };
 
-    BuyBattlePassLevelRsp {
-        retcode,
-        ..BuyBattlePassLevelRsp::default()
-    }
+    BuyBattlePassLevelRsp { retcode, ..BuyBattlePassLevelRsp::default() }
 }
 
 /// Official `tryBuyBattlePassLevel`.
@@ -767,10 +760,7 @@ pub fn buy_levels(world: &mut World, player: Entity, levels: u32) -> Result<(), 
     }
 
     let price = row.buy_level_cost_coin_num.saturating_mul(levels);
-    let line = ItemCount {
-        item: Currency::Primogem.item_id(),
-        count: price,
-    };
+    let line = ItemCount { item: Currency::Primogem.item_id(), count: price };
     let reason = ActionReasonType::BUY_BATTLE_PASS_LEVEL;
     let cost =
         check_cost(world, player, &Cost(vec![line]), reason).map_err(|code| Retcode(code.0))?;
@@ -812,11 +802,7 @@ mod tests {
 
     fn option(level: u32, track: Track, reward_id: RewardId) -> BattlePassRewardTakeOption {
         BattlePassRewardTakeOption {
-            tag: Some(tag_proto(RewardTag {
-                level,
-                track,
-                reward_id,
-            })),
+            tag: Some(tag_proto(RewardTag { level, track, reward_id })),
             ..BattlePassRewardTakeOption::default()
         }
     }

@@ -369,9 +369,7 @@ mod tests {
         push_with(
             &mut world,
             player,
-            [QuestOp::FinishParent {
-                main: MainQuestId(1),
-            }],
+            [QuestOp::FinishParent { main: MainQuestId(1) }],
             forever,
         );
         assert_eq!(world.resource::<Ran>().0.len(), DRAIN_CAP + 1);

@@ -66,10 +66,7 @@ pub struct TeamLimits {
 
 impl Default for TeamLimits {
     fn default() -> Self {
-        Self {
-            default_teams: 4,
-            max_teams: 20,
-        }
+        Self { default_teams: 4, max_teams: 20 }
     }
 }
 
@@ -107,11 +104,7 @@ impl TeamRules {
         let name_max_chars = consts
             .u32(TEAM_NAME_MAX_LENGTH)
             .map_or(defaults.name_max_chars, |chars| chars as usize);
-        Self {
-            change_avatar_cd,
-            name_max_chars,
-            ..defaults
-        }
+        Self { change_avatar_cd, name_max_chars, ..defaults }
     }
 }
 
@@ -271,10 +264,7 @@ pub(crate) mod tests {
         };
         let mut world = World::new();
         world.insert_resource(data);
-        world.insert_resource(TeamLimits {
-            default_teams: 3,
-            max_teams: 10,
-        });
+        world.insert_resource(TeamLimits { default_teams: 3, max_teams: 10 });
 
         init_world(&mut world, &init);
 

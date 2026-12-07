@@ -349,10 +349,7 @@ mod tests {
         assert!(
             matches!(
                 &outcome,
-                RunOutcome::Failed {
-                    kind: ServiceKind::Dbgate,
-                    ..
-                }
+                RunOutcome::Failed { kind: ServiceKind::Dbgate, .. }
             ),
             "{outcome:?}"
         );

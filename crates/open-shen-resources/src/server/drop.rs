@@ -140,11 +140,7 @@ fn drop_row(path: &str, row: usize, file_row: DropFileRow) -> Result<DropRow, Pa
                 message: format!("countRange {:?} is not a count range", entry.count_range),
             });
         };
-        entries.push(DropEntry {
-            id: entry.item_id,
-            count,
-            weight: entry.weight,
-        });
+        entries.push(DropEntry { id: entry.item_id, count, weight: entry.weight });
     }
     Ok(DropRow {
         id: file_row.id,

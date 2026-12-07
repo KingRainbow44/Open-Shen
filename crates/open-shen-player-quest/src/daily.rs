@@ -582,13 +582,9 @@ fn counts(row: &DailyTaskRow, event: &DailyEvent) -> bool {
         | (DailyFinishType::ChestConfig, DailyEvent::Chest { config_id, .. }) => {
             param == config_id.0
         }
-        (
-            DailyFinishType::Challenge,
-            DailyEvent::Challenge {
-                challenge_id,
-                group_id,
-            },
-        ) => param == challenge_id && row.finish_param2 == group_id.0,
+        (DailyFinishType::Challenge, DailyEvent::Challenge { challenge_id, group_id }) => {
+            param == challenge_id && row.finish_param2 == group_id.0
+        }
         _ => false,
     }
 }
@@ -805,14 +801,7 @@ fn reward_one(
         };
         send(world, Recipient::Player(uid), message);
     }
-    emit(
-        world,
-        DailyTaskFinished {
-            uid,
-            task_id: task,
-            rewarded,
-        },
-    );
+    emit(world, DailyTaskFinished { uid, task_id: task, rewarded });
 }
 
 /// Official `grantDropItems`, unchecked; a failed roll gives nothing.
@@ -1008,10 +997,7 @@ pub(crate) fn take_score_reward(
         items = roll(world, player, drop_id, reason.item_limit).unwrap_or_default();
         grant(world, player, &items, reason);
     }
-    let notify = wire::DailyTaskScoreRewardNotify {
-        reward_id: preview.0,
-        ..Default::default()
-    };
+    let notify = wire::DailyTaskScoreRewardNotify { reward_id: preview.0, ..Default::default() };
     if let Some(uid) = uid(world, player) {
         send(world, Recipient::Player(uid), notify);
     }
@@ -1256,12 +1242,7 @@ pub(crate) fn set_var(
     if let Some(uid) = uid(world, player) {
         emit(
             world,
-            DailyTaskVarChanged {
-                uid,
-                task_id: task,
-                index,
-                value,
-            },
+            DailyTaskVarChanged { uid, task_id: task, index, value },
         );
     }
     accept_by_cond(world, player, QuestCondType::DailyTaskVarEq, None);
@@ -1640,9 +1621,7 @@ mod tests {
     /// City 1 open, which issued the day's tasks.
     fn refreshed() -> Harness {
         let mut harness = city_harness();
-        harness.push(QuestOp::Finish {
-            quest: DAILY_CITY_QUEST,
-        });
+        harness.push(QuestOp::Finish { quest: DAILY_CITY_QUEST });
         harness.sent();
         harness.clear_events();
         harness
@@ -1716,9 +1695,7 @@ mod tests {
     fn opening_the_first_city_issues_the_custom_pool_and_starts_each_task() {
         let mut harness = city_harness();
 
-        harness.push(QuestOp::Finish {
-            quest: DAILY_CITY_QUEST,
-        });
+        harness.push(QuestOp::Finish { quest: DAILY_CITY_QUEST });
 
         let held: Vec<u32> = tasks(&harness).tasks.keys().copied().collect();
         assert_eq!(held, [DAILY_SCENE, DAILY_QUEST]);
@@ -1761,9 +1738,7 @@ mod tests {
         let mut harness = city_harness();
         visit_host(&mut harness);
 
-        harness.push(QuestOp::Finish {
-            quest: DAILY_CITY_QUEST,
-        });
+        harness.push(QuestOp::Finish { quest: DAILY_CITY_QUEST });
 
         assert!(tasks(&harness).tasks.is_empty());
     }
@@ -2134,10 +2109,7 @@ mod tests {
             uid: UID,
             player: harness.player,
             kind: PlayerEventKind::ItemsLost {
-                items: vec![ItemCount {
-                    item: Currency::Resin.item_id(),
-                    count: 30,
-                }],
+                items: vec![ItemCount { item: Currency::Resin.item_id(), count: 30 }],
                 reason: ActionReasonType::DUNGEON_STATUE_DROP,
             },
         };
@@ -2271,10 +2243,7 @@ mod tests {
     fn a_score_reward_that_could_drop_a_forbidden_line_is_refused_whole_and_stays_taken() {
         let mut harness = refreshed();
         let player = harness.player;
-        let held = [ItemCount {
-            item: MATERIAL,
-            count: 2,
-        }];
+        let held = [ItemCount { item: MATERIAL, count: 2 }];
         count_output(
             &mut harness.world,
             player,
@@ -2399,10 +2368,7 @@ mod tests {
     fn the_filter_city_rsp_echoes_the_requested_city_on_success_and_refusal() {
         let mut open = refreshed();
         let ctx = open.ctx();
-        let request = |city_id| wire::DailyTaskFilterCityReq {
-            city_id,
-            ..Default::default()
-        };
+        let request = |city_id| wire::DailyTaskFilterCityReq { city_id, ..Default::default() };
 
         let set = on_filter_city(&mut open.world, &ctx, request(1));
         let missing = on_filter_city(&mut open.world, &ctx, request(9));

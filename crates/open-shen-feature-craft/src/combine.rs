@@ -169,22 +169,18 @@ pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Co
     for (_, effect) in crate::life::effects_of(world, chosen) {
         let rng = world.resource_mut::<WorldRng>().into_inner();
         match effect {
-            LifeEffect::CombineMultiplyOutput {
-                probability_per_10000,
-                combine_types,
-                ratio,
-            } if combine_types.contains(&row.combine_type) => {
+            LifeEffect::CombineMultiplyOutput { probability_per_10000, combine_types, ratio }
+                if combine_types.contains(&row.combine_type) =>
+            {
                 let hits = roll::binomial(rng, count, f64::from(probability_per_10000) / 10000.0);
                 for (&item, &unit) in &unit_result {
                     let per_hit = (unit as f32 * ratio).max(1.0);
                     roll::add(&mut extra, item, (hits as f32 * per_hit) as u32);
                 }
             }
-            LifeEffect::CombineReturnMaterial {
-                probability_per_10000,
-                combine_types,
-                ratio,
-            } if combine_types.contains(&row.combine_type) => {
+            LifeEffect::CombineReturnMaterial { probability_per_10000, combine_types, ratio }
+                if combine_types.contains(&row.combine_type) =>
+            {
                 let batch = roll::binomial(rng, count, f64::from(probability_per_10000) / 10000.0);
                 let Some(back) = return_share(&unit_cost, batch, ratio, rng) else {
                     warn!("combine return ratio {ratio} is outside 0..=1");
@@ -217,18 +213,12 @@ pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Co
         let total = unit.saturating_mul(count);
         let back = returned.get(&item).copied().unwrap_or(0);
         if total > back {
-            cost.push(ItemCount {
-                item,
-                count: total - back,
-            });
+            cost.push(ItemCount { item, count: total - back });
         }
     }
     let scoin = row.scoin_cost.saturating_mul(count);
     if scoin > 0 {
-        cost.push(ItemCount {
-            item: MORA,
-            count: scoin,
-        });
+        cost.push(ItemCount { item: MORA, count: scoin });
     }
     let reason = match row.recipe_type {
         RecipeType::Convert => ActionReasonType::CONVERT,
@@ -250,10 +240,7 @@ pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Co
     item::pay(world, paid);
     item::grant(world, player, &granted, ActionReason::new(reason));
 
-    let report = CombineReport {
-        count,
-        combine_type: row.combine_type,
-    };
+    let report = CombineReport { count, combine_type: row.combine_type };
     watchers::combined(world, player, &report);
 
     Ok(Combined {
@@ -331,10 +318,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         .filter(|row| is_unlocked(world, player, row))
         .map(|row| row.combine_id)
         .collect();
-    let notify = CombineDataNotify {
-        combine_id_list,
-        ..CombineDataNotify::default()
-    };
+    let notify = CombineDataNotify { combine_id_list, ..CombineDataNotify::default() };
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -354,10 +338,7 @@ pub(crate) fn on_combine(world: &mut World, ctx: &HandlerCtx, req: CombineReq) -
             total_extra_item_list: item_params(&combined.extra),
             ..echo
         },
-        Err(retcode) => CombineRsp {
-            retcode: retcode.0,
-            ..echo
-        },
+        Err(retcode) => CombineRsp { retcode: retcode.0, ..echo },
     }
 }
 
@@ -446,10 +427,7 @@ mod tests {
     fn a_zero_count_and_an_unknown_avatar_are_refused_in_official_order() {
         let mut harness = ready();
         let zero = req(&harness, 42, 0, COOK);
-        let stranger = CombineReq {
-            avatar_guid: 1,
-            ..req(&harness, 42, 1, COOK)
-        };
+        let stranger = CombineReq { avatar_guid: 1, ..req(&harness, 42, 1, COOK) };
         let unknown = req(&harness, 42, 1, COOK);
 
         assert_eq!(

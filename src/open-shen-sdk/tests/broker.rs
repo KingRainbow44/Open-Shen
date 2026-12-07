@@ -67,13 +67,7 @@ async fn harness() -> Harness {
     let max_in_flight = config.max_requests_in_flight as usize;
     let serving = serve(&server, services, max_in_flight, shutdown.clone()).await;
     served.spawn(serving.unwrap());
-    Harness {
-        bus,
-        accounts,
-        store,
-        shutdown,
-        served,
-    }
+    Harness { bus, accounts, store, shutdown, served }
 }
 
 impl Harness {
@@ -151,10 +145,7 @@ fn verify(account: AccountId, combo_token: &str) -> VerifyTokenReq {
 }
 
 fn account(id: AccountId) -> AccountIdReq {
-    AccountIdReq {
-        account_id: id.0,
-        ..AccountIdReq::default()
-    }
+    AccountIdReq { account_id: id.0, ..AccountIdReq::default() }
 }
 
 fn put(key: &str, value_json: &str) -> PutSettingReq {
@@ -176,10 +167,7 @@ fn entry(at_ms: u64, caller: &str, target_uid: u32) -> AppendAuditReq {
         outcome: "ok".into(),
         ..AuditEntry::default()
     };
-    AppendAuditReq {
-        entry: Some(entry),
-        ..AppendAuditReq::default()
-    }
+    AppendAuditReq { entry: Some(entry), ..AppendAuditReq::default() }
 }
 
 #[tokio::test]
@@ -430,10 +418,7 @@ async fn setting_permissions_publishes_account_changed() {
     let changed = next(&mut changes).await;
     assert_eq!(changed.change, AccountChange::PERMISSIONS);
     assert_eq!(changed.account.unwrap().permissions, "command.*");
-    let bad = SetPermissionsReq {
-        permissions: "Not A Node".into(),
-        ..request
-    };
+    let bad = SetPermissionsReq { permissions: "Not A Node".into(), ..request };
     let bad = sdk.ask(ADMIN, &sdk::ACCOUNT_SET_PERMISSIONS, &bad).await;
     assert_eq!(bad.retcode, Retcode::FAIL.0);
 }
@@ -461,10 +446,7 @@ async fn replace_permissions_changes_only_accounts_holding_the_old_set() {
     assert_eq!((reply.retcode, reply.changed), (Retcode::SUCC.0, 1));
     let moved = sdk.store.account_by_id(moved).await.unwrap().unwrap();
     assert!(moved.permissions.to_db_string().contains("command.give"));
-    let bad = ReplacePermissionsReq {
-        to: "Not A Node".into(),
-        ..replace
-    };
+    let bad = ReplacePermissionsReq { to: "Not A Node".into(), ..replace };
     let bad = sdk
         .ask(ADMIN, &sdk::ACCOUNT_REPLACE_PERMISSIONS, &bad)
         .await;
@@ -498,10 +480,7 @@ async fn an_issued_authkey_verifies_to_its_account_uid_and_region() {
     };
     let forged = sdk.ask(GAME, &sdk::AUTHKEY_VERIFY, &forged).await;
     assert_eq!(forged.retcode, Retcode::TOKEN_ERROR.0);
-    let global = IssueAuthkeyReq {
-        region: "global".into(),
-        ..issue
-    };
+    let global = IssueAuthkeyReq { region: "global".into(), ..issue };
     let global = sdk.ask(GAME, &sdk::AUTHKEY_ISSUE, &global).await;
     assert_eq!(global.retcode, Retcode::FAIL.0);
 }
@@ -671,10 +650,7 @@ async fn audit_entries_list_newest_first_with_the_filters_applied() {
     };
     let filtered = sdk.ask(ADMIN, &sdk::AUDIT_LIST, &filtered).await;
     assert_eq!(at(&filtered), [3_000]);
-    let limited = ListAuditReq {
-        limit: 2,
-        ..ListAuditReq::default()
-    };
+    let limited = ListAuditReq { limit: 2, ..ListAuditReq::default() };
     let limited = sdk.ask(ADMIN, &sdk::AUDIT_LIST, &limited).await;
     assert_eq!(at(&limited), [4_000, 3_000]);
 }

@@ -21,11 +21,7 @@ const RANK_COOK: LoginRank = LoginRank(1300);
 const RANK_FORGE: LoginRank = LoginRank(2100);
 const RANK_COMBINE: LoginRank = LoginRank(4300);
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-craft",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-craft", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);

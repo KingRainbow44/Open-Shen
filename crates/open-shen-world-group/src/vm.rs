@@ -67,9 +67,7 @@ pub(crate) fn ensure_vm(world: &mut World) -> Result<(), GroupError> {
         .get_resource::<ScriptInputs>()
         .cloned()
         .ok_or(GroupError::NoScriptInputs)?;
-    let sandbox = SandboxSpec {
-        constants: SANDBOX_TABLES.to_vec(),
-    };
+    let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
     let mut vm = Vm::new(inputs.cache, &sandbox, inputs.limits).map_err(GroupError::Vm)?;
     let installers = world
         .get_resource::<VmInstallers>()
@@ -228,10 +226,7 @@ function action_boom(context, evt) error("boom") end
 function action_spin(context, evt) while true do end end
 "#;
 
-    const PING: TriggerCall = TriggerCall {
-        trigger: "ping",
-        function: "action_ping",
-    };
+    const PING: TriggerCall = TriggerCall { trigger: "ping", function: "action_ping" };
 
     fn harness(limits: VmLimits) -> (Harness, Entity) {
         let setup = Setup {
@@ -358,10 +353,7 @@ function action_spin(context, evt) while true do end end
             ..VmLimits::default()
         };
         let (mut harness, group) = harness(limits);
-        let spin = TriggerCall {
-            trigger: "spin",
-            function: "action_spin",
-        };
+        let spin = TriggerCall { trigger: "spin", function: "action_spin" };
         let error = call_action(&mut harness.world, group, spin, &ScriptEvent::default());
         let Err(GroupError::Lua(_, LuaError::Budget { budget, .. })) = error else {
             panic!("{error:?}");

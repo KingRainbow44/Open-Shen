@@ -124,11 +124,8 @@ impl Abilities {
         let id = id.unwrap_or(InstancedAbilityId(next));
         self.next_id = next.max(id.0.saturating_add(1));
         if origin.is_embryo() {
-            self.embryos.push(Embryo {
-                id,
-                name: config.hash,
-                override_name,
-            });
+            self.embryos
+                .push(Embryo { id, name: config.hash, override_name });
         }
 
         let instance = AbilityInstance {

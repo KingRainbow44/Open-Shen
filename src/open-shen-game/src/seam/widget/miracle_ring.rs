@@ -45,10 +45,7 @@ const OP_RETRACT: u32 = 2;
 /// Official sets the placed ring to this state once something was delivered.
 const DELIVERED_STATE: u32 = 201;
 
-const MISS: VisionContext = VisionContext {
-    kind: VisionType::MISS,
-    param: 0,
-};
+const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
 /// Official `MiracleRingComp`: the gadget answers its owner only.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -259,10 +256,7 @@ fn deliver(
     let items: Vec<ItemCount> = req
         .item_param_list
         .iter()
-        .map(|param| ItemCount {
-            item: ItemId(param.item_id),
-            count: param.count,
-        })
+        .map(|param| ItemCount { item: ItemId(param.item_id), count: param.count })
         .collect();
     let delivery = ring::value_delivery(&data, rules, &weapons, &items)?;
 
@@ -461,10 +455,7 @@ fn drop_on_ground(world: &mut World, owner: Uid, gadget: Entity, ground: &[ItemC
         .copied()
         .unwrap_or_default()
         .max_split_count;
-    let origin = DropOrigin {
-        item_limit: REWARD_LIMIT,
-        ..origin
-    };
+    let origin = DropOrigin { item_limit: REWARD_LIMIT, ..origin };
     let drops = split_drops(&data, ground, max_split);
     spawn_world_drops(world, &origin, &drops);
 }
@@ -617,10 +608,7 @@ mod tests {
             const_row("CONST_VALUE_MIRACLE_RING_DROP_COUNT", "1"),
             const_row("CONST_VALUE_MIRACLE_RING_RANDOM_DROP_PROB", "0"),
         ];
-        let drops = vec![MiracleRingDropRow {
-            tag: MiracleTag::Scoin,
-            drop_ids: vec![MORA_DROP],
-        }];
+        let drops = vec![MiracleRingDropRow { tag: MiracleTag::Scoin, drop_ids: vec![MORA_DROP] }];
         let ore = MaterialRow {
             id: ORE,
             item_type: ItemType::Material,
@@ -635,10 +623,7 @@ mod tests {
             create_gadget_id: RING_GADGET,
             ..WidgetRow::default()
         };
-        let gadget = GadgetRow {
-            id: RING_GADGET,
-            ..GadgetRow::default()
-        };
+        let gadget = GadgetRow { id: RING_GADGET, ..GadgetRow::default() };
         let roll = DropRow {
             id: MORA_DROP,
             random_type: 1,
@@ -707,10 +692,7 @@ mod tests {
         let entity_id = world.get::<InScene>(gadget).unwrap().id;
         let ring = MiracleRing {
             delivered: BTreeMap::from([(MiracleTag::Scoin, 15)]),
-            placed: Some(PlacedRing {
-                entity_id,
-                pos: Vec3::default(),
-            }),
+            placed: Some(PlacedRing { entity_id, pos: Vec3::default() }),
             ..MiracleRing::default()
         };
         world.entity_mut(player).insert(ring);

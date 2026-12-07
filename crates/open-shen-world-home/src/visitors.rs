@@ -167,13 +167,7 @@ pub(crate) fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
     }
 
     world.entity_mut(player).insert(Announced);
-    emit(
-        world,
-        HomeVisitorEntered {
-            owner,
-            uid: entered.uid,
-        },
-    );
+    emit(world, HomeVisitorEntered { owner, uid: entered.uid });
     tell_owner(world, player, Reason::ENTER);
 }
 
@@ -241,10 +235,7 @@ fn home_gallery_running(world: &World) -> bool {
 }
 
 fn quit_notify(reason: QuitReason) -> PlayerQuitFromHomeNotify {
-    PlayerQuitFromHomeNotify {
-        reason,
-        ..PlayerQuitFromHomeNotify::default()
-    }
+    PlayerQuitFromHomeNotify { reason, ..PlayerQuitFromHomeNotify::default() }
 }
 
 #[cfg(test)]
@@ -304,10 +295,7 @@ mod tests {
             reason: TransferReason::EnterHome,
             enter_type: EnterType::ENTER_OTHER_HOME,
             origin,
-            vision: VisionContext {
-                kind: VisionType::MEET,
-                param: 0,
-            },
+            vision: VisionContext { kind: VisionType::MEET, param: 0 },
         };
         world.entity_mut(player).insert(entering);
     }
@@ -492,13 +480,7 @@ mod tests {
             ("Friend", Reason::ENTER)
         );
         let events = drain_events::<HomeVisitorEntered>(&mut world);
-        assert_eq!(
-            events,
-            [HomeVisitorEntered {
-                owner: OWNER,
-                uid: GUEST
-            }]
-        );
+        assert_eq!(events, [HomeVisitorEntered { owner: OWNER, uid: GUEST }]);
     }
 
     #[test]
@@ -515,13 +497,7 @@ mod tests {
         let notify = OtherPlayerEnterHomeNotify::try_from(sent[0].packet.clone()).unwrap();
         assert_eq!(notify.reason, Reason::LEAVE);
         let events = drain_events::<HomeVisitorLeft>(&mut world);
-        assert_eq!(
-            events,
-            [HomeVisitorLeft {
-                owner: OWNER,
-                uid: GUEST
-            }]
-        );
+        assert_eq!(events, [HomeVisitorLeft { owner: OWNER, uid: GUEST }]);
     }
 
     #[test]

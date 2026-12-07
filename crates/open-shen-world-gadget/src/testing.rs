@@ -67,10 +67,7 @@ const START: UnixMillis = UnixMillis(1_700_000_000_000);
 pub(crate) const PLAIN: GadgetId = GadgetId(70000001);
 pub(crate) const GEAR: GadgetId = GadgetId(70000002);
 /// Interact row 3's cost, a Mondstadt Shrine of Depths key.
-pub(crate) const SHRINE_KEY: ItemCount = ItemCount {
-    item: ItemId(107006),
-    count: 1,
-};
+pub(crate) const SHRINE_KEY: ItemCount = ItemCount { item: ItemId(107006), count: 1 };
 pub(crate) const HALF_REMOTE: GadgetId = GadgetId(70000005);
 pub(crate) const CHEST: GadgetId = GadgetId(70210101);
 /// `BLOSSOM_CHEST`'s `chest_gadget_id`, which replaces the script's gadget.
@@ -328,10 +325,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
                 world.resource_mut::<Log>().0.push(line);
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Record", Value::Function(record))?;
 
     let record_sent = vm
@@ -343,10 +337,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
                 world.resource_mut::<Log>().0.push(line);
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("RecordSent", Value::Function(record_sent))?;
 
     let refresh = vm
@@ -357,10 +348,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
                 refresh_probe(world, group_id, suite)
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Refresh", Value::Function(refresh))
 }
 
@@ -397,10 +385,7 @@ fn pending_kinds(world: &mut World) -> String {
 }
 
 pub(crate) fn table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -639,10 +624,7 @@ fn gadget_tables() -> GadgetTables {
         ]
         .into_iter()
         .map(|(name, hp)| {
-            let property = GadgetCombatProperty {
-                hp,
-                ..GadgetCombatProperty::default()
-            };
+            let property = GadgetCombatProperty { hp, ..GadgetCombatProperty::default() };
             (name.to_owned(), property)
         })
         .collect::<GadgetConfigs>()
@@ -664,9 +646,7 @@ fn gadget_tables() -> GadgetTables {
 }
 
 fn snezhnaya_trains() -> SnezhnayaTrainTables {
-    let overall = SnezhnayaTrainOverallRow {
-        player_train_gadget_id: PLAYER_TRAIN,
-    };
+    let overall = SnezhnayaTrainOverallRow { player_train_gadget_id: PLAYER_TRAIN };
     let track = SnezhnayaTrainTrackRow {
         id: 1,
         gadget_id: STATION_TRAIN,
@@ -679,10 +659,7 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
             id: 1,
             route_ids: STATION_TRAIN_CURVE_ROUTES.to_vec(),
         },
-        SnezhnayaTrackCurveRow {
-            id: 2,
-            route_ids: vec![371200039],
-        },
+        SnezhnayaTrackCurveRow { id: 2, route_ids: vec![371200039] },
     ];
     let path = SnezhnayaTrainPathRow {
         id: TRAIN_PATH,
@@ -749,10 +726,7 @@ fn level_1_curve() -> GadgetCurveRow {
         arith: "ARITH_MULTI".to_owned(),
         value: 2.0,
     };
-    GadgetCurveRow {
-        level: 1,
-        curve_infos: vec![hp],
-    }
+    GadgetCurveRow { level: 1, curve_infos: vec![hp] }
 }
 
 fn const_values() -> ConstValues {
@@ -872,10 +846,7 @@ fn monster_tables() -> MonsterTables {
         hp_drops: SLIME_HP_DROPS
             .iter()
             .zip([75.0, 50.0, 25.0])
-            .map(|(drop_id, hp_percent)| HpDrop {
-                drop_id: *drop_id,
-                hp_percent,
-            })
+            .map(|(drop_id, hp_percent)| HpDrop { drop_id: *drop_id, hp_percent })
             .collect(),
         ..monster(SLIME, "MONSTER_ORDINARY", "")
     };
@@ -908,20 +879,14 @@ fn monster_tables() -> MonsterTables {
         monster(LIZARD, "MONSTER_ENV_ANIMAL", ""),
         monster(ROWLESS_ANIMAL, "MONSTER_ENV_ANIMAL", ""),
     ];
-    let info = |grow_curve: &str| CurveInfo {
-        grow_curve: grow_curve.to_owned(),
-        value: 1.0,
-    };
+    let info = |grow_curve: &str| CurveInfo { grow_curve: grow_curve.to_owned(), value: 1.0 };
     let curve = |level| AvatarCurveRow {
         level,
         curve_infos: ["GROW_CURVE_HP", "GROW_CURVE_ATTACK", "GROW_CURVE_DEFENSE"]
             .map(info)
             .into(),
     };
-    let mp_prop = |prop_type, prop_value| MultiPlayerProp {
-        prop_type,
-        prop_value,
-    };
+    let mp_prop = |prop_type, prop_value| MultiPlayerProp { prop_type, prop_value };
     let mp = EntityMultiPlayerRow {
         id: 1,
         prop_per: vec![
@@ -929,14 +894,8 @@ fn monster_tables() -> MonsterTables {
             mp_prop(FightProp::AttackMpPercent, vec![0.1, 0.25, 0.4]),
         ],
     };
-    let tail = ItemCount {
-        item: LIZARD_TAIL,
-        count: 1,
-    };
-    let unset = ItemCount {
-        item: ItemId(100084),
-        count: 0,
-    };
+    let tail = ItemCount { item: LIZARD_TAIL, count: 1 };
+    let unset = ItemCount { item: ItemId(100084), count: 0 };
     let lizard = EnvAnimalGatherRow {
         animal_id: LIZARD.0,
         entity_type: AnimalEntity::Monster,
@@ -949,10 +908,7 @@ fn monster_tables() -> MonsterTables {
         gather_items: vec![tail],
         ..EnvAnimalGatherRow::default()
     };
-    let wing = ItemCount {
-        item: BUTTERFLY_WING,
-        count: 1,
-    };
+    let wing = ItemCount { item: BUTTERFLY_WING, count: 1 };
     let butterfly = EnvAnimalGatherRow {
         animal_id: BUTTERFLY.0,
         entity_type: AnimalEntity::Gadget,
@@ -1076,11 +1032,7 @@ pub(crate) fn scene_tables() -> SceneTables {
 
 /// The 7.2 gather policies: a 48 h interval, then 1, 2 and 3 day begins.
 fn refresh_policies() -> ResourceTable<RefreshPolicyRow> {
-    let policy = |id, refresh_type, time| RefreshPolicyRow {
-        id,
-        refresh_type,
-        time: vec![time],
-    };
+    let policy = |id, refresh_type, time| RefreshPolicyRow { id, refresh_type, time: vec![time] };
     let rows = vec![
         policy(990000, RefreshType::Interval, 172_800),
         policy(990010, RefreshType::DayBeginInterval, 1),
@@ -1124,10 +1076,8 @@ pub(crate) fn with_summon_tags(pack: &mut ResourcePack, tags: Vec<SummonTag>) {
 }
 
 fn path_hashes() -> PathHashIndex {
-    let rows = [HILI_CONFIG, FRIENDLY_CONFIG].map(|(hash, path)| PathHashRow {
-        hash,
-        path: path.to_owned(),
-    });
+    let rows = [HILI_CONFIG, FRIENDLY_CONFIG]
+        .map(|(hash, path)| PathHashRow { hash, path: path.to_owned() });
     PathHashIndex::from_rows(rows.into()).unwrap()
 }
 
@@ -1190,10 +1140,7 @@ pub(crate) const OPERATE: (ModifierScope, InstancedModifierId) =
 
 /// `uid` operating through the `OPERATE` modifier.
 pub(crate) fn operated_by(uid: Uid) -> Operator {
-    Operator {
-        uid,
-        modifier: OPERATE,
-    }
+    Operator { uid, modifier: OPERATE }
 }
 
 const PHLOGISTON_ABILITY: &str = "Vehicle_Test_SpendOwnPhlogiston";
@@ -1212,10 +1159,7 @@ pub(crate) fn phlogiston_pack(json_names: &[&str]) -> ResourcePack {
         predicates: Vec::new(),
         params: ActionParams::ChangePhlogiston(params),
     });
-    let site = LocalId::AbilityAction {
-        config: 0,
-        action: 0,
-    };
+    let site = LocalId::AbilityAction { config: 0, action: 0 };
     let config = ConfigAbility {
         name: PHLOGISTON_ABILITY.to_owned(),
         hash: AbilityHash::of(PHLOGISTON_ABILITY),
@@ -1246,10 +1190,7 @@ fn tagged_config(tags: &[&str]) -> ConfigEntity {
     let entity_tags = ConfigEntityTags {
         init_tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
     };
-    ConfigEntity {
-        entity_tags,
-        ..ConfigEntity::default()
-    }
+    ConfigEntity { entity_tags, ..ConfigEntity::default() }
 }
 
 /// The pack every harness world loads; drop tests read it directly too.
@@ -1294,10 +1235,7 @@ pub(crate) fn pack() -> ResourcePack {
     pack.set_monster(monster_tables());
     pack.set_path_hashes(path_hashes());
     pack.set_exploration(exploration_tables());
-    let npcs = vec![NpcRow {
-        id: NPC,
-        ..NpcRow::default()
-    }];
+    let npcs = vec![NpcRow { id: NPC, ..NpcRow::default() }];
     pack.set_npc(NpcTables {
         npcs: ResourceTable::from_rows("NpcExcelConfigData.json", npcs).unwrap(),
     });
@@ -1328,10 +1266,7 @@ pub(crate) fn pack() -> ResourcePack {
 
 /// 7.2's monster levels for world levels 1 and 8.
 fn world_levels() -> ResourceTable<WorldLevelRow> {
-    let row = |level, monster_level| WorldLevelRow {
-        level,
-        monster_level,
-    };
+    let row = |level, monster_level| WorldLevelRow { level, monster_level };
     let rows = vec![row(1, 26), row(8, 90)];
     ResourceTable::from_rows("WorldLevelExcelConfigData.json", rows).unwrap()
 }
@@ -1363,11 +1298,7 @@ fn routes() -> SceneRoutes {
         target_velocity: velocity,
         ..RouteWaypoint::default()
     };
-    let route = |local_id, points| SceneRoute {
-        local_id,
-        points,
-        ..SceneRoute::default()
-    };
+    let route = |local_id, points| SceneRoute { local_id, points, ..SceneRoute::default() };
     let mut seelie: Vec<RouteWaypoint> = [150.0, 160.0, 170.0, 180.0, 190.0]
         .into_iter()
         .map(|x| point(x, 150.0, 10.0))
@@ -1523,10 +1454,7 @@ impl Harness {
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[BIG_WORLD], &levels(), &table(), &config);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -1621,24 +1549,16 @@ impl Harness {
         let spec = SpawnSpec {
             scene,
             category: EntityCategory::Avatar,
-            transform: Transform {
-                pos,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos, rot: Vec3::ZERO },
             visibility: Visibility::Always,
             authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
         };
-        let meet = VisionContext {
-            kind: VisionType::MEET,
-            param: 0,
-        };
+        let meet = VisionContext { kind: VisionType::MEET, param: 0 };
         let avatar = spawn_entities(&mut self.world, vec![(Some(avatar), spec)], meet).unwrap()[0];
         let weapon_id = EntityId::new(EntityCategory::Weapon, u32::from(uid.0 as u16)).unwrap();
         // Without `Avatar`, leaving the scene despawns it as a plain entity.
-        let marker = Avatar {
-            avatar_id: AvatarId(10000007),
-        };
+        let marker = Avatar { avatar_id: AvatarId(10000007) };
         self.world.entity_mut(avatar).insert((
             marker,
             OnField { slot: 0, weapon_id },
@@ -1702,10 +1622,9 @@ impl Harness {
     }
 
     pub fn group(&self, scene: Entity, group: u32) -> Option<Entity> {
-        self.world.resource::<GroupIndex>().get(GroupKey {
-            scene,
-            group: GroupId(group),
-        })
+        self.world
+            .resource::<GroupIndex>()
+            .get(GroupKey { scene, group: GroupId(group) })
     }
 
     pub fn gadget(&self, group: Entity, config: u32) -> Option<Entity> {

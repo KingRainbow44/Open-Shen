@@ -122,11 +122,7 @@ async fn read_limits(config: &MultiConfig) -> Result<Limits, MultiError> {
         warn!("pack calendar entry dropped: {reject}");
     }
 
-    Ok(Limits {
-        banners,
-        pack_calendar,
-        ..limits
-    })
+    Ok(Limits { banners, pack_calendar, ..limits })
 }
 
 /// Registers with node only once every subject is served; drops them after unregistering.
@@ -402,10 +398,7 @@ mod tests {
         let unit = AddMatchUnitReq {
             kind: MatchKindBin::DUNGEON,
             target_id: 5101,
-            players: vec![MatchPlayerInfo {
-                uid: 1,
-                ..MatchPlayerInfo::default()
-            }],
+            players: vec![MatchPlayerInfo { uid: 1, ..MatchPlayerInfo::default() }],
             ..AddMatchUnitReq::default()
         };
         let add = game.route_part(&multi::MATCH_UNIT_ADD, 0);
@@ -433,10 +426,7 @@ mod tests {
         };
         assert_eq!(removed.reason, MatchRemoveReason::LOGOUT);
         let get = game.route_part(&multi::MP_STATUS_GET, 0);
-        let request = GetMpStatusReq {
-            uid: 1,
-            ..GetMpStatusReq::default()
-        };
+        let request = GetMpStatusReq { uid: 1, ..GetMpStatusReq::default() };
         let got = game.request(&get, &request, &Context::default()).await;
         assert_eq!(Retcode(got.unwrap().retcode), Retcode::PLAYER_NOT_ONLINE);
     }

@@ -164,10 +164,7 @@ mod tests {
         )
         .unwrap();
 
-        let gain = ItemCount {
-            item: ItemId(1021),
-            count: 1,
-        };
+        let gain = ItemCount { item: ItemId(1021), count: 1 };
         assert_eq!(sub.gain_items, [gain]);
     }
 }

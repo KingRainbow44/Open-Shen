@@ -89,9 +89,7 @@ mod tests {
         entity: Entity,
         target: Option<Entity>,
     ) -> Vec<AvatarCaptureRequested> {
-        let params = ActionParams::CaptureTags(CaptureTagsParams {
-            capture_tags: TAGS.to_vec(),
-        });
+        let params = ActionParams::CaptureTags(CaptureTagsParams { capture_tags: TAGS.to_vec() });
         let site = action(ActionKind::CaptureAnimalByAvatar, params);
         let id = stage.ability(entity, vec![(on_added(1), site)], &[]);
         stage.invoke(entity, id, on_added(1), target, AbilityData::default());

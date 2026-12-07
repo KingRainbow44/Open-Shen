@@ -415,14 +415,9 @@ mod tests {
             ..ChessMapRow::default()
         };
         let maps = vec![map(9999, 7400), map(1, 7401), map(2, 7402)];
-        let levels = [3, 10, 1].map(|level| ChessLevelRow {
-            level,
-            ..ChessLevelRow::default()
-        });
-        let schedules = [14, 1, 7].map(|day| ChessScheduleRow {
-            day,
-            ..ChessScheduleRow::default()
-        });
+        let levels = [3, 10, 1].map(|level| ChessLevelRow { level, ..ChessLevelRow::default() });
+        let schedules =
+            [14, 1, 7].map(|day| ChessScheduleRow { day, ..ChessScheduleRow::default() });
         ChessTables {
             maps: Table::from_rows(MAP_EXCEL, maps).unwrap(),
             levels: Table::from_rows(LEVEL_EXCEL, levels.to_vec()).unwrap(),

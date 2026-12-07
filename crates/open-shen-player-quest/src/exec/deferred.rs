@@ -175,11 +175,7 @@ fn run_in_dungeon(
 /// `MODIFY_WEATHER_AREA`'s params; a third number is unread.
 fn dungeon_weather_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     for (area_id, state) in world::weather_areas(exec)? {
-        let area = SetDungeonWeatherArea {
-            uid: cx.uid,
-            area_id,
-            state,
-        };
+        let area = SetDungeonWeatherArea { uid: cx.uid, area_id, state };
         request(cx.world, area);
     }
     Ok(())
@@ -187,12 +183,7 @@ fn dungeon_weather_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecErr
 
 fn set_exit_point(cx: &mut ExecCx, params: ExecParams) -> Result<(), ExecError> {
     let (dungeon_id, scene_id, point_id) = exit_point(cx.world, params)?;
-    let exit = SetDungeonExitPoint {
-        uid: cx.uid,
-        dungeon_id,
-        scene_id,
-        point_id,
-    };
+    let exit = SetDungeonExitPoint { uid: cx.uid, dungeon_id, scene_id, point_id };
 
     request(cx.world, exit);
     Ok(())
@@ -219,11 +210,9 @@ fn exit_point(
 
 fn shift(error: ExecError, by: usize) -> ExecError {
     match error {
-        ExecError::BadParam { index, raw, want } => ExecError::BadParam {
-            index: index + by,
-            raw,
-            want,
-        },
+        ExecError::BadParam { index, raw, want } => {
+            ExecError::BadParam { index: index + by, raw, want }
+        }
         ExecError::MissingParam { index } => ExecError::MissingParam { index: index + by },
         refused => refused,
     }
@@ -301,12 +290,7 @@ mod tests {
     }
 
     fn tag(tag: u32, op: TagOp) -> String {
-        let set = SetSceneTag {
-            uid: UID,
-            scene_id: SceneId(20374),
-            tag,
-            op,
-        };
+        let set = SetSceneTag { uid: UID, scene_id: SceneId(20374), tag, op };
         format!("{set:?}")
     }
 
@@ -582,11 +566,7 @@ mod tests {
         )
         .unwrap();
 
-        let area = SetDungeonWeatherArea {
-            uid: UID,
-            area_id: 7226,
-            state: AreaState::Closed,
-        };
+        let area = SetDungeonWeatherArea { uid: UID, area_id: 7226, state: AreaState::Closed };
         assert_eq!(harness.intents(), [format!("{area:?}")]);
     }
 

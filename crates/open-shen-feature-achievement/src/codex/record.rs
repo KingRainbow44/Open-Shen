@@ -44,10 +44,7 @@ pub fn record(world: &mut World, player: Entity, input: CodexInput) {
                 }
                 return;
             }
-            CodexInput::WeaponPromoted {
-                item,
-                promote_level,
-            } => {
+            CodexInput::WeaponPromoted { item, promote_level } => {
                 if let Some(codex_id) = index.weapon(item) {
                     raise_promote(world, player, codex_id, promote_level);
                 }
@@ -233,22 +230,13 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
                 else {
                     continue;
                 };
-                let promoted = CodexInput::WeaponPromoted {
-                    item,
-                    promote_level,
-                };
+                let promoted = CodexInput::WeaponPromoted { item, promote_level };
                 record(world, event.player, promoted);
             }
         }
-        &PlayerEventKind::WeaponPromoted {
-            guid,
-            promote_level,
-        } => {
+        &PlayerEventKind::WeaponPromoted { guid, promote_level } => {
             if let Some((item, _)) = weapon(world, guid) {
-                let promoted = CodexInput::WeaponPromoted {
-                    item,
-                    promote_level,
-                };
+                let promoted = CodexInput::WeaponPromoted { item, promote_level };
                 record(world, event.player, promoted);
             }
         }
@@ -374,10 +362,7 @@ mod tests {
     #[test]
     fn a_used_book_unlocks_its_entry_with_a_notify() {
         let mut harness = Harness::new();
-        let used = || PlayerEventKind::ItemUsed {
-            item: BOOK,
-            count: 1,
-        };
+        let used = || PlayerEventKind::ItemUsed { item: BOOK, count: 1 };
 
         harness.run(|world, player| emit_player(world, player, used()));
         harness.run(|world, player| emit_player(world, player, used()));
@@ -483,10 +468,7 @@ mod tests {
     #[test]
     fn weapon_promote_only_raises_the_max_level() {
         let mut harness = Harness::new();
-        let promoted = |promote_level| CodexInput::WeaponPromoted {
-            item: SWORD,
-            promote_level,
-        };
+        let promoted = |promote_level| CodexInput::WeaponPromoted { item: SWORD, promote_level };
 
         record_in(&mut harness, promoted(2));
         record_in(&mut harness, promoted(1));
@@ -512,10 +494,7 @@ mod tests {
         let reason = open_shen_player_core::item::ActionReason::new(
             open_shen_proto::game::ActionReasonType::GM,
         );
-        let line = [open_shen_types::ItemCount {
-            item: SWORD,
-            count: 1,
-        }];
+        let line = [open_shen_types::ItemCount { item: SWORD, count: 1 }];
 
         let report =
             open_shen_player_core::item::grant(&mut harness.world, harness.player, &line, reason);
@@ -552,10 +531,7 @@ mod tests {
             open_shen_player_core::event::emit_player(
                 world,
                 player,
-                PlayerEventKind::WeaponPromoted {
-                    guid,
-                    promote_level: 4,
-                },
+                PlayerEventKind::WeaponPromoted { guid, promote_level: 4 },
             );
         });
 
@@ -613,10 +589,7 @@ mod tests {
             total_finish_count: 1,
             ..Default::default()
         };
-        let book = QuestCompBin {
-            parents: vec![parent],
-            ..Default::default()
-        };
+        let book = QuestCompBin { parents: vec![parent], ..Default::default() };
         let blob = StoredBlob {
             schema: QUEST_BOOK.schema,
             data: book.encode_to_vec().into(),

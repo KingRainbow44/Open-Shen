@@ -640,25 +640,15 @@ mod tests {
     use crate::testing::*;
 
     fn member(avatar_id: u64, is_trial: bool) -> CrystalLinkMember {
-        CrystalLinkMember {
-            avatar_id,
-            is_trial,
-            in_dungeon_guid: Guid(0),
-        }
+        CrystalLinkMember { avatar_id, is_trial, in_dungeon_guid: Guid(0) }
     }
 
     fn buff(cond_buff_id: u32, effect_buff_id: u32) -> CrystalLinkBuff {
-        CrystalLinkBuff {
-            cond_buff_id,
-            effect_buff_id,
-        }
+        CrystalLinkBuff { cond_buff_id, effect_buff_id }
     }
 
     fn team(avatars: &[CrystalLinkMember], buffs: &[CrystalLinkBuff]) -> CrystalLinkTeam {
-        CrystalLinkTeam {
-            avatars: avatars.to_vec(),
-            buffs: buffs.to_vec(),
-        }
+        CrystalLinkTeam { avatars: avatars.to_vec(), buffs: buffs.to_vec() }
     }
 
     fn two_teams() -> Vec<CrystalLinkTeam> {
@@ -767,10 +757,7 @@ mod tests {
             life_state: Some(|world, avatar| world.get::<Dead>(avatar).map(|_| LifeState::Dead)),
             ..WorldAvatarView::default()
         });
-        let copy = CrystalLinkMember {
-            in_dungeon_guid: guid,
-            ..member(guid.0, false)
-        };
+        let copy = CrystalLinkMember { in_dungeon_guid: guid, ..member(guid.0, false) };
         let unmade = member(0, true);
 
         (team(&[copy, unmade], &[]), avatar)

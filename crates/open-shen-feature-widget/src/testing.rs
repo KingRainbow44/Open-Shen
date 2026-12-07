@@ -356,11 +356,7 @@ fn widget_tables() -> WidgetTables {
     };
     tables.actives.insert(CRYSTAL, crystal_active.clone());
     tables.actives.insert(BOTH_SLOTS_CRYSTAL, crystal_active);
-    let group = |success_s, fail_s| CdGroupRow {
-        success_s,
-        fail_s,
-        is_under_time_scale: false,
-    };
+    let group = |success_s, fail_s| CdGroupRow { success_s, fail_s, is_under_time_scale: false };
     tables.cd_groups.extend([
         (1, group(300.0, 5.0)),
         (CLIENT_DETECTOR_GROUP, group(30.0, 5.0)),
@@ -381,10 +377,7 @@ fn widget_tables() -> WidgetTables {
         (18, group(1.0, 0.0)),
         (
             CAPTURE_SHARED_GROUP,
-            CdGroupRow {
-                is_under_time_scale: true,
-                ..group(3.0, 0.0)
-            },
+            CdGroupRow { is_under_time_scale: true, ..group(3.0, 0.0) },
         ),
         (TOGGLE_SHARED_GROUP, group(3.0, 0.0)),
         (FEATHER_GROUP, group(2.0, 0.0)),
@@ -470,10 +463,7 @@ pub(crate) fn test_pack() -> ResourcePack {
 
 /// The 7.2 pack's tag rows: 1001 lands under `CAPTURE_REWARD`, 1002 and 1003 `CAPTURE_NONE_DROP`.
 fn capture_tag_configs() -> Vec<CaptureTagsRow> {
-    let config = |id, item_limit_type| CaptureTagsRow {
-        id,
-        item_limit_type,
-    };
+    let config = |id, item_limit_type| CaptureTagsRow { id, item_limit_type };
     vec![
         config(1001, ItemLimitType::CAPTURE_REWARD),
         config(1002, ItemLimitType::CAPTURE_NONE_DROP),
@@ -483,10 +473,7 @@ fn capture_tag_configs() -> Vec<CaptureTagsRow> {
 
 /// `CRAB` and `FINCH`'s capture rows over `tag_configs`.
 pub(crate) fn monster_tables(tag_configs: Vec<CaptureTagsRow>) -> MonsterTables {
-    let tag = |capture_type| CaptureTag {
-        capture_type,
-        ..CaptureTag::default()
-    };
+    let tag = |capture_type| CaptureTag { capture_type, ..CaptureTag::default() };
     let crab = CaptureRow {
         monster_id: CRAB,
         tags: vec![tag(1001), tag(1002), tag(0)],
@@ -494,15 +481,9 @@ pub(crate) fn monster_tables(tag_configs: Vec<CaptureTagsRow>) -> MonsterTables 
     let finch = CaptureRow {
         monster_id: FINCH,
         tags: vec![
-            CaptureTag {
-                drop_id: FINCH_DROP,
-                ..tag(1001)
-            },
+            CaptureTag { drop_id: FINCH_DROP, ..tag(1001) },
             tag(1002),
-            CaptureTag {
-                item_id: FINCH_TRIFLE,
-                ..tag(1003)
-            },
+            CaptureTag { item_id: FINCH_TRIFLE, ..tag(1003) },
         ],
     };
     MonsterTables {
@@ -616,10 +597,7 @@ impl Harness {
     }
 
     pub fn give(&mut self, material: ItemId, count: u32) {
-        let line = ItemCount {
-            item: material,
-            count,
-        };
+        let line = ItemCount { item: material, count };
         let reason = ActionReason::new(ActionReasonType::GM);
         item::grant(&mut self.world, self.player, &[line], reason);
         self.settle();

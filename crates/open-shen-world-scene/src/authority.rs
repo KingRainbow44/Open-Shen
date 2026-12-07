@@ -938,10 +938,7 @@ mod tests {
         let spec = SpawnSpec {
             scene,
             category: EntityCategory::Monster,
-            transform: Transform {
-                pos,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos, rot: Vec3::ZERO },
             visibility: Visibility::Range(VisionLevel::Normal),
             authority: AuthorityRule::Viewer,
             id: SpawnId::Allocate,
@@ -984,10 +981,7 @@ mod tests {
         let spec = SpawnSpec {
             scene,
             category: EntityCategory::Monster,
-            transform: Transform {
-                pos,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos, rot: Vec3::ZERO },
             visibility: Visibility::Range(VisionLevel::Normal),
             authority: AuthorityRule::Viewer,
             id: SpawnId::Allocate,
@@ -1018,15 +1012,9 @@ mod tests {
         spawn_entities(&mut harness.world, vec![(Some(entity), spec)], meet).unwrap()[0]
     }
 
-    const TO_OWNER: AuthorityPrefs = AuthorityPrefs {
-        to_scene_owner: true,
-        closest: false,
-    };
+    const TO_OWNER: AuthorityPrefs = AuthorityPrefs { to_scene_owner: true, closest: false };
 
-    const CLOSEST: AuthorityPrefs = AuthorityPrefs {
-        to_scene_owner: false,
-        closest: true,
-    };
+    const CLOSEST: AuthorityPrefs = AuthorityPrefs { to_scene_owner: false, closest: true };
 
     fn set_rtt(harness: &mut testing::Harness, uid: Uid, rtt_ms: u32) {
         let player = harness.player(uid);
@@ -1536,10 +1524,7 @@ mod tests {
         let far_off = SpawnSpec {
             scene,
             category: EntityCategory::Weapon,
-            transform: Transform {
-                pos: Vec3::new(1_000.0, 0.0, 0.0),
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos: Vec3::new(1_000.0, 0.0, 0.0), rot: Vec3::ZERO },
             visibility: Visibility::Range(VisionLevel::Normal),
             authority: AuthorityRule::Follow(monster),
             id: SpawnId::Allocate,

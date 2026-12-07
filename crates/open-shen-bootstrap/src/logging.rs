@@ -65,10 +65,7 @@ pub fn init_logging(config: &LoggingConfig) -> Result<LogGuard, LoggingError> {
     };
     installed.map_err(|_| LoggingError::AlreadySet)?;
 
-    Ok(LogGuard {
-        _worker: worker,
-        dropped,
-    })
+    Ok(LogGuard { _worker: worker, dropped })
 }
 
 /// Lossy, so a full queue drops lines rather than stall the thread that logs.

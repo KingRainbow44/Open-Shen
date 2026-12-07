@@ -63,9 +63,7 @@ pub struct IrodoriChessRecord {
 
 impl Default for IrodoriChessRecord {
     fn default() -> Self {
-        Self {
-            settle: |_, _, _, _| None,
-        }
+        Self { settle: |_, _, _, _| None }
     }
 }
 

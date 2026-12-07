@@ -92,11 +92,7 @@ mod tests {
             row(BOSS, DungeonRow::BOSS, 1002),
             row(STRAY_BOSS, DungeonRow::BOSS, 4040),
         ];
-        let serial = |id, take_cost| DungeonSerialRow {
-            id,
-            max_take_num: 1,
-            take_cost,
-        };
+        let serial = |id, take_cost| DungeonSerialRow { id, max_take_num: 1, take_cost };
         let serials = vec![serial(1003, 60), serial(1002, 0)];
         let mut pack = test_pack();
         pack.set_dungeon(DungeonTables {

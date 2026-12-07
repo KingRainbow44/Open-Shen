@@ -150,11 +150,7 @@ mod tests {
     use crate::runtime::testing::{Gate, Link};
 
     fn time(server_time: u64) -> Packet {
-        ServerTimeNotify {
-            server_time,
-            ..Default::default()
-        }
-        .into()
+        ServerTimeNotify { server_time, ..Default::default() }.into()
     }
 
     /// Encodes past the cap whatever the receiver count.
@@ -167,11 +163,7 @@ mod tests {
     }
 
     fn outbound(to: Recipient, packet: Packet) -> Outbound {
-        Outbound {
-            to,
-            packet,
-            client_seq: None,
-        }
+        Outbound { to, packet, client_seq: None }
     }
 
     fn server_time(frame: &OutFrame) -> u64 {
@@ -196,12 +188,7 @@ mod tests {
             let (gate, game_end) = &gates[gate];
             attached.insert(Uid(uid), gate.session_ref(session, game_end));
         }
-        Fixture {
-            gates,
-            attached,
-            world: World::new(),
-            _link: link,
-        }
+        Fixture { gates, attached, world: World::new(), _link: link }
     }
 
     /// A scene whose members are new players `uids`, each holding peer `uid`.
@@ -217,10 +204,7 @@ mod tests {
             let peer = Peer(PeerId(uid));
             world.entity_mut(player).insert((presence, peer));
         }
-        Recipient::Scene {
-            scene,
-            except: None,
-        }
+        Recipient::Scene { scene, except: None }
     }
 
     #[tokio::test(start_paused = true)]
@@ -253,9 +237,7 @@ mod tests {
         everyone.sort();
         assert_eq!(everyone, [Uid(1), Uid(2), Uid(3)]);
 
-        let to = Recipient::World {
-            except: Some(Uid(2)),
-        };
+        let to = Recipient::World { except: Some(Uid(2)) };
         let mut others = resolve(&fixture.world, &fixture.attached, &to);
         others.sort();
         assert_eq!(others, [Uid(1), Uid(3)]);
@@ -299,10 +281,7 @@ mod tests {
         let Recipient::Scene { scene, .. } = scene_of(&mut fixture.world, &[1, 2, 3]) else {
             unreachable!()
         };
-        let to = Recipient::Scene {
-            scene,
-            except: Some(Uid(2)),
-        };
+        let to = Recipient::Scene { scene, except: Some(Uid(2)) };
         assert_eq!(
             resolve(&fixture.world, &fixture.attached, &to),
             [Uid(1), Uid(3)]
@@ -392,13 +371,7 @@ mod tests {
             other => panic!("expected a fan-out, got {other:?}"),
         }
         match gate.next().await {
-            TunnelEvent::Frame {
-                session,
-                kind,
-                client_seq,
-                flags,
-                ..
-            } => {
+            TunnelEvent::Frame { session, kind, client_seq, flags, .. } => {
                 assert_eq!(session, SessionId::new(1).unwrap());
                 assert_eq!((kind, client_seq), (MessageKind::PingRsp, ClientSeq(9)));
                 assert!(flags.is_batch_end());

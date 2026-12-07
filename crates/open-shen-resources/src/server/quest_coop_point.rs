@@ -28,11 +28,7 @@ pub(crate) fn index_quest_points(
 ) -> Result<BTreeMap<QuestId, Vec<u32>>, PackError> {
     let mut index = BTreeMap::new();
     for (row, quest) in rows.into_iter().enumerate() {
-        let invalid = |message| PackError::Invalid {
-            path: path.to_owned(),
-            row,
-            message,
-        };
+        let invalid = |message| PackError::Invalid { path: path.to_owned(), row, message };
         if let Some(&point) = quest
             .coop_point_list
             .iter()
@@ -90,10 +86,7 @@ mod tests {
     use super::*;
 
     fn points() -> Table<CoopPointRow> {
-        let point = |id| CoopPointRow {
-            id,
-            ..CoopPointRow::default()
-        };
+        let point = |id| CoopPointRow { id, ..CoopPointRow::default() };
         Table::from_rows("coop points", vec![point(10140101), point(10140102)]).unwrap()
     }
 
@@ -174,10 +167,7 @@ mod tests {
             main(19101, 1015),
         ];
         let mains = Table::from_rows("mains", mains).unwrap();
-        let coop = |id, main_quest_series| MainCoopRow {
-            id,
-            main_quest_series,
-        };
+        let coop = |id, main_quest_series| MainCoopRow { id, main_quest_series };
         let coop_mains = Table::from_rows("coop mains", vec![coop(101401, 1014)]).unwrap();
 
         let hangouts = hangout_mains(&mains, &coop_mains);

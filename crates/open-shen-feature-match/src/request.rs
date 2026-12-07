@@ -74,10 +74,7 @@ pub struct MatchRefusal {
 
 impl From<Retcode> for MatchRefusal {
     fn from(retcode: Retcode) -> Self {
-        Self {
-            retcode,
-            punish_end: None,
-        }
+        Self { retcode, punish_end: None }
     }
 }
 
@@ -258,9 +255,7 @@ fn check_unit(
         }
         MatchType::GCG => {
             check_card_game(world, player, req.match_id)?;
-            let gcg = MatchTarget::Gcg {
-                match_id: req.match_id,
-            };
+            let gcg = MatchTarget::Gcg { match_id: req.match_id };
             Ok((gcg, Vec::new()))
         }
         MatchType::MECHANICUS => Err(Retcode::MP_MATCH_PLAY_NOT_OPEN.into()),
@@ -397,10 +392,7 @@ pub(crate) fn begin(
     target: MatchTarget,
     params: Vec<u32>,
 ) {
-    let starting = MatchState::Starting {
-        target,
-        params: params.clone(),
-    };
+    let starting = MatchState::Starting { target, params: params.clone() };
     world.entity_mut(player).insert(starting);
 
     let uids = match target {
@@ -413,15 +405,7 @@ pub(crate) fn begin(
         }
     };
     let players = match_players(world, &uids);
-    request(
-        world,
-        StartMatch {
-            uid,
-            target,
-            players,
-            params,
-        },
-    );
+    request(world, StartMatch { uid, target, players, params });
 }
 
 /// Official `onPlayerCancelMatchReq`: answered at once, the stop follows multi's removal push.
@@ -432,10 +416,7 @@ pub(crate) fn on_cancel(
 ) -> PlayerCancelMatchRsp {
     let retcode = match check_in_match(world, ctx, req.match_type) {
         Ok(_) => {
-            let cancel = CancelMatch {
-                uid: ctx.uid,
-                reason: RemoveReason::Cancelled,
-            };
+            let cancel = CancelMatch { uid: ctx.uid, reason: RemoveReason::Cancelled };
             request(world, cancel);
             Retcode::SUCC
         }
@@ -463,13 +444,7 @@ pub(crate) fn on_confirm(
         {
             confirming.reply = Some(reply);
         }
-        request(
-            world,
-            ConfirmMatch {
-                uid: ctx.uid,
-                reply,
-            },
-        );
+        request(world, ConfirmMatch { uid: ctx.uid, reply });
     }
 
     PlayerConfirmMatchRsp {
@@ -514,12 +489,7 @@ pub fn on_match_reply(world: &mut World, uid: Uid, reply: MultiReply) {
     match (state, reply) {
         (MatchState::Starting { target, params }, MultiReply::Started { estimate }) => {
             let begin = world.resource::<WallClock>().now();
-            let queued = MatchState::Queued {
-                target,
-                params,
-                begin,
-                estimate,
-            };
+            let queued = MatchState::Queued { target, params, begin, estimate };
             world.entity_mut(player).insert(queued);
             match_state::broadcast_info(world, player);
             join::start_sync(world, player);
@@ -533,10 +503,7 @@ pub fn on_match_reply(world: &mut World, uid: Uid, reply: MultiReply) {
         }
         (MatchState::Idle, MultiReply::Started { .. }) => {
             debug!("{uid}'s match stopped before multi added it, removing the unit");
-            let cancel = CancelMatch {
-                uid,
-                reason: RemoveReason::Cancelled,
-            };
+            let cancel = CancelMatch { uid, reason: RemoveReason::Cancelled };
             request(world, cancel);
         }
         (MatchState::Starting { .. }, MultiReply::Failed(retcode)) => {
@@ -583,13 +550,7 @@ pub(crate) fn on_leaving(world: &mut World, player: Entity) {
 
     join::stop_sync(world, player);
     world.entity_mut(player).insert(MatchState::Idle);
-    request(
-        world,
-        CancelMatch {
-            uid,
-            reason: RemoveReason::Logout,
-        },
-    );
+    request(world, CancelMatch { uid, reason: RemoveReason::Logout });
     match_state::set_enter_setting(world, player, MpSettingType::ENTER_AFTER_APPLY);
 }
 
@@ -701,9 +662,9 @@ mod tests {
         });
 
         let punished = check_start(&harness.world, harness.host, &req);
-        harness.world.insert_resource(ChessMatchCheck {
-            check: Some(|_, _, _| Ok(())),
-        });
+        harness
+            .world
+            .insert_resource(ChessMatchCheck { check: Some(|_, _, _| Ok(())) });
         let passed = check_start(&harness.world, harness.host, &req);
 
         assert_eq!(punished, Err(Retcode::CHESS_IN_PUNISH_TIME.into()));
@@ -753,10 +714,7 @@ mod tests {
             return Err(Retcode::FAIL);
         }
         let met = world.resource::<MetLimits>().0.clone();
-        Ok(ActivityMatch {
-            params: met,
-            limited: true,
-        })
+        Ok(ActivityMatch { params: met, limited: true })
     }
 
     #[derive(Resource)]
@@ -767,9 +725,9 @@ mod tests {
         met: &[u32],
     ) -> (PlayerStartMatchRsp, Vec<StartMatch>) {
         harness.world.insert_resource(MetLimits(met.to_vec()));
-        harness.world.insert_resource(ActivityMatchCheck {
-            check: Some(hide_check),
-        });
+        harness
+            .world
+            .insert_resource(ActivityMatchCheck { check: Some(hide_check) });
         let req = PlayerStartMatchReq {
             match_id: ACTIVITY_MATCH,
             ..start_req(MatchType::GENERAL)
@@ -789,10 +747,7 @@ mod tests {
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!(starts[0].params, [1_001_039, 1_001_040]);
-        let general = MatchTarget::General {
-            match_id: ACTIVITY_MATCH,
-            param: 0,
-        };
+        let general = MatchTarget::General { match_id: ACTIVITY_MATCH, param: 0 };
         assert_eq!(starts[0].target, general);
     }
 
@@ -825,9 +780,9 @@ mod tests {
     #[test]
     fn an_activity_general_match_the_games_check_refuses_answers_its_retcode() {
         let mut harness = Harness::alone();
-        harness.world.insert_resource(ActivityMatchCheck {
-            check: Some(hide_check),
-        });
+        harness
+            .world
+            .insert_resource(ActivityMatchCheck { check: Some(hide_check) });
         let req = PlayerStartMatchReq {
             match_id: ACTIVITY_MATCH,
             match_param_list: vec![3],
@@ -879,9 +834,9 @@ mod tests {
     #[test]
     fn a_card_game_refusal_answers_the_start_with_its_retcode_and_punish_end() {
         let mut harness = Harness::alone();
-        harness.world.insert_resource(CardGameCheck {
-            check: Some(refuse_card_game),
-        });
+        harness
+            .world
+            .insert_resource(CardGameCheck { check: Some(refuse_card_game) });
 
         let rsp = refused(&mut harness, MatchType::GCG);
 
@@ -893,9 +848,9 @@ mod tests {
     #[test]
     fn a_card_game_start_the_check_passes_is_answered_and_sent_to_multi() {
         let mut harness = Harness::alone();
-        harness.world.insert_resource(CardGameCheck {
-            check: Some(pass_card_game),
-        });
+        harness
+            .world
+            .insert_resource(CardGameCheck { check: Some(pass_card_game) });
 
         let starts = start(&mut harness, MatchType::GCG);
 
@@ -992,10 +947,7 @@ mod tests {
         harness.settle();
 
         assert_eq!(harness.state(), MatchState::Idle);
-        let cancel = CancelMatch {
-            uid: HOST,
-            reason: RemoveReason::Cancelled,
-        };
+        let cancel = CancelMatch { uid: HOST, reason: RemoveReason::Cancelled };
         assert_eq!(harness.captured().cancels, [cancel]);
     }
 

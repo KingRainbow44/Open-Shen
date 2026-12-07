@@ -113,13 +113,7 @@ pub(crate) fn insert(
         return false;
     }
     let (saved, added_at) = match (start, watchers.dormant.remove(&id)) {
-        (Some(cur), _) => (
-            Saved {
-                cur,
-                ..Saved::default()
-            },
-            now,
-        ),
+        (Some(cur), _) => (Saved { cur, ..Saved::default() }, now),
         (None, Some(saved)) => (saved, None),
         (None, None) => (Saved::default(), now),
     };
@@ -159,10 +153,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity, id: WatcherId) {
         return;
     };
     let refresh = match handler(kind).map(|handler| &handler.mode) {
-        Some(TriggerMode::Server {
-            refresh: Some(refresh),
-            ..
-        }) => *refresh,
+        Some(TriggerMode::Server { refresh: Some(refresh), .. }) => *refresh,
         Some(TriggerMode::Leaf) => {
             let installed = world.get_resource::<LeafRefreshes>();
             let Some(&refresh) = installed.and_then(|refreshes| refreshes.0.get(&kind)) else {
@@ -172,12 +163,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity, id: WatcherId) {
         }
         _ => return,
     };
-    let cx = Cx {
-        world,
-        player,
-        cur: state.cur,
-        vars: &state.vars,
-    };
+    let cx = Cx { world, player, cur: state.cur, vars: &state.vars };
     if let Some(step) = refresh(&cx, &state.config) {
         apply(world, player, id, step);
     }
@@ -232,10 +218,7 @@ pub(crate) fn take(world: &mut World, player: Entity, id: WatcherId) -> Option<S
         client::refresh_ability_groups(world, player);
     }
 
-    Some(Saved {
-        cur: state.cur,
-        vars: state.vars,
-    })
+    Some(Saved { cur: state.cur, vars: state.vars })
 }
 
 pub fn progress(world: &World, player: Entity, id: WatcherId) -> Option<WatcherProgress> {
@@ -305,12 +288,7 @@ fn report_matched(
         let Some(state) = watchers.active.get(&id) else {
             continue;
         };
-        let cx = Cx {
-            world,
-            player,
-            cur: state.cur,
-            vars: &state.vars,
-        };
+        let cx = Cx { world, player, cur: state.cur, vars: &state.vars };
         if let Some(step) = matcher(&cx, &state.config) {
             steps.push((id, step));
         }

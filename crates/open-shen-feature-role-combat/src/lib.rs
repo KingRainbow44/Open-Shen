@@ -43,11 +43,7 @@ pub struct DifficultyId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TrialAvatarId(pub u32);
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-role-combat",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-role-combat", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);

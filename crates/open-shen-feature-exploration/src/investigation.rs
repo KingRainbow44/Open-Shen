@@ -699,9 +699,7 @@ mod tests {
             ..Investigations::default()
         };
         let now = harness.world.resource::<WallClock>().now();
-        let yesterday = DailyReset {
-            last_boundary: UnixMillis(now.0 - 86_400_000),
-        };
+        let yesterday = DailyReset { last_boundary: UnixMillis(now.0 - 86_400_000) };
         harness.world.entity_mut(guest).insert((acked, yesterday));
         let save = harness.registry.extract_player(&mut harness.world, Uid(2));
         let guest = harness

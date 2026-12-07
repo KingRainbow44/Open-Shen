@@ -345,11 +345,7 @@ pub fn resolve(world: &World, player: Entity, dest: &TransferDest) -> Result<Res
             let (pos, rot) = born(world, *scene_id)?;
             (*scene_id, pos, rot, None)
         }
-        TransferDest::Dungeon {
-            scene_id,
-            dungeon_id,
-            at,
-        } => {
+        TransferDest::Dungeon { scene_id, dungeon_id, at } => {
             scene_kind(world, *scene_id)?;
             let (pos, rot) = match at {
                 Some(at) => *at,
@@ -462,19 +458,13 @@ mod tests {
     fn a_point_resolves_to_its_transfer_position() {
         let harness = testing::harness();
         let owner = harness.player(harness.owner);
-        let point = TransferDest::Point {
-            scene_id: SceneId(3),
-            point_id: testing::WAYPOINT,
-        };
+        let point = TransferDest::Point { scene_id: SceneId(3), point_id: testing::WAYPOINT };
         let dest = here(resolve(&harness.world, owner, &point).unwrap());
         assert_eq!(dest.scene_id, SceneId(3));
         assert_eq!(dest.kind, SceneKind::BigWorld);
         assert_eq!(dest.pos, Vec3::new(100.0, 200.0, 300.0));
         assert_eq!(dest.rot, Vec3::new(0.0, 90.0, 0.0));
-        let missing = TransferDest::Point {
-            scene_id: SceneId(3),
-            point_id: PointId(999),
-        };
+        let missing = TransferDest::Point { scene_id: SceneId(3), point_id: PointId(999) };
         assert_eq!(
             resolve(&harness.world, owner, &missing),
             Err(Retcode::NOT_FOUND_CONFIG)
@@ -655,9 +645,7 @@ mod tests {
     fn a_home_scene_from_a_big_world_is_other_world() {
         let harness = testing::harness();
         let owner = harness.player(harness.owner);
-        let home = TransferDest::Born {
-            scene_id: testing::HOME,
-        };
+        let home = TransferDest::Born { scene_id: testing::HOME };
         assert_eq!(
             resolve(&harness.world, owner, &home),
             Ok(Resolved::OtherWorld(CrossWorldDest {
@@ -672,10 +660,8 @@ mod tests {
     fn a_dummy_point_resolves_to_its_pos_and_rot_and_a_missing_one_is_not_found_config() {
         let harness = testing::harness();
         let owner = harness.player(harness.owner);
-        let dummy = |name: &str| TransferDest::DummyPoint {
-            scene_id: SceneId(3),
-            name: Arc::from(name),
-        };
+        let dummy =
+            |name: &str| TransferDest::DummyPoint { scene_id: SceneId(3), name: Arc::from(name) };
 
         let dest = here(resolve(&harness.world, owner, &dummy(testing::DUMMY_POINT)).unwrap());
         let point = testing::dummy_point();
@@ -709,16 +695,12 @@ mod tests {
             dungeon_id: DungeonId(1),
             at: None,
         };
-        let revive = TransferDest::Born {
-            scene_id: testing::DUNGEON,
-        };
+        let revive = TransferDest::Born { scene_id: testing::DUNGEON };
         for dest in [entry, revive] {
             let dest = here(resolve(&harness.world, owner, &dest).unwrap());
             assert_eq!((dest.pos, dest.rot), (first.pos, first.rot));
         }
-        let room = TransferDest::Born {
-            scene_id: testing::ROOM,
-        };
+        let room = TransferDest::Born { scene_id: testing::ROOM };
         let dest = here(resolve(&harness.world, owner, &room).unwrap());
         let layout = testing::layout();
         assert_eq!((dest.pos, dest.rot), (layout.born_pos, layout.born_rot));
@@ -728,16 +710,12 @@ mod tests {
     fn an_unknown_scene_is_invalid_scene_id() {
         let harness = testing::harness();
         let owner = harness.player(harness.owner);
-        let unknown = TransferDest::Born {
-            scene_id: SceneId(404),
-        };
+        let unknown = TransferDest::Born { scene_id: SceneId(404) };
         assert_eq!(
             resolve(&harness.world, owner, &unknown),
             Err(Retcode::INVALID_SCENE_ID)
         );
-        let born_without_layout = TransferDest::Born {
-            scene_id: SceneId(3),
-        };
+        let born_without_layout = TransferDest::Born { scene_id: SceneId(3) };
         assert_eq!(
             resolve(&harness.world, owner, &born_without_layout),
             Err(Retcode::NOT_FOUND_CONFIG)
@@ -745,11 +723,7 @@ mod tests {
     }
 
     fn in_world(same_scene: SameScene) -> Origin {
-        Origin::InWorld {
-            scene_id: SceneId(3),
-            pos: Vec3::ZERO,
-            same_scene,
-        }
+        Origin::InWorld { scene_id: SceneId(3), pos: Vec3::ZERO, same_scene }
     }
 
     #[test]

@@ -40,10 +40,7 @@ mod tests {
     use crate::exec::testing::{Stage, action};
     use crate::testing::OWNER;
 
-    const SITE: LocalId = LocalId::AbilityAction {
-        config: 0,
-        action: 0,
-    };
+    const SITE: LocalId = LocalId::AbilityAction { config: 0, action: 0 };
 
     fn change(cost_type: FrigidCostType, target_type: PhlogistonTarget) -> Site {
         let params = ChangePhlogistonActionParams {
@@ -107,10 +104,7 @@ mod tests {
         let id = stage.ability(vehicle, vec![(SITE, site)], &[]);
         stage.invoke(vehicle, id, SITE, None, AbilityData::default());
 
-        let spent = VehiclePhlogistonChanged {
-            vehicle,
-            change: PhlogistonChange::By(-16.0),
-        };
+        let spent = VehiclePhlogistonChanged { vehicle, change: PhlogistonChange::By(-16.0) };
         assert_eq!(stage.harness.events::<PhlogistonChanged>(), []);
         assert_eq!(stage.harness.events::<VehiclePhlogistonChanged>(), [spent]);
     }

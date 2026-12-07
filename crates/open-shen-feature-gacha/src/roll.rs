@@ -402,12 +402,7 @@ fn pick_up(
 fn in_pool(tables: &RollTables, item: ItemId, up: UpResult) -> Result<Pulled, RollError> {
     let row = tables.pool.iter().find(|row| row.item_id == item);
     let row = row.ok_or(RollError::OutsidePool(item))?;
-    Ok(Pulled {
-        item,
-        item_type: row.item_type,
-        up,
-        flash: false,
-    })
+    Ok(Pulled { item, item_type: row.item_type, up, flash: false })
 }
 
 /// Official `excludeUpItems` leaves out the up items of every rarity before the weighted pick.
@@ -431,12 +426,7 @@ fn pick_rest(
         .collect();
     let item = pick_weighted(&candidates, below).ok_or(RollError::EmptyItemType(item_type))?;
 
-    Ok(Pulled {
-        item,
-        item_type,
-        up: result,
-        flash: false,
-    })
+    Ok(Pulled { item, item_type, up: result, flash: false })
 }
 
 /// Official `rand(0, 99) < flash_card_prob`; a 0 chance skips the draw.
@@ -576,14 +566,7 @@ pub(crate) mod tests {
     }
 
     fn parent(rarity: Rarity, base: u32, guaranteed: bool, start: u32, inc: u32) -> ParentRow {
-        ParentRow {
-            rarity,
-            priority: 0,
-            base,
-            guaranteed,
-            start,
-            inc,
-        }
+        ParentRow { rarity, priority: 0, base, guaranteed, start, inc }
     }
 
     fn pool_row(item: ItemId, item_type: GachaItemType) -> GachaPoolRow {
@@ -597,11 +580,7 @@ pub(crate) mod tests {
     }
 
     fn up(rarity: Rarity, prob: u32, items: &[ItemId]) -> UpConfig {
-        UpConfig {
-            rarity,
-            prob,
-            items: items.to_vec(),
-        }
+        UpConfig { rarity, prob, items: items.to_vec() }
     }
 
     fn rule(id: u32, kind: GuaranteeKind, times: u32) -> GuaranteeRule {
@@ -1022,14 +1001,8 @@ pub(crate) mod tests {
     #[test]
     fn the_wish_item_comes_when_progress_reaches_the_max() {
         let fixture = only(weapon(), Rarity::S5);
-        let wish = Wish {
-            item: UP_WEAPONS[1],
-            progress: 1,
-        };
-        let mut pity = PityState {
-            wish: Some(wish),
-            ..PityState::default()
-        };
+        let wish = Wish { item: UP_WEAPONS[1], progress: 1 };
+        let mut pity = PityState { wish: Some(wish), ..PityState::default() };
         let mut script = Script::new(&[0]);
 
         let pulled = roll(&fixture, &mut pity, &mut script);
@@ -1043,14 +1016,8 @@ pub(crate) mod tests {
     fn getting_the_wish_item_resets_progress_and_other_pulls_of_its_rarity_add_one() {
         let mut fixture = weapon();
         fixture.wish.as_mut().unwrap().wish_max_progress = 2;
-        let wish = Wish {
-            item: UP_WEAPONS[1],
-            progress: 0,
-        };
-        let mut pity = PityState {
-            wish: Some(wish),
-            ..PityState::default()
-        };
+        let wish = Wish { item: UP_WEAPONS[1], progress: 0 };
+        let mut pity = PityState { wish: Some(wish), ..PityState::default() };
         let mut script = Script::new(&[9999, 0, 0, 0, 0, 0, 0, 0, 1]);
 
         roll(&fixture, &mut pity, &mut script);
@@ -1069,14 +1036,8 @@ pub(crate) mod tests {
     #[test]
     fn a_wish_for_an_item_no_longer_up_is_not_granted() {
         let fixture = only(weapon(), Rarity::S5);
-        let wish = Wish {
-            item: OTHER_FIVE_WEAPON,
-            progress: 1,
-        };
-        let mut pity = PityState {
-            wish: Some(wish),
-            ..PityState::default()
-        };
+        let wish = Wish { item: OTHER_FIVE_WEAPON, progress: 1 };
+        let mut pity = PityState { wish: Some(wish), ..PityState::default() };
         let mut script = Script::new(&[0, 0, 0]);
 
         let pulled = roll(&fixture, &mut pity, &mut script);
@@ -1244,12 +1205,7 @@ pub(crate) mod tests {
             .map(|_| roll(&fixture, &mut pity, &mut script))
             .collect();
 
-        let pulled = |item, item_type, up| Pulled {
-            item,
-            item_type,
-            up,
-            flash: false,
-        };
+        let pulled = |item, item_type, up| Pulled { item, item_type, up, flash: false };
         let golden = [
             pulled(THREE_WEAPONS[1], GachaItemType::WeaponS3, UpResult::NoUp),
             pulled(UP_FOURS[2], GachaItemType::AvatarS4, UpResult::Won),

@@ -132,10 +132,7 @@ pub fn master_gallery_started(
     let Ok(activity) = opening_irodori(world, player) else {
         return;
     };
-    let running = CurrentMasterGallery {
-        gallery_id,
-        level_id,
-    };
+    let running = CurrentMasterGallery { gallery_id, level_id };
     world.entity_mut(player).insert(running);
 
     let mut detail = read_detail::<IrodoriDetailBin>(world, player, activity).unwrap_or_default();
@@ -148,10 +145,7 @@ pub fn master_gallery_started(
 
 /// Official `isCurrentIrodoriMasterGallery`, behind its handler's open Irodori check.
 pub fn is_current_master(world: &World, player: Entity, gallery_id: u32, level_id: u32) -> bool {
-    let running = CurrentMasterGallery {
-        gallery_id,
-        level_id,
-    };
+    let running = CurrentMasterGallery { gallery_id, level_id };
     let current = world.get::<CurrentMasterGallery>(player);
 
     opening_irodori(world, player).is_ok() && current == Some(&running)
@@ -421,10 +415,7 @@ mod tests {
         let too_easy = cur(&harness);
         master_settled(&mut harness.world, player, &settled(2, true, 90));
         let too_slow = cur(&harness);
-        let interrupted = MasterSettled {
-            is_attempt: false,
-            ..settled(2, false, 0)
-        };
+        let interrupted = MasterSettled { is_attempt: false, ..settled(2, false, 0) };
         master_settled(&mut harness.world, player, &interrupted);
         let after_interrupt = cur(&harness);
         master_settled(&mut harness.world, player, &settled(3, true, 60));

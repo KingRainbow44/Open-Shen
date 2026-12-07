@@ -124,10 +124,7 @@ pub fn entrance_list(
     let mut dungeons = quest_listed;
     dungeons.extend(own);
 
-    Some(EntranceList {
-        dungeons,
-        recommend,
-    })
+    Some(EntranceList { dungeons, recommend })
 }
 
 /// Official `checkDungeonExists`; `started` as in `entrance_list`, `roster` as in `dungeons_at`.
@@ -196,11 +193,7 @@ fn point_dungeons(
         .collect();
     let own = point.dungeon_ids.iter().copied().filter(has_row).collect();
 
-    Some(PointDungeons {
-        own,
-        daily,
-        rostered,
-    })
+    Some(PointDungeons { own, daily, rostered })
 }
 
 /// Official `getLevelDungeonRecommendDungeonId`: the last unlocked by `limitLevel`, else the first.
@@ -331,10 +324,7 @@ pub fn newly_explorable(
 ) -> Vec<ToBeExplored> {
     explore_entrances(data, scene_id)
         .filter(|row| held.contains(&row.dungeon_entry_id) && explorable(row))
-        .map(|row| ToBeExplored {
-            config_id: row.id,
-            point_id: row.dungeon_entry_id,
-        })
+        .map(|row| ToBeExplored { config_id: row.id, point_id: row.dungeon_entry_id })
         .collect()
 }
 
@@ -596,10 +586,7 @@ mod tests {
     const NOTHING_PASSED: &BTreeSet<DungeonId> = &BTreeSet::new();
 
     fn fresh(level: u32) -> Progress<'static> {
-        Progress {
-            level,
-            passed: NOTHING_PASSED,
-        }
+        Progress { level, passed: NOTHING_PASSED }
     }
 
     /// 5008 and 5009 (needs 5008), Monday's 1 and 2 (needs 1), roster dungeon 4 (needs 5009).
@@ -624,10 +611,7 @@ mod tests {
 
     fn panel(data: &ResourcePack, passed: &[u32]) -> EntranceList {
         let passed = ids(passed).into_iter().collect();
-        let progress = Progress {
-            level: 60,
-            passed: &passed,
-        };
+        let progress = Progress { level: 60, passed: &passed };
         entrance_list(
             data,
             SCENE,
@@ -642,10 +626,7 @@ mod tests {
 
     fn handbook_row(data: &ResourcePack, passed: &[u32]) -> DailyEntrance {
         let passed = ids(passed).into_iter().collect();
-        let progress = Progress {
-            level: 60,
-            passed: &passed,
-        };
+        let progress = Progress { level: 60, passed: &passed };
         let listed = daily_entrances(
             data,
             SCENE,
@@ -949,10 +930,7 @@ mod tests {
     }
 
     fn cond(cond_type: &str, param1: u32) -> DungeonEntryCond {
-        DungeonEntryCond {
-            cond_type: cond_type.to_owned(),
-            param1,
-        }
+        DungeonEntryCond { cond_type: cond_type.to_owned(), param1 }
     }
 
     /// Level 10 or quest 35802, as every 7.2 domain row asks.
@@ -1109,14 +1087,8 @@ mod tests {
         let reached = newly_explorable(&data, SCENE, &held, at(10));
         let both = newly_explorable(&data, SCENE, &held, at(20));
 
-        let weapons = ToBeExplored {
-            config_id: 2,
-            point_id: ENTRANCE,
-        };
-        let obscurae = ToBeExplored {
-            config_id: 1001,
-            point_id: DAILY_DOMAIN,
-        };
+        let weapons = ToBeExplored { config_id: 2, point_id: ENTRANCE };
+        let obscurae = ToBeExplored { config_id: 1001, point_id: DAILY_DOMAIN };
         assert_eq!(reached, [weapons]);
         assert_eq!(both, [weapons, obscurae]);
     }

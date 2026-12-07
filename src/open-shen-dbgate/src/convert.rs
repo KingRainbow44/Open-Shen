@@ -169,19 +169,12 @@ pub(crate) fn trim(req: TrimOfflineOpsReq) -> Result<Trim, InvalidRequest> {
     let mut dead = Vec::with_capacity(req.dead.len());
     for letter in req.dead {
         if letter.seq > req.upto_seq {
-            return Err(InvalidRequest::DeadAboveUpto {
-                seq: letter.seq,
-                upto: req.upto_seq,
-            });
+            return Err(InvalidRequest::DeadAboveUpto { seq: letter.seq, upto: req.upto_seq });
         }
         reason(&letter.reason)?;
         dead.push((OfflineOpSeq(letter.seq), letter.reason));
     }
-    Ok(Trim {
-        uid: owner,
-        upto: OfflineOpSeq(req.upto_seq),
-        dead,
-    })
+    Ok(Trim { uid: owner, upto: OfflineOpSeq(req.upto_seq), dead })
 }
 
 pub(crate) fn dead_op(
@@ -339,11 +332,7 @@ pub(crate) fn save_result(result: SaveResult) -> (proto::SaveResult, u32) {
 pub(crate) fn uid_rsp(outcome: UidOutcome) -> GetPlayerUidRsp {
     let retcode = outcome.retcode().0;
     match outcome {
-        UidOutcome::Ready {
-            uid,
-            created,
-            finished_res_collections,
-        } => GetPlayerUidRsp {
+        UidOutcome::Ready { uid, created, finished_res_collections } => GetPlayerUidRsp {
             retcode,
             uid: uid.0,
             created,
@@ -357,10 +346,7 @@ pub(crate) fn uid_rsp(outcome: UidOutcome) -> GetPlayerUidRsp {
             ban_reason: reason,
             ..GetPlayerUidRsp::default()
         },
-        UidOutcome::Deleted => GetPlayerUidRsp {
-            retcode,
-            ..GetPlayerUidRsp::default()
-        },
+        UidOutcome::Deleted => GetPlayerUidRsp { retcode, ..GetPlayerUidRsp::default() },
     }
 }
 
@@ -501,10 +487,7 @@ mod tests {
     fn a_save_with_data_version_zero_is_invalid() {
         assert_eq!(player_write(save(0)), Err(InvalidRequest::ZeroVersion));
         assert_eq!(player_write(save(1)).unwrap().data_version, DataVersion(1));
-        let home = SaveHomeReq {
-            owner_uid: 7,
-            ..SaveHomeReq::default()
-        };
+        let home = SaveHomeReq { owner_uid: 7, ..SaveHomeReq::default() };
         assert_eq!(home_write(home), Err(InvalidRequest::ZeroVersion));
     }
 
@@ -526,10 +509,7 @@ mod tests {
 
     #[test]
     fn a_nickname_over_64_bytes_is_invalid() {
-        let long = SavePlayerReq {
-            nickname: "x".repeat(65),
-            ..save(1)
-        };
+        let long = SavePlayerReq { nickname: "x".repeat(65), ..save(1) };
         assert_eq!(player_write(long), Err(InvalidRequest::NicknameTooLong(65)));
     }
 
@@ -568,10 +548,7 @@ mod tests {
             blob: b"mail".to_vec(),
             ..MultiBlob::default()
         };
-        SaveMultiBlobReq {
-            blob: Some(blob),
-            ..SaveMultiBlobReq::default()
-        }
+        SaveMultiBlobReq { blob: Some(blob), ..SaveMultiBlobReq::default() }
     }
 
     #[test]
@@ -614,11 +591,7 @@ mod tests {
 
     #[test]
     fn a_block_listed_twice_in_one_save_is_invalid() {
-        let block = |block_id| BlockData {
-            block_id,
-            data_version: 1,
-            ..BlockData::default()
-        };
+        let block = |block_id| BlockData { block_id, data_version: 1, ..BlockData::default() };
         let req = SaveBlocksReq {
             uid: 7,
             blocks: vec![block(3), block(4), block(3)],
@@ -637,20 +610,13 @@ mod tests {
             uid: 7,
             blocks: (1..)
                 .take(count)
-                .map(|block_id| BlockData {
-                    block_id,
-                    data_version: 1,
-                    ..BlockData::default()
-                })
+                .map(|block_id| BlockData { block_id, data_version: 1, ..BlockData::default() })
                 .collect(),
             ..SaveBlocksReq::default()
         };
         let max = DbgateConfig::default().max_blocks_per_save;
 
-        let over = InvalidRequest::TooManyBlocks {
-            count: max + 1,
-            max,
-        };
+        let over = InvalidRequest::TooManyBlocks { count: max + 1, max };
         assert_eq!(block_writes(blocks(max + 1), max), Err(over));
         assert_eq!(block_writes(blocks(max), max).unwrap().1.len(), max);
 
@@ -663,10 +629,7 @@ mod tests {
     fn a_block_id_of_zero_is_invalid_since_no_page_can_return_it() {
         let req = SaveBlocksReq {
             uid: 7,
-            blocks: vec![BlockData {
-                data_version: 1,
-                ..BlockData::default()
-            }],
+            blocks: vec![BlockData { data_version: 1, ..BlockData::default() }],
             ..SaveBlocksReq::default()
         };
         let max = DbgateConfig::default().max_blocks_per_save;
@@ -701,11 +664,7 @@ mod tests {
             uid: 7,
             blocks: block_ids
                 .iter()
-                .map(|&block_id| BlockData {
-                    block_id,
-                    blob: vec![1],
-                    ..BlockData::default()
-                })
+                .map(|&block_id| BlockData { block_id, blob: vec![1], ..BlockData::default() })
                 .collect(),
             ..ImportBlocksReq::default()
         };
@@ -722,10 +681,7 @@ mod tests {
         let max = MAX_BLOCK_PAGE as usize;
         assert_eq!(
             too_many,
-            InvalidRequest::TooManyBlocks {
-                count: max + 1,
-                max
-            }
+            InvalidRequest::TooManyBlocks { count: max + 1, max }
         );
         assert_eq!(good.blocks.len(), max);
     }
@@ -780,11 +736,7 @@ mod tests {
 
     #[test]
     fn a_park_without_a_replay_request_is_invalid() {
-        let park = ParkOfflineOpReq {
-            uid: 7,
-            seq: 3,
-            ..ParkOfflineOpReq::default()
-        };
+        let park = ParkOfflineOpReq { uid: 7, seq: 3, ..ParkOfflineOpReq::default() };
         assert_eq!(
             dead_op(park, UnixMillis(1)).unwrap_err(),
             InvalidRequest::ZeroReplayRequest
@@ -826,11 +778,7 @@ mod tests {
 
     #[test]
     fn a_uid_ban_answers_black_uid_with_its_uid_end_and_reason() {
-        let banned = |until| UidOutcome::Banned {
-            uid: Uid(7),
-            until,
-            reason: "spam".into(),
-        };
+        let banned = |until| UidOutcome::Banned { uid: Uid(7), until, reason: "spam".into() };
         let timed = uid_rsp(banned(UnixMillis(5000)));
         assert_eq!((timed.retcode, timed.uid), (Retcode::BLACK_UID.0, 7));
         assert_eq!(

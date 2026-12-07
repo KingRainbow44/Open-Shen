@@ -207,10 +207,7 @@ mod tests {
         let gallery = start(&mut harness.world, scene, FLOWER).unwrap();
         harness.settle();
         harness.drain();
-        let missing = ScoreUpdate {
-            uid: Some(OWNER),
-            ..ScoreUpdate::default()
-        };
+        let missing = ScoreUpdate { uid: Some(OWNER), ..ScoreUpdate::default() };
 
         update_player_score(&mut harness.world, gallery, &catch(GUEST, 30)).unwrap();
         update_player_score(&mut harness.world, gallery, &catch(OWNER, -50)).unwrap();

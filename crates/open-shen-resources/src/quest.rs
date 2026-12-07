@@ -1163,10 +1163,7 @@ mod tests {
             ..SubQuestRow::default()
         };
         let mut subs = vec![
-            SubQuestRow {
-                id: QuestId(2),
-                ..SubQuestRow::default()
-            },
+            SubQuestRow { id: QuestId(2), ..SubQuestRow::default() },
             own,
             own_unranked,
         ];
@@ -1201,10 +1198,7 @@ mod tests {
             finish_exec: Vec::new(),
             finish_cond_comb: Default::default(),
             fail_cond_comb: Default::default(),
-            gain_items: vec![GainItem {
-                item_id: ItemId(1021),
-                count: 1,
-            }],
+            gain_items: vec![GainItem { item_id: ItemId(1021), count: 1 }],
             is_refresh_single_mode_only: false,
             exclusive_npc_list: Vec::new(),
             shared_npc_list: Vec::new(),
@@ -1213,19 +1207,13 @@ mod tests {
             source: OverlaySource::FanSeed,
             _seeded_from: IgnoredAny,
         };
-        let mut subs = vec![SubQuestRow {
-            id: QuestId(2),
-            ..SubQuestRow::default()
-        }];
+        let mut subs = vec![SubQuestRow { id: QuestId(2), ..SubQuestRow::default() }];
 
         attach_accept(&mut subs, vec![row(2), row(3)]).unwrap();
         assert_eq!(subs[0].accept.as_ref().unwrap().conds[0].params, [1, 3]);
         assert_eq!(
             subs[0].gain_items,
-            [ItemCount {
-                item: ItemId(1021),
-                count: 1
-            }]
+            [ItemCount { item: ItemId(1021), count: 1 }]
         );
 
         let error = attach_accept(&mut subs, vec![row(2), row(2)]).unwrap_err();
@@ -1237,10 +1225,7 @@ mod tests {
 
     #[test]
     fn an_accept_row_never_replaces_the_gain_items_the_binout_carries() {
-        let own = ItemCount {
-            item: ItemId(100502),
-            count: 1,
-        };
+        let own = ItemCount { item: ItemId(100502), count: 1 };
         let row = QuestAcceptRow {
             sub_id: QuestId(2),
             accept_cond_comb: Default::default(),
@@ -1249,10 +1234,7 @@ mod tests {
             finish_exec: Vec::new(),
             finish_cond_comb: Default::default(),
             fail_cond_comb: Default::default(),
-            gain_items: vec![GainItem {
-                item_id: ItemId(1021),
-                count: 1,
-            }],
+            gain_items: vec![GainItem { item_id: ItemId(1021), count: 1 }],
             is_refresh_single_mode_only: false,
             exclusive_npc_list: Vec::new(),
             shared_npc_list: Vec::new(),
@@ -1322,10 +1304,7 @@ mod tests {
             source: OverlaySource::FanSeed,
             _seeded_from: IgnoredAny,
         };
-        let sub = |id| SubQuestRow {
-            id: QuestId(id),
-            ..SubQuestRow::default()
-        };
+        let sub = |id| SubQuestRow { id: QuestId(id), ..SubQuestRow::default() };
         let mut subs = vec![sub(2), sub(3)];
 
         attach_accept(&mut subs, vec![row(2, true), row(3, false)]).unwrap();

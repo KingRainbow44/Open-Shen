@@ -121,10 +121,7 @@ impl Backend {
             Self::Hub(client) => client.subscribe(subject, delivery).await?,
             Self::InProcess(client) => client.subscribe(subject, delivery)?,
         };
-        let _guard = UnsubscribeGuard {
-            backend: self.clone(),
-            sid,
-        };
+        let _guard = UnsubscribeGuard { backend: self.clone(), sid };
         Ok(RawSubscription::Channel(ChannelSubscription {
             receiver,
             _guard,
@@ -165,11 +162,7 @@ impl Backend {
             return Ok(());
         }
         let subject = subject.clone();
-        Err(BrokerError::PayloadTooLarge {
-            subject,
-            size: payload.len(),
-            limit,
-        })
+        Err(BrokerError::PayloadTooLarge { subject, size: payload.len(), limit })
     }
 }
 
@@ -403,10 +396,8 @@ fn failure_reason(error: &BackendError) -> Option<FailureReason> {
 }
 
 fn decode_reply<R: Message>(subject: &Subject, reply: &Bytes) -> Result<R, BrokerError> {
-    let (header, body) = decode_header(reply).map_err(|source| BrokerError::Envelope {
-        subject: subject.clone(),
-        source,
-    })?;
+    let (header, body) = decode_header(reply)
+        .map_err(|source| BrokerError::Envelope { subject: subject.clone(), source })?;
     if header.status != ReplyStatus::OK {
         return Err(BrokerError::Remote {
             subject: subject.clone(),
@@ -414,10 +405,7 @@ fn decode_reply<R: Message>(subject: &Subject, reply: &Bytes) -> Result<R, Broke
             error: header.error,
         });
     }
-    R::decode(&body).map_err(|source| BrokerError::Decode {
-        subject: subject.clone(),
-        source,
-    })
+    R::decode(&body).map_err(|source| BrokerError::Decode { subject: subject.clone(), source })
 }
 
 /// Taken by the first `Broker` built, so every broker in one process reports one uptime.
@@ -474,18 +462,12 @@ mod tests {
     }
 
     fn numbered(uid: u32) -> Envelope {
-        Envelope {
-            uid,
-            ..Envelope::default()
-        }
+        Envelope { uid, ..Envelope::default() }
     }
 
     fn huge() -> Envelope {
         let error = "x".repeat(DEFAULT_MAX_PAYLOAD);
-        Envelope {
-            error,
-            ..Envelope::default()
-        }
+        Envelope { error, ..Envelope::default() }
     }
 
     /// A valid header, then a body that cannot decode as `Envelope`: a string cut short.
@@ -656,10 +638,7 @@ mod tests {
 
         assert!(matches!(
             refused,
-            Err(BrokerError::PayloadTooLarge {
-                limit: DEFAULT_MAX_PAYLOAD,
-                ..
-            })
+            Err(BrokerError::PayloadTooLarge { limit: DEFAULT_MAX_PAYLOAD, .. })
         ));
         assert_eq!(small.unwrap().uid, 2);
         handler.await.unwrap();

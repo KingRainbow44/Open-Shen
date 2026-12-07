@@ -514,10 +514,7 @@ pub(crate) fn on_take_level_reward(
 }
 
 fn shown_plan(items: Vec<ItemCount>) -> RewardPlan {
-    RewardPlan {
-        shown: items,
-        ..RewardPlan::default()
-    }
+    RewardPlan { shown: items, ..RewardPlan::default() }
 }
 
 pub(crate) fn on_take_explore_reward(
@@ -891,10 +888,7 @@ mod tests {
     #[test]
     fn waiting_by_tribe_leaves_out_closed_tribes_and_tribes_with_nothing_waiting() {
         let mut harness = Harness::new();
-        let reached = TribeReputation {
-            level: 1,
-            ..TribeReputation::default()
-        };
+        let reached = TribeReputation { level: 1, ..TribeReputation::default() };
         store(
             &mut harness.world,
             harness.player,
@@ -964,10 +958,7 @@ mod tests {
         let mut harness = Harness::new();
 
         let closed = harness.call(on_get_info, info_req(TRIBE_CLOSED));
-        let guest = WorldFacts {
-            in_own_world: false,
-            ..WorldFacts::default()
-        };
+        let guest = WorldFacts { in_own_world: false, ..WorldFacts::default() };
         harness.world.entity_mut(harness.player).insert(guest);
         let away = harness.call(on_get_info, info_req(TRIBE));
 
@@ -1180,10 +1171,7 @@ mod tests {
             config_id: TOTAL_REWARD_ONE,
             ..TakeCityReputationTotalRewardReq::default()
         };
-        let guest = WorldFacts {
-            in_own_world: false,
-            ..WorldFacts::default()
-        };
+        let guest = WorldFacts { in_own_world: false, ..WorldFacts::default() };
 
         let first = harness.call(on_take_total_reward, req.clone());
         let again = harness.call(on_take_total_reward, req.clone());

@@ -56,10 +56,7 @@ pub(crate) fn attach_reward_plans(
     let ids = rows.iter().map(|row| row.schedule_id);
     let slots = slots(path, schedules.iter().map(|schedule| schedule.id), ids)?;
     for (slot, row) in slots.into_iter().zip(rows) {
-        let plan = RewardPlan {
-            plan: row.plan,
-            options: row.options,
-        };
+        let plan = RewardPlan { plan: row.plan, options: row.options };
         schedules[slot].reward_plan = Some(plan);
     }
 
@@ -85,10 +82,7 @@ mod tests {
 
     fn schedules() -> Vec<BattlePassScheduleRow> {
         [2101, 7200]
-            .map(|id| BattlePassScheduleRow {
-                id,
-                ..BattlePassScheduleRow::default()
-            })
+            .map(|id| BattlePassScheduleRow { id, ..BattlePassScheduleRow::default() })
             .into()
     }
 
@@ -119,10 +113,7 @@ mod tests {
             option_flag: false,
             battle_pass_plan,
         };
-        let expected = RewardPlan {
-            plan: 2,
-            options: vec![tier(1, 2), tier(2, 3)],
-        };
+        let expected = RewardPlan { plan: 2, options: vec![tier(1, 2), tier(2, 3)] };
         assert_eq!(plans, [None, Some(expected)]);
     }
 

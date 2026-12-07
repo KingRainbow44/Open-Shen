@@ -165,20 +165,14 @@ mod tests {
 
     fn start(harness: &mut Harness, level_id: u32) {
         let ctx = harness.ctx();
-        let req = wire::QuestAbyssWarStartLevelReq {
-            level_id,
-            ..Default::default()
-        };
+        let req = wire::QuestAbyssWarStartLevelReq { level_id, ..Default::default() };
         on_start_level(&mut harness.world, &ctx, req);
         harness.settle();
     }
 
     fn set_region(harness: &mut Harness, limit_region_id: u32) {
         let ctx = harness.ctx();
-        let req = wire::QuestAbyssWarSetLimitRegionReq {
-            limit_region_id,
-            ..Default::default()
-        };
+        let req = wire::QuestAbyssWarSetLimitRegionReq { limit_region_id, ..Default::default() };
         on_set_limit_region(&mut harness.world, &ctx, req);
         harness.settle();
     }
@@ -200,11 +194,7 @@ mod tests {
     }
 
     fn level(level_id: u32, state: wire::QuestAbyssWarLevelStatus) -> wire::QuestAbyssWarLevelInfo {
-        wire::QuestAbyssWarLevelInfo {
-            level_id,
-            state,
-            ..Default::default()
-        }
+        wire::QuestAbyssWarLevelInfo { level_id, state, ..Default::default() }
     }
 
     #[test]

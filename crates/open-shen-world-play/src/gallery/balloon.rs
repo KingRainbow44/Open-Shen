@@ -354,10 +354,7 @@ mod tests {
         harness.load_control_group();
         let scene = harness.scene();
         let gallery = start(&mut harness.world, scene, BALLOON).unwrap();
-        let nobody = ScoreUpdate {
-            uid: None,
-            ..shot(OWNER, 70350174)
-        };
+        let nobody = ScoreUpdate { uid: None, ..shot(OWNER, 70350174) };
 
         let unknown = update_player_score(&mut harness.world, gallery, &shot(OWNER, 70350999));
         let stranger = update_player_score(&mut harness.world, gallery, &shot(Uid(99), 70350174));

@@ -190,10 +190,7 @@ mod tests {
             cond_group,
             ..NewActivityRow::default()
         };
-        let cond = |cond_id| ActivityCondRow {
-            cond_id,
-            ..ActivityCondRow::default()
-        };
+        let cond = |cond_id| ActivityCondRow { cond_id, ..ActivityCondRow::default() };
         let group = ActivityCondGroupRow {
             cond_group_id: GROUP,
             cond_ids: vec![CONDS[0], ROWLESS_COND, CONDS[1], CONDS[0]],
@@ -274,17 +271,10 @@ mod tests {
             activity_type: TypeName::Known(NewActivityType::Aster),
             ..NewActivityRow::default()
         };
-        let stage = |id, activity_id, chapter_id| AsterStageRow {
-            id,
-            activity_id,
-            chapter_id,
-            openday: 1,
-        };
-        let mission = |mission_id, phase, watcher_id| AsterMissionRow {
-            mission_id,
-            phase,
-            watcher_id,
-        };
+        let stage =
+            |id, activity_id, chapter_id| AsterStageRow { id, activity_id, chapter_id, openday: 1 };
+        let mission =
+            |mission_id, phase, watcher_id| AsterMissionRow { mission_id, phase, watcher_id };
         let tables = ActivityTables {
             activities: Table::from_rows("activities", vec![aster(2001), aster(2002)]).unwrap(),
             aster: AsterTables {

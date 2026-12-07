@@ -453,10 +453,7 @@ mod tests {
             panic!("two rows");
         };
         assert_eq!(first_pass.day_enter_count, 1);
-        let resin = ItemCount {
-            item: ItemId(106),
-            count: 20,
-        };
+        let resin = ItemCount { item: ItemId(106), count: 20 };
         assert_eq!(first_pass.enter_cost_items, [resin]);
         assert_eq!(first_pass.first_pass_reward_preview_id, RewardId(10311));
         assert_eq!(plain.day_enter_count, 0);

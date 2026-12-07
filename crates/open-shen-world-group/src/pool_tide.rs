@@ -189,11 +189,7 @@ pub(crate) fn pool_candidates(
 
 /// Official `checkAndAddTideMonster`: round robin past ids a live monster holds.
 pub(crate) fn pool_fill_plan(tide: &PoolMonsterTide, taken: &BTreeSet<ConfigId>) -> PoolPlan {
-    let mut plan = PoolPlan {
-        picks: Vec::new(),
-        next: tide.next,
-        finish: false,
-    };
+    let mut plan = PoolPlan { picks: Vec::new(), next: tide.next, finish: false };
     let below_min = tide.alive.len() < usize::try_from(tide.min_alive).unwrap_or(usize::MAX);
     let (open, cap) = match tide.fill {
         PoolFill::OnDeath => (below_min, MAX_SPAWNS_PER_FILL),
@@ -259,10 +255,7 @@ pub fn start_pool_tide(
     let candidates = pool_candidates(&pool.monsters, &script.points, &occupied, &spec);
     let too_few = !usize::try_from(spec.max_alive).is_ok_and(|max| max <= candidates.len());
     if candidates.is_empty() || too_few {
-        return Err(GroupError::PoolTooSmall {
-            needed: spec.max_alive,
-            found: candidates.len(),
-        });
+        return Err(GroupError::PoolTooSmall { needed: spec.max_alive, found: candidates.len() });
     }
     if tides.0.contains_key(&index) {
         return Err(GroupError::TideExists(group, index));
@@ -654,10 +647,7 @@ mod tests {
 
     #[test]
     fn pool_candidates_leave_the_pool_rows_guest_ban_off() {
-        let banned = MonsterScript {
-            guest_ban_drop: 63,
-            ..monster(1, 0)
-        };
+        let banned = MonsterScript { guest_ban_drop: 63, ..monster(1, 0) };
 
         let candidates = pool_candidates(
             &[banned],
@@ -671,10 +661,7 @@ mod tests {
 
     fn tide(candidates: u32, total: u32, min_alive: u32, max_alive: u32) -> PoolMonsterTide {
         let candidates = (1..=candidates)
-            .map(|config| MonsterScript {
-                config_id: ConfigId(config),
-                ..monster(1, 0)
-            })
+            .map(|config| MonsterScript { config_id: ConfigId(config), ..monster(1, 0) })
             .collect();
         PoolMonsterTide {
             candidates,
@@ -699,11 +686,7 @@ mod tests {
         let taken = BTreeSet::from([ConfigId(2)]);
         assert_eq!(
             pool_fill_plan(&fresh, &taken),
-            PoolPlan {
-                picks: vec![0, 2, 3],
-                next: 0,
-                finish: false
-            }
+            PoolPlan { picks: vec![0, 2, 3], next: 0, finish: false }
         );
 
         let mut full = tide(4, 10, 2, 3);
@@ -716,21 +699,13 @@ mod tests {
         ending.next = 3;
         assert_eq!(
             pool_fill_plan(&ending, &BTreeSet::new()),
-            PoolPlan {
-                picks: vec![3],
-                next: 0,
-                finish: true
-            }
+            PoolPlan { picks: vec![3], next: 0, finish: true }
         );
 
         let endless = tide(4, 0, 1, 3);
         assert_eq!(
             pool_fill_plan(&endless, &BTreeSet::new()),
-            PoolPlan {
-                picks: vec![],
-                next: 0,
-                finish: true
-            }
+            PoolPlan { picks: vec![], next: 0, finish: true }
         );
 
         let mut paused = tide(4, 10, 2, 3);
@@ -741,10 +716,7 @@ mod tests {
     #[test]
     fn pool_fill_plan_on_a_timer_skips_the_min_gate_and_caps_at_the_fill_count() {
         let mut timed = tide(4, 10, 1, 3);
-        timed.fill = PoolFill::OnTimer {
-            every_s: 10,
-            count: 2,
-        };
+        timed.fill = PoolFill::OnTimer { every_s: 10, count: 2 };
         timed.alive.insert(ConfigId(4), (Entity::PLACEHOLDER, None));
         assert_eq!(pool_fill_plan(&timed, &BTreeSet::new()).picks, [0, 1]);
 
@@ -756,10 +728,7 @@ mod tests {
     #[test]
     fn a_resumed_timer_tide_does_not_count_its_pause_towards_the_next_fill() {
         let mut timed = tide(2, 10, 1, 1);
-        timed.fill = PoolFill::OnTimer {
-            every_s: 60,
-            count: 1,
-        };
+        timed.fill = PoolFill::OnTimer { every_s: 60, count: 1 };
         timed.last_fill_ms = 1_000;
         timed.paused_ms = 31_000;
         assert!(!timed.resumed(70_000));
@@ -873,10 +842,7 @@ function action_over(context, evt) Record(context, "over " .. evt.param1) end
     fn a_timer_pool_tide_fills_on_its_timer_only_and_drops_the_timer_once_gone() {
         let (mut harness, group) = pooled_group();
         let spec = PoolTideSpec {
-            fill: PoolFill::OnTimer {
-                every_s: 10,
-                count: 1,
-            },
+            fill: PoolFill::OnTimer { every_s: 10, count: 1 },
             ..pool_spec(3, 2, 2)
         };
         start_pool_tide(&mut harness.world, group, 1, spec).unwrap();
@@ -919,10 +885,7 @@ function action_over(context, evt) Record(context, "over " .. evt.param1) end
             &mut harness.world,
             group,
             1,
-            PoolTideSpec {
-                pool: 6,
-                ..pool_spec(3, 1, 1)
-            },
+            PoolTideSpec { pool: 6, ..pool_spec(3, 1, 1) },
         );
         start_pool_tide(&mut harness.world, group, 1, pool_spec(3, 1, 1)).unwrap();
         let held = start_pool_tide(&mut harness.world, group, 1, pool_spec(3, 1, 1));

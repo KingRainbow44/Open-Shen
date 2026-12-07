@@ -121,11 +121,7 @@ fn settle_win(
     if raised {
         *best = score;
     }
-    let won = LoopWin {
-        score,
-        best: *best,
-        in_time,
-    };
+    let won = LoopWin { score, best: *best, in_time };
     write_detail(world, player, activity, &saved);
 
     if raised {
@@ -510,11 +506,7 @@ mod tests {
     }
 
     fn end(index: u32, success: bool, in_limit_time: i64) -> ChallengeEnd {
-        ChallengeEnd {
-            index,
-            success,
-            in_limit_time,
-        }
+        ChallengeEnd { index, success, in_limit_time }
     }
 
     fn settle(
@@ -925,15 +917,13 @@ mod tests {
         let mut harness = Harness::open(SLAB);
         let fail = Retcode::FAIL.0;
 
-        harness.world.insert_resource(WorldOwner {
-            uid: UID,
-            kind: WorldKind::Home,
-        });
+        harness
+            .world
+            .insert_resource(WorldOwner { uid: UID, kind: WorldKind::Home });
         let home = select(&mut harness, NORMAL, &PICKS);
-        harness.world.insert_resource(WorldOwner {
-            uid: Uid(UID.0 + 1),
-            kind: WorldKind::Big,
-        });
+        harness
+            .world
+            .insert_resource(WorldOwner { uid: Uid(UID.0 + 1), kind: WorldKind::Big });
         let guest = select(&mut harness, NORMAL, &PICKS);
 
         assert_eq!([home.retcode, guest.retcode], [fail, fail]);
@@ -951,10 +941,7 @@ mod tests {
             .slab
             .loop_difficulties
             .iter()
-            .map(|row| SlabLoopDifficultyRow {
-                base_score: 0,
-                ..row.clone()
-            });
+            .map(|row| SlabLoopDifficultyRow { base_score: 0, ..row.clone() });
         tables.slab.loop_difficulties = Table::from_rows("difficulties", rows.collect()).unwrap();
         let mut pack = test_pack();
         pack.set_activity(tables);

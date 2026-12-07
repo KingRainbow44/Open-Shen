@@ -219,10 +219,7 @@ fn for_each_player(
     types: &[u32],
     apply: impl Fn(&mut World, Entity, &BTreeSet<u32>),
 ) -> Result<i64, ScriptError> {
-    let empty = |name| ScriptError::BadArgument {
-        name,
-        message: "empty".into(),
-    };
+    let empty = |name| ScriptError::BadArgument { name, message: "empty".into() };
     if uids.is_empty() {
         return Err(empty("uid_list"));
     }
@@ -327,11 +324,7 @@ fn region_size(region: &ScriptRegion) -> Option<RegionSize> {
             point_list: region
                 .points
                 .iter()
-                .map(|point| VectorPlane {
-                    x: point.x,
-                    y: point.y,
-                    ..VectorPlane::default()
-                })
+                .map(|point| VectorPlane { x: point.x, y: point.y, ..VectorPlane::default() })
                 .collect(),
             height: region.height,
             ..PolygonRegionSize::default()

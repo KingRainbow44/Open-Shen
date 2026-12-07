@@ -154,10 +154,7 @@ fn refresh_scene(world: &mut World, rules: &SpawnRules, scene: Entity) {
     match world.get_mut::<SceneEnvAnimals>(scene) {
         Some(mut held) => held.animals = animals,
         None => {
-            let held = SceneEnvAnimals {
-                animals,
-                ..SceneEnvAnimals::default()
-            };
+            let held = SceneEnvAnimals { animals, ..SceneEnvAnimals::default() };
             world.entity_mut(scene).insert(held);
         }
     }
@@ -218,11 +215,7 @@ fn spawn_near(world: &mut World, rules: &SpawnRules, scene: Entity, player: Enti
         return;
     };
 
-    let slot = ZoneSlot {
-        scene,
-        scene_id,
-        index,
-    };
+    let slot = ZoneSlot { scene, scene_id, index };
     if !admit_to_zone(world, slot, zone) {
         return;
     }
@@ -375,10 +368,7 @@ fn spawn_animal(
 
 /// Joins official `env_animal_map_`, so the pass, the clear and a weather change see it.
 fn track(world: &mut World, scene: Entity, entity: Entity) {
-    let tracked = Tracked {
-        entity,
-        far_away_since_s: 0,
-    };
+    let tracked = Tracked { entity, far_away_since_s: 0 };
     match world.get_mut::<SceneEnvAnimals>(scene) {
         Some(mut held) => held.animals.push(tracked),
         None => {
@@ -527,10 +517,7 @@ fn enable_scene_env_animals(world: &mut World, scene: Entity, enabled: bool) {
     match world.get_mut::<SceneEnvAnimals>(scene) {
         Some(mut held) => held.disabled = !enabled,
         None => {
-            let held = SceneEnvAnimals {
-                disabled: !enabled,
-                ..SceneEnvAnimals::default()
-            };
+            let held = SceneEnvAnimals { disabled: !enabled, ..SceneEnvAnimals::default() };
             world.entity_mut(scene).insert(held);
         }
     }
@@ -594,10 +581,7 @@ impl ZoneCount {
     fn admit(&mut self, now_s: u64, refresh_time_s: u32, max: u32) -> bool {
         let due = refresh_time_s != 0 && now_s > self.last_refresh_s + u64::from(refresh_time_s);
         if self.last_refresh_s == 0 || due {
-            *self = Self {
-                last_refresh_s: now_s,
-                animals: 0,
-            };
+            *self = Self { last_refresh_s: now_s, animals: 0 };
         }
         max == 0 || self.animals < max
     }
@@ -788,30 +772,18 @@ mod tests {
 
     #[test]
     fn a_zone_never_refreshed_resets_and_admits_up_to_its_cap() {
-        let mut zone = ZoneCount {
-            last_refresh_s: 0,
-            animals: 9,
-        };
+        let mut zone = ZoneCount { last_refresh_s: 0, animals: 9 };
         assert!(zone.admit(1000, 600, 2));
         assert_eq!(zone.last_refresh_s, 1000);
         zone.animals = 2;
         assert!(!zone.admit(1600, 600, 2));
         assert!(zone.admit(1601, 600, 2));
-        assert_eq!(
-            zone,
-            ZoneCount {
-                last_refresh_s: 1601,
-                animals: 0
-            }
-        );
+        assert_eq!(zone, ZoneCount { last_refresh_s: 1601, animals: 0 });
     }
 
     #[test]
     fn a_zone_with_no_refresh_time_never_resets_and_no_cap_always_admits() {
-        let mut zone = ZoneCount {
-            last_refresh_s: 1000,
-            animals: 3,
-        };
+        let mut zone = ZoneCount { last_refresh_s: 1000, animals: 3 };
         assert!(!zone.admit(1_000_000, 0, 3));
         assert!(zone.admit(1_000_000, 0, 0));
         assert_eq!(zone.animals, 3);
@@ -819,10 +791,7 @@ mod tests {
 
     #[test]
     fn a_timed_out_animal_hands_back_one_slot_of_a_zone_past_the_first() {
-        let held = |animals| ZoneCount {
-            last_refresh_s: 1000,
-            animals,
-        };
+        let held = |animals| ZoneCount { last_refresh_s: 1000, animals };
         let mut zones = BTreeMap::from([(0, held(2)), (3, held(2)), (4, held(0))]);
 
         release(&mut zones, 3);
@@ -849,10 +818,7 @@ mod tests {
         group_max: 6,
     };
 
-    const ONE_IN_ZONE_3: ZoneCount = ZoneCount {
-        last_refresh_s: 1,
-        animals: 1,
-    };
+    const ONE_IN_ZONE_3: ZoneCount = ZoneCount { last_refresh_s: 1, animals: 1 };
 
     /// A big world with the owner at 100 0 100, zone 3 holding one, and the scene tracking `animals`.
     fn tracking(harness: &mut Harness, animals: &[Entity]) -> Entity {
@@ -861,10 +827,7 @@ mod tests {
         let held = SceneEnvAnimals {
             animals: animals
                 .iter()
-                .map(|&entity| Tracked {
-                    entity,
-                    far_away_since_s: 1,
-                })
+                .map(|&entity| Tracked { entity, far_away_since_s: 1 })
                 .collect(),
             ..SceneEnvAnimals::default()
         };
@@ -952,10 +915,7 @@ mod tests {
             .get_mut::<SceneEnvAnimals>(scene)
             .unwrap()
             .animals
-            .push(Tracked {
-                entity: timed_out,
-                far_away_since_s: 1,
-            });
+            .push(Tracked { entity: timed_out, far_away_since_s: 1 });
         refresh_scene(&mut harness.world, &RULES, scene);
         assert!(harness.world.get_entity(timed_out).is_ok());
 

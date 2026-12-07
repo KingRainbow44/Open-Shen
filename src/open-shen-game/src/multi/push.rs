@@ -278,10 +278,7 @@ mod tests {
     }
 
     fn mail(id: u32) -> MailBin {
-        let text = MailText {
-            title: "Welcome".to_owned(),
-            ..MailText::default()
-        };
+        let text = MailText { title: "Welcome".to_owned(), ..MailText::default() };
         let body = MailBody {
             content: Some(mail_body::Content::Text(text)),
             ..MailBody::default()
@@ -409,10 +406,7 @@ mod tests {
             })
             .await
             .unwrap();
-        let added = FriendAdded {
-            uid: OTHER,
-            ..FriendAdded::default()
-        };
+        let added = FriendAdded { uid: OTHER, ..FriendAdded::default() };
         let push = SocialPushNotify {
             uid: UID,
             push: Some(social_push_notify::Push::Added(added)),

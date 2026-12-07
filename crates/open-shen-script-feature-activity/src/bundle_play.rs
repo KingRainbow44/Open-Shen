@@ -95,10 +95,7 @@ fn opening(
 }
 
 fn refused(refusal: impl std::fmt::Debug) -> ScriptError {
-    ScriptError::BadArgument {
-        name: "context",
-        message: format!("{refusal:?}"),
-    }
+    ScriptError::BadArgument { name: "context", message: format!("{refusal:?}") }
 }
 
 #[cfg(test)]

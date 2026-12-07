@@ -158,9 +158,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let entity = cx.claim(guid)?;
         load_equipment(cx, entity, guid, &avatar)?;
         cx.world().entity_mut(entity).insert((
-            Avatar {
-                avatar_id: AvatarId(avatar.avatar_id),
-            },
+            Avatar { avatar_id: AvatarId(avatar.avatar_id) },
             AvatarCore {
                 level: avatar.level,
                 exp: avatar.exp,
@@ -294,11 +292,7 @@ fn rename_from_bin(bin: AvatarRenameBin) -> (AvatarId, AvatarRename) {
         name: audit.name,
         submitted: UnixMillis(audit.submit_time_ms),
     });
-    let rename = AvatarRename {
-        name: bin.name,
-        by_quest: bin.by_quest,
-        audit,
-    };
+    let rename = AvatarRename { name: bin.name, by_quest: bin.by_quest, audit };
     (AvatarId(bin.avatar_id), rename)
 }
 
@@ -322,10 +316,7 @@ fn load_trial(cx: &mut LoadCx, bin: &TrialAvatarBin) -> Result<(), PartError> {
         return Ok(());
     };
     let entity = cx.claim(Guid(bin.guid))?;
-    let trial = TrialAvatar {
-        trial_id: TrialId(bin.trial_id),
-        grant,
-    };
+    let trial = TrialAvatar { trial_id: TrialId(bin.trial_id), grant };
     cx.world().entity_mut(entity).insert(trial);
     Ok(())
 }
@@ -401,10 +392,7 @@ fn link_equip(
     if item == 0 {
         return Ok(None);
     }
-    let slot = LinkSlot {
-        owner: Some(owner),
-        index: slot.code(),
-    };
+    let slot = LinkSlot { owner: Some(owner), index: slot.code() };
     cx.link(slot, Guid(item))
 }
 
@@ -513,10 +501,7 @@ fn affix_cds_to_bin(cx: &SaveCx, cooldowns: &AffixCooldowns) -> Vec<EquipAffixCd
 
 fn affix_cds_from_bin(bins: Vec<EquipAffixCdBin>) -> AffixCooldowns {
     let cooldowns = bins.into_iter().map(|bin| {
-        let cooling = AffixCooldown {
-            start_ms: bin.cd_start_ms,
-            cd_ms: bin.cd_ms,
-        };
+        let cooling = AffixCooldown { start_ms: bin.cd_start_ms, cd_ms: bin.cd_ms };
         (bin.id, cooling)
     });
 
@@ -736,12 +721,7 @@ mod tests {
             );
         }
         let aether = by_id(&harness.world, player, AETHER).unwrap();
-        let core = AvatarCore {
-            level: 20,
-            exp: 300,
-            promote_level: 1,
-            born: NOW,
-        };
+        let core = AvatarCore { level: 20, exp: 300, promote_level: 1, born: NOW };
         harness.world.entity_mut(aether).insert(core);
         let mut saved_depots = harness.world.get::<AvatarDepots>(aether).unwrap().clone();
         let skill = saved_depots.depots.get_mut(&SkillDepotId(9001)).unwrap();
@@ -905,10 +885,7 @@ mod tests {
         );
         let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
         let now = harness.world.get::<PausableClock>(player).unwrap().now_ms();
-        let cooling = SkillCooldown {
-            start_ms: now,
-            full_cd_ms: [60_000].into(),
-        };
+        let cooling = SkillCooldown { start_ms: now, full_cd_ms: [60_000].into() };
         let every = SkillCooldowns(
             [
                 (SkillId(90031), cooling.clone()),
@@ -952,14 +929,8 @@ mod tests {
         let wall = harness.world.resource::<WallClock>().now();
         let clock = PausableClock::new(10_000, wall);
         harness.world.entity_mut(player).insert(clock);
-        let cooling = AffixCooldown {
-            start_ms: 6_000,
-            cd_ms: 15_000,
-        };
-        let over = AffixCooldown {
-            start_ms: 6_000,
-            cd_ms: 3_000,
-        };
+        let cooling = AffixCooldown { start_ms: 6_000, cd_ms: 15_000 };
+        let over = AffixCooldown { start_ms: 6_000, cd_ms: 3_000 };
         let cooldowns = AffixCooldowns([(111_401, cooling), (115_402, over)].into());
         harness.world.entity_mut(avatar).insert(cooldowns);
 
@@ -1045,10 +1016,7 @@ mod tests {
             AddNotify::Skip,
         );
         let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
-        let wardrobe = Wardrobe {
-            flycloaks: [STARLIT].into(),
-            ..Wardrobe::default()
-        };
+        let wardrobe = Wardrobe { flycloaks: [STARLIT].into(), ..Wardrobe::default() };
         harness.world.entity_mut(player).insert(wardrobe.clone());
         let fashion = AvatarFashion {
             flycloak: Some(STARLIT),
@@ -1205,10 +1173,7 @@ mod tests {
         let mut envelope = harness.snapshot();
         let avatars = envelope.components[AVATARS.tag].clone();
         // Tags load in byte order, so this one loads after the item part.
-        let late = PersistEntry {
-            tag: "player-core/zz-avatars",
-            ..AVATARS
-        };
+        let late = PersistEntry { tag: "player-core/zz-avatars", ..AVATARS };
         envelope.components.insert(late.tag.to_owned(), avatars);
 
         for avatars in [AVATARS, late] {

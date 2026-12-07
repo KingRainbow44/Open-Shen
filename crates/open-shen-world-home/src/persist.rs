@@ -151,17 +151,12 @@ fn load_basic(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let bin = HomeBasicCompBin::decode(bytes)?;
     let now = cx.world().resource::<WallClock>().now();
-    let level = HomeLevel {
-        level: bin.level.max(1),
-        exp: bin.exp,
-    };
+    let level = HomeLevel { level: bin.level.max(1), exp: bin.exp };
     let card = HomeOwnerCard {
         nickname: bin.owner_nickname,
         enter_option: bin.enter_option,
     };
-    let clock = HomeClock {
-        total_home_time_s: bin.total_home_time,
-    };
+    let clock = HomeClock { total_home_time_s: bin.total_home_time };
     let game = PausableClock::new(bin.home_time_ms, now);
     cx.world()
         .entity_mut(root)
@@ -221,11 +216,7 @@ fn save_plant(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             ..HomePlantFieldBin::default()
         })
         .collect();
-    HomePlantCompBin {
-        fields,
-        ..HomePlantCompBin::default()
-    }
-    .encode(out);
+    HomePlantCompBin { fields, ..HomePlantCompBin::default() }.encode(out);
     Ok(())
 }
 
@@ -249,10 +240,7 @@ fn load_plant(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                 .map(|sub| refill(&data, sub))
                 .collect();
             let key = (field.module_id, SceneId(field.scene_id), field.guid);
-            let value = Field {
-                furniture_id: ItemId(field.furniture_id),
-                subs,
-            };
+            let value = Field { furniture_id: ItemId(field.furniture_id), subs };
             (key, value)
         })
         .collect();
@@ -282,11 +270,7 @@ fn save_shop(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         goods: shop
             .goods
             .iter()
-            .map(|(&key, &value)| CountBin {
-                key,
-                value,
-                ..CountBin::default()
-            })
+            .map(|(&key, &value)| CountBin { key, value, ..CountBin::default() })
             .collect(),
         pool_records: shop
             .pool_record
@@ -365,11 +349,7 @@ fn save_frames(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             },
         )
         .collect();
-    HomePictureFrameCompBin {
-        frames,
-        ..HomePictureFrameCompBin::default()
-    }
-    .encode(out);
+    HomePictureFrameCompBin { frames, ..HomePictureFrameCompBin::default() }.encode(out);
     Ok(())
 }
 
@@ -419,12 +399,7 @@ fn save_fish(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         }
     }
 
-    HomeFishCompBin {
-        ponds,
-        points,
-        ..HomeFishCompBin::default()
-    }
-    .encode(out);
+    HomeFishCompBin { ponds, points, ..HomeFishCompBin::default() }.encode(out);
 
     Ok(())
 }
@@ -471,11 +446,7 @@ fn save_custom(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             ..HomeCustomFurnitureBin::default()
         })
         .collect();
-    HomeCustomFurnitureCompBin {
-        pieces,
-        ..HomeCustomFurnitureCompBin::default()
-    }
-    .encode(out);
+    HomeCustomFurnitureCompBin { pieces, ..HomeCustomFurnitureCompBin::default() }.encode(out);
     Ok(())
 }
 
@@ -582,10 +553,9 @@ fn scene_to_bin(scene: &SceneArrangement) -> HomeSceneArrangementBin {
 }
 
 fn scene_from_bin(bin: HomeSceneArrangementBin) -> SceneArrangement {
-    let born = bin.is_set_born_pos.then(|| Pose {
-        pos: vec3(bin.born_pos),
-        rot: vec3(bin.born_rot),
-    });
+    let born = bin
+        .is_set_born_pos
+        .then(|| Pose { pos: vec3(bin.born_pos), rot: vec3(bin.born_rot) });
     SceneArrangement {
         scene_id: SceneId(bin.scene_id),
         blocks: bin
@@ -807,10 +777,7 @@ fn pose_from_bin(bin: HomePoseBin) -> Pose {
 }
 
 fn pose(pos: Option<VecBin>, rot: Option<VecBin>) -> Pose {
-    Pose {
-        pos: vec3(pos),
-        rot: vec3(rot),
-    }
+    Pose { pos: vec3(pos), rot: vec3(rot) }
 }
 
 fn vec3(bin: Option<VecBin>) -> Vec3 {
@@ -832,11 +799,7 @@ fn save_records(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             ..HomeGroupRecordBin::default()
         })
         .collect();
-    HomeGroupRecordCompBin {
-        records,
-        ..HomeGroupRecordCompBin::default()
-    }
-    .encode(out);
+    HomeGroupRecordCompBin { records, ..HomeGroupRecordCompBin::default() }.encode(out);
     Ok(())
 }
 
@@ -1073,15 +1036,8 @@ mod tests {
             ..HomePlantFieldBin::default()
         };
         let mut data = Vec::new();
-        HomePlantCompBin {
-            fields: vec![field],
-            ..HomePlantCompBin::default()
-        }
-        .encode(&mut data);
-        let blob = StoredBlob {
-            schema: PLANT.schema,
-            data: data.into(),
-        };
+        HomePlantCompBin { fields: vec![field], ..HomePlantCompBin::default() }.encode(&mut data);
+        let blob = StoredBlob { schema: PLANT.schema, data: data.into() };
         let envelope = SaveEnvelope {
             components: BTreeMap::from([(PLANT.tag.to_owned(), blob)]),
         };
@@ -1135,10 +1091,7 @@ mod tests {
         };
         let mut data = Vec::new();
         modules_to_bin(&stored).encode(&mut data);
-        let blob = StoredBlob {
-            schema: SCENE.schema,
-            data: data.into(),
-        };
+        let blob = StoredBlob { schema: SCENE.schema, data: data.into() };
         let envelope = SaveEnvelope {
             components: BTreeMap::from([(SCENE.tag.to_owned(), blob)]),
         };
@@ -1205,14 +1158,7 @@ mod tests {
             last_refresh: UnixMillis(9_000),
             goods: BTreeMap::from([(101, 1), (201, 0)]),
             pool_record: BTreeMap::from([(1, BTreeSet::from([101, 102]))]),
-            djinn: BTreeMap::from([(
-                1,
-                DjinnSpot {
-                    scene_id: EXTERIOR,
-                    block: 2,
-                    index: 0,
-                },
-            )]),
+            djinn: BTreeMap::from([(1, DjinnSpot { scene_id: EXTERIOR, block: 2, index: 0 })]),
         };
         entity.insert(shop);
         entity.insert(HomePictureFrames(BTreeMap::from([((1, EXTERIOR, 10), 3)])));
@@ -1247,10 +1193,7 @@ mod tests {
             psn_id: "psn".to_owned(),
             ..HomeGroupPlayerInfo::default()
         };
-        let play = StakePlay {
-            timestamp_s: 1_700_000_000,
-            players: vec![player],
-        };
+        let play = StakePlay { timestamp_s: 1_700_000_000, players: vec![player] };
         let racing = RacingRecord {
             player: play.players[0].clone(),
             timestamp_s: 1_700_000_001,
@@ -1264,10 +1207,7 @@ mod tests {
         };
         let seek = SeekRound {
             timestamp_s: 1_700_000_003,
-            scores: vec![SeekScore {
-                player: play.players[0].clone(),
-                score: 3,
-            }],
+            scores: vec![SeekScore { player: play.players[0].clone(), score: 3 }],
         };
         entity.insert(HomeGroupRecords(BTreeMap::from([
             (GroupId(420010001), GroupRecord::Racing(vec![racing])),

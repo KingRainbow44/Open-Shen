@@ -851,11 +851,7 @@ impl<'a> Walk<'a> {
 
         let writes: Vec<VarWrite> = picks
             .iter()
-            .map(|&(index, value)| VarWrite {
-                index,
-                value,
-                op: VarOp::Set,
-            })
+            .map(|&(index, value)| VarWrite { index, value, op: VarOp::Set })
             .collect();
         if write_quest_vars(&mut self.world, self.player, self.main, &writes).is_err() {
             return false;
@@ -1550,12 +1546,7 @@ pub fn broken_execs(
                 continue;
             };
             for missing in missing_targets(tables, exec, kind, groups) {
-                found.push(ExecFinding {
-                    main,
-                    quest,
-                    kind,
-                    missing,
-                });
+                found.push(ExecFinding { main, quest, kind, missing });
             }
         }
     }
@@ -1759,10 +1750,7 @@ mod tests {
     }
 
     fn quests(subs: Vec<SubQuestRow>, global_vars: Vec<QuestGlobalVarRow>) -> QuestTables {
-        let main = MainQuestRow {
-            id: MAIN,
-            ..MainQuestRow::default()
-        };
+        let main = MainQuestRow { id: MAIN, ..MainQuestRow::default() };
         QuestTables::new(
             Table::from_rows("mains", vec![main]).unwrap(),
             Table::from_rows("subs", subs).unwrap(),
@@ -1805,10 +1793,7 @@ mod tests {
             begin_time_str: "2021-03-16 00:00:00".to_owned(),
             ..CoopChapterRow::default()
         };
-        let config = MainCoopConfig {
-            default_confidence: 1,
-            ..MainCoopConfig::default()
-        };
+        let config = MainCoopConfig { default_confidence: 1, ..MainCoopConfig::default() };
 
         CoopTables {
             chapters: Table::from_rows("coop chapters", vec![chapter]).unwrap(),
@@ -1881,10 +1866,7 @@ mod tests {
 
         assert_eq!(report.outcome, Outcome::ReachesEnd);
         let touched: Vec<Touchpoint> = [FIRST, LAST]
-            .map(|quest| Touchpoint {
-                quest,
-                touch: Touch::Plot(quest.0),
-            })
+            .map(|quest| Touchpoint { quest, touch: Touch::Plot(quest.0) })
             .into();
         assert_eq!(report.touchpoints, touched);
         assert_eq!(report.era, Era::Official);
@@ -1908,10 +1890,7 @@ mod tests {
 
         assert_eq!(report.outcome, Outcome::ReachesEnd);
         let plots: Vec<Touchpoint> = [FIRST, LAST]
-            .map(|quest| Touchpoint {
-                quest,
-                touch: Touch::Plot(quest.0),
-            })
+            .map(|quest| Touchpoint { quest, touch: Touch::Plot(quest.0) })
             .into();
         assert_eq!(report.touchpoints, plots);
     }
@@ -1938,10 +1917,7 @@ mod tests {
 
         assert_eq!(report.outcome, Outcome::ReachesEnd);
         let plots: Vec<Touchpoint> = [FIRST, LAST]
-            .map(|quest| Touchpoint {
-                quest,
-                touch: Touch::Plot(quest.0),
-            })
+            .map(|quest| Touchpoint { quest, touch: Touch::Plot(quest.0) })
             .into();
         assert_eq!(report.touchpoints, plots);
     }
@@ -2010,10 +1986,7 @@ mod tests {
     }
 
     fn group_touchpoint(quest: QuestId) -> Touchpoint {
-        let touch = Touch::GroupVar {
-            var: GROUP_VAR,
-            groups: [GROUP].into(),
-        };
+        let touch = Touch::GroupVar { var: GROUP_VAR, groups: [GROUP].into() };
         Touchpoint { quest, touch }
     }
 
@@ -2032,10 +2005,7 @@ mod tests {
 
         assert_eq!(report.outcome, Outcome::ReachesEnd);
         assert_eq!(report.server_data, [group_touchpoint(LAST)]);
-        let plotted = Touchpoint {
-            quest: FIRST,
-            touch: Touch::Plot(FIRST.0),
-        };
+        let plotted = Touchpoint { quest: FIRST, touch: Touch::Plot(FIRST.0) };
         assert_eq!(report.touchpoints, [plotted]);
     }
 
@@ -2094,10 +2064,7 @@ mod tests {
         let report = check(subs, talks).walk(MAIN);
 
         assert_eq!(report.outcome, Outcome::ReachesEnd);
-        let first = Touchpoint {
-            quest: FIRST,
-            touch: Touch::Talk(TALK),
-        };
+        let first = Touchpoint { quest: FIRST, touch: Touch::Talk(TALK) };
         assert_eq!(report.touchpoints.first(), Some(&first));
     }
 
@@ -2114,10 +2081,7 @@ mod tests {
 
         let stall = Stall::ExclusiveTalks(OTHER_TALK);
         assert_eq!(report.outcome, Outcome::Stalls { step: FIRST, stall });
-        let played = Touchpoint {
-            quest: FIRST,
-            touch: Touch::Talk(TALK),
-        };
+        let played = Touchpoint { quest: FIRST, touch: Touch::Talk(TALK) };
         assert_eq!(report.touchpoints, [played]);
     }
 
@@ -2175,10 +2139,7 @@ mod tests {
         let subs = vec![
             first,
             declined,
-            SubQuestRow {
-                order: 3,
-                ..last(vec![plot(LAST)])
-            },
+            SubQuestRow { order: 3, ..last(vec![plot(LAST)]) },
         ];
 
         let report = check(subs, Vec::new()).walk(MAIN);
@@ -2222,10 +2183,7 @@ mod tests {
         let report = check(subs, talks).walk(MAIN);
 
         assert_eq!(report.outcome, Outcome::ReachesEnd);
-        let chosen = Touchpoint {
-            quest: LAST,
-            touch: Touch::Talk(TALK),
-        };
+        let chosen = Touchpoint { quest: LAST, touch: Touch::Talk(TALK) };
         assert!(report.touchpoints.contains(&chosen));
     }
 
@@ -2253,12 +2211,7 @@ mod tests {
 
         let found = broken_execs(&quests, MAIN, &BTreeSet::from([133001]));
 
-        let broken = |kind, missing| ExecFinding {
-            main: MAIN,
-            quest: FIRST,
-            kind,
-            missing,
-        };
+        let broken = |kind, missing| ExecFinding { main: MAIN, quest: FIRST, kind, missing };
         assert_eq!(
             found,
             [

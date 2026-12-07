@@ -264,10 +264,7 @@ pub(crate) fn spawn_monster_as(
     let weapons: Vec<Entity> = equips
         .iter()
         .map(|gadget_id| {
-            let weapon = MonsterWeapon {
-                gadget_id: *gadget_id,
-                monster,
-            };
+            let weapon = MonsterWeapon { gadget_id: *gadget_id, monster };
             world.spawn(weapon).id()
         })
         .collect();
@@ -338,10 +335,7 @@ pub(crate) fn spawn_monster_as(
         init_weapon(world, *weapon, *gadget_id, monster);
     }
     insert_init_tags(world, monster, row);
-    let transform = Transform {
-        pos: spawn.pos,
-        rot: spawn.rot,
-    };
+    let transform = Transform { pos: spawn.pos, rot: spawn.rot };
     let spec = |category, visibility| SpawnSpec {
         scene: spawn.scene,
         category,
@@ -414,11 +408,7 @@ pub(crate) fn build_member(
 ) -> Result<Entity, GroupSpawnError> {
     // Official `is_from_script`: set by the `ScriptLib` creates and tides, never by a suite.
     let (from_script, born, level_route_id) = match spec.source {
-        SpawnSource::ScriptMonster {
-            born,
-            level_route_id,
-            ..
-        } => (true, born, level_route_id),
+        SpawnSource::ScriptMonster { born, level_route_id, .. } => (true, born, level_route_id),
         SpawnSource::TideMonster { .. } => (true, MonsterBornType::NONE, 0),
         _ => (false, MonsterBornType::NONE, 0),
     };
@@ -651,10 +641,8 @@ mod tests {
             title_id,
             special_name_lab_id,
         };
-        let name = |special_name_id| MonsterSpecialNameRow {
-            special_name_id,
-            special_name_lab_id: 1201,
-        };
+        let name =
+            |special_name_id| MonsterSpecialNameRow { special_name_id, special_name_lab_id: 1201 };
         let monster = |id, describe_id| MonsterRow {
             id: MonsterId(id),
             describe_id,
@@ -717,10 +705,7 @@ mod tests {
         let names = group_names(&tables, MonsterId(20020101), &script(None, None), pick).unwrap();
 
         assert_eq!(asked, Some(2));
-        let expected = MonsterNames {
-            title_id: 1201,
-            special_name_id: 2120102,
-        };
+        let expected = MonsterNames { title_id: 1201, special_name_id: 2120102 };
         assert_eq!(names, expected);
     }
 
@@ -764,10 +749,7 @@ mod tests {
         let refused = |names: Result<MonsterNames, SpawnError>| {
             matches!(
                 names,
-                Err(SpawnError::EmptySpecialNameLab {
-                    describe: 10101,
-                    lab: 4040
-                })
+                Err(SpawnError::EmptySpecialNameLab { describe: 10101, lab: 4040 })
             )
         };
 
@@ -983,10 +965,7 @@ mod tests {
                 level_route_id: 321300027,
             },
         );
-        let tide = SpawnSource::TideMonster {
-            script: &script.monsters[2],
-            tide: 1,
-        };
+        let tide = SpawnSource::TideMonster { script: &script.monsters[2], tide: 1 };
         spawn(&mut harness, tide);
 
         assert_eq!(harness.log(), ["7 live 2 1", "7 live 3 1"]);

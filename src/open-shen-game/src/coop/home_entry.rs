@@ -57,10 +57,7 @@ pub(crate) fn register(r: &mut Registrar) {
 }
 
 pub(crate) fn home_key(owner: Uid) -> WorldKey {
-    WorldKey {
-        kind: WorldKind::Home,
-        owner,
-    }
+    WorldKey { kind: WorldKind::Home, owner }
 }
 
 /// Where each allowed visitor arrives, taken with its allowance by `home_admits`.
@@ -118,12 +115,7 @@ fn enter_home(world: &mut World, intent: EnterHome) {
 
 /// Official combat check and `checkEnterHomeAvailability`, a pending try, then the friendship.
 pub(crate) fn visitor_refusal(world: &World, player: Entity, owner: Uid) -> Result<(), MpRefusal> {
-    let refuse = |retcode| {
-        Err(MpRefusal {
-            retcode,
-            params: Vec::new(),
-        })
-    };
+    let refuse = |retcode| Err(MpRefusal { retcode, params: Vec::new() });
 
     let avatar = current_avatar(world, player);
     if avatar.is_some_and(|avatar| world.get::<InCombat>(avatar).is_some()) {
@@ -310,10 +302,7 @@ fn facts_to_wire(facts: &OwnerFacts) -> HomeOwnerFacts {
 
 /// A zero realm or trust rank is `None`, as `owner_facts` never reads either as zero.
 fn facts_from_wire(wire: HomeOwnerFacts) -> OwnerFacts {
-    let level = (wire.level > 0).then_some(HomeLevel {
-        level: wire.level,
-        exp: wire.exp,
-    });
+    let level = (wire.level > 0).then_some(HomeLevel { level: wire.level, exp: wire.exp });
     let unlocks = HomeUnlocks {
         modules: wire.modules.into_iter().collect(),
         suites: wire.suites.into_iter().collect(),
@@ -413,10 +402,7 @@ async fn judge_started(
 /// The enter option of `owner`'s stored brief; `None` without one or when multi is unreachable.
 async fn briefed_option(env: &RuntimeEnv, owner: Uid) -> Option<u32> {
     let context = Context::for_player(owner);
-    let req = PeekBriefsReq {
-        uids: vec![owner.0],
-        ..PeekBriefsReq::default()
-    };
+    let req = PeekBriefsReq { uids: vec![owner.0], ..PeekBriefsReq::default() };
     let peeked = async {
         let partition = partition_of(&env.broker, owner.0, &context).await?;
         let route = env
@@ -447,10 +433,7 @@ async fn online_facts(env: &RuntimeEnv, owner: Uid) -> Option<OwnerFacts> {
     let context = Context::for_player(owner);
     let here = env.broker.identity().id;
     let game = facts_game(here, locate(env, owner, &context).await)?;
-    let req = HomeOwnerFactsReq {
-        owner_uid: owner.0,
-        ..HomeOwnerFactsReq::default()
-    };
+    let req = HomeOwnerFactsReq { owner_uid: owner.0, ..HomeOwnerFactsReq::default() };
     let route = env.broker.route_to(&game::HOME_OWNER_FACTS, game);
 
     match env.broker.request(&route, &req, &context).await {
@@ -601,10 +584,7 @@ fn settle(
     }
     let outcome = match verdict {
         Ok(_) => visitor_refusal(world, player, owner),
-        Err(retcode) => Err(MpRefusal {
-            retcode,
-            params: Vec::new(),
-        }),
+        Err(retcode) => Err(MpRefusal { retcode, params: Vec::new() }),
     };
     if outcome.is_ok() {
         remember_return(world, player);
@@ -1246,10 +1226,7 @@ mod tests {
             },
             nickname: "Owner".to_owned(),
             enter_option: FriendEnterHomeOption::REFUSE.0 as u32,
-            blueprint_option: FriendCopyOption {
-                allow_copy: true,
-                owner_confirms: true,
-            },
+            blueprint_option: FriendCopyOption { allow_copy: true, owner_confirms: true },
         };
         let targets = [
             EnterTarget::Default,
@@ -1386,11 +1363,7 @@ mod tests {
 
         coop.on(OWNER, |world| {
             let target = EnterTarget::Default;
-            let enter = EnterHome {
-                uid: OWNER,
-                owner: OWNER,
-                target,
-            };
+            let enter = EnterHome { uid: OWNER, owner: OWNER, target };
             world.resource_mut::<SignalQueue>().intent(enter);
         })
         .await;
@@ -1426,10 +1399,7 @@ mod tests {
     async fn a_facts_request_is_answered_only_for_an_owner_online_here() {
         let mut coop = Coop::start().await;
         coop.born(7, OWNER).await;
-        let ask = |uid: Uid| HomeOwnerFactsReq {
-            owner_uid: uid.0,
-            ..HomeOwnerFactsReq::default()
-        };
+        let ask = |uid: Uid| HomeOwnerFactsReq { owner_uid: uid.0, ..HomeOwnerFactsReq::default() };
 
         let online = serve_owner_facts(&coop.harness.env, ask(OWNER)).await;
         let offline = serve_owner_facts(&coop.harness.env, ask(GUEST)).await;

@@ -300,10 +300,7 @@ fn pay_shikigami(
     item_id: u32,
     count: u32,
 ) -> Result<(), Retcode> {
-    let cost = Cost(vec![ItemCount {
-        item: ItemId(item_id),
-        count,
-    }]);
+    let cost = Cost(vec![ItemCount { item: ItemId(item_id), count }]);
     let reason = ActionReasonType::ROGUE_UPGRADE_SHIKIGAMI;
     let token = item::check_cost(world, player, &cost, reason).map_err(|code| Retcode(code.0))?;
     item::pay(world, token);
@@ -583,10 +580,7 @@ mod tests {
             rune(104, true),
             rune(201, false),
         ];
-        let entry = ActivityEntryRow {
-            id: ROGUELIKE,
-            duration: CONTENT_DAYS,
-        };
+        let entry = ActivityEntryRow { id: ROGUELIKE, duration: CONTENT_DAYS };
         tables.roguelike = RoguelikeTables {
             stages: Table::from_rows("stages", stages).unwrap(),
             runes: Table::from_rows("runes", runes).unwrap(),
@@ -747,10 +741,7 @@ mod tests {
     }
 
     fn shikigami_pack_costing(cost_item_id: u32) -> ResourcePack {
-        let cond = |cond_type, param: &str| ShikigamiUnlockCond {
-            cond_type,
-            param: param.into(),
-        };
+        let cond = |cond_type, param: &str| ShikigamiUnlockCond { cond_type, param: param.into() };
         let row = |sequence_id, group_id, level, unlock_cond| RoguelikeShikigamiRow {
             sequence_id,
             group_id,
@@ -965,10 +956,7 @@ mod tests {
         });
         let coin_b = RewardRow {
             reward_id: COIN_B_REWARD,
-            reward_item_list: vec![ItemCount {
-                item: ItemId(COIN_B),
-                count: 30,
-            }],
+            reward_item_list: vec![ItemCount { item: ItemId(COIN_B), count: 30 }],
         };
         pack.set_drops(DropTables {
             rewards: Table::from_rows("rewards", vec![coin_b]).unwrap(),
@@ -1006,10 +994,7 @@ mod tests {
         let player = harness.player;
         let guid = next_guid(&mut harness.world, player).unwrap();
         let lent = spawn_object(&mut harness.world, player, guid).unwrap();
-        let copy = MirrorAvatar {
-            kind: SNAPSHOT,
-            source: Guid(1),
-        };
+        let copy = MirrorAvatar { kind: SNAPSHOT, source: Guid(1) };
         harness.world.entity_mut(lent).insert(copy);
 
         harness.advance_to(UnixMillis(BEGIN.0 + 30 * DAY_MS));

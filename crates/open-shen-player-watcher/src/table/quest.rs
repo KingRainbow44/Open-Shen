@@ -99,10 +99,7 @@ fn finished_count(cx: &Cx, config: &WatcherConfig, kind: CondKind) -> Option<Ste
 }
 
 fn finished(cx: &Cx, kind: CondKind, id: u32) -> bool {
-    let key = CondKey {
-        kind,
-        params: [id, 0],
-    };
+    let key = CondKey { kind, params: [id, 0] };
     cond::eval(cx.world, cx.player, key)
 }
 
@@ -129,9 +126,7 @@ mod tests {
 
     fn finish(harness: &mut Harness, quest: u32) {
         harness.finish_quest(QuestId(quest));
-        harness.feed(WatcherEvent::QuestFinished {
-            quest_id: QuestId(quest),
-        });
+        harness.feed(WatcherEvent::QuestFinished { quest_id: QuestId(quest) });
     }
 
     #[test]

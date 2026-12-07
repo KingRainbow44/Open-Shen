@@ -87,11 +87,7 @@ fn roll_over(arena: &mut GcgArena, open: Option<u32>) {
         add_history(&mut history, past);
     }
 
-    *arena = GcgArena {
-        schedule_id: open,
-        history,
-        ..GcgArena::default()
-    };
+    *arena = GcgArena { schedule_id: open, history, ..GcgArena::default() };
 }
 
 /// A schedule seen again (a wall clock shifted back and forth) joins its entry, not a second one.
@@ -571,10 +567,7 @@ mod tests {
             cards: ids(&[101, 102, 103, 104]),
             ..Deck::default()
         };
-        let short = Deck {
-            cards: ids(&[101, 102, 103]),
-            ..valid.clone()
-        };
+        let short = Deck { cards: ids(&[101, 102, 103]), ..valid.clone() };
         let mut sys = GcgDeckSystem::default();
         sys.decks.insert(DeckSlot(1), valid);
         sys.decks.insert(DeckSlot(2), short);
@@ -588,10 +581,7 @@ mod tests {
     }
 
     fn fresh() -> GcgArena {
-        GcgArena {
-            schedule_id: ARENA_SCHEDULE,
-            ..GcgArena::default()
-        }
+        GcgArena { schedule_id: ARENA_SCHEDULE, ..GcgArena::default() }
     }
 
     fn with_deck() -> GcgArena {
@@ -695,10 +685,7 @@ mod tests {
     #[test]
     fn a_start_in_co_op_is_refused_with_its_own_retcode() {
         let mut harness = Harness::new();
-        let co_op = WorldFacts {
-            players: 2,
-            ..WorldFacts::default()
-        };
+        let co_op = WorldFacts { players: 2, ..WorldFacts::default() };
         harness
             .world
             .entity_mut(harness.player)
@@ -863,14 +850,8 @@ mod tests {
         let end = LocalTime::parse("2026-12-01 03:59:59")
             .unwrap()
             .in_zone(zone);
-        let open = GcgArena {
-            schedule_id: ARENA_SCHEDULE,
-            ..GcgArena::default()
-        };
-        let unknown = GcgArena {
-            schedule_id: 9,
-            ..GcgArena::default()
-        };
+        let open = GcgArena { schedule_id: ARENA_SCHEDULE, ..GcgArena::default() };
+        let unknown = GcgArena { schedule_id: 9, ..GcgArena::default() };
 
         let counted = detail(&open, &tables, zone).schedule_end_time;
         assert_eq!(u64::from(counted), end.as_secs());
@@ -883,10 +864,7 @@ mod tests {
         assert_eq!(ArenaLimits::of(&gcg_tables()), LIMITS);
         assert_eq!(
             ArenaLimits::of(&none),
-            ArenaLimits {
-                wins: u32::MAX,
-                fails: u32::MAX
-            }
+            ArenaLimits { wins: u32::MAX, fails: u32::MAX }
         );
     }
 
@@ -1031,9 +1009,9 @@ mod tests {
             ..GCGCancelArenaChallengeReq::default()
         };
 
-        harness.world.insert_resource(QueuedMatch {
-            of: Some(queued_for_201),
-        });
+        harness
+            .world
+            .insert_resource(QueuedMatch { of: Some(queued_for_201) });
         let queued = on_cancel(&mut harness.world, &ctx, cancel_req);
         harness.world.entity_mut(player).insert(with_deck());
         let start_req = GCGStartArenaChallengeReq {
@@ -1041,9 +1019,9 @@ mod tests {
             ..GCGStartArenaChallengeReq::default()
         };
         let started = on_start(&mut harness.world, &ctx, start_req.clone());
-        harness.world.insert_resource(QueuedMatch {
-            of: Some(queued_for_1),
-        });
+        harness
+            .world
+            .insert_resource(QueuedMatch { of: Some(queued_for_1) });
         let other = on_start(&mut harness.world, &ctx, start_req);
 
         assert_eq!(Retcode(queued.retcode), Retcode::GCG_IN_MATCH);
@@ -1059,10 +1037,7 @@ mod tests {
             .world
             .entity_mut(player)
             .insert((running(), arena_duel()));
-        let stale = Settle {
-            duel_id: 6,
-            ..arena_settle(true)
-        };
+        let stale = Settle { duel_id: 6, ..arena_settle(true) };
         let challenge = GcgActiveDuel {
             business: BusinessType::WorldChallenge,
             ..arena_duel()

@@ -249,10 +249,7 @@ mod tests {
             gallery_id,
             watcher_score: vec![100, 250, 400],
         };
-        let listed = BuoyantCombatRow {
-            activity_id: BUOYANT,
-            level_id_list: vec![1, 2],
-        };
+        let listed = BuoyantCombatRow { activity_id: BUOYANT, level_id_list: vec![1, 2] };
         tables.buoyant_combat = BuoyantCombatTables {
             activities: Table::from_rows("buoyant", vec![listed]).unwrap(),
             levels: Table::from_rows(

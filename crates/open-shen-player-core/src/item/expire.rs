@@ -699,10 +699,8 @@ mod tests {
         assert_eq!(count_down.delete_info, Some(expected));
         let rules = *harness.world.resource::<DailyRules>();
         let delete_time = secs(DATED_AT.in_zone(rules.timezone));
-        let expected = DeleteInfo::DateDelete(DateTimeDelete {
-            delete_time,
-            ..DateTimeDelete::default()
-        });
+        let expected =
+            DeleteInfo::DateDelete(DateTimeDelete { delete_time, ..DateTimeDelete::default() });
         assert_eq!(dated.delete_info, Some(expected));
         assert_eq!(delete_info(&harness.world, player, ORE), None);
     }

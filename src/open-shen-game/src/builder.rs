@@ -254,11 +254,7 @@ mod tests {
     use super::*;
     use crate::console::{Builtin, SpecKind, TargetRule};
 
-    const LEAF: Plugin = Plugin {
-        name: "test-leaf",
-        api: PLUGIN_API,
-        build: |_| {},
-    };
+    const LEAF: Plugin = Plugin { name: "test-leaf", api: PLUGIN_API, build: |_| {} };
 
     const NEEDS_LEAF: Plugin = Plugin {
         name: "test-needs-leaf",

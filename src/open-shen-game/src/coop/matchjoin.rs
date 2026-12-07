@@ -32,11 +32,7 @@ pub(super) fn register(r: &mut Registrar) {
 }
 
 fn pre_approve_guests(world: &mut World, intent: PreApproveGuests) {
-    let PreApproveGuests {
-        host,
-        guests,
-        until,
-    } = intent;
+    let PreApproveGuests { host, guests, until } = intent;
     if let Err(retcode) = pre_approve(world, host, &guests, until) {
         warn!("matched guests {guests:?} not pre-approved for {host}: {retcode:?}");
     }
@@ -44,11 +40,7 @@ fn pre_approve_guests(world: &mut World, intent: PreApproveGuests) {
 
 /// Official `onGuestUnitAgreedResultNotify`: the guest's apply checks, then its host is asked.
 fn join_host_world(world: &mut World, intent: JoinHostWorld) {
-    let JoinHostWorld {
-        uid,
-        host,
-        match_type,
-    } = intent;
+    let JoinHostWorld { uid, host, match_type } = intent;
     let Some(guest) = world.resource::<PlayerIndex>().get(uid) else {
         debug!("matched {uid} left before joining {host}");
         return;
@@ -132,10 +124,7 @@ pub(super) async fn serve_match_join(env: &RuntimeEnv, req: MpMatchJoinReq) -> M
         None => Reason::TARGET_SCENE_CANNOT_ENTER,
     };
 
-    MpMatchJoinRsp {
-        reason: reason.0,
-        ..MpMatchJoinRsp::default()
-    }
+    MpMatchJoinRsp { reason: reason.0, ..MpMatchJoinRsp::default() }
 }
 
 /// Official `onPlayerApplyEnterMpAfterMatchAgreedNotify`; a pass lets the guest in for `enter_ttl`.
@@ -443,16 +432,9 @@ mod tests {
         let (registry, mut world, _) = hosting_world();
         let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
         hosting(&mut world, guest);
-        let req = MpMatchJoinReq {
-            guest_uid: 30002,
-            host_uid: GUEST.0,
-            ..ask()
-        };
+        let req = MpMatchJoinReq { guest_uid: 30002, host_uid: GUEST.0, ..ask() };
         assert_eq!(host_refusal(&world, &req), Err(HostRefusal::NotInOwnWorld));
-        let absent = MpMatchJoinReq {
-            host_uid: 40001,
-            ..ask()
-        };
+        let absent = MpMatchJoinReq { host_uid: 40001, ..ask() };
         assert_eq!(
             host_refusal(&world, &absent),
             Err(HostRefusal::NotInOwnWorld)
@@ -465,10 +447,7 @@ mod tests {
         assert_eq!(host_refusal(&world, &ask()), Err(HostRefusal::NotMatching));
 
         hosting(&mut world, host);
-        let general = MpMatchJoinReq {
-            match_type: MatchType::GENERAL.0,
-            ..ask()
-        };
+        let general = MpMatchJoinReq { match_type: MatchType::GENERAL.0, ..ask() };
         assert_eq!(
             host_refusal(&world, &general),
             Err(HostRefusal::OtherMatchType)
@@ -501,10 +480,7 @@ mod tests {
     fn a_host_above_the_guests_world_level_refuses() {
         let (_, mut world, host) = hosting_world();
         set_prop(&mut world, host, PlayerProp::WorldLevel, 3);
-        let level = |guest_world_level| MpMatchJoinReq {
-            guest_world_level,
-            ..ask()
-        };
+        let level = |guest_world_level| MpMatchJoinReq { guest_world_level, ..ask() };
         assert_eq!(
             host_refusal(&world, &level(2)),
             Err(HostRefusal::GuestWorldLevelLower)
@@ -527,11 +503,7 @@ mod tests {
     }
 
     fn join(host: Uid) -> JoinHostWorld {
-        JoinHostWorld {
-            uid: GUEST,
-            host,
-            match_type: MatchType::DUNGEON,
-        }
+        JoinHostWorld { uid: GUEST, host, match_type: MatchType::DUNGEON }
     }
 
     /// Pushes `GUEST`'s join of `host`, then its agreed result's reason.

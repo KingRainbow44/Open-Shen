@@ -234,12 +234,7 @@ pub fn add_team_buff(
         .iter()
         .filter_map(|avatar| world.get::<ObjectGuid>(*avatar).map(|guid| guid.0))
         .collect();
-    let team = TeamBuff {
-        uid,
-        id: buff,
-        time,
-        pending,
-    };
+    let team = TeamBuff { uid, id: buff, time, pending };
     world
         .entity_mut(player)
         .entry::<TeamBuffs>()
@@ -1173,10 +1168,7 @@ mod tests {
                 .remove::<open_shen_world_scene::team::OnField>();
         }
 
-        let left = LeftScene {
-            uid: OWNER,
-            scene_id: open_shen_types::SceneId(3),
-        };
+        let left = LeftScene { uid: OWNER, scene_id: open_shen_types::SceneId(3) };
         on_left_scene(&mut scene.world, &left);
         pass(&mut scene, 500_000);
 

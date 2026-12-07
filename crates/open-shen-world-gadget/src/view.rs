@@ -232,10 +232,7 @@ mod tests {
 
     #[test]
     fn a_viewpoint_the_overlay_lists_stays_gone_after_a_suite_refresh_and_a_reload() {
-        let listed = ViewpointOneoffRow {
-            group_id: GroupId(7),
-            config_id: ConfigId(1),
-        };
+        let listed = ViewpointOneoffRow { group_id: GroupId(7), config_id: ConfigId(1) };
         let (mut harness, group, viewpoint) = plain_harness(vec![listed]);
         view_as(&mut harness, OWNER, viewpoint).unwrap();
         let records = harness.world.get::<GroupRecords>(group).unwrap();

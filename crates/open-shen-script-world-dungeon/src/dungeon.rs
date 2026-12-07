@@ -165,10 +165,7 @@ fn vector(params: &Table, key: &str) -> Option<Vec3> {
 }
 
 fn bad(name: &'static str, message: &str) -> ScriptError {
-    ScriptError::BadArgument {
-        name,
-        message: message.to_owned(),
-    }
+    ScriptError::BadArgument { name, message: message.to_owned() }
 }
 
 fn refused(error: DungeonError) -> ScriptError {

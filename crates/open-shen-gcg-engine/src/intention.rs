@@ -65,9 +65,7 @@ impl Duel {
         };
 
         skills.remove(position);
-        self.emit(Msg::PveIntentionChange {
-            removed: vec![(card, vec![skill])],
-        });
+        self.emit(Msg::PveIntentionChange { removed: vec![(card, vec![skill])] });
     }
 
     /// Official `GCGMonsterController`: the seat with a plan plays its intentions, dice free.
@@ -112,9 +110,7 @@ impl Duel {
 
         let intentions = self.fields[who.index()].intentions.clone();
         self.open_pack(ActionKind::SendMessage, None);
-        self.emit(Msg::PveIntentionInfo {
-            intentions: intentions.into_iter().collect(),
-        });
+        self.emit(Msg::PveIntentionInfo { intentions: intentions.into_iter().collect() });
     }
 
     /// The skills of `card`'s starting slot in this round's row, if the pack has one.
@@ -149,9 +145,7 @@ impl Duel {
         };
 
         if !skills.is_empty() {
-            self.emit(Msg::PveIntentionChange {
-                removed: vec![(card, skills)],
-            });
+            self.emit(Msg::PveIntentionChange { removed: vec![(card, skills)] });
         }
     }
 }
@@ -206,10 +200,7 @@ mod tests {
         let mut packs = Vec::new();
         for controller in Controller::ALL {
             let character = duel.field(controller).characters[0];
-            let op = Operation::SelectOnStage {
-                character,
-                dice: Vec::new(),
-            };
+            let op = Operation::SelectOnStage { character, dice: Vec::new() };
             packs = duel.apply(catalog, controller, op, T0).unwrap();
         }
 
@@ -300,10 +291,7 @@ mod tests {
             .unwrap();
         give_omni(&mut duel, Controller::B, 8);
 
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         let packs = duel.apply(&catalog, Controller::B, attack, T0).unwrap();
 
         let card = slot(&duel, 0);
@@ -332,10 +320,7 @@ mod tests {
             .unwrap();
         give_omni(&mut duel, Controller::B, 8);
 
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         let packs = duel.apply(&catalog, Controller::B, attack, T0).unwrap();
 
         assert!(removals(&packs).is_empty());
@@ -355,10 +340,7 @@ mod tests {
         set_hp(&mut duel, target, 1);
         give_omni(&mut duel, Controller::A, 8);
 
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
 
         let expected = vec![(target, vec![SkillId(11011), SkillId(11012)])];
@@ -529,10 +511,7 @@ mod tests {
         duel.character_mut(attacker).unwrap().energy = 2;
         let dice = duel.field(Controller::B).dice.len();
 
-        let burst = Operation::Attack {
-            skill: SkillId(11013),
-            dice: Vec::new(),
-        };
+        let burst = Operation::Attack { skill: SkillId(11013), dice: Vec::new() };
         duel.apply(&catalog, Controller::B, burst, T0).unwrap();
 
         assert_eq!(duel.field(Controller::B).dice.len(), dice);
@@ -549,10 +528,7 @@ mod tests {
             .unwrap();
         give_omni(&mut duel, Controller::B, 0);
 
-        let switch = Operation::SelectOnStage {
-            character: slot(&duel, 1),
-            dice: Vec::new(),
-        };
+        let switch = Operation::SelectOnStage { character: slot(&duel, 1), dice: Vec::new() };
         duel.apply(&catalog, Controller::B, switch, T0).unwrap();
 
         assert_eq!(duel.active(Controller::B), Some(slot(&duel, 1)));
@@ -564,10 +540,7 @@ mod tests {
         let mut duel = started(&catalog, setup(), 1);
         to_main(&catalog, &mut duel, [0, 0]);
 
-        let normal = Operation::Attack {
-            skill: SkillId(11011),
-            dice: Vec::new(),
-        };
+        let normal = Operation::Attack { skill: SkillId(11011), dice: Vec::new() };
         let refused = duel.apply(&catalog, Controller::A, normal, T0);
 
         assert!(refused.is_err());

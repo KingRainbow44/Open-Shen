@@ -384,10 +384,7 @@ pub(crate) fn notify_simple_info(world: &mut World, player: Entity) {
     let is_new = open
         .iter()
         .any(|banner| record_for(world, player, banner).0.new_wish);
-    let notify = GachaSimpleInfoNotify {
-        is_new,
-        ..GachaSimpleInfoNotify::default()
-    };
+    let notify = GachaSimpleInfoNotify { is_new, ..GachaSimpleInfoNotify::default() };
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -553,10 +550,7 @@ mod tests {
             ..BannerOverridesBin::default()
         };
         overrides.encode(&mut payload);
-        let rerun = RawBannerEntry {
-            payload,
-            ..entry(SCHEDULE, CHARACTER)
-        };
+        let rerun = RawBannerEntry { payload, ..entry(SCHEDULE, CHARACTER) };
         apply_banner_windows(&mut harness.world, 2, [rerun]);
 
         let rsp = info(&mut harness);
@@ -763,10 +757,7 @@ mod tests {
         open_path(&mut harness);
         let after = simple_info(&mut harness);
 
-        let notify = |is_new| GachaSimpleInfoNotify {
-            is_new,
-            ..GachaSimpleInfoNotify::default()
-        };
+        let notify = |is_new| GachaSimpleInfoNotify { is_new, ..GachaSimpleInfoNotify::default() };
         assert_eq!(before, [notify(true)]);
         assert_eq!(after, [notify(false)]);
     }
@@ -786,10 +777,7 @@ mod tests {
 
         reload_banners(&mut harness.world, Arc::new(tables_with(|_| {})));
 
-        let notify = GachaSimpleInfoNotify {
-            is_new: true,
-            ..GachaSimpleInfoNotify::default()
-        };
+        let notify = GachaSimpleInfoNotify { is_new: true, ..GachaSimpleInfoNotify::default() };
         assert_eq!(harness.sent_of::<GachaSimpleInfoNotify>(), [notify]);
     }
 

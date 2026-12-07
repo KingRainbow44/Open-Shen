@@ -215,20 +215,12 @@ mod tests {
             reason: ActionReasonType::GRANT_BIRTHDAY_BENEFIT,
             item_limit: ItemLimitType::BIRTHDAY_BENEFIT,
         };
-        SendKeyedMail {
-            to: UID,
-            mail,
-            key: birthday_mail_key(UID, year),
-        }
+        SendKeyedMail { to: UID, mail, key: birthday_mail_key(UID, year) }
     }
 
     fn set_birthday(harness: &mut Harness, month: u32, day: u32) {
         let ctx = harness.ctx();
-        let birthday = BirthdayProto {
-            month,
-            day,
-            ..BirthdayProto::default()
-        };
+        let birthday = BirthdayProto { month, day, ..BirthdayProto::default() };
         let req = SetPlayerBirthdayReq {
             birthday: Some(birthday),
             ..SetPlayerBirthdayReq::default()

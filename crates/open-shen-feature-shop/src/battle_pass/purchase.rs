@@ -154,12 +154,6 @@ mod tests {
         let mailed = harness.overflow_mails();
         assert_eq!(mailed.len(), 1);
         assert_eq!(mailed[0].mail_config_id, OVER_LIMIT_MAIL);
-        assert_eq!(
-            mailed[0].items,
-            [ItemCount {
-                item: GEM,
-                count: 7
-            }]
-        );
+        assert_eq!(mailed[0].items, [ItemCount { item: GEM, count: 7 }]);
     }
 }

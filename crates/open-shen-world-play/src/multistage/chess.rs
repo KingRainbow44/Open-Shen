@@ -307,14 +307,7 @@ fn send_outbox(world: &mut World, play: Entity, out: Outbox) {
             send(world, Recipient::Player(uid), notify);
         }
         if let Some(notify) = selected {
-            send(
-                world,
-                Recipient::Scene {
-                    scene,
-                    except: None,
-                },
-                notify,
-            );
+            send(world, Recipient::Scene { scene, except: None }, notify);
         }
     }
     let Some(group) = find_group(world, scene, group_id) else {
@@ -1250,10 +1243,7 @@ mod tests {
         let owner = held.players.get_mut(&OWNER).unwrap();
         owner.candidates = cards
             .iter()
-            .map(|card_id| CandidateCard {
-                card_id: *card_id,
-                ..CandidateCard::default()
-            })
+            .map(|card_id| CandidateCard { card_id: *card_id, ..CandidateCard::default() })
             .collect();
     }
 

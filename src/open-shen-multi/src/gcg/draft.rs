@@ -389,12 +389,7 @@ mod tests {
 
     /// Match 108's draft: the first seat picks one, then the second one, from two groups.
     fn tables_timed(duration_s: Option<u32>) -> GcgTables {
-        let round = |round, picker| GcgPickRoundRow {
-            round,
-            picker,
-            pick_num: 1,
-            duration_s,
-        };
+        let round = |round, picker| GcgPickRoundRow { round, picker, pick_num: 1, duration_s };
         let draft = GcgPickDraftRow {
             business_type: BUSINESS_MATCH,
             game_id: GAME,

@@ -34,10 +34,7 @@ mod tests {
 
     fn bundles() -> Vec<GroupLinksBundleRow> {
         [20070102, 50910102]
-            .map(|id| GroupLinksBundleRow {
-                id,
-                ..GroupLinksBundleRow::default()
-            })
+            .map(|id| GroupLinksBundleRow { id, ..GroupLinksBundleRow::default() })
             .into()
     }
 

@@ -104,11 +104,7 @@ pub(crate) fn resolve(world: &World, hit: &AcceptedHit) -> Option<HitReaction> {
     };
     let uid = original_player(world, source)?;
 
-    Some(HitReaction {
-        uid,
-        target,
-        reaction,
-    })
+    Some(HitReaction { uid, target, reaction })
 }
 
 /// A hit of no damage reports a drop of 0; a damaging one only the HP change it made.
@@ -151,10 +147,7 @@ pub(crate) mod tests {
     use crate::props::testing::with_base;
     use crate::testing::{OWNER, Scene};
 
-    pub(crate) const SITE: LocalId = LocalId::AbilityAction {
-        config: 0,
-        action: 0,
-    };
+    pub(crate) const SITE: LocalId = LocalId::AbilityAction { config: 0, action: 0 };
 
     pub(crate) fn ability(tag: &str) -> Arc<ConfigAbility> {
         let action = ConfigAction {
@@ -190,11 +183,7 @@ pub(crate) mod tests {
             let mut scene = Scene::new();
             let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 100.0)]));
             let monster = scene.monster(with_base(&[(FightProp::BaseHp, 100.0)]));
-            Self {
-                scene,
-                avatar,
-                monster,
-            }
+            Self { scene, avatar, monster }
         }
 
         fn id(&self, entity: Entity) -> EntityId {

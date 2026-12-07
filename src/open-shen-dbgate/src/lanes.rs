@@ -52,11 +52,7 @@ impl Job {
         uid: Option<Uid>,
         work: impl Future<Output = ()> + Send + 'static,
     ) -> Self {
-        Self {
-            operation,
-            uid,
-            work: Box::pin(work),
-        }
+        Self { operation, uid, work: Box::pin(work) }
     }
 }
 
@@ -82,11 +78,7 @@ impl Lanes {
             tasks.spawn(run_lane(jobs, abandon.clone()));
             senders.push(sender);
         }
-        Self {
-            senders,
-            abandon,
-            tasks,
-        }
+        Self { senders, abandon, tasks }
     }
 
     /// Never awaits, so a hung database turns into fast refusals instead of a growing queue.
@@ -97,11 +89,7 @@ impl Lanes {
 
     /// Closes the queues and runs what they hold for at most `timeout`; returns jobs abandoned.
     pub(crate) async fn drain(self, timeout: Duration) -> usize {
-        let Self {
-            senders,
-            abandon,
-            mut tasks,
-        } = self;
+        let Self { senders, abandon, mut tasks } = self;
         drop(senders);
         let mut abandoned = 0;
         let deadline = tokio::time::sleep(timeout);
@@ -127,12 +115,7 @@ async fn run_lane(mut jobs: mpsc::Receiver<Job>, abandon: CancellationToken) -> 
             () = abandon.cancelled() => break,
             job = jobs.recv() => job,
         };
-        let Some(Job {
-            operation,
-            uid,
-            work,
-        }) = job
-        else {
+        let Some(Job { operation, uid, work }) = job else {
             return 0;
         };
         // Its own task, so a panicking job fails alone instead of closing the lane for good.

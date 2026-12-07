@@ -155,10 +155,7 @@ pub(crate) async fn verify_stoken(
 }
 
 fn token(session: &str) -> Token {
-    Token {
-        token_type: 1,
-        token: session.to_owned(),
-    }
+    Token { token_type: 1, token: session.to_owned() }
 }
 
 fn login_data(
@@ -193,10 +190,7 @@ fn login_data(
             unmasked_email: "",
             unmasked_email_type: 0,
         },
-        ext_user_info: ExtUserInfo {
-            guardian_email: "",
-            birth: "0",
-        },
+        ext_user_info: ExtUserInfo { guardian_email: "", birth: "0" },
         reactivate_action_ticket: "",
         bind_email_action_ticket: "",
     }

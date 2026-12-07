@@ -138,12 +138,7 @@ pub fn check_update(
     let points = current_points(world);
     let needed = count_fish(&ponds, &points);
 
-    Ok(FishPlan {
-        module_id,
-        guid,
-        ponds,
-        needed,
-    })
+    Ok(FishPlan { module_id, guid, ponds, needed })
 }
 
 /// Stores the ponds, then official `refreshHomeFishMonster` for the updated one.
@@ -197,12 +192,7 @@ pub fn check_point_update(
     points.insert(point, fish.clone());
     let needed = count_fish(&ponds, &points);
 
-    Ok(PointFishPlan {
-        module_id,
-        point,
-        fish,
-        needed,
-    })
+    Ok(PointFishPlan { module_id, point, fish, needed })
 }
 
 /// Stores the point's fish, then official `refreshHomeScenePointFishMonster` for it.
@@ -427,10 +417,7 @@ fn refresh_fish(world: &mut World, scene_id: SceneId, pond: FishPond) {
         .map(|(entity, _, _)| entity)
         .collect();
     sort_by_entity_id(world, &mut old);
-    let vision = VisionContext {
-        kind: VisionType::MISS,
-        param: 0,
-    };
+    let vision = VisionContext { kind: VisionType::MISS, param: 0 };
     despawn_entities(world, &old, vision);
 
     let fish = match pond {
@@ -456,10 +443,7 @@ fn spawn_pond_fish(
     };
 
     for (monster_id, pose, point) in place_fish(data.home(), fish, parent, &born) {
-        let source = HomeSpawned {
-            scene_id,
-            source: SpawnSource::Fish,
-        };
+        let source = HomeSpawned { scene_id, source: SpawnSource::Fish };
         let entity = world.spawn((source, pond)).id();
         if let Some(tank) = tank {
             world
@@ -604,11 +588,7 @@ mod tests {
     }
 
     fn pond(scene_id: SceneId, furniture_id: ItemId, fish: &[ItemId]) -> Pond {
-        Pond {
-            scene_id,
-            furniture_id,
-            fish: fish.to_vec(),
-        }
+        Pond { scene_id, furniture_id, fish: fish.to_vec() }
     }
 
     /// A home on module 1 with `pieces` deployed and `ponds` stored for it.

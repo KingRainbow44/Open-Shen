@@ -588,10 +588,7 @@ impl Builder<'_> {
             let key = Scalar::of(&entry.map_entry_key_field().kind())
                 .expect("protoc allows only scalar map keys");
             let value = self.single_type(&entry.map_entry_value_field().kind())?;
-            return Ok(value.map(|value| FieldType::Map {
-                key,
-                value: Box::new(value),
-            }));
+            return Ok(value.map(|value| FieldType::Map { key, value: Box::new(value) }));
         }
         self.single_type(&field.kind())
     }

@@ -117,11 +117,7 @@ pub fn star_met(
     gadget_hp: impl Fn(GroupId, ConfigId) -> Option<f32>,
 ) -> bool {
     match *cond {
-        StarCond::LeftTime {
-            lower,
-            upper,
-            seconds,
-        } => {
+        StarCond::LeftTime { lower, upper, seconds } => {
             let left = match moment {
                 Moment::Live => left_time(lower)
                     .or_else(|| left_time(upper))
@@ -130,11 +126,7 @@ pub fn star_met(
             };
             left >= seconds
         }
-        StarCond::GadgetHp {
-            group,
-            config,
-            percent,
-        } => gadget_hp(group, config)
+        StarCond::GadgetHp { group, config, percent } => gadget_hp(group, config)
             .is_some_and(|ratio| ratio - percent as f32 / 100.0 > -f32::EPSILON),
         StarCond::Never => false,
     }
@@ -403,12 +395,7 @@ fn leave_level(world: &mut World, player: Entity) -> Option<Left> {
     let mut entity = world.entity_mut(scene);
     let instance = entity.take::<DungeonScene>()?;
     let kind = entity.take::<SceneDungeonType>();
-    Some(Left {
-        scene,
-        instance,
-        kind,
-        back,
-    })
+    Some(Left { scene, instance, kind, back })
 }
 
 fn owner_dead_groups(world: &World) -> Option<(Entity, DeadGroups)> {
@@ -960,11 +947,7 @@ mod tests {
 
     const LOWER: ChallengeIndex = ChallengeIndex(1);
     const UPPER: ChallengeIndex = ChallengeIndex(2);
-    const LEFT_TIME: StarCond = StarCond::LeftTime {
-        lower: LOWER,
-        upper: UPPER,
-        seconds: 90,
-    };
+    const LEFT_TIME: StarCond = StarCond::LeftTime { lower: LOWER, upper: UPPER, seconds: 90 };
     const GUARD: StarCond = StarCond::GadgetHp {
         group: GroupId(7),
         config: ConfigId(3),
@@ -1135,10 +1118,7 @@ mod tests {
     #[test]
     fn set_up_team_moves_to_the_born_point_and_hands_the_team_over() {
         let mut harness = Harness::new();
-        let level = TowerLevelPlan {
-            teams: teams(),
-            ..plan(TOWER, Vec::new())
-        };
+        let level = TowerLevelPlan { teams: teams(), ..plan(TOWER, Vec::new()) };
         let scene = enter_tower(&mut harness, level);
         let player = harness.player(OWNER);
         let current = on_field(&harness.world, player)[0];
@@ -1154,10 +1134,7 @@ mod tests {
         let sent = harness.sent::<TowerMiddleLevelChangeTeamNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, Recipient::Player(OWNER));
-        let handed = TowerTeamSetUp {
-            uid: OWNER,
-            guids: vec![Guid::new(OWNER, 2)],
-        };
+        let handed = TowerTeamSetUp { uid: OWNER, guids: vec![Guid::new(OWNER, 2)] };
         assert_eq!(harness.events::<TowerTeamSetUp>(), [handed]);
         assert_eq!(harness.world.get::<TowerRun>(scene).unwrap().team, 2);
     }
@@ -1165,10 +1142,7 @@ mod tests {
     #[test]
     fn set_up_team_ends_the_first_halfs_combat() {
         let mut harness = Harness::new();
-        let level = TowerLevelPlan {
-            teams: teams(),
-            ..plan(TOWER, Vec::new())
-        };
+        let level = TowerLevelPlan { teams: teams(), ..plan(TOWER, Vec::new()) };
         let scene = enter_tower(&mut harness, level);
         harness.sent::<ServerCombatEndNotify>();
 
@@ -1215,10 +1189,7 @@ mod tests {
     #[test]
     fn a_later_team_takes_the_immediate_pick_again() {
         let mut harness = Harness::new();
-        let level = TowerLevelPlan {
-            teams: teams(),
-            ..plan(TOWER, Vec::new())
-        };
+        let level = TowerLevelPlan { teams: teams(), ..plan(TOWER, Vec::new()) };
         let scene = enter_tower(&mut harness, level);
         let player = harness.player(OWNER);
         add_buff(&mut harness.world, player, FEAST, false).unwrap();
@@ -1233,10 +1204,7 @@ mod tests {
     #[test]
     fn a_kept_team_stays_put_and_takes_the_immediate_pick_at_once() {
         let mut harness = Harness::new();
-        let level = TowerLevelPlan {
-            teams: teams(),
-            ..plan(TOWER, Vec::new())
-        };
+        let level = TowerLevelPlan { teams: teams(), ..plan(TOWER, Vec::new()) };
         let scene = enter_tower(&mut harness, level);
         let player = harness.player(OWNER);
         let current = on_field(&harness.world, player)[0];
@@ -1612,10 +1580,7 @@ mod tests {
         let mut harness = Harness::new();
         let scene = enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME]));
         let player = harness.player(OWNER);
-        let unknown = TowerLevelPlan {
-            attempt: 2,
-            ..plan(DungeonId(404), Vec::new())
-        };
+        let unknown = TowerLevelPlan { attempt: 2, ..plan(DungeonId(404), Vec::new()) };
 
         let refused = enter_level(&mut harness.world, player, unknown);
         harness.settle();
@@ -1624,11 +1589,7 @@ mod tests {
         let failed = harness.events::<TowerEnterFailed>();
         assert_eq!(
             failed,
-            [TowerEnterFailed {
-                uid: OWNER,
-                attempt: 2,
-                live: Some(1)
-            }]
+            [TowerEnterFailed { uid: OWNER, attempt: 2, live: Some(1) }]
         );
         assert_eq!(dungeon_of(&harness.world, player), Some(scene));
         surrender(&mut harness.world, player).unwrap();
@@ -1643,10 +1604,7 @@ mod tests {
         let level = plan(TOWER, vec![LEFT_TIME]);
         enter_level(&mut harness.world, player, level).unwrap();
         harness.settle();
-        let again = TowerLevelPlan {
-            attempt: 2,
-            ..plan(TOWER, vec![LEFT_TIME])
-        };
+        let again = TowerLevelPlan { attempt: 2, ..plan(TOWER, vec![LEFT_TIME]) };
 
         let refused = enter_level(&mut harness.world, player, again);
         harness.settle();
@@ -1670,10 +1628,7 @@ mod tests {
             ..plan(TOWER, vec![LEFT_TIME])
         };
 
-        let added = SceneTagOp {
-            tag: SceneTagId(301),
-            op: TagOp::Add,
-        };
+        let added = SceneTagOp { tag: SceneTagId(301), op: TagOp::Add };
         let mut owned = owned_world_mut(&mut harness.world).unwrap();
         owned.scenes.entry(DUNGEON_SCENE).or_default().tag_ops = vec![added];
         assert!(set_group_dead(&mut harness.world, scene, SETTLE_GROUP_ID));
@@ -1816,16 +1771,8 @@ mod tests {
     #[test]
     fn a_finished_challenge_freezes_its_left_time_for_the_settle() {
         let mut harness = Harness::new();
-        let lower_only = StarCond::LeftTime {
-            lower: LOWER,
-            upper: LOWER,
-            seconds: 90,
-        };
-        let upper_only = StarCond::LeftTime {
-            lower: UPPER,
-            upper: UPPER,
-            seconds: 90,
-        };
+        let lower_only = StarCond::LeftTime { lower: LOWER, upper: LOWER, seconds: 90 };
+        let upper_only = StarCond::LeftTime { lower: UPPER, upper: UPPER, seconds: 90 };
         let scene = enter_tower(&mut harness, plan(TOWER, vec![lower_only, upper_only]));
         let started = scene_ms(&harness.world, scene);
         let mut run = harness.world.get_mut::<TowerRun>(scene).unwrap();
@@ -1957,10 +1904,7 @@ mod tests {
     #[test]
     fn set_up_team_restarts_the_speed_check() {
         let mut harness = Harness::new();
-        let level = TowerLevelPlan {
-            teams: teams(),
-            ..plan(TOWER, Vec::new())
-        };
+        let level = TowerLevelPlan { teams: teams(), ..plan(TOWER, Vec::new()) };
         let scene = enter_tower(&mut harness, level);
         let player = harness.player(OWNER);
         harness

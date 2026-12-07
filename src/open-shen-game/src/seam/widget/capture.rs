@@ -187,10 +187,7 @@ fn catch(
     item::grant(world, ctx.player, &items, reason);
     lay_trifles(world, ctx.uid, prey.entity, &loot);
 
-    let trigger = QuestTrigger::CaptureSucc {
-        monster_id: prey.monster,
-        material_id: material,
-    };
+    let trigger = QuestTrigger::CaptureSucc { monster_id: prey.monster, material_id: material };
     super::super::quest::raise(world, ctx.player, trigger);
 
     let captured = WatcherEvent::AnimalCaptured {
@@ -240,10 +237,7 @@ fn check_stock(
     if config.consume == ConsumeMode::Keep {
         return Ok(None);
     }
-    let line = ItemCount {
-        item: config.material,
-        count: 1,
-    };
+    let line = ItemCount { item: config.material, count: 1 };
     let reason = ActionReasonType::USE_WIDGET_CAPTURE_ANIMAL;
     let token = item::check_cost(world, player, &Cost(vec![line]), reason);
 
@@ -339,20 +333,11 @@ mod tests {
 
     #[test]
     fn only_a_missing_avatar_or_a_long_reach_keeps_the_skill() {
-        let gone = Sighting {
-            target: None,
-            ..sighting(AVATAR)
-        };
-        let alone = Sighting {
-            avatar: None,
-            ..sighting(AVATAR)
-        };
+        let gone = Sighting { target: None, ..sighting(AVATAR) };
+        let alone = Sighting { avatar: None, ..sighting(AVATAR) };
         let far = sighting(Vec3::new(30.0, 0.0, 0.0));
         let lost = sighting(Vec3::new(f32::NAN, 0.0, 0.0));
-        let gadget = Sighting {
-            monster: None,
-            ..sighting(AVATAR)
-        };
+        let gadget = Sighting { monster: None, ..sighting(AVATAR) };
 
         let spent = |retcode| Err(Refusal::SpendSkill(retcode));
         let kept = |retcode| Err(Refusal::KeepSkill(retcode));

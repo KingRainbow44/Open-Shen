@@ -139,10 +139,7 @@ mod tests {
         harness.notify(group);
 
         let owner = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
-        let mut rsp = GetScenePointRsp {
-            scene_id: TEYVAT.0,
-            ..GetScenePointRsp::default()
-        };
+        let mut rsp = GetScenePointRsp { scene_id: TEYVAT.0, ..GetScenePointRsp::default() };
         fill_scene_point_rsp(&harness.world, owner, &mut rsp);
         let log = harness.log();
         (harness, log, rsp)

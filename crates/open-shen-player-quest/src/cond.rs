@@ -667,22 +667,13 @@ mod tests {
     }];
 
     fn cond(kind: TypeName<QuestCondType>, level: i64) -> QuestCond {
-        QuestCond {
-            kind,
-            params: vec![level],
-            ..QuestCond::default()
-        }
+        QuestCond { kind, params: vec![level], ..QuestCond::default() }
     }
 
     fn eval_with(strict: bool, comb: LogicType, conds: &[QuestCond]) -> bool {
         let mut world = World::new();
-        world.insert_resource(Handlers {
-            conds: TEST_CONDS,
-            ..Handlers::BUILT
-        });
-        world.insert_resource(QuestConfig {
-            strict_unsupported_cond: strict,
-        });
+        world.insert_resource(Handlers { conds: TEST_CONDS, ..Handlers::BUILT });
+        world.insert_resource(QuestConfig { strict_unsupported_cond: strict });
         let cx = CondCx {
             world: &world,
             player: Entity::PLACEHOLDER,

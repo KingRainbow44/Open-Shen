@@ -52,10 +52,7 @@ impl Duel {
 
         self.open_pack(ActionKind::SendMessage, Some(who));
         self.fields[who.index()].characters.clone_from(&characters);
-        self.emit(Msg::CharacterOrder {
-            controller: who,
-            characters,
-        });
+        self.emit(Msg::CharacterOrder { controller: who, characters });
 
         Ok(())
     }
@@ -80,11 +77,7 @@ impl Duel {
             let field = &mut self.fields[controller.index()];
             field.active = Some(slot);
             let card = field.characters[slot];
-            self.emit(Msg::SelectOnStage {
-                controller,
-                card,
-                reason: Reason::InitOnStage,
-            });
+            self.emit(Msg::SelectOnStage { controller, card, reason: Reason::InitOnStage });
         }
         self.recalculate(catalog);
         self.auto_next = [0; 2];
@@ -483,10 +476,7 @@ mod tests {
             .build();
         let mut duel = in_main(&catalog, [0, 0]);
         let foes = duel.field(Controller::B).characters.clone();
-        let attack = |skill| Operation::Attack {
-            skill: SkillId(skill),
-            dice: Vec::new(),
-        };
+        let attack = |skill| Operation::Attack { skill: SkillId(skill), dice: Vec::new() };
 
         duel.apply(&catalog, Controller::A, attack(11011), T0)
             .unwrap();
@@ -555,21 +545,12 @@ mod tests {
             assert!(duel.field(side).hand.is_empty());
             assert!(duel.field(side).dice.is_empty());
             assert_eq!(duel.field(side).discover_refreshes, 1);
-            let count = Msg::DiscoverRefreshCount {
-                controller: side,
-                count: 1,
-            };
+            let count = Msg::DiscoverRefreshCount { controller: side, count: 1 };
             assert!(msgs(&packs).contains(&&count));
         }
-        let opened = msgs(&packs).into_iter().any(|msg| {
-            matches!(
-                msg,
-                Msg::PhaseChange {
-                    after: Phase::AutoBattleStart,
-                    ..
-                }
-            )
-        });
+        let opened = msgs(&packs)
+            .into_iter()
+            .any(|msg| matches!(msg, Msg::PhaseChange { after: Phase::AutoBattleStart, .. }));
         assert!(opened);
         assert_eq!(duel.default_operation(Controller::A), Operation::Pass);
     }
@@ -618,9 +599,7 @@ mod tests {
         assert!(skills_used(&after_a).is_empty());
         assert_eq!(
             duel.awaiting(),
-            &Awaiting::Prep {
-                who: [Controller::B].into()
-            }
+            &Awaiting::Prep { who: [Controller::B].into() }
         );
         let packs = duel
             .apply(&catalog, Controller::B, Operation::Pass, T0)

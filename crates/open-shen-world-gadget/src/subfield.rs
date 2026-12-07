@@ -77,14 +77,7 @@ pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<()
     match subfields.drop_id(subfield, level) {
         Some((drop, item_limit)) => {
             origin.item_limit = item_limit;
-            emit(
-                world,
-                SubfieldDropped {
-                    origin,
-                    drop,
-                    owners,
-                },
-            );
+            emit(world, SubfieldDropped { origin, drop, owners });
         }
         None => debug!("subfield {name} of {kind:?} {id} has no drop at level {level}"),
     }
@@ -160,10 +153,7 @@ mod tests {
 
     fn with_subfields() -> ResourcePack {
         let mut pack = pack();
-        pack.set_drops(DropTables {
-            subfields: subfields(),
-            ..DropTables::default()
-        });
+        pack.set_drops(DropTables { subfields: subfields(), ..DropTables::default() });
         pack
     }
 
@@ -198,12 +188,7 @@ mod tests {
         let ore = harness.gadget(group, 1).expect("spawned by the builder");
         let plain = harness.gadget(group, 2).expect("spawned by the builder");
         let hilichurl = harness.monster(group, 3).expect("spawned by the builder");
-        Camp {
-            harness,
-            ore,
-            plain,
-            hilichurl,
-        }
+        Camp { harness, ore, plain, hilichurl }
     }
 
     fn dropped(harness: &mut Harness) -> Vec<SubfieldDropped> {
@@ -213,9 +198,7 @@ mod tests {
 
     #[test]
     fn an_ore_vein_drops_its_subfield_up_to_its_max_count() {
-        let Camp {
-            mut harness, ore, ..
-        } = camp();
+        let Camp { mut harness, ore, .. } = camp();
         let id = harness.entity_id(ore);
 
         assert_eq!(drop_subfield(&mut harness.world, ore, "Ore_Dig"), Ok(()));
@@ -249,12 +232,7 @@ mod tests {
 
     #[test]
     fn an_entity_without_a_row_or_a_listed_name_drops_nothing() {
-        let Camp {
-            mut harness,
-            ore,
-            plain,
-            ..
-        } = camp();
+        let Camp { mut harness, ore, plain, .. } = camp();
         let avatar = current_avatar(&harness.world, harness.player(OWNER)).unwrap();
 
         assert_eq!(
@@ -280,9 +258,7 @@ mod tests {
 
     #[test]
     fn the_drop_follows_the_entity_level_band() {
-        let Camp {
-            mut harness, ore, ..
-        } = camp();
+        let Camp { mut harness, ore, .. } = camp();
 
         harness.world.entity_mut(ore).insert(CreatureLevel(41));
         assert_eq!(drop_subfield(&mut harness.world, ore, "Ore_Dig"), Ok(()));
@@ -299,12 +275,7 @@ mod tests {
 
     #[test]
     fn every_player_in_the_scene_gets_a_gadget_or_monster_drop() {
-        let Camp {
-            mut harness,
-            ore,
-            hilichurl,
-            ..
-        } = camp();
+        let Camp { mut harness, ore, hilichurl, .. } = camp();
         harness.add_guest();
         let scene = harness.big_world();
         harness.enter(GUEST, scene, AT);
@@ -324,9 +295,7 @@ mod tests {
 
     #[test]
     fn a_scene_without_players_drops_and_counts_nothing() {
-        let Camp {
-            mut harness, ore, ..
-        } = camp();
+        let Camp { mut harness, ore, .. } = camp();
         let player = harness.player(OWNER);
         harness.world.entity_mut(player).remove::<ScenePresence>();
 
@@ -338,12 +307,7 @@ mod tests {
 
     /// Each source dropped once, with the guest in the scene too.
     fn coop_owners(camp: Camp) -> Vec<Vec<Uid>> {
-        let Camp {
-            mut harness,
-            ore,
-            hilichurl,
-            ..
-        } = camp;
+        let Camp { mut harness, ore, hilichurl, .. } = camp;
         harness.add_guest();
         let scene = harness.big_world();
         harness.enter(GUEST, scene, AT);
@@ -371,12 +335,7 @@ mod tests {
 
     #[test]
     fn a_guest_banned_subfield_without_the_world_owner_drops_and_counts_nothing() {
-        let Camp {
-            mut harness,
-            ore,
-            hilichurl,
-            ..
-        } = banned_camp(3, 63);
+        let Camp { mut harness, ore, hilichurl, .. } = banned_camp(3, 63);
         harness.add_guest();
         let scene = harness.big_world();
         harness.enter(GUEST, scene, AT);
@@ -400,9 +359,7 @@ mod tests {
             type_name: ConfigTypeName("DropSubfield".into()),
             target: ActionTarget::SelfEntity,
             predicates: Vec::new(),
-            params: ActionParams::Subfield(SubfieldParams {
-                subfield_name: name.into(),
-            }),
+            params: ActionParams::Subfield(SubfieldParams { subfield_name: name.into() }),
         };
         let payload = AbilityData::default();
         let ctx = ExecCtx {
@@ -419,11 +376,7 @@ mod tests {
 
     #[test]
     fn the_drop_subfield_action_drops_from_a_gadget_or_monster_target_only() {
-        let Camp {
-            mut harness,
-            hilichurl,
-            ..
-        } = camp();
+        let Camp { mut harness, hilichurl, .. } = camp();
         let avatar = current_avatar(&harness.world, harness.player(OWNER)).unwrap();
 
         run_action(&mut harness, avatar, "MoraDrop");

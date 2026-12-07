@@ -316,17 +316,11 @@ mod tests {
 
         assert_eq!(
             finish(&mut harness, STAGE_BUNDLES[1]),
-            Err(StageRefusal::NotCurrent {
-                current: 1,
-                stage: Some(2)
-            })
+            Err(StageRefusal::NotCurrent { current: 1, stage: Some(2) })
         );
         assert_eq!(
             finish(&mut harness, 7),
-            Err(StageRefusal::NotCurrent {
-                current: 1,
-                stage: None
-            })
+            Err(StageRefusal::NotCurrent { current: 1, stage: None })
         );
         assert_eq!(state(&harness).current_stage_id, 1);
     }
@@ -479,18 +473,9 @@ mod tests {
         let early = settle_gallery(&mut harness, final_settle(900));
         at_final_stage(&mut harness);
 
-        let other_gallery = FinalGallerySettle {
-            gallery_id: 19_002,
-            ..final_settle(1000)
-        };
-        let away = FinalGallerySettle {
-            in_own_world: false,
-            ..final_settle(1100)
-        };
-        let quit = FinalGallerySettle {
-            interrupted: true,
-            ..final_settle(1200)
-        };
+        let other_gallery = FinalGallerySettle { gallery_id: 19_002, ..final_settle(1000) };
+        let away = FinalGallerySettle { in_own_world: false, ..final_settle(1100) };
+        let quit = FinalGallerySettle { interrupted: true, ..final_settle(1200) };
         let refused =
             [other_gallery, away, quit].map(|settle| settle_gallery(&mut harness, settle));
 
@@ -503,10 +488,7 @@ mod tests {
         let mut harness = Harness::open(LUMINANCE);
         at_final_stage(&mut harness);
         finish(&mut harness, STAGE_BUNDLES[2]).unwrap();
-        let quit = FinalGallerySettle {
-            interrupted: true,
-            ..final_settle(1300)
-        };
+        let quit = FinalGallerySettle { interrupted: true, ..final_settle(1300) };
 
         settle_gallery(&mut harness, quit);
 

@@ -103,11 +103,7 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
         && !is_retired(world, scene)
     {
         let uid = None;
-        let cleared = GroupMonstersCleared {
-            scene_id,
-            group_id: from.group_id,
-            uid,
-        };
+        let cleared = GroupMonstersCleared { scene_id, group_id: from.group_id, uid };
         emit(world, cleared);
     }
 }
@@ -293,13 +289,8 @@ suites = { { monsters = { 2 }, rand_weight = 100 }, { monsters = { 1 }, rand_wei
 
     #[test]
     fn a_save_keeps_its_replaceable_flag_only_past_the_entry_version_or_new_bin_only() {
-        let entry = |value, version, new_bin_only| {
-            Some(Replaceable {
-                value,
-                version,
-                new_bin_only,
-            })
-        };
+        let entry =
+            |value, version, new_bin_only| Some(Replaceable { value, version, new_bin_only });
         assert_eq!(replaceable(entry(true, 2, false), None), (true, 3));
         assert_eq!(replaceable(None, None), (false, 0));
         assert_eq!(replaceable(None, Some((true, 0))), (true, 0));

@@ -319,10 +319,7 @@ fn check_world_init(
     players: &[Uid],
 ) -> Result<Uid, PlayError> {
     let id = GalleryId(row.id);
-    let refused = PlayError::GalleryRefused {
-        id,
-        code: Retcode::FAIL,
-    };
+    let refused = PlayError::GalleryRefused { id, code: Retcode::FAIL };
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return Err(refused);
     };
@@ -359,10 +356,7 @@ fn start_prepared(world: &mut World, gallery: Entity, row: &GalleryRow) -> Resul
         .iter()
         .any(|uid| in_running_gallery(world, scene, *uid))
     {
-        return Err(PlayError::GalleryRefused {
-            id: GalleryId(row.id),
-            code: Retcode::FAIL,
-        });
+        return Err(PlayError::GalleryRefused { id: GalleryId(row.id), code: Retcode::FAIL });
     }
 
     begin(world, gallery, row)
@@ -382,10 +376,7 @@ pub fn start_home(
         .galleries
         .get(id.0)
         .ok_or(PlayError::UnknownGallery(id))?;
-    let refused = PlayError::GalleryRefused {
-        id,
-        code: Retcode::FAIL,
-    };
+    let refused = PlayError::GalleryRefused { id, code: Retcode::FAIL };
     let home = world
         .get::<SceneRoot>(scene)
         .is_some_and(|root| is_home(root.kind));
@@ -488,10 +479,7 @@ fn spawn(
 
 /// Official `BaseGallery::start`: the kind's `can_start`, then the prepare or the start.
 fn begin(world: &mut World, gallery: Entity, row: &GalleryRow) -> Result<(), PlayError> {
-    let refused = PlayError::GalleryRefused {
-        id: GalleryId(row.id),
-        code: Retcode::FAIL,
-    };
+    let refused = PlayError::GalleryRefused { id: GalleryId(row.id), code: Retcode::FAIL };
     let kind = GalleryKind::from_name(&row.gallery_type);
     let can_start = kinds::def_of(world, kind).and_then(|def| def.can_start);
     if let Some(can_start) = can_start
@@ -1448,11 +1436,7 @@ mod tests {
         harness.sequence();
         let scene = harness.scene();
         let gallery = prepare_for(&mut harness.world, scene, TIMED, vec![OWNER]).unwrap();
-        let evt = ScriptEvent {
-            param1: 1001,
-            param2: 2,
-            ..ScriptEvent::default()
-        };
+        let evt = ScriptEvent { param1: 1001, param2: 2, ..ScriptEvent::default() };
         raise_on_control_group(
             &mut harness.world,
             gallery,

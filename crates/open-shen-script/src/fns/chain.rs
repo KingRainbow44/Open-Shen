@@ -78,12 +78,7 @@ fn chain_row(cx: &ScriptCx, chain_id: u32) -> Result<GadgetChainRow, ScriptError
 
 /// Official `EVENT_GADGET_CHAIN_LEVEL_CHANGE` to each group a block registers for the chain.
 pub(crate) fn on_chain_level_changed(world: &mut World, event: &PlayerEvent) {
-    let PlayerEventKind::GadgetChainLevelChanged {
-        chain_id,
-        old_level,
-        level,
-    } = event.kind
-    else {
+    let PlayerEventKind::GadgetChainLevelChanged { chain_id, old_level, level } = event.kind else {
         return;
     };
     if event.uid != world.resource::<WorldOwner>().uid {

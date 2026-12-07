@@ -163,11 +163,7 @@ fn anchors_before(golden: &[Received], at_ms: u64) -> Vec<Anchor> {
                 anchor.count += 1;
                 anchor.at_ms = reply.at_ms;
             }
-            None => anchors.push(Anchor {
-                kind,
-                count: 1,
-                at_ms: reply.at_ms,
-            }),
+            None => anchors.push(Anchor { kind, count: 1, at_ms: reply.at_ms }),
         }
     }
     anchors
@@ -250,11 +246,7 @@ mod tests {
     use super::*;
 
     fn reply(at_ms: u64, kind: &str) -> Received {
-        Received {
-            at_ms,
-            kind: kind.into(),
-            body: json!({}),
-        }
+        Received { at_ms, kind: kind.into(), body: json!({}) }
     }
 
     #[test]

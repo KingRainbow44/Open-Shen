@@ -31,10 +31,7 @@ pub struct CachedMail {
 #[cfg(test)]
 impl From<MailData> for CachedMail {
     fn from(data: MailData) -> Self {
-        Self {
-            data,
-            item_limit: ItemLimitType::NONE,
-        }
+        Self { data, item_limit: ItemLimitType::NONE }
     }
 }
 
@@ -196,11 +193,7 @@ pub(crate) mod tests {
         mail.item_list = items
             .iter()
             .map(|&(item_id, item_num)| MailItem {
-                equip_param: Some(EquipParam {
-                    item_id,
-                    item_num,
-                    ..EquipParam::default()
-                }),
+                equip_param: Some(EquipParam { item_id, item_num, ..EquipParam::default() }),
                 ..MailItem::default()
             })
             .collect();

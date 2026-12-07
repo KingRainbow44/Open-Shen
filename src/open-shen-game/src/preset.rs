@@ -149,13 +149,9 @@ impl WorldPreset {
             vision: None,
             audit: audit_rules(&game.audit),
             daily: daily_rules(game.daily),
-            refresh_zone: RefreshZone {
-                timezone: game.daily.timezone,
-            },
+            refresh_zone: RefreshZone { timezone: game.daily.timezone },
             #[cfg(feature = "world-home")]
-            home_week: open_shen_world_home::HomeWeekClock {
-                timezone: game.daily.timezone,
-            },
+            home_week: open_shen_world_home::HomeWeekClock { timezone: game.daily.timezone },
             #[cfg(feature = "world-home")]
             home_scenes: open_shen_world_home::scenes::HomeSceneConfig {
                 leave_room_at_main_house: game.home.leave_room_at_main_house,
@@ -166,20 +162,14 @@ impl WorldPreset {
                 respawn_after: Duration::from_millis(game.world.gather.respawn_after_ms),
                 check_every: Duration::from_millis(game.world.gather.check_every_ms),
             },
-            drop: DropConfig {
-                max_split_count: game.world.drop.max_split_count,
-            },
+            drop: DropConfig { max_split_count: game.world.drop.max_split_count },
             interact_log: InteractLogLimit {
                 interval: Duration::from_millis(game.world.interact_log.interval_ms),
                 limit: game.world.interact_log.limit,
                 min_count: game.world.interact_log.min_count,
             },
-            projector: ProjectorRules {
-                owner_only: game.world.strict_projector_owner,
-            },
-            snezhnaya_train: SnezhnayaTrainRules {
-                station_state: game.world.station_train_state,
-            },
+            projector: ProjectorRules { owner_only: game.world.strict_projector_owner },
+            snezhnaya_train: SnezhnayaTrainRules { station_state: game.world.station_train_state },
             scripts: None,
             region: RegionId(game.region_id),
             bag: bag_overrides(&game.player.bag),
@@ -251,9 +241,7 @@ impl WorldPreset {
             #[cfg(feature = "feature-social")]
             contact: crate::console::chat::contact_profile(&game.console),
             #[cfg(feature = "feature-social")]
-            chat: crate::console::chat::ChatFrontend {
-                enabled: game.console.chat,
-            },
+            chat: crate::console::chat::ChatFrontend { enabled: game.console.chat },
             #[cfg(feature = "feature-exploration")]
             death_zones: None,
         }
@@ -262,18 +250,12 @@ impl WorldPreset {
     /// The fixture pack has no Aether, so born tests auto born its hero instead.
     #[cfg(test)]
     pub(crate) fn with_auto_born(self, avatar_id: open_shen_types::AvatarId) -> Self {
-        Self {
-            auto_born: AutoBorn(Some(avatar_id)),
-            ..self
-        }
+        Self { auto_born: AutoBorn(Some(avatar_id)), ..self }
     }
 
     /// `[game.segment_crc] dir`'s trees, read once at start.
     pub(crate) fn with_segment_trees(self, segment_trees: SegmentTrees) -> Self {
-        Self {
-            segment_trees,
-            ..self
-        }
+        Self { segment_trees, ..self }
     }
 
     /// The builder's activity kinds, one map shared by every world.
@@ -282,10 +264,7 @@ impl WorldPreset {
         self,
         kinds: open_shen_feature_activity::ActivityKinds,
     ) -> Self {
-        Self {
-            activity_kinds: kinds,
-            ..self
-        }
+        Self { activity_kinds: kinds, ..self }
     }
 
     /// 069's zones matched from the scripts' polygons, unless the pack carries the overlay.
@@ -294,10 +273,7 @@ impl WorldPreset {
         let scripts = self.scripts.as_ref();
         let death_zones = scripts.and_then(|scripts| death_zone_configs(data, &scripts.scenes));
 
-        Self {
-            death_zones,
-            ..self
-        }
+        Self { death_zones, ..self }
     }
 
     /// Shared with every world, so a live quest report reads the whole process's failures.
@@ -574,10 +550,7 @@ fn born_points(vm: &mut Vm, scenes: &[SceneId]) -> SceneBornPoints {
 }
 
 fn dummy_point(script: DummyPointScript) -> (Arc<str>, DummyPoint) {
-    let point = DummyPoint {
-        pos: script.pos,
-        rot: script.rot,
-    };
+    let point = DummyPoint { pos: script.pos, rot: script.rot };
     (Arc::from(script.name), point)
 }
 
@@ -596,12 +569,7 @@ fn world_scene_config(section: &WorldSection) -> WorldSceneConfig {
 }
 
 fn bag_overrides(section: &BagSection) -> BagOverrides {
-    let limit = |set: Option<BagLimit>| {
-        set.map(|set| Limit {
-            soft: set.soft,
-            hard: set.hard,
-        })
-    };
+    let limit = |set: Option<BagLimit>| set.map(|set| Limit { soft: set.soft, hard: set.hard });
     BagOverrides {
         weapons: limit(section.weapons),
         relics: limit(section.relics),
@@ -653,10 +621,7 @@ const SEED_VISION: [(VisionLevel, VisionSpec); 6] = [
 ];
 
 const fn vision_spec(grid_width_m: u32, range_m: u32) -> VisionSpec {
-    VisionSpec {
-        grid_width_m,
-        range_m,
-    }
+    VisionSpec { grid_width_m, range_m }
 }
 
 /// The pack's overlay, or the seed when the pack has none; an empty or bad one refuses the start.
@@ -851,10 +816,7 @@ mod tests {
 
         let scene = resource::<WorldSceneConfig>(&preset);
         assert!(scene.area_polygon_check);
-        let expected = SpeedCheckConfig {
-            enforce: false,
-            kick: true,
-        };
+        let expected = SpeedCheckConfig { enforce: false, kick: true };
         assert_eq!(scene.speed_check, expected);
         let audit = resource::<AuditRules>(&preset);
         assert!(audit.enabled);
@@ -1144,10 +1106,7 @@ mod tests {
         ]
         .map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec()))
         .to_vec();
-        let row = GadgetRow {
-            id: GadgetId(1),
-            ..GadgetRow::default()
-        };
+        let row = GadgetRow { id: GadgetId(1), ..GadgetRow::default() };
         let levels = member_levels([], &[row]);
         let scripts = group_scripts(
             sources,
@@ -1184,10 +1143,7 @@ mod tests {
         ]
         .map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec()))
         .to_vec();
-        let row = MonsterRow {
-            id: MonsterId(1),
-            ..MonsterRow::default()
-        };
+        let row = MonsterRow { id: MonsterId(1), ..MonsterRow::default() };
         let levels = member_levels(&[row], []);
         let scripts = group_scripts(
             sources,
@@ -1263,10 +1219,7 @@ mod tests {
     fn a_preset_world_carries_the_team_limits() {
         let game = sections("[player.teams]\nmax_teams = 10\n");
         let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
-        let expected = TeamLimits {
-            default_teams: 4,
-            max_teams: 10,
-        };
+        let expected = TeamLimits { default_teams: 4, max_teams: 10 };
         assert_eq!(resource::<TeamLimits>(&preset), expected);
         let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
         assert_eq!(resource::<TeamLimits>(&unset), TeamLimits::default());
@@ -1275,10 +1228,7 @@ mod tests {
     #[test]
     fn the_vision_table_takes_each_overlay_row_by_its_level_name() {
         let table = seed_table();
-        let remote = VisionSpec {
-            grid_width_m: 250,
-            range_m: 1000,
-        };
+        let remote = VisionSpec { grid_width_m: 250, range_m: 1000 };
         assert_eq!(table.get(VisionLevel::Remote), remote);
         assert_eq!(table.get(VisionLevel::SuperNearby).range_m, 20);
     }

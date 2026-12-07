@@ -29,10 +29,7 @@ pub fn seal_response(
         });
     };
     let sealed = keys.seal_region(key, plain)?;
-    Ok(Sealed {
-        content: sealed.content,
-        sign: sealed.sign,
-    })
+    Ok(Sealed { content: sealed.content, sign: sealed.sign })
 }
 
 /// The 7.2 `region_custom_config_encrypted`, RSA to the server key, as AstaPS sends it.

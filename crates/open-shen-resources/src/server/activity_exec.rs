@@ -302,10 +302,7 @@ mod tests {
     const PATH: &str = "Server/NewActivityExec.json";
 
     fn execs(json: &str) -> Result<MultiTable<ActivityDayExec>, PackError> {
-        let activity = NewActivityRow {
-            activity_id: 2003,
-            ..NewActivityRow::default()
-        };
+        let activity = NewActivityRow { activity_id: 2003, ..NewActivityRow::default() };
         let activities = Table::from_rows("activities", vec![activity]).unwrap();
         check_day_execs(PATH, &activities, serde_json::from_str(json).unwrap())
     }

@@ -125,10 +125,7 @@ pub(crate) fn achievement_tables() -> AchievementTables {
         stage(STAGE_TWO, Some(STAGE_ONE), 3),
         achievement(ZERO, GoalId(0), obtain, 0, ACHIEVEMENT_REWARD),
     ];
-    let goal = |id: GoalId, finish_reward_id| AchievementGoalRow {
-        id: id.0,
-        finish_reward_id,
-    };
+    let goal = |id: GoalId, finish_reward_id| AchievementGoalRow { id: id.0, finish_reward_id };
     let goals = vec![
         goal(GoalId(0), RewardId(0)),
         goal(GOAL, GOAL_REWARD),
@@ -187,11 +184,7 @@ fn test_pack() -> ResourcePack {
         const_values: ConstValues::from_rows("consts", vec![codex_guide]).unwrap(),
         ..ItemTables::default()
     });
-    let sword = WeaponRow {
-        id: SWORD,
-        rank_level: 1,
-        ..WeaponRow::default()
-    };
+    let sword = WeaponRow { id: SWORD, rank_level: 1, ..WeaponRow::default() };
     pack.set_weapon(WeaponTables {
         weapons: Table::from_rows("weapons", vec![sword]).unwrap(),
         ..WeaponTables::default()
@@ -341,10 +334,7 @@ impl Harness {
     }
 
     pub fn set_entry(&mut self, id: AchievementId, status: Status) {
-        let entry = Entry {
-            status,
-            finished_at_secs: 1,
-        };
+        let entry = Entry { status, finished_at_secs: 1 };
         let mut player = self.world.entity_mut(self.player);
         let mut state = player.entry::<Achievements>().or_default().into_mut();
         state.entries.insert(id, entry);

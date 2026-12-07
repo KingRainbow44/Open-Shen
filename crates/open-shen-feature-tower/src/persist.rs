@@ -145,10 +145,7 @@ fn statistic_from_bin(bin: FightStatisticBin) -> FightStatistic {
     FightStatistic {
         reveals: counts_from_bin(bin.reveals),
         kills: counts_from_bin(bin.kills),
-        highest_hit: FightPair {
-            avatar: AvatarId(hit.avatar_id),
-            value: hit.value,
-        },
+        highest_hit: FightPair { avatar: AvatarId(hit.avatar_id), value: hit.value },
         damage_taken: counts_from_bin(bin.damage_taken),
         normal_skills: counts_from_bin(bin.normal_skills),
         bursts: counts_from_bin(bin.bursts),
@@ -192,10 +189,7 @@ fn avatars_to_bin(avatars: &BTreeMap<Guid, AvatarState>) -> Vec<AvatarStateBin> 
 
 fn avatars_from_bin(bins: Vec<AvatarStateBin>) -> BTreeMap<Guid, AvatarState> {
     let state = |bin: AvatarStateBin| {
-        let state = AvatarState {
-            hp: bin.hp_ratio,
-            energy: bin.energy_ratio,
-        };
+        let state = AvatarState { hp: bin.hp_ratio, energy: bin.energy_ratio };
         (Guid(bin.guid), state)
     };
     bins.into_iter().map(state).collect()
@@ -320,10 +314,7 @@ mod tests {
     use super::*;
 
     fn pair(avatar: u32, value: u32) -> FightPair {
-        FightPair {
-            avatar: AvatarId(avatar),
-            value,
-        }
+        FightPair { avatar: AvatarId(avatar), value }
     }
 
     fn round_trip(records: &TowerRecords, run: &TowerProgress) -> (TowerRecords, TowerProgress) {
@@ -401,10 +392,7 @@ mod tests {
         assert_eq!(round_trip(&records, &run), (records, run));
     }
 
-    const HURT: AvatarState = AvatarState {
-        hp: 0.25,
-        energy: 0.5,
-    };
+    const HURT: AvatarState = AvatarState { hp: 0.25, energy: 0.5 };
 
     #[test]
     fn the_kept_overworld_values_round_trip() {

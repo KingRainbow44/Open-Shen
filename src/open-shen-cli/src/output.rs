@@ -121,12 +121,7 @@ impl ExportSummary {
 }
 
 fn export_line(export: &v1::PlayerExport, file: &Path) -> String {
-    let v1::PlayerExport {
-        uid,
-        data_version,
-        blocks,
-        ..
-    } = export;
+    let v1::PlayerExport { uid, data_version, blocks, .. } = export;
     let count = blocks.len();
     format!(
         "exported {uid} at data version {data_version} with {count} blocks to {}",
@@ -148,14 +143,7 @@ fn standing_line(standing: &v1::PlayerStandingReply) -> String {
 }
 
 fn dead_line(op: &v1::DeadOp) -> String {
-    let v1::DeadOp {
-        uid,
-        seq,
-        kind,
-        reason,
-        parked_at_ms,
-        ..
-    } = op;
+    let v1::DeadOp { uid, seq, kind, reason, parked_at_ms, .. } = op;
     format!("{uid}  {seq}  kind {kind}  parked at {parked_at_ms}  {reason}")
 }
 
@@ -180,15 +168,7 @@ fn replayed_line(reply: &v1::ReplayDeadOpReply) -> String {
 }
 
 fn audit_line(row: &v1::AuditRow) -> String {
-    let v1::AuditRow {
-        at_ms,
-        caller,
-        op,
-        region,
-        target_uid,
-        outcome,
-        ..
-    } = row;
+    let v1::AuditRow { at_ms, caller, op, region, target_uid, outcome, .. } = row;
     format!("{at_ms}  {caller}  {op}  {region}  {target_uid}  {outcome}")
 }
 
@@ -208,13 +188,7 @@ fn account_line(account: &v1::Account) -> String {
 }
 
 fn player_line(row: &v1::PlayerRow) -> String {
-    let v1::PlayerRow {
-        uid,
-        nickname,
-        level,
-        data_version,
-        ..
-    } = row;
+    let v1::PlayerRow { uid, nickname, level, data_version, .. } = row;
     format!("{uid}  {nickname}  {level}  {data_version}")
 }
 
@@ -225,23 +199,12 @@ fn presence_line(presence: &v1::PlayerPresence) -> String {
         v1::PresenceState::Offline => "offline",
         v1::PresenceState::Unspecified => "logging in",
     };
-    let v1::PlayerPresence {
-        uid,
-        game_id,
-        gate_id,
-        ..
-    } = presence;
+    let v1::PlayerPresence { uid, game_id, gate_id, .. } = presence;
     format!("{uid}  {state}  game {game_id}  gate {gate_id}")
 }
 
 fn server_line(server: &v1::Server) -> String {
-    let v1::Server {
-        kind,
-        id,
-        load,
-        max_load,
-        state,
-    } = server;
+    let v1::Server { kind, id, load, max_load, state } = server;
     format!("{kind} {id}  {state}  load {load}/{max_load}")
 }
 
@@ -342,12 +305,7 @@ mod tests {
             parked_at_ms: 20,
             ..v1::DeadOp::default()
         };
-        let full = Reply::DeadOps(
-            v1::ListDeadOpsReply {
-                ops: vec![op(3), op(4)],
-            },
-            2,
-        );
+        let full = Reply::DeadOps(v1::ListDeadOpsReply { ops: vec![op(3), op(4)] }, 2);
         let short = Reply::DeadOps(v1::ListDeadOpsReply { ops: vec![op(3)] }, 2);
 
         assert_eq!(

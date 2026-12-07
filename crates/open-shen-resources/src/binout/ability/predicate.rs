@@ -303,10 +303,7 @@ pub struct LayoutAreaParams {
 
 impl Default for LayoutAreaParams {
     fn default() -> Self {
-        Self {
-            climate_type: "Normal".to_owned(),
-            area_id: 0,
-        }
+        Self { climate_type: "Normal".to_owned(), area_id: 0 }
     }
 }
 

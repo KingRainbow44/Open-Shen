@@ -157,10 +157,7 @@ mod tests {
     #[test]
     fn a_social_record_round_trips_through_its_bin() {
         let mut record = SocialRecord::default();
-        let friendship = Friendship {
-            since: UnixMillis(5),
-            remark: "r".into(),
-        };
+        let friendship = Friendship { since: UnixMillis(5), remark: "r".into() };
         record.friends.insert(Uid(2), friendship);
         record.asks_in.insert(Uid(3), UnixMillis(6));
         record.blacklist.insert(Uid(4));

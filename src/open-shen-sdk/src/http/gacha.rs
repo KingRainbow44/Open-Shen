@@ -92,10 +92,7 @@ pub fn page_override(static_dir: Option<&Path>, file: &str) -> Result<Option<Str
     match std::fs::read_to_string(&path) {
         Ok(page) => Ok(Some(page)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(source) => Err(StubError::Read {
-            path: path.display().to_string(),
-            source,
-        }),
+        Err(source) => Err(StubError::Read { path: path.display().to_string(), source }),
     }
 }
 

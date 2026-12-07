@@ -161,10 +161,7 @@ pub fn add_stake_play(
         return Err(RecordError::NoPlayer);
     }
 
-    let play = StakePlay {
-        timestamp_s: now_s(world),
-        players,
-    };
+    let play = StakePlay { timestamp_s: now_s(world), players };
     with_record(world, group, |record, limit| {
         let GroupRecord::Stake(plays) = record else {
             return Err(RecordError::OtherKind(group));
@@ -182,21 +179,12 @@ pub fn add_run(world: &mut World, group: GroupId, uid: Uid, run: Run) -> Result<
     let timestamp_s = now_s(world);
     with_record(world, group, |record, limit| match (record, run) {
         (GroupRecord::Racing(runs), Run::Racing { use_time_s }) => {
-            let entry = RacingRecord {
-                player,
-                timestamp_s,
-                use_time_s,
-            };
+            let entry = RacingRecord { player, timestamp_s, use_time_s };
             let behind = |held: &RacingRecord| held.use_time_s > use_time_s;
             Ok(place(runs, entry, behind, |held| held.player.uid, limit))
         }
         (GroupRecord::Balloon(runs), Run::Balloon { score, hit_count }) => {
-            let entry = BalloonRecord {
-                player,
-                score,
-                timestamp_s,
-                hit_count,
-            };
+            let entry = BalloonRecord { player, score, timestamp_s, hit_count };
             let behind = |held: &BalloonRecord| held.score < score;
             Ok(place(runs, entry, behind, |held| held.player.uid, limit))
         }
@@ -230,10 +218,7 @@ fn place<T>(
     limit: usize,
 ) -> Rank {
     let uid = uid_of(&entry);
-    let mut rank = Rank {
-        rank: 1,
-        is_new_record: true,
-    };
+    let mut rank = Rank { rank: 1, is_new_record: true };
     let mut at = None;
     for (index, held) in entries.iter().enumerate() {
         if beats(held) {
@@ -414,20 +399,12 @@ mod tests {
     /// The home's exterior as `kind`, `uids` standing in it with their cards.
     fn stake_world(kind: SceneKind, uids: &[Uid]) -> (World, Entity) {
         let mut world = world();
-        let root = SceneRoot {
-            id: EXTERIOR,
-            kind,
-            owner: OWNER,
-        };
+        let root = SceneRoot { id: EXTERIOR, kind, owner: OWNER };
         let scene = world.spawn(root).id();
         world.register_component::<Peer>();
         for uid in uids {
             let player = spawn_player(&mut world, *uid).unwrap();
-            let presence = ScenePresence {
-                scene,
-                scene_id: EXTERIOR,
-                kind,
-            };
+            let presence = ScenePresence { scene, scene_id: EXTERIOR, kind };
             world
                 .entity_mut(player)
                 .insert((presence, PlayerCard(card(*uid))));
@@ -460,10 +437,7 @@ mod tests {
     }
 
     fn rank(rank: u32, is_new_record: bool) -> Rank {
-        Rank {
-            rank,
-            is_new_record,
-        }
+        Rank { rank, is_new_record }
     }
 
     #[test]
@@ -566,10 +540,7 @@ mod tests {
     #[test]
     fn a_balloon_run_ties_after_the_equal_score() {
         let (mut world, _) = stake_world(SceneKind::HomeWorld, &[OWNER, GUEST]);
-        let run = |score| Run::Balloon {
-            score,
-            hit_count: 1,
-        };
+        let run = |score| Run::Balloon { score, hit_count: 1 };
         add_run(&mut world, BALLOON_GROUP, OWNER, run(80)).unwrap();
 
         let tied = add_run(&mut world, BALLOON_GROUP, GUEST, run(80)).unwrap();
@@ -589,10 +560,7 @@ mod tests {
         let round = |count: u32| SeekRound {
             timestamp_s: count,
             scores: (0..count)
-                .map(|uid| SeekScore {
-                    player: info(Uid(uid)),
-                    score: uid,
-                })
+                .map(|uid| SeekScore { player: info(Uid(uid)), score: uid })
                 .collect(),
         };
         add_seek_round(&mut world, SEEK_GROUP, round(1)).unwrap();

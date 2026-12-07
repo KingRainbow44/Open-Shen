@@ -404,11 +404,7 @@ async fn get_account(shared: Arc<Shared>, request: GetAccountReq) -> Reply<GetAc
         None => return Err(Failure::BadRequest("GetAccountReq carries no key")),
     };
     let (retcode, account) = account_reply(shared.sdk.accounts.get(key).await)?;
-    Ok(GetAccountRsp {
-        retcode,
-        account,
-        ..GetAccountRsp::default()
-    })
+    Ok(GetAccountRsp { retcode, account, ..GetAccountRsp::default() })
 }
 
 async fn create_account(shared: Arc<Shared>, request: CreateAccountReq) -> Reply<CreateAccountRsp> {
@@ -453,10 +449,7 @@ async fn set_permissions(
     request: SetPermissionsReq,
 ) -> Reply<SetPermissionsRsp> {
     let Ok(set) = PermissionSet::parse(&request.permissions) else {
-        return Ok(SetPermissionsRsp {
-            retcode: FAIL,
-            ..SetPermissionsRsp::default()
-        });
+        return Ok(SetPermissionsRsp { retcode: FAIL, ..SetPermissionsRsp::default() });
     };
     let account = AccountId(request.account_id);
     let changed = shared
@@ -464,11 +457,7 @@ async fn set_permissions(
         .accounts
         .set_permissions(account, set, UnixMillis::now());
     let (retcode, account) = account_reply(changed.await)?;
-    Ok(SetPermissionsRsp {
-        retcode,
-        account,
-        ..SetPermissionsRsp::default()
-    })
+    Ok(SetPermissionsRsp { retcode, account, ..SetPermissionsRsp::default() })
 }
 
 async fn replace_permissions(
@@ -479,10 +468,7 @@ async fn replace_permissions(
         PermissionSet::parse(&request.from),
         PermissionSet::parse(&request.to),
     ) else {
-        return Ok(ReplacePermissionsRsp {
-            retcode: FAIL,
-            ..ReplacePermissionsRsp::default()
-        });
+        return Ok(ReplacePermissionsRsp { retcode: FAIL, ..ReplacePermissionsRsp::default() });
     };
     let accounts = &shared.sdk.accounts;
     let replaced = accounts.replace_permissions(&from, &to, UnixMillis::now());
@@ -531,10 +517,7 @@ async fn reactivate(shared: Arc<Shared>, request: AccountIdReq) -> Reply<Account
 
 async fn issue_authkey(shared: Arc<Shared>, request: IssueAuthkeyReq) -> Reply<IssueAuthkeyRsp> {
     let Ok(region) = Region::new(&request.region) else {
-        return Ok(IssueAuthkeyRsp {
-            retcode: FAIL,
-            ..IssueAuthkeyRsp::default()
-        });
+        return Ok(IssueAuthkeyRsp { retcode: FAIL, ..IssueAuthkeyRsp::default() });
     };
     let (account, uid) = (AccountId(request.account_id), Uid(request.uid));
     let accounts = &shared.sdk.accounts;
@@ -591,10 +574,7 @@ async fn list_settings(shared: Arc<Shared>, request: ListSettingsReq) -> Reply<L
 
 /// Publishes `G.sdk.setting.changed` after every put, and every delete that removed a setting.
 async fn put_setting(shared: Arc<Shared>, request: PutSettingReq) -> Reply<PutSettingRsp> {
-    let reply = |retcode| PutSettingRsp {
-        retcode,
-        ..PutSettingRsp::default()
-    };
+    let reply = |retcode| PutSettingRsp { retcode, ..PutSettingRsp::default() };
     let Some(key) = SettingKey::parse(&request.key) else {
         return Ok(reply(FAIL));
     };
@@ -657,10 +637,7 @@ async fn append_audit(shared: Arc<Shared>, request: AppendAuditReq) -> Reply<App
         outcome: entry.outcome,
     };
     shared.sdk.audit.append(&row).await.map_err(internal)?;
-    Ok(AppendAuditRsp {
-        retcode: SUCC,
-        ..AppendAuditRsp::default()
-    })
+    Ok(AppendAuditRsp { retcode: SUCC, ..AppendAuditRsp::default() })
 }
 
 async fn list_audit(shared: Arc<Shared>, request: ListAuditReq) -> Reply<ListAuditRsp> {
@@ -704,12 +681,7 @@ fn account_rsp(result: Result<AccountRow, AccountError>) -> Reply<AccountRsp> {
         _ => String::new(),
     };
     let (retcode, account) = account_reply(result)?;
-    Ok(AccountRsp {
-        retcode,
-        account,
-        reason,
-        ..AccountRsp::default()
-    })
+    Ok(AccountRsp { retcode, account, reason, ..AccountRsp::default() })
 }
 
 /// Publishes until the listeners end, then what they queued; one ending early cancels `shutdown`.

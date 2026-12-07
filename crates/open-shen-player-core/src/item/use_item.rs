@@ -196,13 +196,7 @@ pub fn check_use(
     }
 
     let targets = chosen.iter().map(|target| target.guid).collect();
-    Ok(UsePlan {
-        item,
-        count,
-        option_idx,
-        cost,
-        targets,
-    })
+    Ok(UsePlan { item, count, option_idx, cost, targets })
 }
 
 /// Official `getUseTarget`.
@@ -360,13 +354,7 @@ fn check_relive(targets: &UseTargets) -> Result<(), Retcode> {
 
 /// Official `useItem`: pays, runs the player-side ops, emits `ItemUsed`, starts the cooldown.
 pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
-    let UsePlan {
-        item,
-        count,
-        option_idx,
-        cost,
-        targets,
-    } = plan;
+    let UsePlan { item, count, option_idx, cost, targets } = plan;
     let player = cost.player();
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.item().materials.get(item) else {
@@ -409,14 +397,11 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
             ItemUseOp::AddPersistStamina => add_persist_stamina(world, player, item_use, count),
             ItemUseOp::AddCurHp => {
                 let hp = param_f32(item_use, 0).map(|hp| hp * count as f32);
-                effects.extend(hp.map(|hp| ItemEffect::CurHp {
-                    hp,
-                    avatars: targets.clone(),
-                }));
+                effects.extend(hp.map(|hp| ItemEffect::CurHp { hp, avatars: targets.clone() }));
             }
-            ItemUseOp::ReliveAvatar => effects.push(ItemEffect::Relive {
-                avatars: targets.clone(),
-            }),
+            ItemUseOp::ReliveAvatar => {
+                effects.push(ItemEffect::Relive { avatars: targets.clone() })
+            }
             ItemUseOp::AddServerBuff => {
                 effects.extend(server_buff(item_use, row.use_target, &targets));
             }
@@ -428,12 +413,7 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
         }
     }
     if let [param_a, param_b, ..] = row.satiation_params[..] {
-        effects.push(ItemEffect::Satiation {
-            avatars: targets,
-            param_a,
-            param_b,
-            count,
-        });
+        effects.push(ItemEffect::Satiation { avatars: targets, param_a, param_b, count });
     }
     emit_player(world, player, PlayerEventKind::ItemUsed { item, count });
     start(world, player, row.cd_group, row.cd_time_s);
@@ -572,10 +552,7 @@ fn open_chest(world: &mut World, player: Entity, item_use: &ItemUse, count: u32)
 fn added_item(item_use: &ItemUse, count: u32) -> Option<ItemCount> {
     let item = ItemId(item_use.use_param.first()?.parse().ok()?);
     let each: u32 = item_use.use_param.get(1)?.parse().ok()?;
-    Some(ItemCount {
-        item,
-        count: each.saturating_mul(count),
-    })
+    Some(ItemCount { item, count: each.saturating_mul(count) })
 }
 
 /// Official `internalUseItem`'s limit per op that grants; a chest's roll counts apart.
@@ -614,11 +591,7 @@ fn server_buff(item_use: &ItemUse, target: ItemUseTarget, avatars: &[Guid]) -> O
     let duration_ms = (param_f32(item_use, 1).unwrap_or(0.0) * 1000.0) as i32 as u32;
     Some(match target {
         ItemUseTarget::CurTeam => ItemEffect::TeamBuff { buff, duration_ms },
-        _ => ItemEffect::AvatarBuff {
-            buff,
-            duration_ms,
-            avatars: avatars.to_vec(),
-        },
+        _ => ItemEffect::AvatarBuff { buff, duration_ms, avatars: avatars.to_vec() },
     })
 }
 
@@ -662,9 +635,7 @@ fn add_extra_props(
 /// Official `useItemMakeGadget` gives up on a param 0 that is no number.
 fn made_gadget(item_use: &ItemUse) -> Option<ItemEffect> {
     let gadget_id = item_use.use_param.first()?.parse().ok()?;
-    Some(ItemEffect::MakeGadget {
-        gadget_id: GadgetId(gadget_id),
-    })
+    Some(ItemEffect::MakeGadget { gadget_id: GadgetId(gadget_id) })
 }
 
 fn param_f32(item_use: &ItemUse, slot: usize) -> Option<f32> {
@@ -774,16 +745,8 @@ mod tests {
         life: LifeState::Alive,
         satiation_full: false,
     };
-    const FULL: UseTarget = UseTarget {
-        guid: Guid(12),
-        satiation_full: true,
-        ..ALIVE
-    };
-    const DEAD: UseTarget = UseTarget {
-        guid: Guid(13),
-        life: LifeState::Dead,
-        ..ALIVE
-    };
+    const FULL: UseTarget = UseTarget { guid: Guid(12), satiation_full: true, ..ALIVE };
+    const DEAD: UseTarget = UseTarget { guid: Guid(13), life: LifeState::Dead, ..ALIVE };
 
     /// `ALIVE` is current; `chosen` is the request's target.
     fn team_of(team: &[UseTarget], chosen: Option<UseTarget>) -> UseTargets {
@@ -803,10 +766,7 @@ mod tests {
         assert_eq!(refused.unwrap_err(), Retcode::CAN_NOT_FIND_AVATAR);
 
         let targets = UseTargets {
-            player_avatar: Some(UseTarget {
-                guid: hero,
-                ..ALIVE
-            }),
+            player_avatar: Some(UseTarget { guid: hero, ..ALIVE }),
             ..UseTargets::default()
         };
         use_on(&mut harness, EXTRA_PROP_ITEM, 1, &targets).unwrap();
@@ -827,9 +787,7 @@ mod tests {
 
         let effects = try_use(&mut harness, GADGET_ITEM, 1).unwrap();
 
-        let made = ItemEffect::MakeGadget {
-            gadget_id: GadgetId(70_300_080),
-        };
+        let made = ItemEffect::MakeGadget { gadget_id: GadgetId(70_300_080) };
         assert_eq!(effects, [made]);
         assert_eq!(count(&harness.world, harness.player, GADGET_ITEM), 1);
     }
@@ -862,11 +820,7 @@ mod tests {
     fn an_energy_dish_names_its_element_and_both_amounts() {
         let mut harness = holding(&[(ENERGY_DISH, 1)]);
         let effects = try_use(&mut harness, ENERGY_DISH, 1).unwrap();
-        let energy = ItemEffect::ElemEnergy {
-            element: 1,
-            same: 50.0,
-            other: 0.0,
-        };
+        let energy = ItemEffect::ElemEnergy { element: 1, same: 50.0, other: 0.0 };
         assert_eq!(effects, [energy]);
     }
 
@@ -952,10 +906,7 @@ mod tests {
 
         let effects = use_on(&mut harness, HP_ITEM, 2, &targets).unwrap();
 
-        let heal = ItemEffect::CurHp {
-            hp: 600.0,
-            avatars: vec![ALIVE.guid, DEAD.guid],
-        };
+        let heal = ItemEffect::CurHp { hp: 600.0, avatars: vec![ALIVE.guid, DEAD.guid] };
         assert_eq!(effects, [heal]);
         assert_eq!(count(&harness.world, harness.player, HP_ITEM), 0);
     }
@@ -1022,10 +973,7 @@ mod tests {
 
         let effects = use_on(&mut harness, BUFF_DISH, 1, &targets).unwrap();
 
-        let buff = ItemEffect::TeamBuff {
-            buff: 120_201,
-            duration_ms: 300_000,
-        };
+        let buff = ItemEffect::TeamBuff { buff: 120_201, duration_ms: 300_000 };
         assert_eq!(effects, [buff]);
     }
 
@@ -1102,14 +1050,8 @@ mod tests {
         let effects = use_on(&mut harness, REVIVE_DISH, 1, &targets).unwrap();
 
         let avatars = vec![DEAD.guid];
-        let relive = ItemEffect::Relive {
-            avatars: avatars.clone(),
-        };
-        let buff = ItemEffect::AvatarBuff {
-            buff: 200_102,
-            duration_ms: 0,
-            avatars,
-        };
+        let relive = ItemEffect::Relive { avatars: avatars.clone() };
+        let buff = ItemEffect::AvatarBuff { buff: 200_102, duration_ms: 0, avatars };
         assert_eq!(effects, [relive, buff]);
         assert_eq!(count(&harness.world, harness.player, REVIVE_DISH), 0);
     }
@@ -1145,10 +1087,7 @@ mod tests {
         harness.settle();
         assert!(effects.is_empty());
         assert_eq!(count(&harness.world, harness.player, CLAIMABLE), 0);
-        let used = PlayerEventKind::ItemUsed {
-            item: CLAIMABLE,
-            count: 1,
-        };
+        let used = PlayerEventKind::ItemUsed { item: CLAIMABLE, count: 1 };
         assert!(harness.events().contains(&used));
     }
 
@@ -1159,10 +1098,7 @@ mod tests {
         assert_eq!(count(&harness.world, harness.player, ItemId(106)), 120);
 
         let player = harness.player;
-        let resin = ItemCount {
-            item: ItemId(106),
-            count: 2000 - 120,
-        };
+        let resin = ItemCount { item: ItemId(106), count: 2000 - 120 };
         grant(
             &mut harness.world,
             player,
@@ -1183,10 +1119,7 @@ mod tests {
 
         let chest = option_list("104112:1,104122:3");
         let picked = selected_item(&chest, 2, 4);
-        let line = ItemCount {
-            item: ItemId(104122),
-            count: 12,
-        };
+        let line = ItemCount { item: ItemId(104122), count: 12 };
         assert_eq!(picked, Some(line));
     }
 
@@ -1263,10 +1196,7 @@ mod tests {
     fn a_reward_selector_is_refused_at_check_time_by_the_used_item_reward_limit() {
         let mut harness = holding(&[(REWARD_SELECTOR, 1)]);
         let reason = ActionReason::limited(REASON, ItemLimitType::USE_ITEM_REWARD);
-        let ore = ItemCount {
-            item: ORE,
-            count: 2,
-        };
+        let ore = ItemCount { item: ORE, count: 2 };
         grant(&mut harness.world, harness.player, &[ore], reason);
 
         let refused = pick(&mut harness, REWARD_SELECTOR, 1, 2);

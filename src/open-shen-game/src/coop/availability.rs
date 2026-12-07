@@ -108,12 +108,7 @@ mod tests {
             let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
             let react = registry.build_react();
 
-            Self {
-                registry,
-                world,
-                react,
-                player,
-            }
+            Self { registry, world, react, player }
         }
 
         fn logged_in() -> Self {
@@ -150,10 +145,7 @@ mod tests {
 
     /// The fixture pack whose only quest, `BLOCKING`, carries `isMpBlock` and never finishes.
     fn blocking_pack() -> ResourcePack {
-        let sub = SubQuestRow {
-            is_mp_block: true,
-            ..SubQuestRow::default()
-        };
+        let sub = SubQuestRow { is_mp_block: true, ..SubQuestRow::default() };
         pack_with(sub)
     }
 
@@ -177,10 +169,7 @@ mod tests {
             }],
             ..sub
         };
-        let main = MainQuestRow {
-            id: MainQuestId(901),
-            ..MainQuestRow::default()
-        };
+        let main = MainQuestRow { id: MainQuestId(901), ..MainQuestRow::default() };
         let quests = QuestTables::new(
             Table::from_rows("mains", vec![main]).unwrap(),
             Table::from_rows("subs", vec![sub]).unwrap(),

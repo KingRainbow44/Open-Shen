@@ -389,14 +389,7 @@ pub fn set_avatar(world: &mut World, play: Entity, uid: Uid, avatar_id: u32, cos
         costume_id,
         ..HideAndSeekPlayerSetAvatarNotify::default()
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
+    send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
 /// Official `onSetHideAndSeekReady`: the scene hears each new ready, the last cuts the stage.
@@ -423,14 +416,7 @@ pub fn set_ready(world: &mut World, play: Entity, uid: Uid) -> Result<(), PlayEr
         ..HideAndSeekPlayerReadyNotify::default()
     };
 
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
+    send(world, Recipient::Scene { scene, except: None }, notify);
     if all_ready {
         cut_stage(world, play, scene);
     }
@@ -589,11 +575,7 @@ fn transfer_to_born(
         warn!("hide and seek born point of {uid} not found, not moved");
         return;
     };
-    let dest = TransferDest::Pos {
-        scene_id,
-        pos,
-        rot: Some(rot),
-    };
+    let dest = TransferDest::Pos { scene_id, pos, rot: Some(rot) };
     if let Err(code) = begin_transfer(world, player, dest, TransferReason::HideAndSeek) {
         warn!("hide and seek transfer of {uid} refused: {code:?}");
     }
@@ -990,10 +972,7 @@ mod tests {
         let mut harness = Harness::with_dynamic_control_group();
         let world = &mut harness.world;
 
-        let unknown = HideAndSeekStart {
-            map_id: 1,
-            ..round(OWNER, &[OWNER, GUEST])
-        };
+        let unknown = HideAndSeekStart { map_id: 1, ..round(OWNER, &[OWNER, GUEST]) };
         assert!(start(world, 1, unknown).is_err());
         assert!(start(world, 1, round(OWNER, &[OWNER])).is_err());
         let five = [OWNER, GUEST, THIRD, Uid(4), Uid(5)];
@@ -1009,10 +988,7 @@ mod tests {
     #[test]
     fn a_matched_start_keeps_its_match_id_on_the_play() {
         let mut harness = Harness::new();
-        let matched = HideAndSeekStart {
-            match_id: 1001,
-            ..round(GUEST, &[OWNER, GUEST])
-        };
+        let matched = HideAndSeekStart { match_id: 1001, ..round(GUEST, &[OWNER, GUEST]) };
 
         let play = start(&mut harness.world, 1, matched).unwrap();
 
@@ -1089,10 +1065,7 @@ mod tests {
     /// A matched round of the owner hunting the guest, run to its seek.
     fn matched_seek(harness: &mut Harness) {
         harness.add_guest();
-        let matched = HideAndSeekStart {
-            match_id: 1001,
-            ..round(OWNER, &[OWNER, GUEST])
-        };
+        let matched = HideAndSeekStart { match_id: 1001, ..round(OWNER, &[OWNER, GUEST]) };
         start(&mut harness.world, 1, matched).unwrap();
         harness.settle();
         harness.arrive(OWNER);
@@ -1136,10 +1109,7 @@ mod tests {
     fn a_disconnect_before_the_seek_misses_only_the_seek_and_one_back_before_it_nothing() {
         let mut harness = Harness::new();
         harness.add_guest();
-        let matched = HideAndSeekStart {
-            match_id: 1001,
-            ..round(OWNER, &[OWNER, GUEST])
-        };
+        let matched = HideAndSeekStart { match_id: 1001, ..round(OWNER, &[OWNER, GUEST]) };
         start(&mut harness.world, 1, matched).unwrap();
         harness.settle();
         harness.arrive(OWNER);
@@ -1336,10 +1306,7 @@ mod tests {
         assert_eq!(harness.sent::<MultistagePlayEndNotify>().len(), 1);
         assert_eq!(
             harness.events::<HideAndSeekEnded>(),
-            [HideAndSeekEnded {
-                owner: OWNER,
-                play_index: 1,
-            }]
+            [HideAndSeekEnded { owner: OWNER, play_index: 1 }]
         );
     }
 
@@ -1384,10 +1351,7 @@ mod tests {
         reload_control_group(&mut harness);
 
         assert!(harness.world.get_entity(play).is_err());
-        let ended = HideAndSeekEnded {
-            owner: OWNER,
-            play_index: 1,
-        };
+        let ended = HideAndSeekEnded { owner: OWNER, play_index: 1 };
         assert_eq!(harness.events::<HideAndSeekEnded>(), [ended]);
         assert_group_held(&harness);
         assert!(!single_avatar(&harness));
@@ -1465,11 +1429,7 @@ mod tests {
         harness.arrive(GUEST);
         harness.transfer(OWNER, BIG_WORLD);
 
-        let entered = |uid, camp| HideAndSeekEntered {
-            uid,
-            activity_id: 5111,
-            camp,
-        };
+        let entered = |uid, camp| HideAndSeekEntered { uid, activity_id: 5111, camp };
         assert_eq!(
             harness.events::<HideAndSeekEntered>(),
             [
@@ -1568,10 +1528,7 @@ mod tests {
         let ready = harness.sent::<HideAndSeekPlayerReadyNotify>();
         assert_eq!(ready.len(), 1);
         let scene = harness.scene();
-        let everyone = Recipient::Scene {
-            scene,
-            except: None,
-        };
+        let everyone = Recipient::Scene { scene, except: None };
         assert_eq!(ready[0].0, everyone);
         assert_eq!(ready[0].1.uid_list, [GUEST.0]);
         harness.drain();
@@ -1652,10 +1609,7 @@ mod tests {
 
         let sent = harness.sent::<HideAndSeekPlayerSetAvatarNotify>();
         let scene = harness.scene();
-        let everyone = Recipient::Scene {
-            scene,
-            except: None,
-        };
+        let everyone = Recipient::Scene { scene, except: None };
         let expected = HideAndSeekPlayerSetAvatarNotify {
             uid: GUEST.0,
             avatar_id: 10000002,

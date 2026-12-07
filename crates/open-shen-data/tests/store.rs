@@ -137,9 +137,7 @@ async fn check_mongodb_open_files(base: &str) {
         Ok(host) => host,
         Err(error) => match &*error.kind {
             // hostInfo needs clusterMonitor; a user without it runs unchecked.
-            ErrorKind::Command(CommandError {
-                code: UNAUTHORIZED, ..
-            }) => return,
+            ErrorKind::Command(CommandError { code: UNAUTHORIZED, .. }) => return,
             _ => panic!("hostInfo failed: {error}"),
         },
     };
@@ -223,10 +221,7 @@ impl TestDb {
         Some(Self {
             url,
             backend: Backend::MySql,
-            cleanup: Cleanup::MySql {
-                admin_url,
-                database,
-            },
+            cleanup: Cleanup::MySql { admin_url, database },
         })
     }
 
@@ -415,10 +410,7 @@ impl TestDb {
                 on_test_schema(&admin_url, &schema, DROP_SCHEMA).await;
             }
             #[cfg(feature = "mysql")]
-            Cleanup::MySql {
-                admin_url,
-                database,
-            } => {
+            Cleanup::MySql { admin_url, database } => {
                 on_test_database(&admin_url, &database, DROP_DATABASE_MYSQL).await;
             }
             #[cfg(feature = "mongodb")]
@@ -585,10 +577,7 @@ suite!(
 );
 
 fn config(url: &str) -> DatabaseConfig {
-    DatabaseConfig {
-        url: url.into(),
-        ..DatabaseConfig::default()
-    }
+    DatabaseConfig { url: url.into(), ..DatabaseConfig::default() }
 }
 
 fn new_account(username: &str, email: Option<&str>) -> NewAccount {
@@ -615,10 +604,7 @@ fn player(uid: Uid, version: u32, nickname: &str, text: &str) -> PlayerWrite {
     PlayerWrite {
         uid,
         data_version: DataVersion(version),
-        summary: PlayerSummary {
-            nickname: nickname.into(),
-            level: 1,
-        },
+        summary: PlayerSummary { nickname: nickname.into(), level: 1 },
         blob: sealed(BlobKind::Player, text),
         finished_res_collections: Vec::new(),
     }
@@ -1061,12 +1047,7 @@ async fn a_save_with_a_lower_data_version_is_stale_and_reports_the_stored_versio
         .save_player(&player(FIRST_UID, 4, "a", "four"), UnixMillis(2))
         .await
         .unwrap();
-    assert_eq!(
-        outcome,
-        SaveOutcome::Stale {
-            stored: DataVersion(5)
-        }
-    );
+    assert_eq!(outcome, SaveOutcome::Stale { stored: DataVersion(5) });
     let record = store.load_player(FIRST_UID).await.unwrap().unwrap();
     assert_eq!(record.blob.open(BlobKind::Player).unwrap(), b"five");
     assert_eq!(record.updated_at, UnixMillis(1));
@@ -1115,12 +1096,7 @@ async fn block_saves_report_an_outcome_per_block_and_keep_newer_blocks(db: &Test
     assert_eq!(
         outcomes,
         [
-            (
-                BlockId(1),
-                SaveOutcome::Stale {
-                    stored: DataVersion(2)
-                }
-            ),
+            (BlockId(1), SaveOutcome::Stale { stored: DataVersion(2) }),
             (BlockId(2), SaveOutcome::Written),
             (BlockId(3), SaveOutcome::Written),
         ]
@@ -1156,12 +1132,7 @@ async fn a_stale_home_save_leaves_the_stored_home_untouched(db: &TestDb) {
         .save_home(&home(FIRST_UID, 2, "lost"), UnixMillis(2))
         .await
         .unwrap();
-    assert_eq!(
-        outcome,
-        SaveOutcome::Stale {
-            stored: DataVersion(3)
-        }
-    );
+    assert_eq!(outcome, SaveOutcome::Stale { stored: DataVersion(3) });
     let stored = store.load_home(FIRST_UID).await.unwrap().unwrap();
     assert_eq!(
         (stored.uid, stored.data_version, stored.blob),
@@ -1183,10 +1154,7 @@ async fn nickname_search_returns_matching_players_up_to_the_limit(db: &TestDb) {
             .all(|(_, summary)| summary.nickname == "Paimon")
     );
     let amber = store.find_players_by_nickname("Amber", 10).await.unwrap();
-    let summary = PlayerSummary {
-        nickname: "Amber".into(),
-        level: 1,
-    };
+    let summary = PlayerSummary { nickname: "Amber".into(), level: 1 };
     assert_eq!(amber, [(Uid(FIRST_UID.0 + 3), summary)]);
     assert!(
         store
@@ -1851,10 +1819,7 @@ async fn a_lower_trim_never_lowers_the_trim_mark(db: &TestDb) {
     match db.backend {
         #[cfg(feature = "mongodb")]
         Backend::MongoDb => {
-            let payload = Binary {
-                subtype: BinarySubtype::Generic,
-                bytes: Vec::new(),
-            };
+            let payload = Binary { subtype: BinarySubtype::Generic, bytes: Vec::new() };
             let stray = doc! {
                 "uid": i64::from(FIRST_UID.0),
                 "seq": 2_i64,
@@ -2779,10 +2744,7 @@ async fn a_zero_limit_returns_no_rows(db: &TestDb) {
     assert!(wishes.is_empty());
     let players = store.find_players_by_nickname("paimon", 0).await.unwrap();
     assert!(players.is_empty());
-    let filter = AuditFilter {
-        limit: 0,
-        ..AuditFilter::default()
-    };
+    let filter = AuditFilter { limit: 0, ..AuditFilter::default() };
     assert!(store.list_audit(&filter).await.unwrap().is_empty());
 }
 
@@ -3174,10 +3136,7 @@ async fn audit_rows_list_newest_first_within_the_filter(db: &TestDb) {
             rows.iter().map(|row| row.id).collect::<Vec<_>>()
         }
     };
-    let every = AuditFilter {
-        limit: 10,
-        ..AuditFilter::default()
-    };
+    let every = AuditFilter { limit: 10, ..AuditFilter::default() };
     assert_eq!(list(every.clone()).await, [ids[3], ids[2], ids[1], ids[0]]);
     let window = AuditFilter {
         since: Some(UnixMillis(15)),
@@ -3185,29 +3144,17 @@ async fn audit_rows_list_newest_first_within_the_filter(db: &TestDb) {
         ..every.clone()
     };
     assert_eq!(list(window).await, [ids[2], ids[1]]);
-    let alice = AuditFilter {
-        caller: Some("alice".into()),
-        ..every.clone()
-    };
+    let alice = AuditFilter { caller: Some("alice".into()), ..every.clone() };
     assert_eq!(list(alice).await, [ids[3], ids[2], ids[0]]);
-    let target = AuditFilter {
-        target_uid: Some(Uid(1)),
-        ..every.clone()
-    };
+    let target = AuditFilter { target_uid: Some(Uid(1)), ..every.clone() };
     assert_eq!(list(target).await, [ids[3], ids[0]]);
     assert_eq!(list(AuditFilter { limit: 1, ..every }).await, [ids[3]]);
 
-    let newest = AuditFilter {
-        limit: 1,
-        ..AuditFilter::default()
-    };
+    let newest = AuditFilter { limit: 1, ..AuditFilter::default() };
     let newest = store.list_audit(&newest).await.unwrap().remove(0);
     assert_eq!(
         newest,
-        AuditRow {
-            id: ids[3],
-            ..audit(30, "alice", Some(1))
-        }
+        AuditRow { id: ids[3], ..audit(30, "alice", Some(1)) }
     );
 }
 
@@ -3217,10 +3164,7 @@ async fn deleting_audit_before_keeps_newer_rows(db: &TestDb) {
         store.append_audit(&audit(at, "alice", None)).await.unwrap();
     }
     assert_eq!(store.delete_audit_before(UnixMillis(20)).await.unwrap(), 1);
-    let filter = AuditFilter {
-        limit: 10,
-        ..AuditFilter::default()
-    };
+    let filter = AuditFilter { limit: 10, ..AuditFilter::default() };
     let left = store.list_audit(&filter).await.unwrap();
     assert_eq!(
         left.iter().map(|row| row.at.0).collect::<Vec<_>>(),
@@ -3482,11 +3426,7 @@ async fn multi_blobs_load_all_keys_of_one_owner_in_key_order(db: &TestDb) {
         keys(picked),
         [(1, 1, b"one".to_vec()), (3, 1, b"three".to_vec())]
     );
-    let one = MultiBlobKey {
-        kind: 6,
-        owner: 7,
-        key: 0,
-    };
+    let one = MultiBlobKey { kind: 6, owner: 7, key: 0 };
     let stored = store.load_multi_blob(one).await.unwrap().unwrap();
     assert_eq!(stored, rows[4]);
 }
@@ -3499,12 +3439,7 @@ async fn a_multi_blob_save_with_a_lower_version_is_stale(db: &TestDb) {
 
     let lost = multi_blob(1, FIRST_UID.0, 0, 2, b"lost");
     let outcome = store.save_multi_blob(&lost, UnixMillis(2)).await.unwrap();
-    assert_eq!(
-        outcome,
-        SaveOutcome::Stale {
-            stored: DataVersion(3)
-        }
-    );
+    assert_eq!(outcome, SaveOutcome::Stale { stored: DataVersion(3) });
     let equal = multi_blob(1, FIRST_UID.0, 0, 3, b"equal");
     let saved = store.save_multi_blob(&equal, UnixMillis(3)).await.unwrap();
     assert_eq!(saved, SaveOutcome::Written);

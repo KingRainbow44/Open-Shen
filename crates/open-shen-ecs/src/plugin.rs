@@ -335,10 +335,7 @@ impl Registry {
         preset: &dyn Fn(&mut World),
     ) -> WorldParts {
         let mut world = World::new();
-        world.insert_resource(WorldOwner {
-            uid: init.owner,
-            kind: init.kind,
-        });
+        world.insert_resource(WorldOwner { uid: init.owner, kind: init.kind });
         world.insert_resource(GameData(Arc::clone(&init.data)));
         world.insert_resource(RegistryRef(Arc::clone(self)));
         world.insert_resource(WallClock::new(init.now));
@@ -431,10 +428,7 @@ impl Registry {
             if world.get_entity(player).is_err() {
                 return source;
             }
-            PersistError::LeaveAborted {
-                player,
-                source: Box::new(source),
-            }
+            PersistError::LeaveAborted { player, source: Box::new(source) }
         })
     }
 }
@@ -493,11 +487,7 @@ mod tests {
     }
 
     fn plugin(name: &'static str, build: fn(&mut Registrar)) -> Plugin {
-        Plugin {
-            name,
-            api: 1,
-            build,
-        }
+        Plugin { name, api: 1, build }
     }
 
     fn registry(plugins: &[Plugin]) -> Result<Registry, RegistryError> {
@@ -536,33 +526,19 @@ mod tests {
     }
 
     fn real_ping(_: &mut World, _: &HandlerCtx, request: PingReq) -> PingRsp {
-        PingRsp {
-            seq: request.seq,
-            ..Default::default()
-        }
+        PingRsp { seq: request.seq, ..Default::default() }
     }
 
     fn stub_ping(_: &mut World, _: &HandlerCtx, _: PingReq) -> PingRsp {
-        PingRsp {
-            retcode: -1,
-            ..Default::default()
-        }
+        PingRsp { retcode: -1, ..Default::default() }
     }
 
     #[test]
     fn a_plugin_written_for_another_api_version_fails_finish() {
-        let old = Plugin {
-            name: "old",
-            api: 0,
-            build: |_| {},
-        };
+        let old = Plugin { name: "old", api: 0, build: |_| {} };
         assert!(matches!(
             registry(&[old]),
-            Err(RegistryError::PluginApi {
-                plugin: "old",
-                built_for: 0,
-                current: PLUGIN_API,
-            })
+            Err(RegistryError::PluginApi { plugin: "old", built_for: 0, current: PLUGIN_API })
         ));
     }
 
@@ -691,10 +667,7 @@ mod tests {
     fn a_registered_handler_overrides_a_fallback_registered_before_or_after_it() {
         let stub = plugin("stub", |r| r.on_request_fallback(stub_ping));
         let real = plugin("real", |r| r.on_request(real_ping));
-        let request = PingReq {
-            seq: 9,
-            ..Default::default()
-        };
+        let request = PingReq { seq: 9, ..Default::default() };
 
         for order in [[stub, real], [real, stub]] {
             let registry = registry(&order).unwrap();
@@ -730,10 +703,7 @@ mod tests {
         let Some(Handler::Notify(handler)) = registry.handler(MessageKind::ServerTimeNotify) else {
             panic!("no notify handler");
         };
-        let message = ServerTimeNotify {
-            server_time: 5,
-            ..Default::default()
-        };
+        let message = ServerTimeNotify { server_time: 5, ..Default::default() };
         handler(&mut world, &ctx, message.clone().into());
         let sent = world.resource_mut::<Outbox>().take();
         assert_eq!(sent[0].packet, message.into());
@@ -999,20 +969,15 @@ mod tests {
         let player = registry
             .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
             .unwrap();
-        let Err(PersistError::LeaveAborted {
-            player: kept,
-            source,
-        }) = registry.extract_player(&mut world, UID)
+        let Err(PersistError::LeaveAborted { player: kept, source }) =
+            registry.extract_player(&mut world, UID)
         else {
             panic!("a failed extract snapshot after the Leaving hooks is LeaveAborted");
         };
         assert_eq!(kept, player);
         assert!(matches!(
             *source,
-            PersistError::Part {
-                tag: "test/links",
-                source: PartError::Unsaved(_)
-            }
+            PersistError::Part { tag: "test/links", source: PartError::Unsaved(_) }
         ));
         assert_eq!(world.resource::<PlayerIndex>().get(UID), Some(player));
     }

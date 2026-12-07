@@ -44,14 +44,7 @@ impl LoginPages {
             return Some(1);
         };
         open.retain(|_, login| now.duration_since(login.started) < FORGET_AFTER);
-        open.insert(
-            uid,
-            OpenLogin {
-                pages: 1,
-                started: now,
-                next,
-            },
-        );
+        open.insert(uid, OpenLogin { pages: 1, started: now, next });
         None
     }
 
@@ -72,14 +65,7 @@ impl LoginPages {
         let Some(next) = page.next else {
             return Some(pages);
         };
-        open.insert(
-            uid,
-            OpenLogin {
-                pages,
-                next,
-                ..login
-            },
-        );
+        open.insert(uid, OpenLogin { pages, next, ..login });
         None
     }
 }

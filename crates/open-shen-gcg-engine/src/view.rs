@@ -135,52 +135,36 @@ impl Duel {
 
 fn render_msg(msg: Msg, viewer: Controller) -> Msg {
     match msg {
-        Msg::NewCard { card } => Msg::NewCard {
-            card: redact(card, viewer),
-        },
-        Msg::CardUpdate { card } => Msg::CardUpdate {
-            card: redact(card, viewer),
-        },
+        Msg::NewCard { card } => Msg::NewCard { card: redact(card, viewer) },
+        Msg::CardUpdate { card } => Msg::CardUpdate { card: redact(card, viewer) },
         Msg::CardHenshin { card, skills } => {
             let card = redact(card, viewer);
             let skills = if card.show { skills } else { Vec::new() };
 
             Msg::CardHenshin { card, skills }
         }
-        Msg::DiceRoll {
-            controller, count, ..
-        } if controller != viewer => Msg::DiceRoll {
-            controller,
-            faces: Vec::new(),
-            count,
-        },
+        Msg::DiceRoll { controller, count, .. } if controller != viewer => {
+            Msg::DiceRoll { controller, faces: Vec::new(), count }
+        }
         Msg::DiceReroll { controller, .. } if controller != viewer => Msg::DiceReroll {
             controller,
             selected: Vec::new(),
             faces: Vec::new(),
         },
-        Msg::AddDice {
-            controller,
-            before,
-            after,
-            reason,
-        } if controller != viewer => Msg::DiceCount {
-            controller,
-            before: before.len(),
-            after: after.len(),
-            reason,
-        },
-        Msg::CostRevise { controller, .. } if controller != viewer => Msg::CostRevise {
-            controller,
-            revise: None,
-        },
-        Msg::DiscoverRefresh {
-            controller, count, ..
-        } if controller != viewer => Msg::DiscoverRefresh {
-            controller,
-            offered: Vec::new(),
-            count,
-        },
+        Msg::AddDice { controller, before, after, reason } if controller != viewer => {
+            Msg::DiceCount {
+                controller,
+                before: before.len(),
+                after: after.len(),
+                reason,
+            }
+        }
+        Msg::CostRevise { controller, .. } if controller != viewer => {
+            Msg::CostRevise { controller, revise: None }
+        }
+        Msg::DiscoverRefresh { controller, count, .. } if controller != viewer => {
+            Msg::DiscoverRefresh { controller, offered: Vec::new(), count }
+        }
         other => other,
     }
 }
@@ -276,23 +260,13 @@ mod tests {
         let henshin = Pack {
             action: ActionKind::PlayCard,
             controller: Some(Controller::B),
-            msgs: vec![Msg::CardHenshin {
-                card: card.clone(),
-                skills: skills.clone(),
-            }],
+            msgs: vec![Msg::CardHenshin { card: card.clone(), skills: skills.clone() }],
         };
 
         let seen_by_a = duel.render(&henshin, Controller::A);
 
-        let hidden = CardSnapshot {
-            id: CardId(0),
-            show: false,
-            ..card
-        };
-        let back = Msg::CardHenshin {
-            card: hidden,
-            skills: Vec::new(),
-        };
+        let hidden = CardSnapshot { id: CardId(0), show: false, ..card };
+        let back = Msg::CardHenshin { card: hidden, skills: Vec::new() };
         assert_eq!(seen_by_a.msgs, [back]);
         assert_eq!(duel.render(&henshin, Controller::B), henshin);
     }
@@ -580,10 +554,7 @@ mod tests {
         }
         for controller in Controller::ALL {
             let character = duel.field(controller).characters[0];
-            let op = Operation::SelectOnStage {
-                character,
-                dice: Vec::new(),
-            };
+            let op = Operation::SelectOnStage { character, dice: Vec::new() };
             duel.apply(&catalog, controller, op, T0).unwrap();
         }
         let reroll = Operation::Reroll { dice: vec![0, 1] };
@@ -628,12 +599,7 @@ mod tests {
         ));
         assert!(matches!(
             &opponent[1][..],
-            [Msg::DiceCount {
-                controller: Controller::A,
-                before: 3,
-                after: 3,
-                ..
-            }]
+            [Msg::DiceCount { controller: Controller::A, before: 3, after: 3, .. }]
         ));
         let own = seen_by(&tuned, Controller::A);
         let shown = |msg: &Msg| matches!(msg, Msg::AddDice { before, .. } if before.len() == 3);
@@ -672,10 +638,7 @@ mod tests {
         let seen_by_a = duel.render(&pack, Controller::A);
         let seen_by_b = duel.render(&pack, Controller::B);
 
-        let hidden = Msg::CostRevise {
-            controller: Controller::B,
-            revise: None,
-        };
+        let hidden = Msg::CostRevise { controller: Controller::B, revise: None };
         assert_eq!(seen_by_a.msgs, [hidden]);
         assert_eq!(seen_by_b.msgs, [revise]);
     }

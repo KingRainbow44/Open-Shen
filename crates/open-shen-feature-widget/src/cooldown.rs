@@ -194,10 +194,7 @@ fn rewind(cd: &mut Cooldowns, tables: &WidgetTables, back: Duration) -> Vec<CdGr
 }
 
 pub fn start(cd: &mut Cooldowns, group: CdGroupId, now: UnixMillis, outcome: UseOutcome) {
-    let entry = CooldownEntry {
-        last_use: now,
-        outcome,
-    };
+    let entry = CooldownEntry { last_use: now, outcome };
     cd.groups.insert(group, entry);
 }
 
@@ -331,10 +328,7 @@ mod tests {
     }
 
     fn wall_clocks(wall: UnixMillis) -> Clocks {
-        Clocks {
-            wall,
-            game: UnixMillis(0),
-        }
+        Clocks { wall, game: UnixMillis(0) }
     }
 
     #[test]

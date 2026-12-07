@@ -81,10 +81,7 @@ fn get_host_quest_state(cx: &mut ScriptCx, quest_id: u32) -> Result<i64, ScriptE
 fn add_quest_progress(cx: &mut ScriptCx, key: String) -> Result<i64, ScriptError> {
     let owner = scene_owner(cx)?;
     if key.is_empty() {
-        return Err(ScriptError::BadArgument {
-            name: "quest_param",
-            message: "empty".into(),
-        });
+        return Err(ScriptError::BadArgument { name: "quest_param", message: "empty".into() });
     }
 
     lua_notify(cx.world, owner, &key);
@@ -205,10 +202,7 @@ Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 4242))";
         let weapon = harness.owned(OWNER, EntityCategory::Weapon, scene);
         let avatar = harness.owned(OWNER, EntityCategory::Avatar, scene);
         let away = harness.owned(OWNER, EntityCategory::Avatar, elsewhere);
-        let on = |target| ScriptEvent {
-            target_eid: Some(target),
-            ..ScriptEvent::default()
-        };
+        let on = |target| ScriptEvent { target_eid: Some(target), ..ScriptEvent::default() };
 
         assert_ne!(away, avatar);
         assert_eq!(harness.call(), ["0", "0"]);
@@ -284,10 +278,7 @@ Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 4242))";
         harness.add_guest();
         harness.accept(OWNER);
         harness.accept(GUEST);
-        let by_guest = ScriptEvent {
-            uid: Some(GUEST),
-            ..ScriptEvent::default()
-        };
+        let by_guest = ScriptEvent { uid: Some(GUEST), ..ScriptEvent::default() };
 
         assert_eq!(harness.call_with(by_guest), ["0"]);
         assert_eq!(harness.state(OWNER), QuestState::Finished);
@@ -328,9 +319,7 @@ Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 4242))";
              Record(context, ScriptLib.FinishRandTask(context, 2, false))\n\
              Record(context, ScriptLib.FinishRandTask(context, 3, true))",
         );
-        let hooks = RandTaskHooks {
-            finish: Some(finish_if_task_two),
-        };
+        let hooks = RandTaskHooks { finish: Some(finish_if_task_two) };
         harness.world.insert_resource(hooks);
 
         assert_eq!(harness.call(), ["7", "8", "0"]);

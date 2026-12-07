@@ -32,11 +32,7 @@ impl Handshake {
                 token: Token::new(token)?,
                 data,
             },
-            DISCONNECT_MAGIC => Self::Disconnect {
-                conv,
-                token,
-                code: data,
-            },
+            DISCONNECT_MAGIC => Self::Disconnect { conv, token, code: data },
             _ => return None,
         })
     }
@@ -78,10 +74,7 @@ mod tests {
 
     #[test]
     fn connect_frame_golden_bytes_decode() {
-        let connect = Handshake::Connect {
-            token: 0,
-            data: CONNECT_DATA,
-        };
+        let connect = Handshake::Connect { token: 0, data: CONNECT_DATA };
         assert_eq!(Handshake::decode(&CONNECT), Some(connect));
         assert_eq!(connect.encode(), CONNECT);
     }

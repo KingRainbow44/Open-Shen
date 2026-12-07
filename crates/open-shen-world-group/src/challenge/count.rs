@@ -188,12 +188,7 @@ fn seen(held: &Group, event: &GroupEvent) -> Option<Seen> {
         _ => return None,
     };
 
-    Some(Seen {
-        event,
-        id,
-        state,
-        group: held.key.group,
-    })
+    Some(Seen { event, id, state, group: held.key.group })
 }
 
 fn names(count: &ChallengeCount, seen: Seen) -> bool {
@@ -302,13 +297,7 @@ suites = { { gadgets = { 1 }, triggers = { "counted" }, rand_weight = 100 } }
         let (stub, neighbour) = (loaded(8), loaded(9));
         let (counting, variable) = (loaded(10), loaded(11));
 
-        Groups {
-            harness,
-            stub,
-            neighbour,
-            counting,
-            variable,
-        }
+        Groups { harness, stub, neighbour, counting, variable }
     }
 
     impl Groups {
@@ -350,10 +339,7 @@ suites = { { gadgets = { 1 }, triggers = { "counted" }, rand_weight = 100 } }
     }
 
     fn died(config: i64) -> ScriptEvent {
-        ScriptEvent {
-            param1: config,
-            ..ScriptEvent::default()
-        }
+        ScriptEvent { param1: config, ..ScriptEvent::default() }
     }
 
     fn count(event: ChallengeCountEvent, param: u32, state: Option<u32>) -> ChallengeCount {
@@ -367,12 +353,7 @@ suites = { { gadgets = { 1 }, triggers = { "counted" }, rand_weight = 100 } }
     }
 
     fn seen(event: ChallengeCountEvent, id: u32, state: Option<u32>) -> Seen {
-        Seen {
-            event,
-            id,
-            state,
-            group: OWN,
-        }
+        Seen { event, id, state, group: OWN }
     }
 
     #[test]
@@ -395,19 +376,10 @@ suites = { { gadgets = { 1 }, triggers = { "counted" }, rand_weight = 100 } }
     #[test]
     fn an_other_group_count_matches_only_a_member_of_the_group_it_names() {
         let own = count(ChallengeCountEvent::MonsterDie, 43, None);
-        let other = ChallengeCount {
-            other_group: Some(NEIGHBOUR_GROUP),
-            ..own
-        };
+        let other = ChallengeCount { other_group: Some(NEIGHBOUR_GROUP), ..own };
         let died_at_home = seen(ChallengeCountEvent::MonsterDie, 43, None);
-        let died_next_door = Seen {
-            group: NEIGHBOUR_GROUP,
-            ..died_at_home
-        };
-        let died_elsewhere = Seen {
-            group: GroupId(10),
-            ..died_at_home
-        };
+        let died_next_door = Seen { group: NEIGHBOUR_GROUP, ..died_at_home };
+        let died_elsewhere = Seen { group: GroupId(10), ..died_at_home };
 
         assert!(raises(&own, died_at_home, OWN));
         assert!(!raises(&own, died_next_door, OWN));

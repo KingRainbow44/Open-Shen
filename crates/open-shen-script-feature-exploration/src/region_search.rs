@@ -71,10 +71,7 @@ mod tests {
         ));
         harness.call();
 
-        let expected = RegionSearchNotify {
-            uid: OWNER.0,
-            ..RegionSearchNotify::default()
-        };
+        let expected = RegionSearchNotify { uid: OWNER.0, ..RegionSearchNotify::default() };
         let sent = harness.sent::<RegionSearchNotify>();
         assert_eq!(sent, [(Recipient::World { except: None }, expected)]);
     }

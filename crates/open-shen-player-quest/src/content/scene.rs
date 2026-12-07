@@ -233,11 +233,7 @@ fn range_at(world: &World, params: &[i64], point: &str) -> Option<SceneRange> {
         None => (WorldReads::of(world).dummy_point)(world, scene_id, point)?,
     };
 
-    Some(SceneRange {
-        scene_id,
-        center,
-        radius: radius as f32,
-    })
+    Some(SceneRange { scene_id, center, radius: radius as f32 })
 }
 
 /// Official `rewriteQuestContent`: `"Q3007CityCenterPos;1072,1073"`, the range's point, then rooms.
@@ -262,11 +258,7 @@ pub(crate) fn placed_point(placed: &str) -> Option<(Vec3, Option<Vec3>)> {
     match axes[..] {
         [x, y, z] => Some((Vec3 { x, y, z }, None)),
         [x, y, z, rx, ry, rz] => {
-            let rot = Vec3 {
-                x: rx,
-                y: ry,
-                z: rz,
-            };
+            let rot = Vec3 { x: rx, y: ry, z: rz };
             Some((Vec3 { x, y, z }, Some(rot)))
         }
         _ => None,
@@ -418,10 +410,7 @@ mod tests {
     }
 
     fn enter(scene: u32, kind: Entered) -> ContentEvent {
-        ContentEvent::World(QuestTrigger::EnterScene {
-            scene_id: SceneId(scene),
-            kind,
-        })
+        ContentEvent::World(QuestTrigger::EnterScene { scene_id: SceneId(scene), kind })
     }
 
     fn tick(days: i64, hours: &str) -> QuestContent {
@@ -476,25 +465,14 @@ mod tests {
 
         assert_eq!(range.scene_id, SceneId(3));
         assert_eq!(range.radius, 420.0);
-        assert_eq!(
-            range.center,
-            Vec3 {
-                x: 2449.336,
-                y: 194.6,
-                z: -2011.861
-            }
-        );
+        assert_eq!(range.center, Vec3 { x: 2449.336, y: 194.6, z: -2011.861 });
         let rotated = QuestContent {
             param_str: "[3_13678:2384.473,204.613,-1142.478,0.000,106.232,0.000]".into(),
             ..content.clone()
         };
         assert_eq!(
             scene_range(&world, &rotated).map(|range| range.center),
-            Some(Vec3 {
-                x: 2384.473,
-                y: 204.613,
-                z: -1142.478
-            })
+            Some(Vec3 { x: 2384.473, y: 204.613, z: -1142.478 })
         );
         for refused in [
             "Q3007CityCenterPos",
@@ -502,10 +480,7 @@ mod tests {
             "[3_1:1,2,3,4,5,6,7]",
             "[3_1:1,2,3,4,5,x]",
         ] {
-            let other = QuestContent {
-                param_str: refused.into(),
-                ..content.clone()
-            };
+            let other = QuestContent { param_str: refused.into(), ..content.clone() };
             assert_eq!(scene_range(&world, &other), None, "{refused}");
         }
     }
@@ -729,9 +704,7 @@ mod tests {
         let sorush = content(QuestContentType::EnterVehicle, &[45002001, 0]);
         let no_params = content(QuestContentType::EnterVehicle, &[]);
         let boarded = |gadget| {
-            ContentEvent::World(QuestTrigger::EnterVehicle {
-                gadget_id: GadgetId(gadget),
-            })
+            ContentEvent::World(QuestTrigger::EnterVehicle { gadget_id: GadgetId(gadget) })
         };
         let got = |content, gadget| enter_vehicle(&cx(&harness), content, &boarded(gadget));
         assert_eq!(got(&skiff, 45001001), Some(Step::Add(1)));
@@ -761,17 +734,13 @@ mod tests {
         let any = content(QuestContentType::LeaveVehicle, &[0, 0]);
         let no_params = content(QuestContentType::LeaveVehicle, &[]);
         let left = |gadget| {
-            ContentEvent::World(QuestTrigger::LeaveVehicle {
-                gadget_id: GadgetId(gadget),
-            })
+            ContentEvent::World(QuestTrigger::LeaveVehicle { gadget_id: GadgetId(gadget) })
         };
-        let boarded = ContentEvent::World(QuestTrigger::EnterVehicle {
-            gadget_id: GadgetId(45003011),
-        });
-        harness.world.insert_resource(WorldReads {
-            cur_vehicle: |_, _| None,
-            ..WorldReads::default()
-        });
+        let boarded =
+            ContentEvent::World(QuestTrigger::EnterVehicle { gadget_id: GadgetId(45003011) });
+        harness
+            .world
+            .insert_resource(WorldReads { cur_vehicle: |_, _| None, ..WorldReads::default() });
 
         let got = |content, event: &ContentEvent| leave_vehicle(&cx(&harness), content, event);
         assert_eq!(got(&drillhead, &left(45003011)), Some(Step::Add(1)));
@@ -790,14 +759,10 @@ mod tests {
         let leave_drillhead = content(QuestContentType::LeaveFeatureTagVehicle, &[30011, 0]);
         let enter_none = content(QuestContentType::EnterFeatureTagVehicle, &[0, 0]);
         let boarded = |gadget| {
-            ContentEvent::World(QuestTrigger::EnterVehicle {
-                gadget_id: GadgetId(gadget),
-            })
+            ContentEvent::World(QuestTrigger::EnterVehicle { gadget_id: GadgetId(gadget) })
         };
         let left = |gadget| {
-            ContentEvent::World(QuestTrigger::LeaveVehicle {
-                gadget_id: GadgetId(gadget),
-            })
+            ContentEvent::World(QuestTrigger::LeaveVehicle { gadget_id: GadgetId(gadget) })
         };
 
         let enter = |content, event: &ContentEvent| {
@@ -846,16 +811,10 @@ mod tests {
     fn an_or_ride_step_fails_on_getting_off_its_vehicle_and_an_and_one_stays() {
         let mut harness = Harness::new();
         for quest in [RIDE_QUEST, RIDE_AND_QUEST] {
-            harness.push(QuestOp::Accept {
-                quest,
-                source: AcceptSource::Gm,
-                gate: Gate::Skip,
-            });
+            harness.push(QuestOp::Accept { quest, source: AcceptSource::Gm, gate: Gate::Skip });
         }
 
-        let left = |gadget| QuestTrigger::LeaveVehicle {
-            gadget_id: GadgetId(gadget),
-        };
+        let left = |gadget| QuestTrigger::LeaveVehicle { gadget_id: GadgetId(gadget) };
 
         trigger(&mut harness.world, harness.player, left(45003011));
         harness.settle();
@@ -870,11 +829,7 @@ mod tests {
     }
 
     fn train_stop(x: f32) -> Vec3 {
-        Vec3 {
-            x,
-            y: 211.571,
-            z: 7803.098,
-        }
+        Vec3 { x, y: 211.571, z: 7803.098 }
     }
 
     #[test]

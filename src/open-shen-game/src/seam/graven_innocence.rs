@@ -29,10 +29,7 @@ fn refresh_photo_groups(world: &mut World, intent: RefreshPhotoGroups) {
         let Some(group) = scene.and_then(|scene| find_active_group(world, scene, group_id)) else {
             continue;
         };
-        let evt = ScriptEvent {
-            uid: Some(intent.uid),
-            ..ScriptEvent::default()
-        };
+        let evt = ScriptEvent { uid: Some(intent.uid), ..ScriptEvent::default() };
         let target = GroupTarget::Group(group);
         raise(
             world,

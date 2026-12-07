@@ -408,14 +408,7 @@ pub(super) fn set_global_value_v2(
         value,
         ..ServerUpdateGlobalValueNotify::default()
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
+    send(world, Recipient::Scene { scene, except: None }, notify);
     Ok(())
 }
 
@@ -648,10 +641,7 @@ mod tests {
             .unwrap()
             .pos = Vec3::new(3.0, 12.0, 4.0);
         let distance = |key: &str, is_xz| {
-            let params = TargetDistanceParams {
-                key: key.to_owned(),
-                is_xz,
-            };
+            let params = TargetDistanceParams { key: key.to_owned(), is_xz };
             action(
                 ActionKind::SetGlobalValueByTargetDistance,
                 ActionParams::TargetDistance(params),
@@ -692,10 +682,7 @@ mod tests {
         let guest = stage.harness.enter(GUEST, scene, Vec3::ZERO);
         with_max_energy(&mut stage, guest, 40.0);
         let total = |key: &str, team_type| {
-            let params = TeamMaxEnergyParams {
-                override_map_key: key.to_owned(),
-                team_type,
-            };
+            let params = TeamMaxEnergyParams { override_map_key: key.to_owned(), team_type };
             action(
                 ActionKind::GetTeamTotalMaxEnergyToOverrideMap,
                 ActionParams::TeamMaxEnergy(params),
@@ -799,21 +786,14 @@ mod tests {
     fn set_crash_damage_writes_damage_and_hit_position() {
         let mut stage = Stage::new(&BASE);
         let (avatar, monster) = (stage.avatar, stage.monster);
-        let params = CrashDamageParams {
-            key: "Crash".to_owned(),
-        };
+        let params = CrashDamageParams { key: "Crash".to_owned() };
         let site = action(
             ActionKind::SetCrashDamage,
             ActionParams::CrashDamage(params),
         );
         let id = stage.ability(avatar, vec![(on_added(1), site)], &[]);
         let payload = AbilityData::AbilityActionSetCrashDamage(AbilityActionSetCrashDamage {
-            hit_pos: Some(Vector {
-                x: 1.0,
-                y: 2.0,
-                z: 3.0,
-                ..Vector::default()
-            }),
+            hit_pos: Some(Vector { x: 1.0, y: 2.0, z: 3.0, ..Vector::default() }),
             damage: 250.0,
             ..AbilityActionSetCrashDamage::default()
         });
@@ -891,10 +871,7 @@ mod tests {
 
         assert_eq!(global(&stage, monster, "_Phase"), Some(2.0));
         let sent = stage.harness.sent::<ServerUpdateGlobalValueNotify>();
-        let everyone = Recipient::Scene {
-            scene,
-            except: None,
-        };
+        let everyone = Recipient::Scene { scene, except: None };
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, everyone);
         assert_eq!(sent[0].1.update_type, UpdateType::SET);
@@ -940,20 +917,13 @@ mod tests {
         let mut stage = Stage::new(&BASE);
         let (avatar, monster) = (stage.avatar, stage.monster);
         stage.props(avatar, &[(FightProp::BaseHp, 2000.0)]);
-        let site = LocalId::ModifierAction {
-            modifier: 0,
-            config: 0,
-            action: 1,
-        };
+        let site = LocalId::ModifierAction { modifier: 0, config: 0, action: 1 };
         let id = stage.ability(
             avatar,
             vec![(site, fight_property(FightPropSource::Self_))],
             &[],
         );
-        let applied = AppliedModifier {
-            parent_name: TESTED,
-            ..modifier(avatar, id, 7)
-        };
+        let applied = AppliedModifier { parent_name: TESTED, ..modifier(avatar, id, 7) };
         apply_modifier(&mut stage.harness.world, monster, applied).unwrap();
         let head = AbilityInvokeEntryHead {
             instanced_modifier_id: 7,
@@ -1118,11 +1088,7 @@ mod tests {
         let world = &mut stage.harness.world;
         set_dynamic_value(world, avatar, key_hash(REACTION_DAMAGE), 99.0);
         set_server_dynamic_value(world, avatar, key_hash(REACTION_DAMAGE), 40.0);
-        let local = LocalId::ModifierAction {
-            modifier: 0,
-            config: 0,
-            action: 1,
-        };
+        let local = LocalId::ModifierAction { modifier: 0, config: 0, action: 1 };
         let id = stage.ability(avatar, vec![(local, site)], &[]);
         let applied = AppliedModifier {
             parent_name: TESTED,

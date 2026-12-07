@@ -72,15 +72,7 @@ pub(crate) async fn start(
         async move {
             let (reply, answer) = oneshot::channel();
             let game = from.id;
-            ask(
-                &sender,
-                Command::Add {
-                    request,
-                    game,
-                    reply,
-                },
-            )
-            .await?;
+            ask(&sender, Command::Add { request, game, reply }).await?;
             answer.await.map_err(|_| stopped())?
         }
     };
@@ -136,15 +128,7 @@ pub(crate) async fn start(
         async move {
             let (reply, answer) = oneshot::channel();
             let game = from.id;
-            ask(
-                &sender,
-                Command::Sync {
-                    request,
-                    game,
-                    reply,
-                },
-            )
-            .await?;
+            ask(&sender, Command::Sync { request, game, reply }).await?;
             answer.await.map_err(|_| stopped())
         }
     };
@@ -203,22 +187,14 @@ async fn serve(
 
 async fn apply(service: &mut MatchService, command: Command) {
     let answered = match command {
-        Command::Add {
-            request,
-            game,
-            reply,
-        } => reply.send(service.add(request, game)).is_ok(),
+        Command::Add { request, game, reply } => reply.send(service.add(request, game)).is_ok(),
         Command::Remove { request, reply } => reply.send(service.remove(request).await).is_ok(),
         Command::Confirm { request, reply } => reply.send(service.confirm(request).await).is_ok(),
         Command::Member(notify) => {
             service.member(&notify);
             true
         }
-        Command::Sync {
-            request,
-            game,
-            reply,
-        } => reply.send(service.sync(request, game)).is_ok(),
+        Command::Sync { request, game, reply } => reply.send(service.sync(request, game)).is_ok(),
     };
     if !answered {
         debug!("a match caller gave up before its reply");
@@ -323,11 +299,7 @@ mod tests {
         };
         assert_eq!((uid, offered.host_uid), (2, 1));
 
-        let agree = ConfirmMatchReq {
-            uid: 2,
-            agree: true,
-            ..ConfirmMatchReq::default()
-        };
+        let agree = ConfirmMatchReq { uid: 2, agree: true, ..ConfirmMatchReq::default() };
         let confirmed = call(&region, 5, &multi::MATCH_UNIT_CONFIRM, &agree).await;
         assert_eq!(confirmed.retcode, 0);
         assert!(matches!(event(&mut five).await, (2, Event::GuestAgreed(_))));
@@ -379,10 +351,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_sync_after_a_restart_answers_not_in_match() {
         let region = region().await;
-        let sync = SyncMatchUnitReq {
-            uid: 1,
-            ..SyncMatchUnitReq::default()
-        };
+        let sync = SyncMatchUnitReq { uid: 1, ..SyncMatchUnitReq::default() };
 
         let answered = call(&region, 4, &multi::MATCH_UNIT_SYNC, &sync).await;
         assert_eq!(Retcode(answered.retcode), Retcode::MATCH_NOT_IN_MATCH);
@@ -405,10 +374,7 @@ mod tests {
         AddMatchUnitReq {
             kind: MatchKindBin::GCG,
             target_id: 1,
-            players: vec![MatchPlayerInfo {
-                uid,
-                ..MatchPlayerInfo::default()
-            }],
+            players: vec![MatchPlayerInfo { uid, ..MatchPlayerInfo::default() }],
             gcg: Some(GcgMatchDeck {
                 deck: deck.encode_to_vec(),
                 game_id,
@@ -447,11 +413,7 @@ mod tests {
         assert!(matches!(event(&mut four).await, (1, Event::TeamConfirm(_))));
         assert!(matches!(event(&mut five).await, (2, Event::TeamConfirm(_))));
 
-        let agree = |uid| ConfirmMatchReq {
-            uid,
-            agree: true,
-            ..ConfirmMatchReq::default()
-        };
+        let agree = |uid| ConfirmMatchReq { uid, agree: true, ..ConfirmMatchReq::default() };
         call(&region, 4, &multi::MATCH_UNIT_CONFIRM, &agree(1)).await;
         let stub = async {
             let create = creates.next().await.unwrap();

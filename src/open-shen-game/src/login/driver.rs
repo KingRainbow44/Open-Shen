@@ -155,11 +155,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     let uid = opened.uid;
     let config = env.login.config;
     let deadline = Instant::now() + config.login_timeout();
-    let uncommitted = |error| Failure {
-        error,
-        commit: Commit::Before,
-        req_seq: None,
-    };
+    let uncommitted = |error| Failure { error, commit: Commit::Before, req_seq: None };
     let request = Box::pin(wait_for_request(&mut frames, config.login_req_timeout()));
     let (req_seq, req) = before_commit(request, &closed, &reason, deadline)
         .await
@@ -262,10 +258,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         None => Entry::fresh(env.directory.get_or_start(big(uid), &env)),
         Some(target) => Entry::admitted(target, coop::admit(&env, uid, target).await),
     };
-    let mut versions = SaveVersions {
-        player: loaded.version,
-        ..SaveVersions::default()
-    };
+    let mut versions = SaveVersions { player: loaded.version, ..SaveVersions::default() };
     let mut blocks = Vec::with_capacity(loaded.blocks.len());
     let mut emptied = Vec::new();
     for (block, loaded) in loaded.blocks {
@@ -297,10 +290,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
 }
 
 fn big(uid: Uid) -> WorldKey {
-    WorldKey {
-        kind: WorldKind::Big,
-        owner: uid,
-    }
+    WorldKey { kind: WorldKind::Big, owner: uid }
 }
 
 /// The world a loaded player enters, and how, for a fresh login or a transfer.
@@ -311,32 +301,20 @@ struct Entry {
 
 impl Entry {
     fn fresh(world: WorldHandle) -> Self {
-        Self {
-            world,
-            transfer: None,
-        }
+        Self { world, transfer: None }
     }
 
     fn admitted(target: Target, admission: Admission) -> Self {
         let (world, role, enter) = match admission {
-            Admission::Join {
-                world,
-                role,
-                arrival,
-            } => (world, role, TransferEnter::Arrival(arrival)),
+            Admission::Join { world, role, arrival } => {
+                (world, role, TransferEnter::Arrival(arrival))
+            }
             Admission::Fallback { world, retcode } => {
                 (world, WorldRole::Owner, TransferEnter::Fallback(retcode))
             }
         };
-        let transfer = TransferEntry {
-            target,
-            role,
-            enter,
-        };
-        Self {
-            world,
-            transfer: Some(transfer),
-        }
+        let transfer = TransferEntry { target, role, enter };
+        Self { world, transfer: Some(transfer) }
     }
 }
 
@@ -428,11 +406,7 @@ fn fail(
     context: &Context,
     failure: Failure,
 ) {
-    let Failure {
-        error,
-        commit,
-        req_seq,
-    } = failure;
+    let Failure { error, commit, req_seq } = failure;
     let uid = opened.uid;
     let close = match &error {
         LoginError::Closed(reason) => *reason,
@@ -514,10 +488,7 @@ mod tests {
         let route = harness.env.sessions.route(harness.gate.key(7));
         assert!(matches!(
             route,
-            Some(Route::InWorld {
-                uid: Uid(10001),
-                ..
-            })
+            Some(Route::InWorld { uid: Uid(10001), .. })
         ));
         assert!(harness.env.login.locator.get(Uid(10001)).is_some());
         harness.shutdown().await;
@@ -916,10 +887,7 @@ mod tests {
         let mut harness = harness().await;
         harness.start_login(7, 10001);
         harness.node.commit().await;
-        let newer = PlayerData {
-            format: 2,
-            ..PlayerData::default()
-        };
+        let newer = PlayerData { format: 2, ..PlayerData::default() };
         let blob = SealedBlob::seal(
             open_shen_data::BlobKind::Player,
             &open_shen_protobuf::Message::encode_to_vec(&newer),

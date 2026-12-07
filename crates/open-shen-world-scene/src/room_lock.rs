@@ -122,9 +122,7 @@ fn expel_from_locked_room(world: &mut World) {
             pos: saved.last_valid_pos,
             rot: Some(saved.last_valid_rot),
         },
-        None => TransferDest::Born {
-            scene_id: main_scene,
-        },
+        None => TransferDest::Born { scene_id: main_scene },
     };
     if let Err(code) = begin_transfer(world, player, dest, TransferReason::ForceQuitScene) {
         debug!("{owner} stays in locked room {scene_id}: {code:?}");

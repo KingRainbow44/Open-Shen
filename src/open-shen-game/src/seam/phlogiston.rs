@@ -86,11 +86,7 @@ fn owed(world: &World, player: Entity) -> f32 {
 }
 
 fn prop_changed(world: &mut World, event: &PlayerEvent) {
-    let PlayerEventKind::PropChanged {
-        prop: PlayerProp::CurPhlogiston,
-        new,
-        ..
-    } = event.kind
+    let PlayerEventKind::PropChanged { prop: PlayerProp::CurPhlogiston, new, .. } = event.kind
     else {
         return;
     };
@@ -181,12 +177,7 @@ mod tests {
                 )
                 .unwrap();
 
-            Self {
-                registry,
-                world,
-                react: parts.react,
-                player,
-            }
+            Self { registry, world, react: parts.react, player }
         }
 
         fn set_phlogiston(&mut self, value: i64) {
@@ -221,9 +212,7 @@ mod tests {
 
         /// A fresh login entry up to `SceneInitFinishReq`, which joins the scene.
         fn enter_scene(&mut self) {
-            let login = LoginEnter {
-                kind: LoginEnterKind::Fresh,
-            };
+            let login = LoginEnter { kind: LoginEnterKind::Fresh };
             let token = begin_login_enter(&mut self.world, self.player, login)
                 .unwrap()
                 .0;
@@ -345,10 +334,7 @@ mod tests {
         let player = owner.player;
         emit(
             &mut owner.world,
-            PhlogistonChanged {
-                player,
-                change: PhlogistonChange::By(-1.0),
-            },
+            PhlogistonChanged { player, change: PhlogistonChange::By(-1.0) },
         );
 
         owner.world.despawn(player);

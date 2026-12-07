@@ -48,11 +48,7 @@ use crate::unexpected_pos::{UNEXPECTED_POS_PERIOD, on_unexpected_pos_timer};
 use crate::weather::{WEATHER_CHECK_PERIOD, WeatherCells, check_weather};
 use crate::world::{WorldMode, WorldRoot, WorldState};
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "world-scene",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "world-scene", api: 1, build };
 
 /// The player world's main scene when the pack has no `WorldExcelConfigData` row for it.
 pub const BIG_WORLD_MAIN_SCENE: SceneId = SceneId(3);

@@ -126,10 +126,7 @@ mod tests {
         let weighed: Vec<_> = props.iter().map(|prop| (prop.id, prop.weight)).collect();
         assert_eq!(weighed, [(10001, 0), (10002, 1334)]);
 
-        let mut affixes = vec![ReliquaryAffixRow {
-            id: 101021,
-            ..ReliquaryAffixRow::default()
-        }];
+        let mut affixes = vec![ReliquaryAffixRow { id: 101021, ..ReliquaryAffixRow::default() }];
         let weights =
             serde_json::from_str(r#"[{"affixId": 101021, "weight": 150, "upgradeWeight": 1000}]"#)
                 .unwrap();
@@ -140,10 +137,7 @@ mod tests {
     #[test]
     fn powerup_weights_land_on_their_multiple() {
         let mut powerups: Vec<_> = [1, 2, 5]
-            .map(|powerup_multiple| ReliquaryPowerupRow {
-                powerup_multiple,
-                weight: 0,
-            })
+            .map(|powerup_multiple| ReliquaryPowerupRow { powerup_multiple, weight: 0 })
             .into();
         let weights = serde_json::from_str(
             r#"[{"multiple": 5, "weight": 1}, {"multiple": 1, "weight": 90}]"#,
@@ -184,10 +178,7 @@ mod tests {
                 {"affixId": 7, "weight": 2, "upgradeWeight": 2}]"#,
         )
         .unwrap();
-        let mut affixes = vec![ReliquaryAffixRow {
-            id: 7,
-            ..ReliquaryAffixRow::default()
-        }];
+        let mut affixes = vec![ReliquaryAffixRow { id: 7, ..ReliquaryAffixRow::default() }];
         let error = weigh_affixes(SUB_PATH, &mut affixes, weights).unwrap_err();
         assert_eq!(
             error.to_string(),

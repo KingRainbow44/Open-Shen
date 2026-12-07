@@ -964,10 +964,7 @@ fn exhibition_watcher(
         params[1] = value.to_string().into();
     }
 
-    let trigger_config = TriggerConfig {
-        trigger: TypeName::Known(trigger),
-        params,
-    };
+    let trigger_config = TriggerConfig { trigger: TypeName::Known(trigger), params };
 
     ActivityWatcherRow {
         trigger_config,
@@ -1005,10 +1002,7 @@ fn params_watcher(
     }
 
     ActivityWatcherRow {
-        trigger_config: TriggerConfig {
-            trigger: TypeName::Known(trigger),
-            params: slots,
-        },
+        trigger_config: TriggerConfig { trigger: TypeName::Known(trigger), params: slots },
         progress,
         ..watcher_row(id, "", false)
     }
@@ -1027,10 +1021,7 @@ fn seelie_watcher(id: u32, region: u32) -> ActivityWatcherRow {
         params,
     };
 
-    ActivityWatcherRow {
-        trigger_config,
-        ..watcher_row(id, "", false)
-    }
+    ActivityWatcherRow { trigger_config, ..watcher_row(id, "", false) }
 }
 
 fn score_limit_300() -> ScoreLimitRow {
@@ -1064,17 +1055,11 @@ fn level_cond(config_id: u32, level: u32) -> SignInCondRow {
         kind: TypeName::Known(SignInCondType::PlayerLevel),
         param_list: vec![level, 0],
     };
-    SignInCondRow {
-        config_id,
-        cond_list: vec![cond],
-    }
+    SignInCondRow { config_id, cond_list: vec![cond] }
 }
 
 fn day(config_id: u32, day_count: u32, item: u32) -> SignInDayRow {
-    let reward = ItemCount {
-        item: ItemId(item),
-        count: day_count * 5,
-    };
+    let reward = ItemCount { item: ItemId(item), count: day_count * 5 };
     SignInDayRow {
         config_id,
         day_count,
@@ -1094,10 +1079,7 @@ pub(crate) fn op_tables(
     let conds = vec![
         level_cond(1001, 10),
         level_cond(1002, 40),
-        SignInCondRow {
-            config_id: 1003,
-            cond_list: vec![unknown],
-        },
+        SignInCondRow { config_id: 1003, cond_list: vec![unknown] },
         SignInCondRow {
             config_id: 1004,
             cond_list: vec![SignInCond {
@@ -1603,16 +1585,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
         watcher_row(PUZZLE_STAGE_WATCHER, "", false),
         watcher_row(PUZZLE_LAST_WATCHER, "", false),
     ];
-    let score = |id, score, reward_id| ScoreRewardRow {
-        id,
-        activity_id: BANNER,
-        score,
-        reward_id,
-    };
-    let tip = |push_tips_id, activity_id| ActivityPushTipsRow {
-        push_tips_id,
-        activity_id,
-    };
+    let score = |id, score, reward_id| ScoreRewardRow { id, activity_id: BANNER, score, reward_id };
+    let tip = |push_tips_id, activity_id| ActivityPushTipsRow { push_tips_id, activity_id };
     let tips = vec![tip(PUSH_TIP, BANNER), tip(OTHER_PUSH_TIP, OTHER)];
     let challenge = |id: u32, reward_id| ExpeditionChallengeRow {
         id,
@@ -1971,11 +1945,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         assignment(14, 2, 4, day_two_second),
         assignment(15, 1, 0, 70_099),
     ];
-    let hilichurl_level = |id, group_id| FindHilichurlLevelRow {
-        id,
-        day_index: id,
-        group_id,
-    };
+    let hilichurl_level = |id, group_id| FindHilichurlLevelRow { id, day_index: id, group_id };
     let [first_group, second_group] = HILICHURL_GROUPS;
     let hilichurl_levels = vec![
         hilichurl_level(1, first_group),
@@ -2163,10 +2133,7 @@ fn flower_groups() -> Vec<IrodoriFlowerGroupRow> {
         config_id,
     };
     let answer = vec![slot("FrontScene", 10_001), slot("VitalFlower1", 10_014)];
-    let group = |group_id, flower_list| IrodoriFlowerGroupRow {
-        group_id,
-        flower_list,
-    };
+    let group = |group_id, flower_list| IrodoriFlowerGroupRow { group_id, flower_list };
     let stripped = (2..=4).map(|group_id| group(group_id, Vec::new()));
     std::iter::once(group(1, answer)).chain(stripped).collect()
 }
@@ -2191,11 +2158,7 @@ fn bounce_conjuring_tables() -> BounceConjuringTables {
         chapter(1, BOUNCE_GALLERY, 1, BOUNCE_SCORE_WATCHER),
         chapter(2, LATE_BOUNCE_GALLERY, 3, LATE_BOUNCE_WATCHER),
     ];
-    let preview = BounceConjuringPreviewRow {
-        id: 1,
-        activity_id: BOUNCE,
-        activity_stay_time: 10,
-    };
+    let preview = BounceConjuringPreviewRow { id: 1, activity_id: BOUNCE, activity_stay_time: 10 };
 
     BounceConjuringTables {
         chapters: Table::from_rows("bounce chapters", chapters).unwrap(),
@@ -2232,11 +2195,8 @@ fn expedition_difficulties() -> Vec<ExpeditionDifficultyRow> {
 }
 
 fn expedition_bonuses() -> Vec<ExpeditionBonusRow> {
-    let bonus = |id, avatar_level, probability| ExpeditionBonusRow {
-        id,
-        avatar_level,
-        probability,
-    };
+    let bonus =
+        |id, avatar_level, probability| ExpeditionBonusRow { id, avatar_level, probability };
 
     vec![bonus(1, 1, 0.2), bonus(2, 21, 0.4), bonus(3, 41, 0.5)]
 }
@@ -2360,10 +2320,8 @@ fn flower_themes() -> Vec<IrodoriFlowerThemeRow> {
 /// Theme 1 scans gadgets 701 to 703 (2 to 3), theme 2 from day 2 monsters 801 and 802 (1 to 2);
 /// line 212 has no row.
 fn poetry_tables() -> IrodoriPoetryTables {
-    let scan = |index_id_list: Vec<u32>, line_id| IrodoriPoetryScanConfig {
-        index_id_list,
-        line_id,
-    };
+    let scan =
+        |index_id_list: Vec<u32>, line_id| IrodoriPoetryScanConfig { index_id_list, line_id };
     let gadgets = IrodoriPoetryRow {
         id: 1,
         unlock_day: 1,
@@ -2415,15 +2373,8 @@ fn vintage_bargains() -> Vec<VintageBargainRow> {
 
 /// Trader 30235 asks for 100001 and 100002, trader 30236 for 100001 as well.
 fn vintage_deals() -> Vec<VintageDealRow> {
-    let demand = |id, num| VintageTraderDemand {
-        id,
-        num,
-        price: 140,
-    };
-    let deal = |item, trader_config| VintageDealRow {
-        item_id: ItemId(item),
-        trader_config,
-    };
+    let demand = |id, num| VintageTraderDemand { id, num, price: 140 };
+    let deal = |item, trader_config| VintageDealRow { item_id: ItemId(item), trader_config };
 
     vec![
         deal(100_001, vec![demand(30_235, 5), demand(30_236, 2)]),
@@ -2549,11 +2500,8 @@ fn salvage_tables() -> SalvageTables {
     ];
 
     let [carriage, escort, boss] = SALVAGE_CHALLENGES;
-    let challenge = |id, play_type, group_link_id| SalvageChallengeRow {
-        id,
-        play_type,
-        group_link_id,
-    };
+    let challenge =
+        |id, play_type, group_link_id| SalvageChallengeRow { id, play_type, group_link_id };
     let challenges = vec![
         challenge(1, SalvagePlayType::Carriage, carriage),
         challenge(2, SalvagePlayType::Escort, escort),
@@ -2595,10 +2543,7 @@ fn treasure_map_tables() -> TreasureMapTables {
         reward_id: 200_020_101,
         fragment_num: TREASURE_FRAGMENTS,
     };
-    let solution = BonusTreasureSolutionRow {
-        id: 1,
-        solution: TREASURE_SOLUTION.to_vec(),
-    };
+    let solution = BonusTreasureSolutionRow { id: 1, solution: TREASURE_SOLUTION.to_vec() };
     let regions = vec![
         region(1, TREASURE_SPOT_GROUP, 1),
         region(2, TREASURE_NEXT_GROUP, 2),
@@ -2618,9 +2563,7 @@ fn winter_camp_tables() -> WinterCampTables {
         group_link_id,
         open_day: 1,
         priority: id,
-        drop_groups: vec![WinterCampDropGroup {
-            drop_id: WINTER_DROPS.to_vec(),
-        }],
+        drop_groups: vec![WinterCampDropGroup { drop_id: WINTER_DROPS.to_vec() }],
     };
     let [first, second] = WINTER_EXPLORE_BUNDLES;
     let battle = |id, group_link_id| WinterCampBattleRow {
@@ -2809,10 +2752,7 @@ pub(crate) fn fleur_fair_sections() -> Table<FleurFairDungeonRow> {
 
 /// The summer time's content closes on day 21.
 fn summer_time_preview() -> SummerTimePreviewRow {
-    SummerTimePreviewRow {
-        id: 1,
-        content_duration: 21,
-    }
+    SummerTimePreviewRow { id: 1, content_duration: 21 }
 }
 
 fn summer_time_races() -> Vec<SummerTimeRaceRow> {
@@ -2832,22 +2772,16 @@ fn summer_time_races() -> Vec<SummerTimeRaceRow> {
 
 /// Stage 1 plays levels 1 then 2 from day 1, stage 2 level 3 from day 3.
 fn graven_camp_stages() -> Table<GravenInnocenceCampStageRow> {
-    let stage = |id, level_id_list, open_day| GravenInnocenceCampStageRow {
-        id,
-        level_id_list,
-        open_day,
-    };
+    let stage =
+        |id, level_id_list, open_day| GravenInnocenceCampStageRow { id, level_id_list, open_day };
     let rows = vec![stage(1, vec![1, 2], 1), stage(2, vec![3], 3)];
 
     Table::from_rows("camp stages", rows).unwrap()
 }
 
 fn graven_camp_levels() -> Table<GravenInnocenceCampLevelRow> {
-    let level = |id, group_link_id| GravenInnocenceCampLevelRow {
-        id,
-        challenge_index: 99,
-        group_link_id,
-    };
+    let level =
+        |id, group_link_id| GravenInnocenceCampLevelRow { id, challenge_index: 99, group_link_id };
     let rows = (1..)
         .zip(GRAVEN_CAMP_BUNDLES)
         .map(|(id, bundle)| level(id, bundle));
@@ -2884,10 +2818,7 @@ fn graven_overall() -> GravenInnocenceRow {
 
 fn graven_photo_objects() -> Table<GravenInnocencePhotoObjectRow> {
     let [first, second] = GRAVEN_PHOTO_BUNDLES;
-    let object = |id, group_bundle_id| GravenInnocencePhotoObjectRow {
-        id,
-        group_bundle_id,
-    };
+    let object = |id, group_bundle_id| GravenInnocencePhotoObjectRow { id, group_bundle_id };
     let rows = vec![object(22, first), object(23, second), object(24, second)];
 
     Table::from_rows("photo objects", rows).unwrap()
@@ -2914,18 +2845,12 @@ fn graven_carve() -> GravenInnocenceCarveStageRow {
 
 /// 2003's 18 day stay.
 fn fleur_fair_preview() -> FleurFairPreviewRow {
-    FleurFairPreviewRow {
-        activity_id: FLEUR_FAIR,
-        activity_stay_time: 18,
-    }
+    FleurFairPreviewRow { activity_id: FLEUR_FAIR, activity_stay_time: 18 }
 }
 
 /// 7.2's first two chapters, from days 1 and 4.
 fn fleur_fair_chapters() -> Table<FleurFairChapterRow> {
-    let chapter = |chapter_id, open_day| FleurFairChapterRow {
-        chapter_id,
-        open_day,
-    };
+    let chapter = |chapter_id, open_day| FleurFairChapterRow { chapter_id, open_day };
 
     Table::from_rows("chapters", vec![chapter(1, 1), chapter(2, 4)]).unwrap()
 }
@@ -3717,10 +3642,7 @@ fn slab_tables() -> SlabTables {
         camp(29, 1, SECOND_CAMP_GROUP, RewardId(3_031_004)),
         camp(33, 2, CAMP_GROUP, CAMP_REWARD),
     ];
-    let chapter = |chapter_id, open_day| SlabChapterRow {
-        chapter_id,
-        open_day,
-    };
+    let chapter = |chapter_id, open_day| SlabChapterRow { chapter_id, open_day };
     let chapters = vec![chapter(1, 1), chapter(2, 3)];
     let oneoff = SlabOneoffDungeonRow {
         dungeon_id: ONEOFF_DUNGEON,
@@ -3731,10 +3653,7 @@ fn slab_tables() -> SlabTables {
         level_reward_gadget_id: CAMP_REWARD_GADGET,
         activity_stay_time: SLAB_STAY_DAYS,
     };
-    let loop_preview = SlabLoopPreviewRow {
-        activity_id: SLAB,
-        open_day: LOOP_STAGE_OPEN_DAY,
-    };
+    let loop_preview = SlabLoopPreviewRow { activity_id: SLAB, open_day: LOOP_STAGE_OPEN_DAY };
 
     SlabTables {
         loop_dungeons: Table::from_rows(
@@ -3801,11 +3720,7 @@ fn slab_buff_energies() -> Vec<SlabBuffEnergyRow> {
 
 /// Purple 100, blue 150, green 50.
 fn slab_buff_costs() -> Vec<SlabBuffCostRow> {
-    let cost = |id, quality, buff_cost| SlabBuffCostRow {
-        id,
-        quality,
-        buff_cost,
-    };
+    let cost = |id, quality, buff_cost| SlabBuffCostRow { id, quality, buff_cost };
 
     vec![
         cost(1, QualityType::Green, 50),
@@ -3815,11 +3730,7 @@ fn slab_buff_costs() -> Vec<SlabBuffCostRow> {
 }
 
 fn slab_loop_rewards() -> Vec<SlabLoopRewardRow> {
-    let reward = |id, score_grade| SlabLoopRewardRow {
-        id,
-        reward_id: FIVE_GEMS,
-        score_grade,
-    };
+    let reward = |id, score_grade| SlabLoopRewardRow { id, reward_id: FIVE_GEMS, score_grade };
 
     vec![
         reward(SLAB_SCORE_REWARD, 400),
@@ -3956,27 +3867,15 @@ pub(crate) fn test_pack() -> ResourcePack {
     let mixed = RewardRow {
         reward_id: MIXED_REWARD,
         reward_item_list: vec![
-            ItemCount {
-                item: NOT_MATERIAL,
-                count: 1,
-            },
-            ItemCount {
-                item: GEM,
-                count: 3,
-            },
+            ItemCount { item: NOT_MATERIAL, count: 1 },
+            ItemCount { item: GEM, count: 3 },
         ],
     };
     let quest_item_and_gems = RewardRow {
         reward_id: QUEST_ITEM_AND_GEMS,
         reward_item_list: vec![
-            ItemCount {
-                item: MARKET_QUEST_ITEM,
-                count: 1,
-            },
-            ItemCount {
-                item: GEM,
-                count: 3,
-            },
+            ItemCount { item: MARKET_QUEST_ITEM, count: 1 },
+            ItemCount { item: GEM, count: 3 },
         ],
     };
     let rewards = vec![
@@ -4004,10 +3903,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         ability_groups: rogue_diary_ability_groups(),
         ..AvatarTables::default()
     });
-    let weapon = WeaponRow {
-        id: AVATAR_WEAPON,
-        ..WeaponRow::default()
-    };
+    let weapon = WeaponRow { id: AVATAR_WEAPON, ..WeaponRow::default() };
     pack.set_weapon(WeaponTables {
         weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
         ..WeaponTables::default()
@@ -4293,40 +4189,28 @@ impl Harness {
     /// `new`, with `op` for the pack's sign-in and op activity tables.
     pub(crate) fn with_op(op: OpActivityTables) -> Self {
         let mut pack = test_pack();
-        pack.set_activity(ActivityTables {
-            op,
-            ..activity_tables()
-        });
+        pack.set_activity(ActivityTables { op, ..activity_tables() });
         Self::restored_in(&SaveEnvelope::default(), pack)
     }
 
     /// `new`, with `h5` for the pack's web event tables.
     pub(crate) fn with_h5(h5: H5ActivityTables) -> Self {
         let mut pack = test_pack();
-        pack.set_activity(ActivityTables {
-            h5,
-            ..activity_tables()
-        });
+        pack.set_activity(ActivityTables { h5, ..activity_tables() });
         Self::restored_in(&SaveEnvelope::default(), pack)
     }
 
     /// `new`, with `ranked_match` for the pack's ranked match level tables.
     pub(crate) fn with_ranked_match(ranked_match: RankedMatchTables) -> Self {
         let mut pack = test_pack();
-        pack.set_activity(ActivityTables {
-            ranked_match,
-            ..activity_tables()
-        });
+        pack.set_activity(ActivityTables { ranked_match, ..activity_tables() });
         Self::restored_in(&SaveEnvelope::default(), pack)
     }
 
     /// `new`, with `ley_line` for the pack's Stygian Onslaught tables.
     pub(crate) fn with_ley_line(ley_line: LeyLineTables) -> Self {
         let mut pack = test_pack();
-        pack.set_activity(ActivityTables {
-            ley_line,
-            ..activity_tables()
-        });
+        pack.set_activity(ActivityTables { ley_line, ..activity_tables() });
         Self::restored_in(&SaveEnvelope::default(), pack)
     }
 
@@ -4505,23 +4389,14 @@ impl Harness {
     fn take_response(&mut self, ctx: &HandlerCtx) -> Packet {
         let mut outbox = self.world.resource_mut::<Outbox>();
         let mut response = None;
-        for Outbound {
-            to,
-            packet,
-            client_seq,
-        } in outbox.take()
-        {
+        for Outbound { to, packet, client_seq } in outbox.take() {
             match (client_seq, to) {
                 (Some(seq), _) if response.is_none() && seq == ctx.client_seq => {
                     response = Some(packet);
                 }
                 // `respond_packet` addresses every response to its one player.
                 (Some(client_seq), Recipient::Player(uid)) => {
-                    let placed = HandlerCtx {
-                        uid,
-                        client_seq,
-                        ..*ctx
-                    };
+                    let placed = HandlerCtx { uid, client_seq, ..*ctx };
                     outbox.respond_packet(&placed, packet);
                 }
                 (_, to) => outbox.send_packet(to, packet),
@@ -4589,10 +4464,7 @@ impl Harness {
         emit_player(
             &mut self.world,
             player,
-            PlayerEventKind::LevelUp {
-                old: 30,
-                new: level,
-            },
+            PlayerEventKind::LevelUp { old: 30, new: level },
         );
         self.settle();
     }

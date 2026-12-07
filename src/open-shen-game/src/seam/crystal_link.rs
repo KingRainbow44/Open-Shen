@@ -300,10 +300,7 @@ fn on_gallery_start(world: &mut World, gallery: Entity) {
     let abilities = buffs.abilities.iter().map(|name| AbilityHash::of(name));
     grant_buff_abilities(world, player, &copies, abilities.collect());
 
-    let held = TeamGroups {
-        groups: buffs.groups,
-        copies,
-    };
+    let held = TeamGroups { groups: buffs.groups, copies };
     world.entity_mut(player).insert(held);
 
     run.buffs_added[index] = true;
@@ -339,10 +336,7 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
                 send(world, Recipient::Player(uid), notify);
             }
         }
-        Scored::Buff {
-            buff_id,
-            is_buff_valid,
-        } => {
+        Scored::Buff { buff_id, is_buff_valid } => {
             let notify = GalleryCrystalLinkBuffInfoNotify {
                 gallery_id: gallery_id.0,
                 buff_id,
@@ -384,13 +378,7 @@ fn read_update(update: &ScoreUpdate) -> Result<(Uid, Scored), Retcode> {
     let flag = flag.or_else(|| number("is_buff_valid").map(|value| value != 0));
     let is_buff_valid = flag.ok_or(Retcode::FAIL)?;
 
-    Ok((
-        uid,
-        Scored::Buff {
-            buff_id,
-            is_buff_valid,
-        },
-    ))
+    Ok((uid, Scored::Buff { buff_id, is_buff_valid }))
 }
 
 /// Official `toClient`: both teams' score.
@@ -431,10 +419,7 @@ mod tests {
     #[test]
     fn an_update_reads_a_kill_before_a_buff_and_the_table_uid_after_the_events() {
         let kill = update(&[("uid", 7), ("monster_id", 21010101), ("buff_id", 3)], &[]);
-        let from_event = ScoreUpdate {
-            uid: Some(Uid(9)),
-            ..kill.clone()
-        };
+        let from_event = ScoreUpdate { uid: Some(Uid(9)), ..kill.clone() };
 
         assert_eq!(read_update(&kill), Ok((Uid(7), Scored::Kill(21010101))));
         assert_eq!(
@@ -454,10 +439,7 @@ mod tests {
         let numbered = update(&[("uid", 7), ("buff_id", 3), ("is_buff_valid", 0)], &[]);
         let bare = update(&[("uid", 7), ("buff_id", 3)], &[]);
         let buff = |is_buff_valid| {
-            let scored = Scored::Buff {
-                buff_id: 3,
-                is_buff_valid,
-            };
+            let scored = Scored::Buff { buff_id: 3, is_buff_valid };
             Ok((Uid(7), scored))
         };
 

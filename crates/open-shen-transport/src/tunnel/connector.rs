@@ -90,12 +90,7 @@ impl TunnelConnector {
         config: TunnelDialConfig,
     ) -> (Self, mpsc::Receiver<(ServerId, TunnelEvent)>) {
         let (events, receiver) = mpsc::channel(EVENT_CAPACITY);
-        let inner = Arc::new(ConnectorInner {
-            broker,
-            config,
-            pool: Mutex::default(),
-            events,
-        });
+        let inner = Arc::new(ConnectorInner { broker, config, pool: Mutex::default(), events });
         (Self { inner }, receiver)
     }
 

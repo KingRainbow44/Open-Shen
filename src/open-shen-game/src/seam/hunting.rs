@@ -136,14 +136,7 @@ struct NatlanBountySpawns(HashMap<Uid, (Entity, InScene)>);
 
 fn natlan_bounty_monster(world: &mut World, intent: NatlanBountyMonster) {
     match intent {
-        NatlanBountyMonster::Spawn {
-            uid,
-            monster_id,
-            level,
-            world_level,
-            affixes,
-            pos,
-        } => {
+        NatlanBountyMonster::Spawn { uid, monster_id, level, world_level, affixes, pos } => {
             let level = show_level(world, level, world_level);
             spawn_natlan_bounty(world, uid, monster_id, level, &affixes, pos);
         }
@@ -202,10 +195,7 @@ fn remove_natlan_bounty(world: &mut World, uid: Uid) {
     let Some((monster, _)) = spawned else {
         return;
     };
-    let miss = VisionContext {
-        kind: VisionType::MISS,
-        param: 0,
-    };
+    let miss = VisionContext { kind: VisionType::MISS, param: 0 };
 
     despawn_entities(world, &[monster], miss);
 }
@@ -248,10 +238,7 @@ mod tests {
     /// World level 8 at monster level 90, the -15, 15, 60 formula, curves up to `TOP_CURVE_LEVEL`.
     fn world() -> World {
         let mut pack = ResourcePack::for_tests("7.2.0");
-        let world_level = WorldLevelRow {
-            level: 8,
-            monster_level: 90,
-        };
+        let world_level = WorldLevelRow { level: 8, monster_level: 90 };
         pack.set_scene(SceneTables {
             world_levels: Table::from_rows("levels", vec![world_level]).unwrap(),
             ..SceneTables::default()
@@ -264,10 +251,7 @@ mod tests {
             const_values: ConstValues::from_rows("consts", vec![formula]).unwrap(),
             ..ItemTables::default()
         });
-        let curve = |level| AvatarCurveRow {
-            level,
-            curve_infos: Vec::new(),
-        };
+        let curve = |level| AvatarCurveRow { level, curve_infos: Vec::new() };
         pack.set_monster(MonsterTables {
             curves: Table::from_rows("curves", vec![curve(1), curve(TOP_CURVE_LEVEL)]).unwrap(),
             ..MonsterTables::default()

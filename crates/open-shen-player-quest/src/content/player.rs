@@ -123,10 +123,7 @@ fn achievement_now(cx: &ContentCx, content: &QuestContent) -> Option<(i64, u32)>
 
 /// Whether the moved achievement is `params[0]`, then `params[1]` and the status it moved to.
 fn achievement_moved(content: &QuestContent, event: &ContentEvent) -> Option<(bool, i64, u32)> {
-    let ContentEvent::World(QuestTrigger::AchievementStatus {
-        achievement_id,
-        status,
-    }) = *event
+    let ContentEvent::World(QuestTrigger::AchievementStatus { achievement_id, status }) = *event
     else {
         return None;
     };
@@ -301,11 +298,7 @@ pub(super) fn city_level_up(
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::CityLevelUp {
-        city_id,
-        last_level,
-        level,
-    }) = *event
+    let ContentEvent::World(QuestTrigger::CityLevelUp { city_id, last_level, level }) = *event
     else {
         return None;
     };
@@ -384,11 +377,7 @@ mod tests {
         };
         let statue = content(QuestContentType::CityLevelUp, &[1, 3]);
         let up = |city_id, last_level, level| {
-            ContentEvent::World(QuestTrigger::CityLevelUp {
-                city_id,
-                last_level,
-                level,
-            })
+            ContentEvent::World(QuestTrigger::CityLevelUp { city_id, last_level, level })
         };
 
         assert_eq!(
@@ -438,11 +427,7 @@ mod tests {
             start_game_minutes: 0,
         };
         let palm_vortex = content(QuestContentType::Skill, &[10067, 0]);
-        let cast = |id| {
-            ContentEvent::World(QuestTrigger::Skill {
-                skill_id: SkillId(id),
-            })
-        };
+        let cast = |id| ContentEvent::World(QuestTrigger::Skill { skill_id: SkillId(id) });
 
         assert_eq!(skill(&cx, &palm_vortex, &cast(10067)), Some(Step::Add(1)));
         assert_eq!(skill(&cx, &palm_vortex, &cast(10068)), None);
@@ -459,10 +444,8 @@ mod tests {
             main: MAIN,
             start_game_minutes: 0,
         };
-        let unlocked = |point| ContentEvent::PointUnlocked {
-            scene_id: SceneId(3),
-            point_id: point,
-        };
+        let unlocked =
+            |point| ContentEvent::PointUnlocked { scene_id: SceneId(3), point_id: point };
         let step = |content: &QuestContent, point| {
             unlock_trans_point_with_type(&cx, content, &unlocked(point))
         };
@@ -575,10 +558,7 @@ mod tests {
         let not_achieved = content(QuestContentType::AchievementIsachieved, &[81230, 0]);
         let unfinished = content(QuestContentType::AchievementStateEqual, &[81233, 1]);
         let moved = |achievement_id, status| {
-            ContentEvent::World(QuestTrigger::AchievementStatus {
-                achievement_id,
-                status,
-            })
+            ContentEvent::World(QuestTrigger::AchievementStatus { achievement_id, status })
         };
 
         let is = |content, event| achievement_isachieved(&cx(&harness), content, &event);

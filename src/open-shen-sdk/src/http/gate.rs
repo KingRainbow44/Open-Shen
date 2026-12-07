@@ -32,10 +32,7 @@ impl TryFrom<String> for GateEndpoint {
             return Err(refused());
         }
 
-        Ok(Self {
-            host: host.to_owned(),
-            port,
-        })
+        Ok(Self { host: host.to_owned(), port })
     }
 }
 
@@ -56,10 +53,7 @@ pub(crate) async fn gate_address(State(state): State<SdkState>) -> Response {
         return StatusCode::NOT_FOUND.into_response();
     };
     let list = GateList {
-        address_list: [GateEntry {
-            ip: &gate.host,
-            port: gate.port,
-        }],
+        address_list: [GateEntry { ip: &gate.host, port: gate.port }],
     };
 
     Api::ok(list).into_response()
@@ -74,10 +68,7 @@ mod tests {
     }
 
     fn gate(host: &str, port: u16) -> Result<GateEndpoint, String> {
-        Ok(GateEndpoint {
-            host: host.to_owned(),
-            port,
-        })
+        Ok(GateEndpoint { host: host.to_owned(), port })
     }
 
     #[test]

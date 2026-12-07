@@ -98,11 +98,7 @@ impl MongoStore {
             );
         }
 
-        let store = Self {
-            client,
-            db,
-            topology,
-        };
+        let store = Self { client, db, topology };
         store.claim_schema().await?;
         for (table, index) in indexes() {
             store.table(table).create_index(index).await?;
@@ -126,10 +122,7 @@ impl MongoStore {
 
         let stored = Fields::new(&before, COUNTER, SCHEMA).int("version")?;
         if stored > SCHEMA_VERSION {
-            return Err(DataError::MongoSchemaTooNew {
-                stored,
-                known: SCHEMA_VERSION,
-            });
+            return Err(DataError::MongoSchemaTooNew { stored, known: SCHEMA_VERSION });
         }
         Ok(())
     }
@@ -1523,11 +1516,7 @@ struct Fields<'d> {
 
 impl<'d> Fields<'d> {
     fn new(found: &'d Document, table: &'static str, key: impl Display) -> Self {
-        Self {
-            found,
-            table,
-            key: key.to_string(),
-        }
+        Self { found, table, key: key.to_string() }
     }
 
     fn corrupt(&self, field: &'static str, detail: impl Display) -> DataError {
@@ -1713,10 +1702,7 @@ fn binary(bytes: &[u8]) -> Binary {
 /// Named here, since the server only says the document is over 16 MiB.
 fn blob_field(bytes: &[u8]) -> Result<Binary, DataError> {
     if bytes.len() > MAX_BLOB_BYTES {
-        return Err(DataError::MongoBlobTooLarge {
-            size: bytes.len(),
-            limit: MAX_BLOB_BYTES,
-        });
+        return Err(DataError::MongoBlobTooLarge { size: bytes.len(), limit: MAX_BLOB_BYTES });
     }
     Ok(binary(bytes))
 }

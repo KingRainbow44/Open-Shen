@@ -142,10 +142,8 @@ pub fn plan(
         return Err(Retcode::FAIL);
     }
 
-    let cost = (reward.resin != 0).then_some(ItemCount {
-        item: ORIGINAL_RESIN,
-        count: reward.resin,
-    });
+    let cost =
+        (reward.resin != 0).then_some(ItemCount { item: ORIGINAL_RESIN, count: reward.resin });
 
     Ok(GeneralRewardPlan {
         gadget,
@@ -248,10 +246,7 @@ pub fn stand_in_cost(
     let replaces = consts.u32_at(param, 1);
     let cost = replaces_original(original, replaces).and_then(|()| {
         let item = item.ok_or(Retcode::INVALID_REPLACE_RESIN_COUNT)?;
-        Ok(ClaimCost::Items(ItemCount {
-            item: ItemId(item),
-            count: 1,
-        }))
+        Ok(ClaimCost::Items(ItemCount { item: ItemId(item), count: 1 }))
     });
     Some(cost)
 }
@@ -574,11 +569,7 @@ mod tests {
     #[test]
     fn a_players_own_drop_is_planned_over_the_shared_one() {
         let (mut harness, gadget) = rewarded(&[OWNER]);
-        let drop = |drop_id| RewardDrop {
-            drop_id,
-            drop_num: 1,
-            ..RewardDrop::default()
-        };
+        let drop = |drop_id| RewardDrop { drop_id, drop_num: 1, ..RewardDrop::default() };
 
         edit(&mut harness, gadget, |reward| reward.drop = Some(drop(1)));
         assert_eq!(
@@ -601,10 +592,7 @@ mod tests {
         assert_eq!(try_plan(&harness, OWNER, gadget).unwrap().cost, None);
 
         edit(&mut harness, gadget, |reward| reward.resin = 20);
-        let resin = ItemCount {
-            item: ItemId(106),
-            count: 20,
-        };
+        let resin = ItemCount { item: ItemId(106), count: 20 };
         assert_eq!(try_plan(&harness, OWNER, gadget).unwrap().cost, Some(resin));
         let player = harness.player(OWNER);
         let material = plan(&harness.world, player, gadget, ResinCostType::MATERIAL);
@@ -620,15 +608,9 @@ mod tests {
         apply(&mut harness.world, &planned);
         harness.settle();
 
-        let taken = GeneralRewardTaken {
-            uid: OWNER,
-            group_id: GroupId(7),
-            gadget_id: PLAIN,
-        };
+        let taken = GeneralRewardTaken { uid: OWNER, group_id: GroupId(7), gadget_id: PLAIN };
         assert_eq!(harness.events::<GeneralRewardTaken>(), [taken]);
-        let destroyed = GeneralRewardDestroyed {
-            group_id: GroupId(7),
-        };
+        let destroyed = GeneralRewardDestroyed { group_id: GroupId(7) };
         assert_eq!(harness.events::<GeneralRewardDestroyed>(), [destroyed]);
         let log = harness.log();
         assert_eq!(
@@ -711,10 +693,7 @@ mod tests {
     }
 
     fn resin(count: u32) -> Option<ItemCount> {
-        Some(ItemCount {
-            item: ItemId(106),
-            count,
-        })
+        Some(ItemCount { item: ItemId(106), count })
     }
 
     #[test]
@@ -733,10 +712,7 @@ mod tests {
     #[test]
     fn a_stand_in_for_any_other_cost_is_an_invalid_replace() {
         let harness = Harness::new(&[]);
-        let gem = Some(ItemCount {
-            item: ItemId(201),
-            count: 20,
-        });
+        let gem = Some(ItemCount { item: ItemId(201), count: 20 });
         let stand_ins = [
             ResinCostType::CONDENSE,
             ResinCostType::FRAGILE,

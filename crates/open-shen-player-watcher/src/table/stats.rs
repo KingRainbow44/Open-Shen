@@ -117,11 +117,7 @@ pub(super) fn ability_state_pass_time(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::AbilityStatePassed {
-        state,
-        pass_time_ms,
-    } = *event
-    else {
+    let WatcherEvent::AbilityStatePassed { state, pass_time_ms } = *event else {
         return None;
     };
     let least_ms = u64::from(config.param(1).unwrap_or(0));
@@ -211,9 +207,7 @@ mod tests {
         );
         harness.add(ID, &watcher);
 
-        harness.feed(WatcherEvent::IntervalAbilityStates {
-            codes: vec![1, 4_194_304],
-        });
+        harness.feed(WatcherEvent::IntervalAbilityStates { codes: vec![1, 4_194_304] });
         harness.feed(WatcherEvent::IntervalAbilityStates { codes: vec![512] });
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
@@ -239,9 +233,7 @@ mod tests {
             "SceneObj_Storm_Lightning",
         ));
         harness.feed(WatcherEvent::IntervalHurtByAbility("ClimateAbility_Cold"));
-        let killed = |ability: &str| WatcherEvent::KilledByAbility {
-            ability: ability.to_owned(),
-        };
+        let killed = |ability: &str| WatcherEvent::KilledByAbility { ability: ability.to_owned() };
         harness.feed(killed("ClimateAbility_Cold"));
         harness.feed(killed("SceneObj_Storm_Lightning"));
 
@@ -254,10 +246,7 @@ mod tests {
         let mut harness = Harness::new();
         set_records(
             &mut harness,
-            Records {
-                max_dash_ms: 4_200.9,
-                ..Records::default()
-            },
+            Records { max_dash_ms: 4_200.9, ..Records::default() },
         );
         let fly = WatcherId::new(WatcherKind::Achievement, 81021);
         harness.add(
@@ -303,10 +292,7 @@ mod tests {
 
         set_records(
             &mut harness,
-            Records {
-                max_fly_distance: 120.5,
-                ..Records::default()
-            },
+            Records { max_fly_distance: 120.5, ..Records::default() },
         );
         harness.feed(WatcherEvent::RecordRaised(Record::FlyDistance));
 

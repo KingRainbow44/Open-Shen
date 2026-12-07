@@ -18,10 +18,7 @@ pub(super) fn parse(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, 
         "reset" => clock_op::Change::Reset(true),
         _ => return Err(ArgError::UnknownChoice(verb)),
     };
-    let clock = ClockOp {
-        change: Some(change),
-        ..ClockOp::default()
-    };
+    let clock = ClockOp { change: Some(change), ..ClockOp::default() };
 
     Ok(AdminOp {
         op: Some(admin_op::Op::Clock(clock)),
@@ -90,11 +87,7 @@ mod tests {
 
     fn change(line: &str) -> Result<clock_op::Change, ArgError> {
         let (index, quests) = (NameIndex::default(), QuestTables::default());
-        let names = Names {
-            index: &index,
-            lang: Lang::En,
-            quests: &quests,
-        };
+        let names = Names { index: &index, lang: Lang::En, quests: &quests };
         let words = tokenize(line).unwrap();
         let mut args = ArgReader::new(&words);
 
@@ -108,11 +101,7 @@ mod tests {
     }
 
     fn bad(what: &'static str, example: &'static str, got: &str) -> ArgError {
-        ArgError::BadFormat {
-            what,
-            example,
-            got: got.to_owned(),
-        }
+        ArgError::BadFormat { what, example, got: got.to_owned() }
     }
 
     #[test]

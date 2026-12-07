@@ -386,18 +386,11 @@ pub(super) fn server_buff(
     let reply = match change {
         BuffChange::Add => {
             // 0 takes the buff row's own time.
-            queue.intent(AddServerBuff {
-                avatar: guid,
-                buff_id,
-                secs: 0.0,
-            });
+            queue.intent(AddServerBuff { avatar: guid, buff_id, secs: 0.0 });
             format!("pushed server buff {buff_id} for avatar {guid}")
         }
         BuffChange::Del => {
-            queue.intent(DelServerBuff {
-                avatar: guid,
-                buff_id,
-            });
+            queue.intent(DelServerBuff { avatar: guid, buff_id });
             format!("pushed the removal of server buff {buff_id} from avatar {guid}")
         }
     };
@@ -569,10 +562,9 @@ mod tests {
         let off_field = avatar(&mut world, player, scene, 2, Some(1));
         let fallen = avatar(&mut world, player, scene, 3, Some(2));
         let benched = avatar(&mut world, player, scene, 4, None);
-        world.entity_mut(fallen).insert(Life {
-            state: LifeState::Dead,
-            ..Life::ALIVE
-        });
+        world
+            .entity_mut(fallen)
+            .insert(Life { state: LifeState::Dead, ..Life::ALIVE });
 
         let set = hp(&mut world, player, &args(&["5"]));
 
@@ -771,10 +763,9 @@ mod tests {
         let target = member(&mut world, scene, 11, (8, 5));
         let other_config = member(&mut world, scene, 12, (8, 6));
         let fallen = member(&mut world, scene, 13, (9, 5));
-        world.entity_mut(fallen).insert(Life {
-            state: LifeState::Dead,
-            ..Life::ALIVE
-        });
+        world
+            .entity_mut(fallen)
+            .insert(Life { state: LifeState::Dead, ..Life::ALIVE });
         let chest = gadget(&mut world, scene, 14);
         let from = FromGroup {
             group: world.spawn_empty().id(),
@@ -847,10 +838,9 @@ mod tests {
         let (mut world, player, scene) = world();
         let current = present(&mut world, player, scene, SceneKind::BigWorld);
         let fallen = monster(&mut world, scene, 11, MonsterKind::Ordinary, 0);
-        world.entity_mut(fallen).insert(Life {
-            state: LifeState::Dead,
-            ..Life::ALIVE
-        });
+        world
+            .entity_mut(fallen)
+            .insert(Life { state: LifeState::Dead, ..Life::ALIVE });
 
         let avatar_id = entity_id(&world, current);
         let avatar = kill_creature(&mut world, player, &args(&[&avatar_id]));
@@ -1026,11 +1016,7 @@ mod tests {
     fn present(world: &mut World, player: Entity, scene: Entity, kind: SceneKind) -> Entity {
         world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
         world.init_resource::<DieRecords>();
-        let presence = ScenePresence {
-            scene,
-            scene_id: open_shen_types::SceneId(3),
-            kind,
-        };
+        let presence = ScenePresence { scene, scene_id: open_shen_types::SceneId(3), kind };
         world.entity_mut(player).insert(presence);
 
         let current = avatar(world, player, scene, 1, Some(0));

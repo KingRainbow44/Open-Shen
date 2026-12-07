@@ -355,11 +355,7 @@ fn transfer_to_point(world: &mut World, player: Entity, scene: Entity, group: Gr
         return;
     };
 
-    let dest = TransferDest::Pos {
-        scene_id,
-        pos,
-        rot: Some(rot),
-    };
+    let dest = TransferDest::Pos { scene_id, pos, rot: Some(rot) };
     if let Err(retcode) = begin_transfer(world, player, dest, TransferReason::FungusFighter) {
         debug!("fungus training transfer to point {point} refused: {retcode:?}");
     }
@@ -381,11 +377,7 @@ fn spawn_fungus(world: &mut World, scene: Entity, spawn: &FungusSpawn) -> Option
     let script = world.get::<Group>(group)?.script.clone();
     let mut monsters = script.monsters.iter();
     let monster = monsters.find(|held| held.config_id == spawn.config_id)?;
-    let monster = MonsterScript {
-        pos,
-        rot,
-        ..monster.clone()
-    };
+    let monster = MonsterScript { pos, rot, ..monster.clone() };
     let level = monster.level;
     let source = SpawnSource::Monster(&monster);
     let entity = spawn_member_with_values(world, group, level, source, &BTreeMap::new()).ok()?;
@@ -430,15 +422,11 @@ fn console_arg(args: &[String]) -> Result<TrainingAction, String> {
     };
 
     match args {
-        [action, fight] if action.eq_ignore_ascii_case("select") => Ok(TrainingAction::Select {
-            fight: ids(fight)?,
-            backup: Vec::new(),
-        }),
+        [action, fight] if action.eq_ignore_ascii_case("select") => {
+            Ok(TrainingAction::Select { fight: ids(fight)?, backup: Vec::new() })
+        }
         [action, fight, backup] if action.eq_ignore_ascii_case("select") => {
-            Ok(TrainingAction::Select {
-                fight: ids(fight)?,
-                backup: ids(backup)?,
-            })
+            Ok(TrainingAction::Select { fight: ids(fight)?, backup: ids(backup)? })
         }
         [action, fungus] if action.eq_ignore_ascii_case("backup") => {
             Ok(TrainingAction::Backup(number(fungus, "fungus_id")?))
@@ -494,10 +482,7 @@ mod tests {
 
     fn update(pairs: &[(&str, i64)]) -> ScoreUpdate {
         let pairs = pairs.iter().map(|(key, value)| ((*key).to_owned(), *value));
-        ScoreUpdate {
-            numbers: pairs.collect(),
-            ..ScoreUpdate::default()
-        }
+        ScoreUpdate { numbers: pairs.collect(), ..ScoreUpdate::default() }
     }
 
     #[test]
@@ -554,15 +539,9 @@ mod tests {
     fn the_console_parses_each_request_and_refuses_a_bad_line() {
         let parse = |line: &str| console_arg(&crate::console::args::tokenize(line).unwrap());
 
-        let select = TrainingAction::Select {
-            fight: vec![1, 5],
-            backup: vec![9],
-        };
+        let select = TrainingAction::Select { fight: vec![1, 5], backup: vec![9] };
         assert_eq!(parse("select 1,5 9"), Ok(select));
-        let alone = TrainingAction::Select {
-            fight: vec![1],
-            backup: Vec::new(),
-        };
+        let alone = TrainingAction::Select { fight: vec![1], backup: Vec::new() };
         assert_eq!(parse("SELECT 1"), Ok(alone));
         assert_eq!(parse("backup 9"), Ok(TrainingAction::Backup(9)));
         assert_eq!(

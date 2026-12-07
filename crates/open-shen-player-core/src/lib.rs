@@ -13,11 +13,7 @@ pub mod team;
 
 use open_shen_ecs::plugin::{Plugin, Registrar};
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "player-core",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "player-core", api: 1, build };
 
 fn build(registrar: &mut Registrar) {
     basic::register(registrar);

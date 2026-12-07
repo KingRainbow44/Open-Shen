@@ -114,15 +114,9 @@ mod tests {
             kind: MixinKind::ServerFinishWatcher,
             type_name: ConfigTypeName("ServerFinishWatcherMixin".into()),
             predicates,
-            params: MixinParams::FinishWatcher(FinishWatcherParams {
-                watcher_id: WATCHER,
-            }),
+            params: MixinParams::FinishWatcher(FinishWatcherParams { watcher_id: WATCHER }),
         });
-        let site = LocalId::AbilityMixin {
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
+        let site = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
         let config = ConfigAbility {
             name: "Test_FinishWatcher".to_owned(),
             hash: ON_KILL,
@@ -185,10 +179,7 @@ mod tests {
     }
 
     fn step(uid: Uid) -> WatcherProgressAdded {
-        WatcherProgressAdded {
-            uid,
-            watcher_id: WATCHER,
-        }
+        WatcherProgressAdded { uid, watcher_id: WATCHER }
     }
 
     #[test]

@@ -105,14 +105,8 @@ mod tests {
         assert!(rows[0].cost_items.is_empty());
         assert_eq!((rows[0].coin_cost, rows[0].unlock_max_level), (0, 20));
         let cost = vec![
-            ItemCount {
-                item: ItemId(114001),
-                count: 5,
-            },
-            ItemCount {
-                item: ItemId(112011),
-                count: 3,
-            },
+            ItemCount { item: ItemId(114001), count: 5 },
+            ItemCount { item: ItemId(112011), count: 3 },
         ];
         assert_eq!(rows[1].cost_items, cost);
         assert_eq!(rows[1].coin_cost, 10000);

@@ -58,11 +58,7 @@ pub fn migrate<'a>(
     }
 
     if stored > entry.schema {
-        return Err(MigrateError::Newer {
-            tag,
-            stored,
-            current: entry.schema,
-        });
+        return Err(MigrateError::Newer { tag, stored, current: entry.schema });
     }
 
     let pending = &entry.steps[usize::from(stored.0 - 1)..];

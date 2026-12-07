@@ -151,11 +151,7 @@ pub(super) fn on_end(
     play_index: u32,
     success: bool,
 ) {
-    let input = PassInput::MultistageEnded {
-        group,
-        play_index,
-        success,
-    };
+    let input = PassInput::MultistageEnded { group, play_index, success };
     apply_input(world, scene, &input);
 }
 
@@ -228,14 +224,7 @@ fn set_can_use_skill(world: &mut World, play: Entity, can_use_skill: bool) {
         is_can_use_skill: can_use_skill,
         ..CanUseSkillNotify::default()
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
+    send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
 /// Official `toClient`'s `mechanicus_info`, without cards, gears or the monster pool's monsters.
@@ -489,15 +478,9 @@ mod tests {
     /// The dungeon runs, waiting only on the end of play 1 of the control group.
     fn run_dungeon(harness: &mut Harness, force_success: bool) {
         let scene = harness.scene();
-        let cond = PassCond::EndMultistagePlay {
-            group: CONTROL_GROUP,
-            play_index: 1,
-            force_success,
-        };
-        let rule = PassRule {
-            logic: PassLogic::And,
-            conds: vec![cond],
-        };
+        let cond =
+            PassCond::EndMultistagePlay { group: CONTROL_GROUP, play_index: 1, force_success };
+        let rule = PassRule { logic: PassLogic::And, conds: vec![cond] };
 
         let mut instance = harness.world.get_mut::<DungeonScene>(scene).unwrap();
         instance.phase = DungeonPhase::Running;

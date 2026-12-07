@@ -11,19 +11,9 @@ mod tests {
 
     #[test]
     fn a_send_mail_op_encoding_matches_the_golden_bytes() {
-        let item = ItemCount {
-            item: 201,
-            count: 2,
-            ..ItemCount::default()
-        };
-        let attachment = MailAttachment {
-            item: Some(item),
-            ..MailAttachment::default()
-        };
-        let text = MailText {
-            title: "Hi".to_owned(),
-            ..MailText::default()
-        };
+        let item = ItemCount { item: 201, count: 2, ..ItemCount::default() };
+        let attachment = MailAttachment { item: Some(item), ..MailAttachment::default() };
+        let text = MailText { title: "Hi".to_owned(), ..MailText::default() };
         let mail = MailBody {
             content: Some(mail_body::Content::Text(text)),
             items: vec![attachment],
@@ -31,10 +21,7 @@ mod tests {
             importance: MailImportance::STARRED,
             ..MailBody::default()
         };
-        let send = SendMail {
-            mail: Some(mail),
-            ..SendMail::default()
-        };
+        let send = SendMail { mail: Some(mail), ..SendMail::default() };
         let op = OfflineOp {
             op: Some(offline_op::Op::SendMail(send)),
             ..OfflineOp::default()
@@ -71,10 +58,7 @@ mod tests {
 
     #[test]
     fn a_versioned_mp_status_update_encoding_matches_the_golden_bytes() {
-        let listing = MpListingBin {
-            uid: 5,
-            ..MpListingBin::default()
-        };
+        let listing = MpListingBin { uid: 5, ..MpListingBin::default() };
         let update = UpdateMpStatusNotify {
             listing: Some(listing),
             version: Some(mp_status_version()),
@@ -115,10 +99,7 @@ mod tests {
 
     #[test]
     fn a_gcg_push_encoding_matches_the_golden_bytes() {
-        let answer = GcgOperationAnswer {
-            op_seq: 2,
-            ..GcgOperationAnswer::default()
-        };
+        let answer = GcgOperationAnswer { op_seq: 2, ..GcgOperationAnswer::default() };
         let push = GcgPushNotify {
             uid: 7,
             duel_id: 3,
@@ -185,10 +166,7 @@ mod tests {
             list: vec![11, 12],
             ..GcgPickCallReq::default()
         };
-        let reply = GcgPickCallRsp {
-            list: vec![11],
-            ..GcgPickCallRsp::default()
-        };
+        let reply = GcgPickCallRsp { list: vec![11], ..GcgPickCallRsp::default() };
         let ended = GcgPushNotify {
             uid: 7,
             pick_ended: true,
@@ -208,10 +186,7 @@ mod tests {
 
     #[test]
     fn a_gcg_settle_op_encoding_matches_the_golden_bytes() {
-        let stats = GcgDuelStats {
-            damage_taken: 3,
-            ..GcgDuelStats::default()
-        };
+        let stats = GcgDuelStats { damage_taken: 3, ..GcgDuelStats::default() };
         let settle = GcgSettle {
             duel_id: 1,
             is_win: true,

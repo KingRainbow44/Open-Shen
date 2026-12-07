@@ -22,10 +22,7 @@ fn install_quest_reads(world: &mut World) {
     reads.recipe_unlocked =
         |world, player, recipe_id| Some(cook::is_recipe_unlocked(world, player, recipe_id));
     world.insert_resource(reads);
-    world.insert_resource(CombineQuestReads {
-        started: step_started,
-        ended: step_ended,
-    });
+    world.insert_resource(CombineQuestReads { started: step_started, ended: step_ended });
 }
 
 fn step_started(world: &World, player: Entity, quest: QuestId) -> bool {
@@ -114,11 +111,7 @@ mod tests {
     const UNKNOWN: QuestId = QuestId(101299);
 
     fn world_with(state: ParentQuestState, children: &[(QuestId, QuestState)]) -> (World, Entity) {
-        let step = |id| SubQuestRow {
-            id,
-            main: MAIN,
-            ..SubQuestRow::default()
-        };
+        let step = |id| SubQuestRow { id, main: MAIN, ..SubQuestRow::default() };
         let subs = Table::from_rows("subs", vec![step(START), step(END)]).unwrap();
         let tables = QuestTables::new(Table::default(), subs, Table::default(), Table::default());
         let mut pack = ResourcePack::for_tests("7.2.0");

@@ -119,10 +119,7 @@ mod tests {
                 Some(Some(Value::U32(seq))) => *seq,
                 _ => 0,
             };
-            Self {
-                seq,
-                unknown_fields: dynamic.unknown_fields,
-            }
+            Self { seq, unknown_fields: dynamic.unknown_fields }
         }
     }
 
@@ -131,10 +128,7 @@ mod tests {
         assert_eq!(Ping::decode(&[]), Ok(Ping::default()));
         assert_eq!(Ping::default().encode_to_vec(), []);
         assert_eq!(Ping::default().to_json(), "{}");
-        let ping = Ping {
-            seq: 150,
-            unknown_fields: UnknownFields::default(),
-        };
+        let ping = Ping { seq: 150, unknown_fields: UnknownFields::default() };
         assert_eq!(Ping::decode(&ping.encode_to_vec()), Ok(ping));
     }
 }

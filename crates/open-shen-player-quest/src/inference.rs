@@ -51,11 +51,7 @@ pub(crate) fn pages_proto(
                 ..Default::default()
             })
             .collect();
-        wire::InferencePageInfo {
-            page_id,
-            unlock_word_list,
-            ..Default::default()
-        }
+        wire::InferencePageInfo { page_id, unlock_word_list, ..Default::default() }
     };
 
     inference.pages_of(parent.id).iter().map(page).collect()
@@ -165,10 +161,10 @@ fn run_actions(mut parent: Mut<ParentQuest>, actions: &[InferenceAction], word: 
             );
             continue;
         };
-        parent.inference_words.entry(unlocked).or_insert(WordState {
-            unlocked_by: Some(word),
-            ..WordState::default()
-        });
+        parent
+            .inference_words
+            .entry(unlocked)
+            .or_insert(WordState { unlocked_by: Some(word), ..WordState::default() });
     }
 }
 

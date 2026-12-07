@@ -223,14 +223,8 @@ mod tests {
         let bare: ConfigEntity = serde_json::from_str(r#"{ "combat": {} }"#).unwrap();
 
         let tags = [
-            SummonTag {
-                summon_tag: 26302103,
-                max_num: 3,
-            },
-            SummonTag {
-                summon_tag: 7,
-                max_num: 0,
-            },
+            SummonTag { summon_tag: 26302103, max_num: 3 },
+            SummonTag { summon_tag: 7, max_num: 0 },
         ];
         assert_eq!(config.combat.summon.summon_tags, tags);
         assert!(bare.combat.summon.summon_tags.is_empty());

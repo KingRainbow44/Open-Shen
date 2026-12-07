@@ -145,11 +145,7 @@ impl Tick<'_> {
             let value = def
                 .token_to_show
                 .map_or(0, |token| self.token(*summon, token));
-            candidates.push(Candidate {
-                card: *summon,
-                value,
-                order: attend_order,
-            });
+            candidates.push(Candidate { card: *summon, value, order: attend_order });
         }
 
         // Official `std::sort` on at most four summons runs an insertion sort, which is stable.

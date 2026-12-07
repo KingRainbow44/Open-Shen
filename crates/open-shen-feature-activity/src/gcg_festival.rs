@@ -85,10 +85,7 @@ mod tests {
     }
 
     fn festival_match() -> GcgMatchRow {
-        GcgMatchRow {
-            id: 101,
-            ..GcgMatchRow::default()
-        }
+        GcgMatchRow { id: 101, ..GcgMatchRow::default() }
     }
 
     fn festival_pack_with_matches(

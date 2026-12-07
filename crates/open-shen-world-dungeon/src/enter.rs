@@ -470,9 +470,7 @@ fn way_out(back: Option<ReturnPoint>) -> TransferDest {
             pos: back.pos,
             rot: Some(back.rot),
         },
-        None => TransferDest::Born {
-            scene_id: FALLBACK_SCENE,
-        },
+        None => TransferDest::Born { scene_id: FALLBACK_SCENE },
     }
 }
 
@@ -518,11 +516,7 @@ fn leaving(
         .ok_or(DungeonError::NotInDungeon)?
         .def
         .id;
-    let left = DungeonLeft {
-        uid,
-        dungeon_id,
-        reason,
-    };
+    let left = DungeonLeft { uid, dungeon_id, reason };
 
     Ok((scene, left))
 }
@@ -680,11 +674,7 @@ pub fn restart(
         let Some(member) = world.resource::<PlayerIndex>().get(uid) else {
             continue;
         };
-        let dest = TransferDest::Dungeon {
-            scene_id,
-            dungeon_id: id,
-            at: None,
-        };
+        let dest = TransferDest::Dungeon { scene_id, dungeon_id: id, at: None };
         if let Err(retcode) = begin_transfer(world, member, dest, TransferReason::DungeonEnter) {
             warn!("{uid} is not moved by the restart of dungeon {id}: {retcode:?}");
         }
@@ -829,10 +819,7 @@ mod tests {
     fn an_entry_with_an_arrival_lands_there() {
         let mut harness = Harness::new();
         let at = (Vec3::new(30.0, 1.0, 30.0), Vec3::new(0.0, 90.0, 0.0));
-        let plan = EnterPlan {
-            arrival: Some(at),
-            ..plan(&harness, FIGHT)
-        };
+        let plan = EnterPlan { arrival: Some(at), ..plan(&harness, FIGHT) };
 
         enter(&mut harness.world, plan).unwrap();
 
@@ -989,10 +976,7 @@ mod tests {
     fn the_owners_spot_is_saved_when_a_guest_seat_created_the_copy() {
         let mut harness = Harness::new();
         let guest = harness.add_guest();
-        let plan = EnterPlan {
-            players: vec![guest],
-            ..plan(&harness, DAILY)
-        };
+        let plan = EnterPlan { players: vec![guest], ..plan(&harness, DAILY) };
         enter_led(&mut harness.world, plan, EntryLead::AnyPlayer).unwrap();
         harness.arrive(GUEST);
 
@@ -1144,10 +1128,7 @@ mod tests {
             .get_mut::<PlayerLocation>(player)
             .unwrap()
             .last_valid_pos = stood;
-        let plan = EnterPlan {
-            entry_point: None,
-            ..plan(&harness, JUMP)
-        };
+        let plan = EnterPlan { entry_point: None, ..plan(&harness, JUMP) };
         enter(&mut harness.world, plan).unwrap();
         harness.settle();
         harness.arrive(OWNER);
@@ -1344,10 +1325,7 @@ mod tests {
     fn a_guest_cannot_enter_from_the_host_world() {
         let mut harness = Harness::new();
         let guest = harness.add_guest();
-        let plan = EnterPlan {
-            players: vec![guest],
-            ..plan(&harness, DAILY)
-        };
+        let plan = EnterPlan { players: vec![guest], ..plan(&harness, DAILY) };
 
         let checked = check_enter(&harness.world, &plan);
 
@@ -1358,10 +1336,7 @@ mod tests {
     fn a_guest_seat_passes_the_own_world_check_only_with_any_player_leading() {
         let mut harness = Harness::new();
         let guest = harness.add_guest();
-        let plan = EnterPlan {
-            players: vec![guest],
-            ..plan(&harness, DAILY)
-        };
+        let plan = EnterPlan { players: vec![guest], ..plan(&harness, DAILY) };
 
         let as_owner = check_enter_led(&harness.world, &plan, EntryLead::Owner);
         let as_seat = check_enter_led(&harness.world, &plan, EntryLead::AnyPlayer);
@@ -1375,10 +1350,7 @@ mod tests {
         let mut harness = Harness::new();
         let guest = harness.add_guest();
         let host_scene = harness.enter(OWNER, DAILY);
-        let plan = EnterPlan {
-            players: vec![guest],
-            ..plan(&harness, DAILY)
-        };
+        let plan = EnterPlan { players: vec![guest], ..plan(&harness, DAILY) };
 
         let guest_scene = enter_led(&mut harness.world, plan, EntryLead::AnyPlayer).unwrap();
 
@@ -1537,10 +1509,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.enter(OWNER, DAILY);
         pass(&mut harness);
-        let config = DungeonConfig {
-            forbid_restart: true,
-            ..DungeonConfig::default()
-        };
+        let config = DungeonConfig { forbid_restart: true, ..DungeonConfig::default() };
         harness.world.insert_resource(config);
         let player = harness.player(OWNER);
 
@@ -1600,9 +1569,7 @@ mod tests {
         harness.enter(OWNER, DAILY);
         pass(&mut harness);
         let player = harness.player(OWNER);
-        let born = TransferDest::Born {
-            scene_id: DUNGEON_SCENE,
-        };
+        let born = TransferDest::Born { scene_id: DUNGEON_SCENE };
         begin_transfer(
             &mut harness.world,
             player,

@@ -30,12 +30,7 @@ pub(crate) struct ItemLabel<'p> {
 
 /// An avatar, a weapon or a material, the last a Character when it is an avatar's card.
 pub(crate) fn item_label(pack: Option<&ResourcePack>, id: ItemId, lang: Lang) -> ItemLabel<'_> {
-    let unknown = ItemLabel {
-        id,
-        name: None,
-        rarity: None,
-        kind: None,
-    };
+    let unknown = ItemLabel { id, name: None, rarity: None, kind: None };
     let Some(pack) = pack else {
         return unknown;
     };
@@ -64,10 +59,7 @@ pub(crate) fn item_label(pack: Option<&ResourcePack>, id: ItemId, lang: Lang) ->
     }
 
     let Some(material) = pack.item().materials.get(id) else {
-        return ItemLabel {
-            name: name(NameKind::Item),
-            ..unknown
-        };
+        return ItemLabel { name: name(NameKind::Item), ..unknown };
     };
     let card = material.material_type == MaterialType::Avatar;
     ItemLabel {
@@ -174,11 +166,7 @@ pub(crate) mod fixtures {
     pub(crate) const MORA: u32 = 202;
 
     fn named(kind: NameKind, id: u32, name: &str) -> NameRow {
-        NameRow {
-            kind,
-            id,
-            name: name.to_owned(),
-        }
+        NameRow { kind, id, name: name.to_owned() }
     }
 
     pub(crate) fn test_pack() -> ResourcePack {
@@ -198,11 +186,8 @@ pub(crate) mod fixtures {
             .unwrap(),
             ..AvatarTables::default()
         };
-        let weapon = |id, rank_level| WeaponRow {
-            id: ItemId(id),
-            rank_level,
-            ..WeaponRow::default()
-        };
+        let weapon =
+            |id, rank_level| WeaponRow { id: ItemId(id), rank_level, ..WeaponRow::default() };
         let weapons = WeaponTables {
             weapons: Table::from_rows("weapons", vec![weapon(COOL_STEEL, 3), weapon(AMOS_BOW, 5)])
                 .unwrap(),
@@ -214,10 +199,7 @@ pub(crate) mod fixtures {
             rank_level: 5,
             ..MaterialRow::default()
         };
-        let mora = MaterialRow {
-            id: ItemId(MORA),
-            ..MaterialRow::default()
-        };
+        let mora = MaterialRow { id: ItemId(MORA), ..MaterialRow::default() };
         let items = ItemTables {
             materials: Table::from_rows("materials", vec![card, mora]).unwrap(),
             ..ItemTables::default()

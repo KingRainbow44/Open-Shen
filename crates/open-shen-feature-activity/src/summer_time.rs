@@ -278,10 +278,7 @@ struct MistZones {
 
 impl MistZones {
     fn new(rows: &Table<SummerTimeFloatSignalRow>) -> Self {
-        let mut zones = Self {
-            order: BTreeMap::new(),
-            signals: BTreeMap::new(),
-        };
+        let mut zones = Self { order: BTreeMap::new(), signals: BTreeMap::new() };
         for row in rows.iter().filter(|row| row.relative_order != 0) {
             let zone = zones.order.entry(row.mist_zone_id).or_default();
             zone.insert(row.relative_order, row.id);
@@ -347,13 +344,7 @@ mod tests {
     use crate::testing::*;
 
     fn mark(harness: &mut Harness, group_id: GroupId, kind: SprintBoatMarkKind, value: u32) {
-        let mark = SprintBoatMark {
-            group_id,
-            kind,
-            value,
-            limit: 20,
-            success: true,
-        };
+        let mark = SprintBoatMark { group_id, kind, value, limit: 20, success: true };
         let player = harness.player;
         sprint_boat_marked(&mut harness.world, player, &mark);
         harness.settle();
@@ -589,10 +580,7 @@ mod tests {
         let mut pack = test_pack();
         let mut tables = activity_tables();
         let rows = tables.summer_time_float_signals.iter().cloned();
-        let rows = rows.map(|row| SummerTimeFloatSignalRow {
-            relative_order: 0,
-            ..row
-        });
+        let rows = rows.map(|row| SummerTimeFloatSignalRow { relative_order: 0, ..row });
         tables.summer_time_float_signals = Table::from_rows("signals", rows.collect()).unwrap();
         pack.set_activity(tables);
         let mut harness = Harness::open_in(SUMMER_TIME, pack);

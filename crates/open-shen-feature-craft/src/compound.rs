@@ -254,10 +254,7 @@ pub fn take_all(world: &mut World, player: Entity) -> Result<CompoundTakeAll, Re
         }
     }
 
-    Ok(CompoundTakeAll {
-        taken: roll::lines(&taken),
-        failed,
-    })
+    Ok(CompoundTakeAll { taken: roll::lines(&taken), failed })
 }
 
 /// Official `onPlayerCompoundMaterialBoostReq`.
@@ -343,11 +340,7 @@ pub fn boost(
         Err(_) => (CompoundBoostTakeStatusType::BOOST_ONLY, Vec::new()),
     };
 
-    Ok(Boosted {
-        status,
-        taken,
-        queues: shown,
-    })
+    Ok(Boosted { status, taken, queues: shown })
 }
 
 /// Official boost walk: each queue's leftover time carries into the next queue in group order.
@@ -448,10 +441,7 @@ pub fn unlock_compound(world: &mut World, player: Entity, compound_id: u32) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
-    let notify = CompoundUnlockNotify {
-        compound_id,
-        ..CompoundUnlockNotify::default()
-    };
+    let notify = CompoundUnlockNotify { compound_id, ..CompoundUnlockNotify::default() };
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -526,12 +516,8 @@ pub(crate) fn on_take_compound_output(
     let taken = if req.is_claim_all {
         take_all(world, ctx.player)
     } else {
-        take(world, ctx.player, req.compound_group_id, req.compound_id).map(|taken| {
-            CompoundTakeAll {
-                taken,
-                failed: Vec::new(),
-            }
-        })
+        take(world, ctx.player, req.compound_group_id, req.compound_id)
+            .map(|taken| CompoundTakeAll { taken, failed: Vec::new() })
     };
     match taken {
         Ok(all) => TakeCompoundOutputRsp {

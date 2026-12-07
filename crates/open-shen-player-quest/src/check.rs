@@ -157,10 +157,7 @@ pub(crate) fn clear(world: &mut World, player: Entity, main: MainQuestId) {
     let Some(uid) = audience(world, player) else {
         return;
     };
-    let notify = wire::QuestCheckDataNotify {
-        parent_quest_id: main.0,
-        ..Default::default()
-    };
+    let notify = wire::QuestCheckDataNotify { parent_quest_id: main.0, ..Default::default() };
     send(world, Recipient::Player(uid), notify);
 }
 

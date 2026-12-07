@@ -594,11 +594,7 @@ mod tests {
         assert!(
             matches!(
                 reward,
-                InteractReward::Drop {
-                    drop: DropId(3006),
-                    count: 2,
-                    ..
-                }
+                InteractReward::Drop { drop: DropId(3006), count: 2, .. }
             ),
             "{reward:?}"
         );
@@ -693,10 +689,7 @@ mod tests {
         let dropped = Chest::from_script(Some(&script), Some(&fix(Some(9), None)));
         assert_eq!(dropped.drop, Some(DropId(9)));
         assert_eq!(dropped.drop_tag.as_deref(), Some("script tag"));
-        let bare = GadgetScript {
-            level: 5,
-            ..crate::testing::gadget_script()
-        };
+        let bare = GadgetScript { level: 5, ..crate::testing::gadget_script() };
         let both = Chest::from_script(Some(&bare), Some(&fix(Some(9), Some("fixed"))));
         assert_eq!(both.drop, Some(DropId(9)));
         assert_eq!(both.drop_tag.as_deref(), Some("fixed"));
@@ -725,10 +718,7 @@ mod tests {
 
     #[test]
     fn a_chest_carries_its_scripts_autopick() {
-        let script = |autopick| GadgetScript {
-            autopick,
-            ..crate::testing::gadget_script()
-        };
+        let script = |autopick| GadgetScript { autopick, ..crate::testing::gadget_script() };
         assert!(Chest::from_script(Some(&script(true)), None).auto_pick);
         assert!(!Chest::from_script(Some(&script(false)), None).auto_pick);
         assert!(!Chest::from_script(None, None).auto_pick);

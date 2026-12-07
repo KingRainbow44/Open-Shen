@@ -54,25 +54,9 @@ macro_rules! from_code {
     };
 }
 
-from_code!(QuestState {
-    None,
-    Unstarted,
-    Unfinished,
-    Finished,
-    Failed
-});
-from_code!(ParentQuestState {
-    None,
-    Finished,
-    Failed,
-    Canceled
-});
-from_code!(ChapterState {
-    Invalid,
-    UnableToBegin,
-    Begin,
-    End
-});
+from_code!(QuestState { None, Unstarted, Unfinished, Finished, Failed });
+from_code!(ParentQuestState { None, Finished, Failed, Canceled });
+from_code!(ChapterState { Invalid, UnableToBegin, Begin, End });
 from_code!(DungeonSettle { Finished, Failed });
 
 /// Whether a chapter's current state reached the client yet.
@@ -224,10 +208,7 @@ impl QuestBook {
     #[doc(hidden)]
     pub fn with_parents(parents: impl IntoIterator<Item = ParentQuest>) -> Self {
         let parents = parents.into_iter().map(|parent| (parent.id, parent));
-        Self {
-            parents: parents.collect(),
-            ..Self::default()
-        }
+        Self { parents: parents.collect(), ..Self::default() }
     }
 
     /// The live quest first, then the state its ended parent recorded, else `None`.

@@ -283,10 +283,7 @@ impl LocalId {
         let bits = raw as u32;
         let field = |shift: u32| (bits >> shift & 0x3F) as u8;
         let id = match bits & 0x7 {
-            1 => Self::AbilityAction {
-                config: field(3),
-                action: bits >> 9,
-            },
+            1 => Self::AbilityAction { config: field(3), action: bits >> 9 },
             2 => Self::AbilityMixin {
                 mixin: field(3),
                 config: field(9),
@@ -312,22 +309,13 @@ impl LocalId {
         let field = |value: u8, shift: u32| (u32::from(value) & 0x3F) << shift;
         let bits = match self {
             Self::AbilityAction { config, action } => 1 | field(config, 3) | action << 9,
-            Self::AbilityMixin {
-                mixin,
-                config,
-                action,
-            } => 2 | field(mixin, 3) | field(config, 9) | action << 15,
-            Self::ModifierAction {
-                modifier,
-                config,
-                action,
-            } => 3 | field(modifier, 3) | field(config, 9) | action << 15,
-            Self::ModifierMixin {
-                modifier,
-                mixin,
-                config,
-                action,
-            } => {
+            Self::AbilityMixin { mixin, config, action } => {
+                2 | field(mixin, 3) | field(config, 9) | action << 15
+            }
+            Self::ModifierAction { modifier, config, action } => {
+                3 | field(modifier, 3) | field(config, 9) | action << 15
+            }
+            Self::ModifierMixin { modifier, mixin, config, action } => {
                 let action = (u32::from(action) & 0x7FF) << 21;
                 4 | field(modifier, 3) | field(mixin, 9) | field(config, 15) | action
             }
@@ -911,15 +899,8 @@ mod tests {
             config.specials,
             BTreeMap::from([(key_hash("HealAmount"), 100.0)])
         );
-        let heal = LocalId::AbilityAction {
-            config: 0,
-            action: 1,
-        };
-        let log = LocalId::ModifierAction {
-            modifier: 0,
-            config: 0,
-            action: 1,
-        };
+        let heal = LocalId::AbilityAction { config: 0, action: 1 };
+        let log = LocalId::ModifierAction { modifier: 0, config: 0, action: 1 };
         assert!(config.sites.get(heal.encode()).is_some());
         assert!(config.sites.get(log.encode()).is_some());
         assert_eq!(config.modifier(0).unwrap().name, "M");
@@ -937,11 +918,7 @@ mod tests {
                       "LFFPKMPAFGA": [{ "$type": "C" }] }] } }]"#,
         );
         let type_at = |ability: &ConfigAbility, config, action| {
-            let local_id = LocalId::AbilityMixin {
-                mixin: 0,
-                config,
-                action,
-            };
+            let local_id = LocalId::AbilityMixin { mixin: 0, config, action };
             match ability.sites.get(local_id.encode()) {
                 Some(Site::Action(action)) => action.type_name.0.to_string(),
                 other => panic!("{local_id:?}: {other:?}"),
@@ -956,10 +933,7 @@ mod tests {
 
     #[test]
     fn a_hash_collision_fails_the_load() {
-        let colliding = ConfigAbility {
-            hash: AbilityHash::of("A"),
-            ..config("B")
-        };
+        let colliding = ConfigAbility { hash: AbilityHash::of("A"), ..config("B") };
         let error =
             AbilityConfigs::from_configs("BinOutput/Ability/x.json", [config("A"), colliding])
                 .unwrap_err();
@@ -971,10 +945,7 @@ mod tests {
 
     #[test]
     fn a_name_defined_twice_keeps_the_first() {
-        let first = ConfigAbility {
-            is_dynamic: true,
-            ..config("A")
-        };
+        let first = ConfigAbility { is_dynamic: true, ..config("A") };
         let configs = AbilityConfigs::from_configs("x", [first, config("A")]).unwrap();
         assert_eq!(configs.len(), 1);
         assert!(configs.get("A").unwrap().is_dynamic);
@@ -1000,11 +971,7 @@ mod tests {
         );
 
         let configs = AbilityConfigs::from_configs("x", plain_first(loaded.finish())).unwrap();
-        let heal = LocalId::ModifierAction {
-            modifier: 0,
-            config: 0,
-            action: 1,
-        };
+        let heal = LocalId::ModifierAction { modifier: 0, config: 0, action: 1 };
         let site = configs.get("Heal").unwrap().sites.get(heal.encode());
         assert!(
             matches!(site, Some(Site::Action(action)) if action.kind == ActionKind::HealHp),
@@ -1039,20 +1006,9 @@ mod tests {
     #[test]
     fn local_id_round_trips_for_every_tag() {
         let ids = [
-            LocalId::AbilityAction {
-                config: 63,
-                action: (1 << 23) - 1,
-            },
-            LocalId::AbilityMixin {
-                mixin: 5,
-                config: 63,
-                action: (1 << 17) - 1,
-            },
-            LocalId::ModifierAction {
-                modifier: 63,
-                config: 2,
-                action: 9,
-            },
+            LocalId::AbilityAction { config: 63, action: (1 << 23) - 1 },
+            LocalId::AbilityMixin { mixin: 5, config: 63, action: (1 << 17) - 1 },
+            LocalId::ModifierAction { modifier: 63, config: 2, action: 9 },
             LocalId::ModifierMixin {
                 modifier: 1,
                 mixin: 63,
@@ -1067,33 +1023,21 @@ mod tests {
 
     #[test]
     fn an_ability_action_local_id_packs_config_and_action() {
-        let id = LocalId::AbilityAction {
-            config: 0,
-            action: 1,
-        };
+        let id = LocalId::AbilityAction { config: 0, action: 1 };
         assert_eq!(id.encode(), 513);
         assert_eq!(LocalId::decode(513), Some(id));
     }
 
     #[test]
     fn a_modifier_action_local_id_packs_modifier_config_and_action() {
-        let id = LocalId::ModifierAction {
-            modifier: 2,
-            config: 1,
-            action: 3,
-        };
+        let id = LocalId::ModifierAction { modifier: 2, config: 1, action: 3 };
         assert_eq!(id.encode(), 98_835);
         assert_eq!(LocalId::decode(98_835), Some(id));
     }
 
     #[test]
     fn a_modifier_mixin_local_id_packs_every_field() {
-        let id = LocalId::ModifierMixin {
-            modifier: 1,
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
+        let id = LocalId::ModifierMixin { modifier: 1, mixin: 0, config: 0, action: 0 };
         assert_eq!(id.encode(), 12);
         assert_eq!(LocalId::decode(12), Some(id));
     }
@@ -1107,10 +1051,7 @@ mod tests {
 
     #[test]
     fn a_local_id_with_bit_31_set_decodes() {
-        let id = LocalId::AbilityAction {
-            config: 1,
-            action: 1 << 22,
-        };
+        let id = LocalId::AbilityAction { config: 1, action: 1 << 22 };
         assert!(id.encode() < 0);
         assert_eq!(LocalId::decode(id.encode()), Some(id));
     }

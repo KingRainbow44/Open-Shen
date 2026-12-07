@@ -19,10 +19,7 @@ pub struct AvatarState {
 
 impl AvatarState {
     /// Official `MirrorAvatar::initByAvatar`: alive with full HP and energy.
-    pub const FULL: Self = Self {
-        hp: 1.0,
-        energy: 1.0,
-    };
+    pub const FULL: Self = Self { hp: 1.0, energy: 1.0 };
 
     /// `energy` is the current and max energy, `None` for an avatar without any.
     pub fn read(cur_hp: f32, max_hp: f32, alive: bool, energy: Option<(f32, f32)>) -> Self {
@@ -77,10 +74,7 @@ fn ratio(cur: f32, max: f32) -> f32 {
 mod tests {
     use super::*;
 
-    const HURT: AvatarState = AvatarState {
-        hp: 0.25,
-        energy: 0.5,
-    };
+    const HURT: AvatarState = AvatarState { hp: 0.25, energy: 0.5 };
 
     #[test]
     fn reading_takes_hp_and_energy_as_fractions_of_their_max() {
@@ -100,10 +94,7 @@ mod tests {
 
     #[test]
     fn an_avatar_below_a_hundredth_of_hp_comes_back_dead() {
-        let sliver = AvatarState {
-            hp: 0.000_001,
-            energy: 0.0,
-        };
+        let sliver = AvatarState { hp: 0.000_001, energy: 0.0 };
 
         assert!(!sliver.alive_at(1000.0));
         assert!(sliver.alive_at(100_000.0));

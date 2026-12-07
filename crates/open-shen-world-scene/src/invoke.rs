@@ -99,10 +99,7 @@ pub(crate) fn on_combat_invocations(
                 entry.forward_type, ctx.uid
             );
         }
-        items.push(ForwardItem {
-            forward: entry.forward_type,
-            viewers,
-        });
+        items.push(ForwardItem { forward: entry.forward_type, viewers });
         kept.push(entry);
     }
     for (receivers, indexes) in plan_forwards(&items, ctx.uid) {
@@ -134,9 +131,7 @@ fn route_entry(
         match handler(world, ctx, entry) {
             InvokeVerdict::Drop => return None,
             InvokeVerdict::Withhold => withheld = true,
-            InvokeVerdict::Forward {
-                about: Some(entity),
-            } => about = Some(entity),
+            InvokeVerdict::Forward { about: Some(entity) } => about = Some(entity),
             InvokeVerdict::Forward { about: None } => {}
         }
     }
@@ -455,11 +450,7 @@ mod tests {
 
     fn entry(argument: CombatTypeArgument, forward: ForwardType) -> CombatInvokeEntry {
         CombatInvokeEntry {
-            combat_data: CombatData::Raw {
-                argument,
-                origin: 0,
-                bytes: Vec::new(),
-            },
+            combat_data: CombatData::Raw { argument, origin: 0, bytes: Vec::new() },
             forward_type: forward,
             ..CombatInvokeEntry::default()
         }
@@ -830,12 +821,7 @@ mod tests {
         let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
         let player = harness.player(harness.owner);
         let Peer(peer) = *harness.world.get::<Peer>(player).unwrap();
-        let ctx = InvokeCtx {
-            uid: harness.owner,
-            player,
-            scene,
-            peer,
-        };
+        let ctx = InvokeCtx { uid: harness.owner, player, scene, peer };
         let (argument, body) = LOGGED[0];
         let mut entry = logged_entry(argument, body, 0xDEAD);
 

@@ -107,12 +107,7 @@ fn start_values(
     gallery_id: u32,
     creator: Uid,
 ) -> Option<EffigyV2Gallery> {
-    let &ActivityDungeon::EffigyV2 {
-        difficulty,
-        skill_no,
-        ..
-    } = context
-    else {
+    let &ActivityDungeon::EffigyV2 { difficulty, skill_no, .. } = context else {
         return None;
     };
     let level = tables.v2_level_of_dungeon(dungeon)?;
@@ -409,11 +404,7 @@ mod tests {
     }
 
     fn context(difficulty: u32, skill_no: u32) -> ActivityDungeon {
-        ActivityDungeon::EffigyV2 {
-            level_id: 3,
-            difficulty,
-            skill_no,
-        }
+        ActivityDungeon::EffigyV2 { level_id: 3, difficulty, skill_no }
     }
 
     fn start(dungeon: DungeonId, context: &ActivityDungeon) -> Option<EffigyV2Gallery> {
@@ -425,10 +416,7 @@ mod tests {
             .iter()
             .map(|&(key, value)| (key.to_owned(), value))
             .collect();
-        ScoreUpdate {
-            numbers,
-            ..ScoreUpdate::default()
-        }
+        ScoreUpdate { numbers, ..ScoreUpdate::default() }
     }
 
     #[test]
@@ -474,10 +462,7 @@ mod tests {
 
     #[test]
     fn scores_set_targets_count_kills_one_by_one_and_take_t_uses_from_the_host_only() {
-        let mut state = EffigyV2Gallery {
-            t_remain_use_time: 3,
-            ..EffigyV2Gallery::default()
-        };
+        let mut state = EffigyV2Gallery { t_remain_use_time: 3, ..EffigyV2Gallery::default() };
 
         state.update(
             &score(&[("total_kill_cnt", 12), ("violent_level", 2)]),

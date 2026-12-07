@@ -47,19 +47,19 @@ pub struct Fireworks {
 
 /// Official `onReformFireworks` past its checks: that id's params are replaced, no other.
 pub fn reform(fireworks: &mut Fireworks, data: &FireworksReformData) {
-    let params = data.reform_param_list.iter().map(|param| FireworksParam {
-        kind: param.r#type.0 as u32,
-        value: param.value,
-    });
+    let params = data
+        .reform_param_list
+        .iter()
+        .map(|param| FireworksParam { kind: param.r#type.0 as u32, value: param.value });
     fireworks.reforms.insert(data.id, params.collect());
 }
 
 /// Official `onLaunchFireworks` past its checks: the scheme is kept and becomes the last used.
 pub fn launch(fireworks: &mut Fireworks, data: &FireworksLaunchSchemeData) {
-    let params = data.launch_param_list.iter().map(|param| FireworksParam {
-        kind: param.r#type.0 as u32,
-        value: param.value,
-    });
+    let params = data
+        .launch_param_list
+        .iter()
+        .map(|param| FireworksParam { kind: param.r#type.0 as u32, value: param.value });
     let scheme = LaunchScheme {
         fireworks: data.fireworks_id_list.clone(),
         params: params.collect(),
@@ -384,10 +384,7 @@ mod tests {
         let kept = harness.world.get::<Fireworks>(harness.player).unwrap();
         assert_eq!(
             kept.reforms[&FIREWORKS.0][1],
-            FireworksParam {
-                kind: 1,
-                value: 410
-            }
+            FireworksParam { kind: 1, value: 410 }
         );
         let sent = harness.sent_of::<FireworksReformDataNotify>();
         assert_eq!(sent[0].fireworks_reform_data_list.len(), 1);

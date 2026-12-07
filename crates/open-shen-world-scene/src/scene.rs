@@ -143,11 +143,7 @@ pub fn get_or_spawn_scene_of_kind(
         transaction: scene_transaction(scene_id, owner, now.0 / 1000, n),
     };
     let mut spawned = world.spawn((
-        SceneRoot {
-            id: scene_id,
-            kind,
-            owner,
-        },
+        SceneRoot { id: scene_id, kind, owner },
         PausableClock::new(0, now),
         EntityIdAlloc::new(ENTITY_MAX_INDEX),
         sight,
@@ -462,10 +458,7 @@ mod tests {
     fn a_reinstated_scene_takes_its_id_and_its_tags_back() {
         let mut harness = testing::harness();
         let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
-        let added = SceneTagOp {
-            tag: testing::DUNGEON_TAG,
-            op: TagOp::Add,
-        };
+        let added = SceneTagOp { tag: testing::DUNGEON_TAG, op: TagOp::Add };
         let mut owned = owned_world_mut(&mut harness.world).unwrap();
         owned.scenes.entry(testing::DUNGEON).or_default().tag_ops = vec![added];
 

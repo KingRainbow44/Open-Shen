@@ -56,14 +56,8 @@ blocks = { 1 }
 block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } } }
 ";
 
-pub(crate) const MEET: VisionContext = VisionContext {
-    kind: VisionType::MEET,
-    param: 0,
-};
-const MISS: VisionContext = VisionContext {
-    kind: VisionType::MISS,
-    param: 0,
-};
+pub(crate) const MEET: VisionContext = VisionContext { kind: VisionType::MEET, param: 0 };
+const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
 /// What `Record` and the test builder wrote, in order.
 #[derive(Resource, Debug, Default)]
@@ -122,12 +116,7 @@ const TEST_PLUGIN: Plugin = Plugin {
 };
 
 fn log_marked_action(world: &mut World, marked: &PlayerActionMarked) {
-    let PlayerActionMarked {
-        uid,
-        group_id,
-        area_id,
-        params,
-    } = *marked;
+    let PlayerActionMarked { uid, group_id, area_id, params } = *marked;
     let line = format!("marked {uid} {group_id} {area_id} {params:?}");
     world.resource_mut::<Log>().0.push(line);
 }
@@ -145,10 +134,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
     let scene_spec = SceneSpawnSpec {
         scene: spec.scene,
         category,
-        transform: Transform {
-            pos,
-            rot: Vec3::ZERO,
-        },
+        transform: Transform { pos, rot: Vec3::ZERO },
         visibility: Visibility::Range(VisionLevel::Normal),
         authority: AuthorityRule::Host,
         id: SpawnId::Allocate,
@@ -204,9 +190,7 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
 
 /// A `Vm` with only the core installer run, for tests that need no world.
 pub(crate) fn bare_vm() -> Vm {
-    let sandbox = SandboxSpec {
-        constants: SANDBOX_TABLES.to_vec(),
-    };
+    let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
     let mut vm = Vm::new(
         ScriptCache::preload(Vec::new()),
         &sandbox,
@@ -226,10 +210,7 @@ pub(crate) struct Harness {
 }
 
 fn table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -332,9 +313,7 @@ impl Harness {
 
     pub fn with_controllers(groups: &[(u32, &str)], controllers: &[(&str, &str)]) -> Self {
         let cache = ScriptCache::preload(sources(groups, controllers));
-        let sandbox = SandboxSpec {
-            constants: SANDBOX_TABLES.to_vec(),
-        };
+        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let mut levels = MemberLevels::default();
         for id in 1..100 {
@@ -347,10 +326,7 @@ impl Harness {
         }
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[BIG_WORLD], &levels, &table(), &config);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -486,10 +462,7 @@ impl Harness {
         let spec = SceneSpawnSpec {
             scene: self.scene,
             category: EntityCategory::Avatar,
-            transform: Transform {
-                pos,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos, rot: Vec3::ZERO },
             visibility: Visibility::Always,
             authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
@@ -498,9 +471,7 @@ impl Harness {
 
         let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
         // Without `Avatar`, leaving the scene despawns it as a plain entity.
-        let marker = Avatar {
-            avatar_id: AvatarId(10000007),
-        };
+        let marker = Avatar { avatar_id: AvatarId(10000007) };
         self.world.entity_mut(avatar).insert((
             marker,
             OnField { slot: 0, weapon_id },

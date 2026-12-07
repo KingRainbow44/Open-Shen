@@ -136,9 +136,7 @@ impl NodeStore {
             incarnation,
             region,
             config,
-            mode: Mode::Recovering {
-                until: now + config.recovery_window,
-            },
+            mode: Mode::Recovering { until: now + config.recovery_window },
             servers: ServerRegistry::default(),
             players: HashMap::new(),
             homes: HashMap::new(),
@@ -274,10 +272,7 @@ impl NodeStore {
                     outcome.displaced_homes.push((holder, home.owner, epoch));
                 }
             }
-            let entry = HomeEntry {
-                game: game.id,
-                epoch: home.epoch,
-            };
+            let entry = HomeEntry { game: game.id, epoch: home.epoch };
             self.homes.insert(home.owner, entry);
         }
         if !refused_players.is_empty() || !refused_homes.is_empty() {
@@ -402,10 +397,7 @@ pub(crate) mod testing {
     /// One incarnation up; two `Incarnation::random()` in one ms order randomly.
     pub(crate) fn restarted(identity: &Identity) -> Identity {
         let incarnation = Incarnation::new(identity.incarnation.get() + 1).unwrap();
-        Identity {
-            incarnation,
-            ..identity.clone()
-        }
+        Identity { incarnation, ..identity.clone() }
     }
 
     pub(crate) fn sender(identity: &Identity) -> Sender {
@@ -548,10 +540,7 @@ mod tests {
             epoch: LoginEpoch::new(far).unwrap(),
             gate: None,
         };
-        let home = AnnouncedHome {
-            owner: Uid(8),
-            epoch: HomeEpoch::new(far).unwrap(),
-        };
+        let home = AnnouncedHome { owner: Uid(8), epoch: HomeEpoch::new(far).unwrap() };
 
         let outcome = store.reannounce(&sender(&game), &[player], &[home]);
 
@@ -797,11 +786,7 @@ mod tests {
         let first = add_game(&mut store, 1, now);
         log_in(&mut store, 7, now);
         let (game, epoch) = log_in(&mut store, 8, now);
-        let save_wait = StatusUpdate {
-            uid: Uid(8),
-            state: ReportedState::SaveWait,
-            epoch,
-        };
+        let save_wait = StatusUpdate { uid: Uid(8), state: ReportedState::SaveWait, epoch };
         store.player_status(game, &[save_wait]);
         add_game(&mut store, 2, now);
         let draining = (Load::default(), ServerState::Draining);
@@ -814,12 +799,8 @@ mod tests {
         let count = store.online_count();
 
         assert_eq!(count.total, 2);
-        let per_game =
-            [(sid(1), 1, 1), (sid(2), 1, 0)].map(|(game, online, save_wait)| GameCount {
-                game,
-                online,
-                save_wait,
-            });
+        let per_game = [(sid(1), 1, 1), (sid(2), 1, 0)]
+            .map(|(game, online, save_wait)| GameCount { game, online, save_wait });
         assert_eq!(count.games, per_game);
     }
 }

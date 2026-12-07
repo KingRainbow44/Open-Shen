@@ -86,10 +86,7 @@ pub fn weekly_boss_cost(
     original_resin: u32,
 ) -> WeeklyBossCost {
     if discounts_used(world, player) >= rules.discount_claims {
-        return WeeklyBossCost {
-            resin: original_resin,
-            discounted: false,
-        };
+        return WeeklyBossCost { resin: original_resin, discounted: false };
     }
 
     WeeklyBossCost {
@@ -267,13 +264,7 @@ mod tests {
 
         let cost = weekly_boss_cost(&harness.world, harness.player, &rules(), 41);
 
-        assert_eq!(
-            cost,
-            WeeklyBossCost {
-                resin: 21,
-                discounted: true
-            }
-        );
+        assert_eq!(cost, WeeklyBossCost { resin: 21, discounted: true });
     }
 
     #[test]

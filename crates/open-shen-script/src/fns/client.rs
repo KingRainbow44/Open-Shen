@@ -130,10 +130,7 @@ fn close_common_tips(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
 }
 
 fn show_client_guide(cx: &mut ScriptCx, guide_name: String) -> Result<i64, ScriptError> {
-    let notify = ShowClientGuideNotify {
-        guide_name,
-        ..ShowClientGuideNotify::default()
-    };
+    let notify = ShowClientGuideNotify { guide_name, ..ShowClientGuideNotify::default() };
     send(cx.world, whole_scene(cx), notify);
     Ok(0)
 }
@@ -143,10 +140,7 @@ fn show_client_tutorial(
     cx: &mut ScriptCx,
     (tutorial_id, uids): (u32, BTreeSet<u32>),
 ) -> Result<i64, ScriptError> {
-    let notify = ShowClientTutorialNotify {
-        tutorial_id,
-        ..ShowClientTutorialNotify::default()
-    };
+    let notify = ShowClientTutorialNotify { tutorial_id, ..ShowClientTutorialNotify::default() };
     if uids.is_empty() {
         let owner = owner(cx).ok_or(ScriptError::NoPlayer(cx.frame.owner_uid))?;
         send(cx.world, Recipient::Player(owner), notify);
@@ -242,10 +236,7 @@ fn revoke_player_show_template_reminder(
             .collect::<mlua::Result<_>>()
             .map_err(|error| bad("uid_vec", &error))?,
         Some(_) => {
-            return Err(ScriptError::BadArgument {
-                name: "uid_vec",
-                message: "not a list".into(),
-            });
+            return Err(ScriptError::BadArgument { name: "uid_vec", message: "not a list".into() });
         }
         None => Vec::new(),
     };
@@ -293,10 +284,7 @@ fn send_server_message_by_lua_key(
         return Ok(-1);
     };
 
-    let notify = ServerMessageNotify {
-        index,
-        ..ServerMessageNotify::default()
-    };
+    let notify = ServerMessageNotify { index, ..ServerMessageNotify::default() };
     let scene = cx.frame.scene;
     for uid in uids.into_iter().map(Uid) {
         if in_scene(cx.world, scene, uid) {
@@ -583,10 +571,7 @@ impl NotifyTo {
     /// Official `findScriptNotifyPlayer`: the frame's player, else the host, while in the scene.
     fn resolve(self, world: &World) -> Option<Recipient> {
         if self.broadcast {
-            return Some(Recipient::Scene {
-                scene: self.scene,
-                except: None,
-            });
+            return Some(Recipient::Scene { scene: self.scene, except: None });
         }
         let uid = self.uid.unwrap_or(self.host);
         in_scene(world, self.scene, uid).then_some(Recipient::Player(uid))
@@ -603,10 +588,7 @@ fn deliver(world: &mut World, to: NotifyTo, packet: Packet) {
 }
 
 fn whole_scene(cx: &ScriptCx) -> Recipient {
-    Recipient::Scene {
-        scene: cx.frame.scene,
-        except: None,
-    }
+    Recipient::Scene { scene: cx.frame.scene, except: None }
 }
 
 /// Official `Scene::getOwnPlayer`: the world owner, while online.
@@ -644,17 +626,11 @@ fn optional<T: FromLua>(params: &Table, key: &str) -> Option<T> {
 }
 
 fn missing(name: &'static str) -> ScriptError {
-    ScriptError::BadArgument {
-        name,
-        message: "missing".into(),
-    }
+    ScriptError::BadArgument { name, message: "missing".into() }
 }
 
 fn out_of_range(name: &'static str, value: i32) -> ScriptError {
-    ScriptError::BadArgument {
-        name,
-        message: format!("{value} is out of range"),
-    }
+    ScriptError::BadArgument { name, message: format!("{value} is out of range") }
 }
 
 /// Official `Scene::notifyAllPlayer`; the id wraps like official's `unsigned int` cast.
@@ -663,10 +639,7 @@ fn show_reminder(cx: &mut ScriptCx, reminder_id: i64) -> Result<i64, ScriptError
         reminder_id: reminder_id as u32,
         ..DungeonShowReminderNotify::default()
     };
-    let to = Recipient::Scene {
-        scene: cx.frame.scene,
-        except: None,
-    };
+    let to = Recipient::Scene { scene: cx.frame.scene, except: None };
     send(cx.world, to, notify);
     Ok(0)
 }
@@ -727,10 +700,7 @@ fn show_reminder_radius(
     (reminder_id, center, radius): (i64, Table, u32),
 ) -> Result<i64, ScriptError> {
     if radius == 0 {
-        return Err(ScriptError::BadArgument {
-            name: "radius",
-            message: "0".into(),
-        });
+        return Err(ScriptError::BadArgument { name: "radius", message: "0".into() });
     }
     let axis = |name: &'static str| -> Result<f32, ScriptError> {
         let value: Option<f32> = center.get(name).map_err(|error| bad("center", &error))?;
@@ -817,10 +787,7 @@ mod tests {
         presence.scene = elsewhere;
         let away = harness.world.spawn((PlayerUid(Uid(2)), presence)).id();
         let outside = harness.world.spawn(PlayerUid(Uid(3))).id();
-        let transform = Transform {
-            pos: AVATAR,
-            rot: Vec3::ZERO,
-        };
+        let transform = Transform { pos: AVATAR, rot: Vec3::ZERO };
         for player in [owner, away, outside] {
             harness
                 .world
@@ -963,10 +930,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             "Record(context, ScriptLib.ShowClientGuide(context, \"GuideAvatarFlyInWind\"))\n\
              Record(context, ScriptLib.ShowTemplateReminder(context, 115, { 4, -5 }))",
         );
-        let scene = Recipient::Scene {
-            scene: harness.scene,
-            except: None,
-        };
+        let scene = Recipient::Scene { scene: harness.scene, except: None };
         let guide = ShowClientGuideNotify {
             guide_name: "GuideAvatarFlyInWind".into(),
             ..ShowClientGuideNotify::default()
@@ -1075,10 +1039,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
              Record(context, ScriptLib.RevokePlayerShowTemplateReminder(context, 199, \
              { uid_vec = 5 }))",
         );
-        let scene = Recipient::Scene {
-            scene: harness.scene,
-            except: None,
-        };
+        let scene = Recipient::Scene { scene: harness.scene, except: None };
         let revoke = |template_reminder_id| ShowTemplateReminderNotify {
             template_reminder_id,
             is_revoke: true,
@@ -1134,10 +1095,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
         );
         harness.set_scene_tables(server_messages());
         let sent = notify(&mut harness);
-        let message = ServerMessageNotify {
-            index: 9,
-            ..ServerMessageNotify::default()
-        };
+        let message = ServerMessageNotify { index: 9, ..ServerMessageNotify::default() };
         assert_eq!(harness.log(), ["7 0"]);
         assert_eq!(
             sent,
@@ -1203,10 +1161,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             rot: Some(to_vector(Vec3::new(0.0, 90.0, 0.0))),
             ..PerformOperationNotify::default()
         };
-        let scene = Recipient::Scene {
-            scene: harness.scene,
-            except: None,
-        };
+        let scene = Recipient::Scene { scene: harness.scene, except: None };
         assert_eq!(log, ["7 0", "7 -1", "7 -1", "7 -1"]);
         assert_eq!(sent, [outbound(scene, operation)]);
     }
@@ -1229,10 +1184,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             int_param_list: vec![0],
             ..LuaEnvironmentEffectNotify::default()
         };
-        let scene = Recipient::Scene {
-            scene: harness.scene,
-            except: None,
-        };
+        let scene = Recipient::Scene { scene: harness.scene, except: None };
         assert_eq!(log, ["7 0", "7 0"]);
         assert_eq!(
             sent,
@@ -1254,10 +1206,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             play_type: PlaySoundType::START,
             ..ScenePlayerSoundNotify::default()
         };
-        let scene = Recipient::Scene {
-            scene: harness.scene,
-            except: None,
-        };
+        let scene = Recipient::Scene { scene: harness.scene, except: None };
         assert_eq!(log, ["7 -1", "7 0", "7 0"]);
         assert_eq!(sent, [to_owner(sound.clone()), outbound(scene, sound)]);
     }
@@ -1293,10 +1242,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             exit_duration: -1.0,
             ..BeginCameraSceneLookWithTemplateNotify::default()
         };
-        let scene = Recipient::Scene {
-            scene: harness.scene,
-            except: None,
-        };
+        let scene = Recipient::Scene { scene: harness.scene, except: None };
         assert_eq!(log, ["7 0", "7 -1", "7 0"]);
         assert_eq!(sent, [to_owner(look), outbound(scene, template)]);
     }

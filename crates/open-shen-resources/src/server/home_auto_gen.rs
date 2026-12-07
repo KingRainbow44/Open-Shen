@@ -52,10 +52,7 @@ fn block_centers(
     let mut centers = HashMap::new();
     for file in files {
         let blocks = file.block_list.into_iter().map(|block| {
-            let center = HomeBlockCenter {
-                pos: block.center_pos,
-                rot: block.center_rot,
-            };
+            let center = HomeBlockCenter { pos: block.center_pos, rot: block.center_rot };
             (block.block_id, center)
         });
         centers.insert(file.scene_id, blocks.collect());

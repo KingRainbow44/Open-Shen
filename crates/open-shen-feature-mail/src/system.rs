@@ -85,10 +85,7 @@ pub fn overflow_mails(settings: &MailSettings, overflow: &SendOverflowMail) -> V
             (content, Some(settings.overflow_expire_days))
         }
         config_id => {
-            let template = MailContent::Template {
-                config_id,
-                arguments: Vec::new(),
-            };
+            let template = MailContent::Template { config_id, arguments: Vec::new() };
             (template, None)
         }
     };
@@ -115,10 +112,7 @@ mod tests {
     use crate::testing::{Harness, UID};
 
     fn line(item: u32, count: u32) -> ItemCount {
-        ItemCount {
-            item: ItemId(item),
-            count,
-        }
+        ItemCount { item: ItemId(item), count }
     }
 
     fn overflow(items: &[ItemCount], reason: ActionReasonType) -> SendOverflowMail {
@@ -238,10 +232,7 @@ mod tests {
 
     #[test]
     fn an_overflow_reason_with_a_template_uses_it() {
-        let template = MailContent::Template {
-            config_id: 1001,
-            arguments: Vec::new(),
-        };
+        let template = MailContent::Template { config_id: 1001, arguments: Vec::new() };
         let settings = MailSettings {
             overflow_by_reason: BTreeMap::from([(ActionReasonType::GACHA, template.clone())]),
             overflow_expire_days: 7,
@@ -261,10 +252,7 @@ mod tests {
 
     #[test]
     fn a_grant_naming_its_mail_takes_that_template_and_its_expiry_over_the_reason_s() {
-        let by_reason = MailContent::Template {
-            config_id: 1001,
-            arguments: Vec::new(),
-        };
+        let by_reason = MailContent::Template { config_id: 1001, arguments: Vec::new() };
         let settings = MailSettings {
             overflow_by_reason: BTreeMap::from([(ActionReasonType::GACHA, by_reason)]),
             ..MailSettings::default()
@@ -276,10 +264,7 @@ mod tests {
 
         let mails = overflow_mails(&settings, &named);
 
-        let template = MailContent::Template {
-            config_id: 6,
-            arguments: Vec::new(),
-        };
+        let template = MailContent::Template { config_id: 6, arguments: Vec::new() };
         assert_eq!(mails[0].content, template);
         assert_eq!(mails[0].expire_days, None);
         assert_eq!(mails[0].reason, ActionReasonType::GACHA);

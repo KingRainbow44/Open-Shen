@@ -48,17 +48,11 @@ impl Used {
     }
 
     fn sparing(held: &Held) -> Self {
-        Self {
-            spend: Spend::Nothing,
-            ..Self::of(held)
-        }
+        Self { spend: Spend::Nothing, ..Self::of(held) }
     }
 
     pub(crate) fn detail(&self) -> DamageDetail {
-        DamageDetail {
-            card: Some(self.card),
-            skill: self.skill,
-        }
+        DamageDetail { card: Some(self.card), skill: self.skill }
     }
 }
 
@@ -71,11 +65,7 @@ struct CostChange {
 
 impl CostChange {
     fn of(delta: CostDelta, on: Option<CostSlot>) -> Self {
-        Self {
-            delta,
-            on,
-            spend: Spend::Usage(1),
-        }
+        Self { delta, on, spend: Spend::Usage(1) }
     }
 }
 
@@ -255,12 +245,7 @@ impl Duel {
         for held in self.held(catalog, source_side) {
             let ctx = self.ctx(&held, at(sum));
             match &held.modifier {
-                Modifier::DamageRevise {
-                    delta,
-                    when,
-                    scope,
-                    keep_usage,
-                } => {
+                Modifier::DamageRevise { delta, when, scope, keep_usage } => {
                     let covered = match scope {
                         ReviseScope::Covered => self.covers(held.card, damage.source),
                         ReviseScope::OwnSide => true,
@@ -274,10 +259,9 @@ impl Duel {
                         false => Used::of(&held),
                     });
                 }
-                Modifier::DamageMultiply {
-                    factor: times,
-                    when,
-                } if self.covers(held.card, damage.source) && self.holds(catalog, &ctx, when) => {
+                Modifier::DamageMultiply { factor: times, when }
+                    if self.covers(held.card, damage.source) && self.holds(catalog, &ctx, when) =>
+                {
                     factor += i64::from(self.value(catalog, &ctx, *times));
                     scaled.push(Used::of(&held));
                 }
@@ -315,10 +299,7 @@ impl Duel {
                             (false, None) => Spend::Usage(*usages),
                             (false, Some(token)) => Spend::Token(*token, 1),
                         };
-                        added.push(Used {
-                            spend,
-                            ..Used::of(&held)
-                        });
+                        added.push(Used { spend, ..Used::of(&held) });
                     }
                     Modifier::BeingHitDamageReduceToHalf { when, keep_usage }
                         if self.covers(held.card, damage.target)
@@ -433,14 +414,7 @@ impl Duel {
         };
 
         self.revise_cost(catalog, who, cost, |duel, held, _| match &held.modifier {
-            Modifier::SkillUseCostRevise {
-                delta,
-                when,
-                on,
-                keep_usage,
-                scope,
-                spend,
-            } => {
+            Modifier::SkillUseCostRevise { delta, when, on, keep_usage, scope, spend } => {
                 let ctx = duel.ctx(held, event.clone());
                 let covered = match scope {
                     ReviseScope::Covered => duel.covers(held.card, character),
@@ -452,11 +426,7 @@ impl Duel {
                     (false, None) => Spend::Usage(1),
                     (false, Some(token)) => Spend::Token(*token, 1),
                 };
-                applies.then_some(CostChange {
-                    delta: *delta,
-                    on: *on,
-                    spend,
-                })
+                applies.then_some(CostChange { delta: *delta, on: *on, spend })
             }
             _ => None,
         })
@@ -481,17 +451,9 @@ impl Duel {
         let mut revised = self.revise_cost(catalog, who, &marked, |duel, held, so_far| match &held
             .modifier
         {
-            Modifier::PlayCardCostRevise {
-                delta,
-                when,
-                on,
-                spend,
-            } => {
+            Modifier::PlayCardCostRevise { delta, when, on, spend } => {
                 let dice = u32::try_from(so_far.dice_count()).unwrap_or(u32::MAX);
-                let event = Event {
-                    amount: Some(dice),
-                    ..event.clone()
-                };
+                let event = Event { amount: Some(dice), ..event.clone() };
                 let ctx = duel.ctx(held, event);
                 let spend = spend.map_or(Spend::Usage(1), |token| Spend::Token(token, 1));
                 duel.holds(catalog, &ctx, when).then_some(CostChange {
@@ -541,10 +503,9 @@ impl Duel {
             .find(|item| !matches!(item.kind, CostKind::Energy | CostKind::Legend));
         match dice_item {
             Some(item) => item.count = item.count.saturating_add(increase),
-            None if increase > 0 => items.push(CostItem {
-                kind: CostKind::Unaligned,
-                count: increase,
-            }),
+            None if increase > 0 => {
+                items.push(CostItem { kind: CostKind::Unaligned, count: increase })
+            }
             None => {}
         }
         let reduction = i8::try_from(count(CardMark::CostReduction)).unwrap_or(i8::MAX);
@@ -610,10 +571,7 @@ impl Duel {
         cost: &Cost,
         change_of: impl Fn(&Self, &Held, &Cost) -> Option<CostChange>,
     ) -> Revised {
-        let mut revised = Revised {
-            cost: cost.clone(),
-            used: Vec::new(),
-        };
+        let mut revised = Revised { cost: cost.clone(), used: Vec::new() };
         for held in self.held(catalog, who) {
             let Some(change) = change_of(self, &held, &revised.cost) else {
                 continue;
@@ -624,10 +582,9 @@ impl Duel {
             };
             if next != revised.cost {
                 revised.cost = next;
-                revised.used.push(Used {
-                    spend: change.spend,
-                    ..Used::of(&held)
-                });
+                revised
+                    .used
+                    .push(Used { spend: change.spend, ..Used::of(&held) });
             }
         }
 
@@ -753,10 +710,7 @@ fn unaligned(cost: &Cost) -> Cost {
             _ => dice += item.count,
         }
     }
-    items.push(CostItem {
-        kind: CostKind::Unaligned,
-        count: dice,
-    });
+    items.push(CostItem { kind: CostKind::Unaligned, count: dice });
     items.retain(|item| item.count > 0);
 
     Cost(items)
@@ -772,10 +726,7 @@ pub(crate) fn apply_delta(cost: &Cost, delta: CostDelta) -> Cost {
             .find(|item| item.kind == CostKind::Unaligned)
         {
             Some(item) => item.count = item.count.saturating_add(added),
-            None => items.push(CostItem {
-                kind: CostKind::Unaligned,
-                count: added,
-            }),
+            None => items.push(CostItem { kind: CostKind::Unaligned, count: added }),
         }
         return Cost(items);
     }
@@ -825,9 +776,7 @@ mod tests {
     };
 
     const CARD: u32 = 900_001;
-    const ON_CHARACTER: Place = Place::Status {
-        on: Target::Character,
-    };
+    const ON_CHARACTER: Place = Place::Status { on: Target::Character };
     const COMBAT: Place = Place::CombatStatus { side: Side::Own };
 
     fn holding(card_type: GcgCardType, body: &str) -> CardCatalog {
@@ -999,10 +948,7 @@ mod tests {
             target: Target::OpponentActive,
         };
         run(&mut duel, &catalog, a, effect);
-        let normal = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let normal = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         duel.apply(&catalog, Controller::A, normal, T0).unwrap();
 
         assert_eq!(hp(&duel, b), 10 - 1 - 4);
@@ -1019,15 +965,10 @@ mod tests {
         let mut duel = in_main(&catalog, [0, 0]);
         let b = duel.active(Controller::B).unwrap();
         give_omni(&mut duel, Controller::A, 8);
-        let standby = Place::Status {
-            on: Target::Standby,
-        };
+        let standby = Place::Status { on: Target::Standby };
         create(&mut duel, &catalog, Controller::A, CARD, standby);
 
-        let normal = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let normal = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         duel.apply(&catalog, Controller::A, normal, T0).unwrap();
 
         assert_eq!(hp(&duel, b), 8);
@@ -1111,10 +1052,7 @@ mod tests {
         give_omni(&mut duel, Controller::A, 8);
         let status = create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
 
-        let normal = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1],
-        };
+        let normal = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1] };
         duel.apply(&catalog, Controller::A, normal, T0).unwrap();
 
         assert_eq!(duel.field(Controller::A).dice.len(), 6);
@@ -1423,14 +1361,8 @@ mod tests {
         assert_eq!(
             cheaper.cost.0,
             [
-                CostItem {
-                    kind: CostKind::Element(Element::Cryo),
-                    count: 1
-                },
-                CostItem {
-                    kind: CostKind::Unaligned,
-                    count: 1
-                }
+                CostItem { kind: CostKind::Element(Element::Cryo), count: 1 },
+                CostItem { kind: CostKind::Unaligned, count: 1 }
             ]
         );
         assert_eq!(same.cost, elemental);
@@ -1497,9 +1429,7 @@ mod tests {
             &catalog,
             Controller::A,
             CARD,
-            Place::Status {
-                on: Target::Standby,
-            },
+            Place::Status { on: Target::Standby },
         );
         let (on_standby, _) = duel.switch_cost(&catalog, Controller::A, None);
         create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
@@ -1517,9 +1447,7 @@ mod tests {
             r#""modifiers": [{"type": "ChangeCharacterReviseCost", "delta": 1, "side": "Opponent"}]"#,
         );
         let mut duel = in_main(&catalog, [0, 0]);
-        let summons = Place::Summon {
-            side: crate::script::Side::Own,
-        };
+        let summons = Place::Summon { side: crate::script::Side::Own };
         create(&mut duel, &catalog, Controller::A, CARD, summons);
 
         let (own, _) = duel.switch_cost(&catalog, Controller::A, None);
@@ -1614,10 +1542,7 @@ mod tests {
         give_omni(&mut duel, Controller::A, 8);
         let status = create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
 
-        let elemental = Operation::Attack {
-            skill: SkillId(11012),
-            dice: vec![0],
-        };
+        let elemental = Operation::Attack { skill: SkillId(11012), dice: vec![0] };
         duel.apply(&catalog, Controller::A, elemental, T0).unwrap();
 
         assert_eq!(duel.cards[&status].tokens[&TokenKey::COUNTER], 0);
@@ -1635,12 +1560,7 @@ mod tests {
         let support = Place::Support { side: Side::Own };
         create(&mut duel, &catalog, Controller::A, CARD, support);
         let card = duel.field(Controller::A).hand[0];
-        let unaligned = |count| {
-            Cost(vec![CostItem {
-                kind: CostKind::Unaligned,
-                count,
-            }])
-        };
+        let unaligned = |count| Cost(vec![CostItem { kind: CostKind::Unaligned, count }]);
 
         let two = duel.card_cost(&catalog, Controller::A, card, None, &unaligned(2));
         let one = duel.card_cost(&catalog, Controller::A, card, None, &unaligned(1));
@@ -1675,10 +1595,7 @@ mod tests {
         };
         let other = hand(&mut duel, TestCatalog::EVENT.0);
         let tagged = hand(&mut duel, weapon);
-        let cost = Cost(vec![CostItem {
-            kind: CostKind::Unaligned,
-            count: 1,
-        }]);
+        let cost = Cost(vec![CostItem { kind: CostKind::Unaligned, count: 1 }]);
 
         let other_cost = duel.card_cost(&catalog, Controller::A, other, None, &cost);
         let play = Operation::PlayCard {
@@ -1780,10 +1697,7 @@ mod tests {
         let b = duel.active(Controller::B).unwrap();
         let status = create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
 
-        let normal = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1],
-        };
+        let normal = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1] };
         duel.apply(&catalog, Controller::A, normal, T0).unwrap();
 
         assert_eq!(duel.field(Controller::A).dice.len(), 6);
@@ -1804,10 +1718,7 @@ mod tests {
         let summon = Place::Summon { side: Side::Own };
         create(&mut duel, &catalog, Controller::A, CARD, summon);
         let a = duel.active(Controller::A).unwrap();
-        let attack = |skill| Operation::Attack {
-            skill: SkillId(skill),
-            dice: vec![0, 1, 2],
-        };
+        let attack = |skill| Operation::Attack { skill: SkillId(skill), dice: vec![0, 1, 2] };
 
         duel.apply(&catalog, Controller::A, attack(11012), T0)
             .unwrap();
@@ -1829,9 +1740,7 @@ mod tests {
         );
         let mut duel = in_main(&catalog, [0, 0]);
         let a = duel.active(Controller::A).unwrap();
-        let standby = Place::Status {
-            on: Target::Standby,
-        };
+        let standby = Place::Status { on: Target::Standby };
         create(&mut duel, &catalog, Controller::A, CARD, standby);
         let normal = catalog.skill(SkillId(11011)).unwrap().cost.clone().unwrap();
 
@@ -1884,13 +1793,7 @@ mod tests {
         run(&mut duel, &catalog, a, heal(2));
         let blocked = hp(&duel, a);
         let ctx = ScriptCtx::new(a, SkillId(7));
-        duel.resolve(
-            &catalog,
-            vec![Action::Effect {
-                ctx,
-                effect: heal(2),
-            }],
-        );
+        duel.resolve(&catalog, vec![Action::Effect { ctx, effect: heal(2) }]);
 
         assert_eq!(blocked, 4);
         assert_eq!(hp(&duel, a), 6);
@@ -1920,13 +1823,7 @@ mod tests {
         let converted = duel.character(a).unwrap().attachments.clone();
         let stacks = duel.cards[&converted[1]].tokens[&TokenKey::LIFE];
         let ctx = ScriptCtx::new(a, SkillId(7));
-        duel.resolve(
-            &catalog,
-            vec![Action::Effect {
-                ctx,
-                effect: heal(2),
-            }],
-        );
+        duel.resolve(&catalog, vec![Action::Effect { ctx, effect: heal(2) }]);
 
         assert_eq!(converted.len(), 2);
         assert_eq!(duel.cards[&converted[1]].id, CardId(bond));

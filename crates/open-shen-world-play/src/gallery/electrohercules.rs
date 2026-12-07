@@ -129,11 +129,7 @@ mod tests {
             StopReason::LuaSuccess,
         );
 
-        let settle = ElectroherculesSettle {
-            stage_id: 2,
-            level_id: 16,
-            finish_time: 42,
-        };
+        let settle = ElectroherculesSettle { stage_id: 2, level_id: 16, finish_time: 42 };
         assert_eq!(detail, SettleDetail::Electrohercules(settle));
     }
 

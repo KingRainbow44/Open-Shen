@@ -259,10 +259,7 @@ pub fn start(world: &mut World, player: Entity, req: &ForgeStartReq) -> Result<u
             return Err(Retcode::FAIL);
         }
         let count = line.count.saturating_mul(req.forge_count);
-        materials.push(ItemCount {
-            item: line.item,
-            count,
-        });
+        materials.push(ItemCount { item: line.item, count });
     }
     if materials.is_empty() {
         return Err(Retcode::FAIL);
@@ -643,10 +640,7 @@ pub(crate) fn on_forge_start(
     let retcode = start(world, ctx.player, &req)
         .err()
         .unwrap_or(Retcode::SUCC);
-    ForgeStartRsp {
-        retcode: retcode.0,
-        ..ForgeStartRsp::default()
-    }
+    ForgeStartRsp { retcode: retcode.0, ..ForgeStartRsp::default() }
 }
 
 pub(crate) fn on_forge_get_queue_data(
@@ -936,10 +930,7 @@ mod tests {
     fn a_reduce_time_talent_halves_the_item_time() {
         let mut harness = Harness::new();
         ready(&mut harness);
-        let request = ForgeStartReq {
-            avatar_id: DOUBLER.0,
-            ..req(FORGE, 1)
-        };
+        let request = ForgeStartReq { avatar_id: DOUBLER.0, ..req(FORGE, 1) };
 
         start(&mut harness.world, harness.player, &request).unwrap();
 
@@ -1034,9 +1025,10 @@ mod tests {
         try_refresh_points(&mut harness.world, harness.player);
         let same_day = points(&harness.world, harness.player);
         let later = UnixMillis(NOW.0 + 1);
-        harness.world.entity_mut(harness.player).insert(DailyReset {
-            last_boundary: later,
-        });
+        harness
+            .world
+            .entity_mut(harness.player)
+            .insert(DailyReset { last_boundary: later });
         try_refresh_points(&mut harness.world, harness.player);
 
         assert_eq!(closed, 0);
@@ -1061,9 +1053,10 @@ mod tests {
         try_refresh_points(&mut harness.world, player);
         let held = points(&harness.world, player);
         let past_it = UnixMillis(later.0 + 86_400_000);
-        harness.world.entity_mut(player).insert(DailyReset {
-            last_boundary: past_it,
-        });
+        harness
+            .world
+            .entity_mut(player)
+            .insert(DailyReset { last_boundary: past_it });
         try_refresh_points(&mut harness.world, player);
 
         assert_eq!(held, 5);
@@ -1138,10 +1131,7 @@ mod tests {
     fn take_all_reports_a_queue_without_its_row_and_claims_the_rest() {
         let mut harness = Harness::new();
         ready(&mut harness);
-        let broken = ForgeQueue {
-            forge_id: 999,
-            ..running_queue(&harness, 1, 1)
-        };
+        let broken = ForgeQueue { forge_id: 999, ..running_queue(&harness, 1, 1) };
         let queues = ForgeQueues {
             queues: BTreeMap::from([(1, broken), (2, running_queue(&harness, 1, 1))]),
             ..ForgeQueues::default()

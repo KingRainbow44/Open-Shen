@@ -528,11 +528,7 @@ mod tests {
             let monster = scene.monster(with_base(&[(FightProp::BaseHp, 500.0)]));
             scene.show(avatar);
             scene.show(monster);
-            Self {
-                scene,
-                avatar,
-                monster,
-            }
+            Self { scene, avatar, monster }
         }
 
         fn ctx(&self) -> InvokeCtx {
@@ -598,19 +594,10 @@ mod tests {
     fn a_non_finite_float_drops_the_entry() {
         let hit = Hit::new();
         let base = hit.attack(hit.avatar, hit.monster, 10.0);
-        let nan_point = Vector {
-            x: f32::NAN,
-            ..Vector::default()
-        };
+        let nan_point = Vector { x: f32::NAN, ..Vector::default() };
         let cases = [
-            AttackResult {
-                damage: f32::NAN,
-                ..base.clone()
-            },
-            AttackResult {
-                endure_delta: f32::INFINITY,
-                ..base.clone()
-            },
+            AttackResult { damage: f32::NAN, ..base.clone() },
+            AttackResult { endure_delta: f32::INFINITY, ..base.clone() },
             AttackResult {
                 resolved_dir: Some(nan_point.clone()),
                 ..base.clone()
@@ -680,10 +667,7 @@ mod tests {
             reason: TransferReason::Gm,
             enter_type: EnterType::ENTER_GOTO,
             origin: Origin::Arrival(ArrivalFrom::Elsewhere),
-            vision: VisionContext {
-                kind: VisionType::MEET,
-                param: 0,
-            },
+            vision: VisionContext { kind: VisionType::MEET, param: 0 },
         };
         hit.scene
             .world
@@ -772,10 +756,7 @@ mod tests {
             .entity_mut(hit.monster)
             .insert(Authority(PeerId(2)));
         let attack = hit.attack(other, hit.monster, 10.0);
-        let checked = CombatLimits {
-            check_hit_sender: true,
-            ..CombatLimits::default()
-        };
+        let checked = CombatLimits { check_hit_sender: true, ..CombatLimits::default() };
 
         let on = hit.validate(&attack, checked);
         let off = hit.validate(&attack, CombatLimits::default());
@@ -791,10 +772,7 @@ mod tests {
             .world
             .entity_mut(hit.monster)
             .insert(Authority(PEER));
-        let checked = CombatLimits {
-            check_hit_sender: true,
-            ..CombatLimits::default()
-        };
+        let checked = CombatLimits { check_hit_sender: true, ..CombatLimits::default() };
 
         let own_avatar = hit.validate(&hit.attack(hit.avatar, hit.monster, 1.0), checked);
         let controlled = hit.validate(&hit.attack(hit.monster, hit.avatar, 1.0), checked);
@@ -869,10 +847,10 @@ mod tests {
             ))
             .id();
         let id = EntityId::new(EntityCategory::Gadget, 50).unwrap();
-        hit.scene.world.entity_mut(gear).insert(InScene {
-            scene: hit.scene.scene,
-            id,
-        });
+        hit.scene
+            .world
+            .entity_mut(gear)
+            .insert(InScene { scene: hit.scene.scene, id });
 
         let by_avatar = accepted(hit.validate(
             &hit.attack(hit.avatar, hit.monster, 1.0),
@@ -897,12 +875,7 @@ mod tests {
 
         let (verdict, sent) = hit.route(hit.attack(hit.avatar, hit.monster, 40.0));
 
-        assert_eq!(
-            verdict,
-            InvokeVerdict::Forward {
-                about: Some(hit.monster)
-            }
-        );
+        assert_eq!(verdict, InvokeVerdict::Forward { about: Some(hit.monster) });
         assert_eq!(sent.damage, 40.0);
         assert_eq!(hit.hp(hit.monster), 500.0);
         assert_eq!(hit.pending(), 1);
@@ -1062,10 +1035,7 @@ mod tests {
             anim_event_id: "Attack01".to_owned(),
             ..by_ability.clone()
         };
-        let elsewhere = HitSource {
-            local_id: site + 1,
-            ..ability_hit(&by_ability)
-        };
+        let elsewhere = HitSource { local_id: site + 1, ..ability_hit(&by_ability) };
 
         let named = accepted(hit.validate(&by_ability, CombatLimits::default())).source;
         let anim = accepted(hit.validate(&by_anim, CombatLimits::default())).source;
@@ -1183,10 +1153,7 @@ mod tests {
     }
 
     fn physical_site(_: &mut World, _: &AttackResult, _: Entity) -> Option<AttackConfig> {
-        Some(AttackConfig {
-            damage_percentage: 1.0,
-            ..AttackConfig::default()
-        })
+        Some(AttackConfig { damage_percentage: 1.0, ..AttackConfig::default() })
     }
 
     fn no_site(_: &mut World, _: &AttackResult, _: Entity) -> Option<AttackConfig> {
@@ -1212,10 +1179,7 @@ mod tests {
         pack.set_ability(AbilityTables::default());
         let world = &mut hit.scene.world;
         world.insert_resource(GameData(Arc::new(pack)));
-        world.insert_resource(DamageHooks {
-            attack: Some(attack),
-            ..DamageHooks::default()
-        });
+        world.insert_resource(DamageHooks { attack: Some(attack), ..DamageHooks::default() });
         let base = [(FightProp::BaseHp, 1000.0), (FightProp::BaseAttack, 200.0)];
         world
             .entity_mut(hit.avatar)
@@ -1225,10 +1189,9 @@ mod tests {
     }
 
     fn recompute_on(hit: &mut Hit) {
-        hit.scene.world.insert_resource(CombatLimits {
-            recompute_damage: true,
-            ..CombatLimits::default()
-        });
+        hit.scene
+            .world
+            .insert_resource(CombatLimits { recompute_damage: true, ..CombatLimits::default() });
     }
 
     fn physical_attack(hit: &Hit) -> AttackResult {
@@ -1262,12 +1225,7 @@ mod tests {
 
         let (verdict, forwarded) = hit.route(attack);
 
-        assert_eq!(
-            verdict,
-            InvokeVerdict::Forward {
-                about: Some(hit.monster)
-            }
-        );
+        assert_eq!(verdict, InvokeVerdict::Forward { about: Some(hit.monster) });
         assert_eq!(forwarded.damage, 200.0);
         assert!(!forwarded.is_crit);
         assert_eq!(queued_damage(&hit), [200.0]);

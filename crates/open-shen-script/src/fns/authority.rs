@@ -93,10 +93,7 @@ fn own_creature(cx: &ScriptCx, config_id: ConfigId) -> Result<Entity, ScriptErro
     [MemberKind::Monster, MemberKind::Gadget]
         .into_iter()
         .find_map(|kind| member(cx.world, group, kind, config_id))
-        .ok_or(ScriptError::NoEntity {
-            group_id: cx.frame.group_id,
-            config_id,
-        })
+        .ok_or(ScriptError::NoEntity { group_id: cx.frame.group_id, config_id })
 }
 
 fn scene_peer(cx: &ScriptCx, uid: Uid) -> Option<PeerId> {

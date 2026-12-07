@@ -500,10 +500,7 @@ mod tests {
         let start = harness.world.resource::<WallClock>().now();
         let world = &mut harness.world;
         for (id, seconds) in [(1, 5), (2, 60)] {
-            let modifier = AppliedModifier {
-                applied_at: start,
-                ..lasting(entity, id, seconds)
-            };
+            let modifier = AppliedModifier { applied_at: start, ..lasting(entity, id, seconds) };
             apply_modifier(world, entity, modifier).unwrap();
         }
         let plain = AppliedModifier {
@@ -527,10 +524,7 @@ mod tests {
         let mut harness = Harness::new();
         let entity = harness.world.spawn_empty().id();
         let start = harness.world.resource::<WallClock>().now();
-        let modifier = AppliedModifier {
-            applied_at: start,
-            ..lasting(entity, 1, 1)
-        };
+        let modifier = AppliedModifier { applied_at: start, ..lasting(entity, 1, 1) };
         apply_modifier(&mut harness.world, entity, modifier).unwrap();
 
         advance(&mut harness, Duration::from_secs(60));

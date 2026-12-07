@@ -24,17 +24,10 @@ pub(crate) fn on_add_content_progress(
         )
     });
     let Some(kind) = kind else {
-        return wire::AddQuestContentProgressRsp {
-            retcode: Retcode::FAIL.0,
-            ..Default::default()
-        };
+        return wire::AddQuestContentProgressRsp { retcode: Retcode::FAIL.0, ..Default::default() };
     };
 
-    let plot = ContentEvent::Plot {
-        kind,
-        param: req.param,
-        add: req.add_progress,
-    };
+    let plot = ContentEvent::Plot { kind, param: req.param, add: req.add_progress };
     update(world, ctx.player, plot);
 
     wire::AddQuestContentProgressRsp {
@@ -90,10 +83,7 @@ pub(crate) fn on_get_game_time_locked_quest_list(
     _: &HandlerCtx,
     _: wire::GetGameTimeLockedQuestListReq,
 ) -> wire::GetGameTimeLockedQuestListRsp {
-    wire::GetGameTimeLockedQuestListRsp {
-        retcode: Retcode::SUCC.0,
-        ..Default::default()
-    }
+    wire::GetGameTimeLockedQuestListRsp { retcode: Retcode::SUCC.0, ..Default::default() }
 }
 
 #[cfg(test)]
@@ -151,10 +141,7 @@ mod tests {
 
     fn ask(harness: &mut Harness, main: MainQuestId) -> wire::GetParentQuestVideoKeyRsp {
         let ctx = harness.ctx();
-        let req = wire::GetParentQuestVideoKeyReq {
-            parent_quest_id: main.0,
-            ..Default::default()
-        };
+        let req = wire::GetParentQuestVideoKeyReq { parent_quest_id: main.0, ..Default::default() };
         on_get_video_key(&mut harness.world, &ctx, req)
     }
 

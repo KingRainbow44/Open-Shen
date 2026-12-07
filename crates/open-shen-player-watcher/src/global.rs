@@ -279,17 +279,11 @@ fn holds(world: &World, player: Entity, row: &GlobalWatcherRow) -> bool {
 fn predicate_holds(world: &World, player: Entity, predicate: &WatcherPredicate) -> bool {
     match (predicate.kind, trimmed(predicate)) {
         (WatcherPredicateType::QuestFinish, &[quest]) => {
-            let key = CondKey {
-                kind: CondKind::QuestFinished,
-                params: [quest, 0],
-            };
+            let key = CondKey { kind: CondKind::QuestFinished, params: [quest, 0] };
             cond::eval(world, player, key)
         }
         (WatcherPredicateType::GcgLevel, &[level]) => {
-            let key = CondKey {
-                kind: CondKind::GcgLevel,
-                params: [level, 0],
-            };
+            let key = CondKey { kind: CondKind::GcgLevel, params: [level, 0] };
             cond::eval(world, player, key)
         }
         (WatcherPredicateType::CurrentAvatar, &[filter_type, filter_param]) => {
@@ -358,9 +352,7 @@ mod tests {
         harness.sent();
 
         harness.finish_quest(GATE_QUEST);
-        harness.feed(WatcherEvent::QuestFinished {
-            quest_id: GATE_QUEST,
-        });
+        harness.feed(WatcherEvent::QuestFinished { quest_id: GATE_QUEST });
 
         assert!(harness.progress(global(GATED_GLOBAL)).is_some());
         let change: WatcherChangeNotify = harness.only_sent();
@@ -413,9 +405,7 @@ mod tests {
         harness.sent();
 
         harness.finish_quest(ZERO_QUEST);
-        harness.feed(WatcherEvent::QuestFinished {
-            quest_id: ZERO_QUEST,
-        });
+        harness.feed(WatcherEvent::QuestFinished { quest_id: ZERO_QUEST });
 
         assert!(is_finished(&harness.world, harness.player, ZERO_GLOBAL));
         assert!(harness.progress(global(ZERO_GLOBAL)).is_none());

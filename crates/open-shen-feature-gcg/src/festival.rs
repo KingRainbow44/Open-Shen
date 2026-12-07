@@ -18,9 +18,7 @@ pub struct GcgFestivalReads {
 
 impl Default for GcgFestivalReads {
     fn default() -> Self {
-        Self {
-            open_schedules: |_, _| Vec::new(),
-        }
+        Self { open_schedules: |_, _| Vec::new() }
     }
 }
 
@@ -131,12 +129,8 @@ mod tests {
             festival(SPRINTING, 109, GcgFestivalMode::RushPick),
             festival(ARTISTRY, 116, GcgFestivalMode::Abc),
         ];
-        let game = |id, mode_type| GcgGameRow {
-            id,
-            rule_id: 1,
-            mode_type,
-            ..GcgGameRow::default()
-        };
+        let game =
+            |id, mode_type| GcgGameRow { id, rule_id: 1, mode_type, ..GcgGameRow::default() };
         let games = vec![
             game(10, GcgFestivalMode::None),
             game(GUIDE_GAME.0, GcgFestivalMode::Paimon),

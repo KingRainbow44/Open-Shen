@@ -234,10 +234,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
     const PLAIN_GADGET: u32 = 70_220_001;
 
     fn scene_scripts(cache: &Arc<ScriptCache>) -> SceneScripts {
-        let spec = |grid_width_m, range_m| VisionSpec {
-            grid_width_m,
-            range_m,
-        };
+        let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
         let vision = VisionTable::from_rows(&[
             (VisionLevel::Normal, spec(100, 250)),
             (VisionLevel::LittleRemote, spec(250, 500)),
@@ -258,11 +255,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
     }
 
     pub(in crate::seam) fn pack() -> ResourcePack {
-        let matched = |id| MpPlayMatchRow {
-            id,
-            play_type: id,
-            ..MpPlayMatchRow::default()
-        };
+        let matched = |id| MpPlayMatchRow { id, play_type: id, ..MpPlayMatchRow::default() };
         let entry = MpPlayGroupRow {
             entry_id: 1,
             play_id: PLAY,
@@ -300,10 +293,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
         let const_values = ConstValues::from_rows("const values", vec![reward_gadget]).unwrap();
 
         let mut pack = pack();
-        pack.set_item(ItemTables {
-            const_values,
-            ..ItemTables::default()
-        });
+        pack.set_item(ItemTables { const_values, ..ItemTables::default() });
         pack
     }
 
@@ -330,10 +320,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
             .map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec()));
         let cache = ScriptCache::preload(files);
         let scripts = scene_scripts(&cache);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
 
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
@@ -367,10 +354,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
         let guest = registry
             .restore_player(&mut world, GUEST, &envelope, WorldRole::Guest)
             .unwrap();
-        let transfer = LoginInfo {
-            kind: LoginKind::Transfer,
-            is_new: false,
-        };
+        let transfer = LoginInfo { kind: LoginKind::Transfer, is_new: false };
         world.entity_mut(guest).insert(transfer);
         (world, host, guest)
     }
@@ -452,11 +436,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
     fn a_switched_on_login_reloads_the_head_group_of_an_open_play() {
         let (mut world, host, _) = world();
         world.insert_resource(MpPlayHeadGroups(true));
-        let open_record = PlayRecord {
-            entry_id: 1,
-            play_type: 1,
-            ..PlayRecord::default()
-        };
+        let open_record = PlayRecord { entry_id: 1, play_type: 1, ..PlayRecord::default() };
         let records = PlayRecords {
             mp_plays: [(PLAY, open_record)].into(),
             ..PlayRecords::default()
@@ -471,11 +451,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
     #[test]
     fn a_login_reloads_only_the_owners_open_plays() {
         let (mut world, host, guest) = world();
-        let open_record = PlayRecord {
-            entry_id: 1,
-            play_type: 1,
-            ..PlayRecord::default()
-        };
+        let open_record = PlayRecord { entry_id: 1, play_type: 1, ..PlayRecord::default() };
         let records = PlayRecords {
             mp_plays: [(PLAY, open_record)].into(),
             ..PlayRecords::default()
@@ -506,10 +482,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
             mp_plays: [(PLAY, owed)].into(),
             ..PlayRecords::default()
         };
-        let relogin = LoginInfo {
-            kind: LoginKind::Relogin,
-            is_new: false,
-        };
+        let relogin = LoginInfo { kind: LoginKind::Relogin, is_new: false };
         world.entity_mut(host).insert((records, relogin));
         let reward_gadget = |world: &World| {
             world.get::<PlayRecords>(host).unwrap().mp_plays[&PLAY]

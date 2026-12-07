@@ -285,10 +285,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         buy_limit: 1,
         refresh_type: ShopRefreshType::Daily,
         refresh_param: 1,
-        cost_items: vec![ItemCount {
-            item: REALM_CURRENCY,
-            count: 1,
-        }],
+        cost_items: vec![ItemCount { item: REALM_CURRENCY, count: 1 }],
         precondition: ShopPrecondition::HomeLevel,
         precondition_param: 1,
         limit_strategy_list: vec![raised],
@@ -340,17 +337,11 @@ pub(crate) fn shop_tables() -> ShopTables {
             ..goods(REST_GOODS, REST_SHOP, LIMITED_ITEM)
         },
         ShopGoodsRow {
-            cost_items: vec![ItemCount {
-                item: MUSIC_BOOK_COIN,
-                count: 600,
-            }],
+            cost_items: vec![ItemCount { item: MUSIC_BOOK_COIN, count: 600 }],
             ..goods(MUSIC_BOOK_GOODS, MUSIC_BOOK_SHOP, CARD_A_ITEM)
         },
         ShopGoodsRow {
-            cost_items: vec![ItemCount {
-                item: POSE_COIN,
-                count: 1,
-            }],
+            cost_items: vec![ItemCount { item: POSE_COIN, count: 1 }],
             ..goods(POSE_GOODS, POSE_SHOP, CARD_B_ITEM)
         },
     ];
@@ -363,10 +354,7 @@ pub(crate) fn shop_tables() -> ShopTables {
             rotate_order: order as u32 + 1,
         })
         .collect();
-    let special_keys = ShopSpecialKeysRow {
-        goods_id: LIMITED,
-        single_limit: 4,
-    };
+    let special_keys = ShopSpecialKeysRow { goods_id: LIMITED, single_limit: 4 };
     let entrances = [PAIMON, MCOIN_SHOP].map(|shop_type| ShopmallEntranceRow { shop_type });
     let level = |level: &str| RecommendCond {
         cond_type: RecommendCondType::PlayerLevelGe,
@@ -488,10 +476,7 @@ fn battle_pass_tables() -> ShopTables {
         reward_plan: Some(RewardPlan {
             plan: 1,
             options: vec![
-                RewardPlanOption {
-                    battle_pass_plan: 1,
-                    ..tier(1, false)
-                },
+                RewardPlanOption { battle_pass_plan: 1, ..tier(1, false) },
                 tier(2, false),
             ],
         }),
@@ -650,10 +635,7 @@ fn item_tables() -> ItemTables {
     let const_values = ConstValues::from_rows("const values", vec![batch, product]).unwrap();
     let chest = |id, use_op, picks: String| MaterialRow {
         material_type: MaterialType::SelectableChest,
-        item_use: vec![ItemUse {
-            use_op,
-            use_param: vec![picks],
-        }],
+        item_use: vec![ItemUse { use_op, use_param: vec![picks] }],
         max_use_count: 1,
         ..material(id)
     };
@@ -676,10 +658,9 @@ fn item_tables() -> ItemTables {
 }
 
 fn avatar_tables(closed: &[u32]) -> AvatarTables {
-    let rows = closed.iter().map(|&id| OpenStateRow {
-        id,
-        ..OpenStateRow::default()
-    });
+    let rows = closed
+        .iter()
+        .map(|&id| OpenStateRow { id, ..OpenStateRow::default() });
     AvatarTables {
         open_states: Table::from_rows("open states", rows.collect()).unwrap(),
         ..AvatarTables::default()
@@ -687,10 +668,7 @@ fn avatar_tables(closed: &[u32]) -> AvatarTables {
 }
 
 fn weapon_tables() -> WeaponTables {
-    let weapon = WeaponRow {
-        id: PICK_WEAPON,
-        ..WeaponRow::default()
-    };
+    let weapon = WeaponRow { id: PICK_WEAPON, ..WeaponRow::default() };
     WeaponTables {
         weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
         ..WeaponTables::default()
@@ -827,10 +805,7 @@ impl Harness {
     }
 
     pub(crate) fn give(&mut self, item_id: ItemId, count: u32) {
-        let line = ItemCount {
-            item: item_id,
-            count,
-        };
+        let line = ItemCount { item: item_id, count };
         let reason = ActionReason::new(ActionReasonType::GM);
         item::grant(&mut self.world, self.player, &[line], reason);
         self.settle();
@@ -919,10 +894,7 @@ impl Harness {
     /// Installs `ScheduleReads` over these schedule windows, each `(schedule, begin, end)`.
     pub(crate) fn open_schedules(&mut self, windows: &[(u32, &str, &str)]) {
         let windows = windows.iter().map(|&(schedule, begin, end)| {
-            let window = ScheduleWindow {
-                begin: at(begin),
-                end: at(end),
-            };
+            let window = ScheduleWindow { begin: at(begin), end: at(end) };
             (schedule, window)
         });
         self.world.insert_resource(Windows(windows.collect()));
@@ -946,9 +918,8 @@ impl Harness {
     /// Installs `HomeReads` answering `level` for every player.
     pub(crate) fn set_home_level(&mut self, level: u32) {
         self.world.insert_resource(TrustRank(level));
-        self.world.insert_resource(HomeReads {
-            level: |world, _| world.resource::<TrustRank>().0,
-        });
+        self.world
+            .insert_resource(HomeReads { level: |world, _| world.resource::<TrustRank>().0 });
     }
 }
 

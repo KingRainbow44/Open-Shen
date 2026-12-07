@@ -35,9 +35,7 @@ pub struct ExhibitionReads {
 
 impl Default for ExhibitionReads {
     fn default() -> Self {
-        Self {
-            cur_dungeon: |_, _| None,
-        }
+        Self { cur_dungeon: |_, _| None }
     }
 }
 
@@ -171,12 +169,7 @@ pub fn add(
     };
     let (before, after) = held.0.entry(id).or_default().add(field, value);
 
-    let change = ExhibitionChange {
-        id,
-        field,
-        before,
-        after,
-    };
+    let change = ExhibitionChange { id, field, before, after };
     watcher::on_exhibition_added(world, player, &change);
     announce_accumulated(world, player, &change);
 
@@ -588,10 +581,7 @@ mod tests {
     }
 
     fn both(replaceable: u32, accumulable: u32) -> ExhibitionValue {
-        ExhibitionValue {
-            replaceable,
-            accumulable,
-        }
+        ExhibitionValue { replaceable, accumulable }
     }
 
     fn fill(harness: &mut Harness, ids: &[ExhibitionId]) {
@@ -991,9 +981,9 @@ mod tests {
     #[test]
     fn entering_a_dungeon_zeroes_the_replaceable_values_of_its_series_only() {
         let mut harness = Harness::open(SUMMER);
-        harness.world.insert_resource(ExhibitionReads {
-            cur_dungeon: |_, _| Some(DUNGEON),
-        });
+        harness
+            .world
+            .insert_resource(ExhibitionReads { cur_dungeon: |_, _| Some(DUNGEON) });
         fill(&mut harness, &[BLITZ, GUIDE]);
         let player = harness.player;
 

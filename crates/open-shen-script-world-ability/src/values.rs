@@ -61,10 +61,7 @@ fn set_by_config_id(
     let creature = [MemberKind::Monster, MemberKind::Gadget]
         .into_iter()
         .find_map(|kind| member(cx.world, group, kind, config_id))
-        .ok_or(ScriptError::NoEntity {
-            group_id: cx.frame.group_id,
-            config_id,
-        })?;
+        .ok_or(ScriptError::NoEntity { group_id: cx.frame.group_id, config_id })?;
 
     set(cx, creature, &key, value)
 }
@@ -151,10 +148,7 @@ fn group_member(
     let group_id = GroupId(group_id);
     let config_id = ConfigId(config_id);
     let group = cx.load_group_or_own(group_id)?;
-    member(cx.world, group, kind, config_id).ok_or(ScriptError::NoEntity {
-        group_id,
-        config_id,
-    })
+    member(cx.world, group, kind, config_id).ok_or(ScriptError::NoEntity { group_id, config_id })
 }
 
 /// Official `getDynamicValue<float>`, 0.0 for a key the entity does not hold.

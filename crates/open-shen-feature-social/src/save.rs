@@ -63,9 +63,7 @@ fn emoji_to_bin(collection: &EmojiCollection) -> ChatEmojiCollectionBin {
 }
 
 fn emoji_from_bin(bin: ChatEmojiCollectionBin) -> EmojiCollection {
-    EmojiCollection {
-        emoji_ids: bin.emoji_id_list,
-    }
+    EmojiCollection { emoji_ids: bin.emoji_id_list }
 }
 
 fn to_bin(showcase: &Showcase) -> ShowcaseCompBin {
@@ -120,9 +118,7 @@ mod tests {
 
     #[test]
     fn the_emoji_collection_matches_golden_bytes() {
-        let collection = EmojiCollection {
-            emoji_ids: vec![1001, 7, 1001],
-        };
+        let collection = EmojiCollection { emoji_ids: vec![1001, 7, 1001] };
         let golden = b"\x0a\x05\xe9\x07\x07\xe9\x07";
 
         let mut bytes = Vec::new();

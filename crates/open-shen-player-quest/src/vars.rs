@@ -110,11 +110,7 @@ pub fn set_global_var(world: &mut World, player: Entity, key: u32, value: i32) {
     };
     if audience(world, player).is_some() {
         let notify = wire::QuestGlobalVarNotify {
-            var_list: vec![wire::QuestGlobalVar {
-                key,
-                value,
-                ..Default::default()
-            }],
+            var_list: vec![wire::QuestGlobalVar { key, value, ..Default::default() }],
             ..Default::default()
         };
         send(world, Recipient::Player(uid), notify);
@@ -152,10 +148,7 @@ pub(crate) fn send_all_global_vars(world: &mut World, player: Entity) {
             ..Default::default()
         })
         .collect();
-    let notify = wire::QuestGlobalVarNotify {
-        var_list,
-        ..Default::default()
-    };
+    let notify = wire::QuestGlobalVarNotify { var_list, ..Default::default() };
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -253,18 +246,11 @@ mod tests {
     use crate::testing::{Harness, MAIN, QUEST};
 
     fn set(index: usize, value: i32) -> VarWrite {
-        VarWrite {
-            index,
-            value,
-            op: VarOp::Set,
-        }
+        VarWrite { index, value, op: VarOp::Set }
     }
 
     fn add(index: usize, value: i32) -> VarWrite {
-        VarWrite {
-            op: VarOp::Add,
-            ..set(index, value)
-        }
+        VarWrite { op: VarOp::Add, ..set(index, value) }
     }
 
     #[test]
@@ -325,11 +311,7 @@ mod tests {
     #[test]
     fn a_client_var_request_moves_neither_the_sequence_nor_the_client() {
         let mut harness = Harness::with_live_quest();
-        let op = |value| wire::QuestVarOp {
-            index: 0,
-            value,
-            ..Default::default()
-        };
+        let op = |value| wire::QuestVarOp { index: 0, value, ..Default::default() };
         let req = |seq, value| wire::QuestUpdateQuestVarReq {
             quest_id: QUEST.0,
             parent_quest_var_seq: seq,
@@ -354,12 +336,7 @@ mod tests {
     #[test]
     fn a_client_var_request_resolves_every_op_against_the_vars_before_it() {
         let mut harness = Harness::with_live_quest();
-        let op = |is_add, value| wire::QuestVarOp {
-            index: 0,
-            value,
-            is_add,
-            ..Default::default()
-        };
+        let op = |is_add, value| wire::QuestVarOp { index: 0, value, is_add, ..Default::default() };
         let req = |ops| wire::QuestUpdateQuestVarReq {
             quest_id: QUEST.0,
             quest_var_op_list: ops,
@@ -385,10 +362,7 @@ mod tests {
     #[test]
     fn a_client_var_request_for_an_unknown_quest_fails() {
         let mut harness = Harness::with_live_quest();
-        let req = wire::QuestUpdateQuestVarReq {
-            quest_id: 1,
-            ..Default::default()
-        };
+        let req = wire::QuestUpdateQuestVarReq { quest_id: 1, ..Default::default() };
         let ctx = harness.ctx();
 
         let rsp = on_update_quest_var(&mut harness.world, &ctx, req);

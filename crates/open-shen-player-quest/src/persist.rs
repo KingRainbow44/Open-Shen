@@ -209,14 +209,7 @@ pub(crate) fn from_bin(bin: QuestCompBin, quests: &QuestTables) -> Result<QuestB
         } else {
             Notified::No
         };
-        book.chapters.insert(
-            id,
-            Chapter {
-                id,
-                state,
-                notified,
-            },
-        );
+        book.chapters.insert(id, Chapter { id, state, notified });
     }
     book.global_vars = bin.global_vars.into_iter().collect();
     book.pre_open_chapters = bin.pre_open_chapters.into_iter().map(ChapterId).collect();
@@ -379,9 +372,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Honour,
         });
-        let entered = QuestTrigger::EnterDungeon {
-            dungeon_id: DungeonId(1002),
-        };
+        let entered = QuestTrigger::EnterDungeon { dungeon_id: DungeonId(1002) };
         trigger(&mut harness.world, harness.player, entered);
         harness.settle();
 
@@ -398,11 +389,7 @@ mod tests {
     /// Forces `quest`, counts it to 1 of 2, then saves, loads and logs in again.
     fn force_count_and_relog(quest: QuestId) -> Harness {
         let mut harness = Harness::new();
-        harness.push(QuestOp::Accept {
-            quest,
-            source: AcceptSource::Gm,
-            gate: Gate::Skip,
-        });
+        harness.push(QuestOp::Accept { quest, source: AcceptSource::Gm, gate: Gate::Skip });
         let player = harness.player;
         let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
         book.quests.get_mut(&quest).unwrap().finish_progress = vec![1];

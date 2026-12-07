@@ -130,10 +130,7 @@ fn owner(cx: &ScriptCx) -> Result<(Entity, ActivityId), ScriptError> {
 }
 
 fn refused(message: &str) -> ScriptError {
-    ScriptError::BadArgument {
-        name: "context",
-        message: message.into(),
-    }
+    ScriptError::BadArgument { name: "context", message: message.into() }
 }
 
 #[cfg(test)]

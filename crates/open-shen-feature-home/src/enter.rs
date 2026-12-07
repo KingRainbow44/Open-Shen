@@ -83,10 +83,7 @@ mod tests {
     use crate::unlock::HomeModuleId;
 
     fn req(target_uid: u32) -> TryEnterHomeReq {
-        TryEnterHomeReq {
-            target_uid,
-            ..TryEnterHomeReq::default()
-        }
+        TryEnterHomeReq { target_uid, ..TryEnterHomeReq::default() }
     }
 
     #[test]
@@ -106,11 +103,7 @@ mod tests {
 
         assert_eq!(closed, Err(Retcode::HOME_STATE_NOT_OPEN));
         assert_eq!(homeless, Err(Retcode::HOME_MODULE_NOT_UNLOCKED));
-        let own = EnterHome {
-            uid: UID,
-            owner: UID,
-            target: EnterTarget::Default,
-        };
+        let own = EnterHome { uid: UID, owner: UID, target: EnterTarget::Default };
         assert_eq!(entered, Ok(own));
     }
 
@@ -118,10 +111,7 @@ mod tests {
     fn a_friends_home_needs_the_pot_open_state_too() {
         let mut harness = Harness::new();
         harness.open(crate::OPEN_STATE_ENTER);
-        let friend = TryEnterHomeReq {
-            is_transfer_to_main_house: true,
-            ..req(10002)
-        };
+        let friend = TryEnterHomeReq { is_transfer_to_main_house: true, ..req(10002) };
 
         let closed = check_enter(&harness.world, harness.player, &friend);
         harness.open(crate::OPEN_STATE);

@@ -13,11 +13,7 @@ pub(super) fn register(r: &mut Registrar) {
 }
 
 fn prop_changed(world: &mut World, event: &PlayerEvent) {
-    if let PlayerEventKind::PropChanged {
-        prop: PlayerProp::IsWeatherLocked,
-        ..
-    } = event.kind
-    {
+    if let PlayerEventKind::PropChanged { prop: PlayerProp::IsWeatherLocked, .. } = event.kind {
         follow_prop(world, event.player);
     }
 }
@@ -82,12 +78,7 @@ mod tests {
                 .unwrap();
             world.entity_mut(player).insert(OwnedWorld::default());
 
-            Self {
-                registry,
-                world,
-                react: parts.react,
-                player,
-            }
+            Self { registry, world, react: parts.react, player }
         }
 
         fn set_lock_prop(&mut self, value: i64) {

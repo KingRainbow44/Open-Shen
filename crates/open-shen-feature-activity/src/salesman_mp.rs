@@ -350,10 +350,7 @@ pub fn take_special_reward(
             &mut detail.obtained_special_rewards
         }
         SalesmanRewardType::Reward => {
-            let items = [ItemCount {
-                item: ItemId(special.id),
-                count: 1,
-            }];
+            let items = [ItemCount { item: ItemId(special.id), count: 1 }];
             item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
             item::grant(world, player, &items, reason);
             &mut detail.obtained_special_materials
@@ -631,10 +628,7 @@ mod tests {
         });
         let daily = |daily_config_id| SalesmanDailyRow {
             daily_config_id,
-            cost_item_list: vec![ItemCount {
-                item: HERB,
-                count: 2,
-            }],
+            cost_item_list: vec![ItemCount { item: HERB, count: 2 }],
         };
         tables.salesman = SalesmanTables {
             salesmen: Table::from_rows("salesmen", salesmen.into_iter().collect()).unwrap(),
@@ -652,10 +646,7 @@ mod tests {
             reward(LOOP_FIRST_PASS_REWARD, 10),
             RewardRow {
                 reward_id: UNGRANTABLE,
-                reward_item_list: vec![ItemCount {
-                    item: NOT_MATERIAL,
-                    count: 1,
-                }],
+                reward_item_list: vec![ItemCount { item: NOT_MATERIAL, count: 1 }],
             },
         ];
         let drop = DropRow {
@@ -666,10 +657,7 @@ mod tests {
                 count: CountRange::Fixed(SPECIAL_DROP_GEMS),
                 weight: 10_000,
             }],
-            count_limits: DropCountLimits {
-                history: Some(1),
-                ..DropCountLimits::default()
-            },
+            count_limits: DropCountLimits { history: Some(1), ..DropCountLimits::default() },
             ..DropRow::default()
         };
         pack.set_drops(DropTables {
@@ -903,13 +891,7 @@ mod tests {
         };
 
         let short = refused(fresh.clone(), 1);
-        let day_zero = refused(
-            SalesmanMpDetailBin {
-                day_index: 0,
-                ..fresh.clone()
-            },
-            1,
-        );
+        let day_zero = refused(SalesmanMpDetailBin { day_index: 0, ..fresh.clone() }, 1);
         let as_many_as_days = refused(
             SalesmanMpDetailBin {
                 day_index: 2,
@@ -920,19 +902,10 @@ mod tests {
             0,
         );
         let no_reward = refused(
-            SalesmanMpDetailBin {
-                normal_rewards: Vec::new(),
-                ..fresh.clone()
-            },
+            SalesmanMpDetailBin { normal_rewards: Vec::new(), ..fresh.clone() },
             0,
         );
-        let no_daily_row = refused(
-            SalesmanMpDetailBin {
-                day_index: 3,
-                ..fresh.clone()
-            },
-            0,
-        );
+        let no_daily_row = refused(SalesmanMpDetailBin { day_index: 3, ..fresh.clone() }, 0);
         let ungrantable = refused(
             SalesmanMpDetailBin {
                 normal_rewards: vec![UNGRANTABLE.0],
@@ -1002,10 +975,7 @@ mod tests {
         detail.deliver_day_indexes = vec![1, 1];
         detail.day_index = 2;
         store(&mut harness, player, &detail);
-        let stack = Cost(vec![ItemCount {
-            item: GEM,
-            count: 9999,
-        }]);
+        let stack = Cost(vec![ItemCount { item: GEM, count: 9999 }]);
         let reason = ActionReason::new(ActionReasonType::GM);
         item::grant(&mut harness.world, player, &stack.0, reason);
 
@@ -1070,17 +1040,11 @@ mod tests {
         let no_row = take_special(&mut rowless);
         let day_zero = refused(
             &mut harness,
-            SalesmanMpDetailBin {
-                day_index: 0,
-                ..enough.clone()
-            },
+            SalesmanMpDetailBin { day_index: 0, ..enough.clone() },
         );
         let past_the_days = refused(
             &mut harness,
-            SalesmanMpDetailBin {
-                day_index: 1,
-                ..enough.clone()
-            },
+            SalesmanMpDetailBin { day_index: 1, ..enough.clone() },
         );
         let by_probability = refused(&mut probability, enough.clone());
         let taken = refused(
@@ -1187,10 +1151,7 @@ mod tests {
         give_herbs(&mut harness, 2);
         let not_talked = met(&harness, NOT_TALKED);
 
-        let event = TalkFinished {
-            uid: UID,
-            talk_id: TalkId(TALK),
-        };
+        let event = TalkFinished { uid: UID, talk_id: TalkId(TALK) };
         on_talk_finished(&mut harness.world, &event);
         harness.settle();
         on_talk_finished(&mut harness.world, &event);
@@ -1228,10 +1189,7 @@ mod tests {
         store(
             &mut harness,
             player,
-            &SalesmanMpDetailBin {
-                day_index: 1,
-                ..SalesmanMpDetailBin::default()
-            },
+            &SalesmanMpDetailBin { day_index: 1, ..SalesmanMpDetailBin::default() },
         );
         let undrawn = current_detail(&harness);
 

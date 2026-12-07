@@ -327,19 +327,11 @@ mod tests {
     }
 
     fn city(level: u32) -> CityLevelChanged {
-        CityLevelChanged {
-            uid: UID,
-            city_id: CityId(2),
-            level,
-        }
+        CityLevelChanged { uid: UID, city_id: CityId(2), level }
     }
 
     fn offering(offering_id: u32, level: u32) -> OfferingLevelChanged {
-        OfferingLevelChanged {
-            uid: UID,
-            offering_id,
-            level,
-        }
+        OfferingLevelChanged { uid: UID, offering_id, level }
     }
 
     fn blossom(refresh_id: u32, refresh_type: u32) -> BlossomProgressFinished {
@@ -506,11 +498,8 @@ mod tests {
 
     #[test]
     fn a_request_watcher_reads_its_cities_or_takes_any() {
-        let request = |city| ReputationRequestFinished {
-            uid: UID,
-            city_id: CityId(city),
-            request_id: 1001,
-        };
+        let request =
+            |city| ReputationRequestFinished { uid: UID, city_id: CityId(city), request_id: 1001 };
         let listed = config(WatcherTriggerType::CityReputationFinishRequest, ["2;3", ""]);
         let any = config(WatcherTriggerType::CityReputationFinishRequest, ["", ""]);
 
@@ -553,10 +542,7 @@ mod tests {
         set_prop(world, player, PlayerProp::CurClimateType, 1);
         set_prop(world, player, PlayerProp::CurClimateMeter, 2500);
 
-        let finished = BlossomProgressFinished {
-            uid: crate::testing::UID,
-            ..blossom(1, 7)
-        };
+        let finished = BlossomProgressFinished { uid: crate::testing::UID, ..blossom(1, 7) };
 
         on_blossom_progress_finished(&mut harness.world, &finished);
         harness.settle();

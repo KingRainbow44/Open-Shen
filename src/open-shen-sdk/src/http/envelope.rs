@@ -28,11 +28,7 @@ impl<T: Serialize> Api<T> {
 
 impl Api<()> {
     pub fn fail(retcode: i32, message: impl Into<Cow<'static, str>>) -> Self {
-        Self {
-            retcode,
-            message: message.into(),
-            data: None,
-        }
+        Self { retcode, message: message.into(), data: None }
     }
 }
 
@@ -243,13 +239,7 @@ mod tests {
             (AccountError::WrongPassword, -216, -3208),
             (AccountError::TokenRejected, -3201, -101),
             (AccountError::Deleted, -216, -3203),
-            (
-                AccountError::Throttled {
-                    retry_after_secs: 1,
-                },
-                -111,
-                -1,
-            ),
+            (AccountError::Throttled { retry_after_secs: 1 }, -111, -1),
             (
                 AccountError::Password(PasswordError::PlainRefused),
                 -111,
@@ -282,19 +272,14 @@ mod tests {
             answer.message,
             "This account is banned until 2025-11-16 13:33:20 UTC: cheating"
         );
-        let forever = AccountError::Banned {
-            until: BanUntil::Permanent,
-            reason: String::new(),
-        };
+        let forever = AccountError::Banned { until: BanUntil::Permanent, reason: String::new() };
         let answer = api_refusal(&Refused::Account(forever), "/p");
         assert_eq!(answer.message, "This account is banned forever");
     }
 
     #[test]
     fn a_throttled_answer_names_the_minutes_left() {
-        let throttled = AccountError::Throttled {
-            retry_after_secs: 61,
-        };
+        let throttled = AccountError::Throttled { retry_after_secs: 61 };
         let answer = passport_refusal(&Refused::Account(throttled), "/p");
         assert_eq!(
             answer.message,

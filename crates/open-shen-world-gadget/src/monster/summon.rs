@@ -34,10 +34,7 @@ impl SummonSlots {
     /// Official `Monster::initAbility`; a tag listed twice keeps the later cap.
     pub fn from_tags(tags: &[SummonTag]) -> Self {
         let slots = tags.iter().map(|tag| {
-            let slot = SummonSlot {
-                max: tag.max_num,
-                summons: BTreeSet::new(),
-            };
+            let slot = SummonSlot { max: tag.max_num, summons: BTreeSet::new() };
             (tag.summon_tag, slot)
         });
         Self(slots.collect())
@@ -302,13 +299,7 @@ mod tests {
 
     fn fixture(max_num: u32) -> Fixture {
         let mut data = pack();
-        with_summon_tags(
-            &mut data,
-            vec![SummonTag {
-                summon_tag: TAG,
-                max_num,
-            }],
-        );
+        with_summon_tags(&mut data, vec![SummonTag { summon_tag: TAG, max_num }]);
         let source = camp();
         let mut harness = Harness::with_data(&[(7, AT, source.as_str())], data);
         let scene = harness.big_world();
@@ -340,12 +331,7 @@ mod tests {
     }
 
     fn vector(at: Vec3) -> Vector {
-        Vector {
-            x: at.x,
-            y: at.y,
-            z: at.z,
-            ..Vector::default()
-        }
+        Vector { x: at.x, y: at.y, z: at.z, ..Vector::default() }
     }
 
     fn payload(pos: Vec3, rot: Vec3) -> AbilityData {

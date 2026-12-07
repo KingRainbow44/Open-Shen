@@ -311,10 +311,7 @@ mod tests {
     }
 
     fn bought(count: u32, when: &str) -> Option<GoodsRecord> {
-        Some(GoodsRecord {
-            bought: count,
-            last_buy: at(when),
-        })
+        Some(GoodsRecord { bought: count, last_buy: at(when) })
     }
 
     #[test]
@@ -337,11 +334,7 @@ mod tests {
 
     #[test]
     fn goods_without_a_window_are_always_in_time() {
-        let row = ShopGoodsRow {
-            begin_time: None,
-            end_time: None,
-            ..row()
-        };
+        let row = ShopGoodsRow { begin_time: None, end_time: None, ..row() };
 
         assert_eq!(
             view(&row, None, 30, "2050-01-01 00:00:00").visible,
@@ -351,10 +344,7 @@ mod tests {
 
     #[test]
     fn goods_below_min_show_level_are_hidden() {
-        let row = ShopGoodsRow {
-            min_show_level: 20,
-            ..row()
-        };
+        let row = ShopGoodsRow { min_show_level: 20, ..row() };
 
         assert_eq!(
             view(&row, None, 19, "2026-11-21 12:00:00").visible,
@@ -370,10 +360,7 @@ mod tests {
             view(&row, None, 9, "2026-11-21 12:00:00").visible,
             Visibility::Shown
         );
-        let capped = ShopGoodsRow {
-            max_player_level: 20,
-            ..row
-        };
+        let capped = ShopGoodsRow { max_player_level: 20, ..row };
         assert_eq!(
             view(&capped, None, 21, "2026-11-21 12:00:00").visible,
             Visibility::Shown
@@ -416,10 +403,7 @@ mod tests {
 
     #[test]
     fn a_zero_buy_limit_is_unlimited() {
-        let row = ShopGoodsRow {
-            buy_limit: 0,
-            ..row()
-        };
+        let row = ShopGoodsRow { buy_limit: 0, ..row() };
 
         let view = view(
             &row,
@@ -433,10 +417,7 @@ mod tests {
 
     #[test]
     fn an_unknown_precondition_hides_the_goods() {
-        let row = ShopGoodsRow {
-            precondition: ShopPrecondition::Other,
-            ..row()
-        };
+        let row = ShopGoodsRow { precondition: ShopPrecondition::Other, ..row() };
 
         assert_eq!(
             view(&row, None, 30, "2026-11-21 12:00:00").visible,
@@ -518,10 +499,7 @@ mod tests {
 
     #[test]
     fn a_limit_strategy_outside_the_realm_depot_is_not_applied() {
-        let row = ShopGoodsRow {
-            shop_type: 1004,
-            ..depot_row()
-        };
+        let row = ShopGoodsRow { shop_type: 1004, ..depot_row() };
 
         let view = home_view(&row, None, 30, 10, "2026-11-21 12:00:00");
 
@@ -601,16 +579,11 @@ mod tests {
 
     fn records(bought: &[(u32, &str)]) -> ShopRecords {
         let record = |&(goods_id, when): &(u32, &str)| (goods_id, bought_at(1, when));
-        ShopRecords {
-            goods: bought.iter().map(record).collect(),
-        }
+        ShopRecords { goods: bought.iter().map(record).collect() }
     }
 
     fn bought_at(count: u32, when: &str) -> GoodsRecord {
-        GoodsRecord {
-            bought: count,
-            last_buy: at(when),
-        }
+        GoodsRecord { bought: count, last_buy: at(when) }
     }
 
     #[test]
@@ -660,10 +633,7 @@ mod tests {
             sheet_shown: true,
             pre_goods_bought_out: false,
         };
-        let unlimited = ShopGoodsRow {
-            buy_limit: 0,
-            ..pick_one(1)
-        };
+        let unlimited = ShopGoodsRow { buy_limit: 0, ..pick_one(1) };
 
         let open = goods_view(&unlimited, None, &cx(false));
         let closed = goods_view(&unlimited, None, &cx(true));
@@ -693,10 +663,7 @@ mod tests {
 
         let limited = view(&row, record, 30, "2026-11-21 12:00:00");
         let unlimited = view(
-            &ShopGoodsRow {
-                buy_limit: 0,
-                ..row
-            },
+            &ShopGoodsRow { buy_limit: 0, ..row },
             record,
             30,
             "2026-11-21 12:00:00",
@@ -772,10 +739,7 @@ mod tests {
             let now = at("2026-11-21 12:00:00");
             bought_out(row, record.as_ref(), 0, now, DailyRules::default())
         };
-        let unlimited = ShopGoodsRow {
-            buy_limit: 0,
-            ..row()
-        };
+        let unlimited = ShopGoodsRow { buy_limit: 0, ..row() };
 
         assert!(!out(&row(), 4));
         assert!(out(&row(), 5));

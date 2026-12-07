@@ -294,18 +294,12 @@ pub(crate) fn send_audit_data(world: &mut World, player: Entity, kind: AuditKind
         AuditKind::Nickname => send(
             world,
             to,
-            PlayerNicknameAuditDataNotify {
-                info,
-                ..Default::default()
-            },
+            PlayerNicknameAuditDataNotify { info, ..Default::default() },
         ),
         AuditKind::Signature => send(
             world,
             to,
-            PlayerSignatureAuditDataNotify {
-                info,
-                ..Default::default()
-            },
+            PlayerSignatureAuditDataNotify { info, ..Default::default() },
         ),
     }
 }
@@ -734,10 +728,7 @@ mod tests {
         harness.world.resource_mut::<AuditRules>().enabled = true;
         assert_eq!(
             born_audit(&harness.world, player, "Lumine"),
-            Some(BornAudit {
-                uid: UID,
-                nickname: "Lumine".to_owned(),
-            })
+            Some(BornAudit { uid: UID, nickname: "Lumine".to_owned() })
         );
     }
 

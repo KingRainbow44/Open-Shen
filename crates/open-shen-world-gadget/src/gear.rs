@@ -52,10 +52,7 @@ fn tick(world: &mut World, fired: Fired) {
     if world.get::<Gear>(fired.owner).is_none() {
         return;
     }
-    let ticked = GearTicked {
-        gadget: fired.owner,
-        now_s: now_s(world),
-    };
+    let ticked = GearTicked { gadget: fired.owner, now_s: now_s(world) };
     emit(world, ticked);
 }
 
@@ -200,10 +197,7 @@ mod tests {
         let set = set_gear_value(&mut harness.world, gear, GearValue::Start, 5);
         assert_eq!(set.unwrap(), GearSet::Changed);
         assert_eq!(gear_value(&harness.world, gear, GearValue::Start), Some(3));
-        let start = EntityPropNotify {
-            entity_id: id,
-            ..prop(2001, 3)
-        };
+        let start = EntityPropNotify { entity_id: id, ..prop(2001, 3) };
         assert_eq!(
             harness.sent::<EntityPropNotify>(),
             [(Recipient::Players(vec![OWNER]), start)]
@@ -213,10 +207,7 @@ mod tests {
         let set = set_gear_value(&mut harness.world, gear, GearValue::Stop, 1);
         assert_eq!(set.unwrap(), GearSet::Changed);
         assert_eq!(gear_value(&harness.world, gear, GearValue::Stop), Some(0));
-        let stop = EntityPropNotify {
-            entity_id: id,
-            ..prop(2002, 0)
-        };
+        let stop = EntityPropNotify { entity_id: id, ..prop(2002, 0) };
         assert_eq!(
             harness.sent::<EntityPropNotify>(),
             [(Recipient::Players(vec![OWNER]), stop)]
@@ -237,10 +228,7 @@ mod tests {
         let spawned_s = (harness.world.resource::<WallClock>().now().0 / 1000) as u32;
         harness.advance(Duration::from_secs(2));
         let ticks: Vec<GearTicked> = harness.events();
-        let expected = [1, 2].map(|after| GearTicked {
-            gadget: gear,
-            now_s: spawned_s + after,
-        });
+        let expected = [1, 2].map(|after| GearTicked { gadget: gear, now_s: spawned_s + after });
         assert_eq!(ticks, expected);
     }
 

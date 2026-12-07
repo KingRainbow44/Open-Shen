@@ -552,10 +552,7 @@ mod tests {
         assert_eq!(row.action_list[0].param, [201, 0]);
         assert_eq!(row.cond_list.len(), 1);
         assert_eq!(row.cond_list[0].cond_type, "INTERACT_COND_WIDGET_ON");
-        let cost = ItemCount {
-            item: ItemId(100001),
-            count: 1,
-        };
+        let cost = ItemCount { item: ItemId(100001), count: 1 };
         assert_eq!(row.cost_items, [cost]);
         assert!(row.is_mp_mode_interact && !row.is_guest_interact);
     }

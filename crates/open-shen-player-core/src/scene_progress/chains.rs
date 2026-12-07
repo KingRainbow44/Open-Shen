@@ -58,11 +58,7 @@ pub fn set_chain_level(
         send(world, Recipient::Player(uid), notify);
     }
 
-    let change = PlayerEventKind::GadgetChainLevelChanged {
-        chain_id,
-        old_level,
-        level,
-    };
+    let change = PlayerEventKind::GadgetChainLevelChanged { chain_id, old_level, level };
     emit_player(world, player, change);
     Some(level)
 }

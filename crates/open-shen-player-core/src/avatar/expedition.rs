@@ -376,10 +376,7 @@ pub fn start(world: &mut World, plan: StartPlan) {
     ) else {
         return;
     };
-    let started = PlayerEventKind::ExpeditionStarted {
-        guid: guid.0,
-        expedition_id: plan.id,
-    };
+    let started = PlayerEventKind::ExpeditionStarted { guid: guid.0, expedition_id: plan.id };
     emit_player(world, player, started);
 }
 
@@ -487,10 +484,7 @@ fn on_finish(world: &mut World, fired: Fired) {
     };
     send(world, Recipient::Player(uid), notify);
 
-    let finished = PlayerEventKind::ExpeditionFinished {
-        guid,
-        expedition_id: expedition.id,
-    };
+    let finished = PlayerEventKind::ExpeditionFinished { guid, expedition_id: expedition.id };
     emit_player(world, player, finished);
 }
 
@@ -517,10 +511,7 @@ pub(super) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
         }
     }
     for (uid, expedition_info_map) in by_owner {
-        let notify = AvatarExpeditionDataNotify {
-            expedition_info_map,
-            ..Default::default()
-        };
+        let notify = AvatarExpeditionDataNotify { expedition_info_map, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
 }
@@ -721,10 +712,8 @@ pub(super) fn all_data_notify(world: &World, player: Entity) -> Option<AvatarExp
         })
         .collect();
 
-    (!expedition_info_map.is_empty()).then(|| AvatarExpeditionDataNotify {
-        expedition_info_map,
-        ..Default::default()
-    })
+    (!expedition_info_map.is_empty())
+        .then(|| AvatarExpeditionDataNotify { expedition_info_map, ..Default::default() })
 }
 
 pub(crate) fn on_all_data(
@@ -758,10 +747,7 @@ pub(crate) fn on_start(
     let (started, refusals) = match start_all(world, ctx.player, &entries) {
         Ok(outcome) => outcome,
         Err(retcode) => {
-            return AvatarExpeditionStartRsp {
-                retcode: retcode.0,
-                ..Default::default()
-            };
+            return AvatarExpeditionStartRsp { retcode: retcode.0, ..Default::default() };
         }
     };
     AvatarExpeditionStartRsp {
@@ -1135,10 +1121,7 @@ mod tests {
         fire_due(&mut harness.world, &mut |_| {});
         harness.settle();
 
-        let finished = PlayerEventKind::ExpeditionFinished {
-            guid,
-            expedition_id: EXPEDITION,
-        };
+        let finished = PlayerEventKind::ExpeditionFinished { guid, expedition_id: EXPEDITION };
         assert!(harness.events().contains(&finished));
     }
 
@@ -1151,10 +1134,7 @@ mod tests {
         sent_out(&mut harness, guid, EXPEDITION).unwrap();
         harness.settle();
 
-        let started = PlayerEventKind::ExpeditionStarted {
-            guid,
-            expedition_id: EXPEDITION,
-        };
+        let started = PlayerEventKind::ExpeditionStarted { guid, expedition_id: EXPEDITION };
         assert_eq!(
             harness
                 .events()
@@ -1330,13 +1310,7 @@ mod tests {
 
         let items = take_reward(&mut harness.world, player, guid).unwrap().items;
 
-        assert_eq!(
-            items,
-            [ItemCount {
-                item: ORE,
-                count: 2
-            }]
-        );
+        assert_eq!(items, [ItemCount { item: ORE, count: 2 }]);
         assert_eq!(count(&harness.world, player, ORE), 2);
         assert!(harness.world.get::<AvatarExpedition>(avatar).is_none());
         assert!(check_start(&harness.world, player, guid, EXPEDITION, 4).is_ok());
@@ -1372,18 +1346,11 @@ mod tests {
         harness.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
         fire_due(&mut harness.world, &mut |_| {});
         let ctx = harness.ctx();
-        let req = AvatarExpeditionGetRewardReq {
-            avatar_guid: guid.0,
-            ..Default::default()
-        };
+        let req = AvatarExpeditionGetRewardReq { avatar_guid: guid.0, ..Default::default() };
 
         let rsp = on_get_reward(&mut harness.world, &ctx, req);
 
-        let ore = ItemParam {
-            item_id: ORE.0,
-            count: 2,
-            ..Default::default()
-        };
+        let ore = ItemParam { item_id: ORE.0, count: 2, ..Default::default() };
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!(rsp.item_list, std::slice::from_ref(&ore));
         let [data] = rsp.item_data_list.as_slice() else {
@@ -1455,10 +1422,7 @@ mod tests {
         );
 
         let ctx = harness.ctx();
-        let req = AvatarExpeditionGetRewardReq {
-            is_claim_all: true,
-            ..Default::default()
-        };
+        let req = AvatarExpeditionGetRewardReq { is_claim_all: true, ..Default::default() };
         let none_left = on_get_reward(&mut harness.world, &ctx, req);
         assert_eq!(none_left.retcode, Retcode::FAIL.0);
     }

@@ -108,10 +108,8 @@ pub fn apply_battle_pass_windows(
             by_season.insert(id, season);
         }
     }
-    *world.resource_mut::<BattlePassWindows>() = BattlePassWindows {
-        revision: Some(revision),
-        by_season,
-    };
+    *world.resource_mut::<BattlePassWindows>() =
+        BattlePassWindows { revision: Some(revision), by_season };
 
     let after = loaded_season(world.resource::<BattlePassWindows>(), now);
     let notify = if before == after {
@@ -166,20 +164,12 @@ pub fn cycle_at(season: Season, cycle_list: &[u32], now: UnixMillis, rules: Dail
     for &days in cycle_list {
         let end = zone.from_local(zone.to_local(begin) + i64::from(days) * DAY_MS as i64);
         if now < end {
-            return Cycle {
-                idx,
-                begin,
-                end: end.min(season.end),
-            };
+            return Cycle { idx, begin, end: end.min(season.end) };
         }
         begin = end;
         idx += 1;
     }
-    Cycle {
-        idx,
-        begin,
-        end: season.end,
-    }
+    Cycle { idx, begin, end: season.end }
 }
 
 pub(crate) fn init(world: &mut World, _: &WorldInit) {
@@ -1156,11 +1146,7 @@ mod tests {
         let [mail] = harness.mails() else {
             panic!("one mail expected, got {}", harness.mails().len());
         };
-        let MailContent::Template {
-            config_id,
-            arguments,
-        } = &mail.mail.content
-        else {
+        let MailContent::Template { config_id, arguments } = &mail.mail.content else {
             panic!("a template mail expected");
         };
         assert_eq!((mail.to, *config_id), (UID, MAIL_CONFIG));

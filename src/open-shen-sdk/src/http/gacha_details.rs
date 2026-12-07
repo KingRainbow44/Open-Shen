@@ -61,10 +61,7 @@ pub struct DetailsPage {
 impl DetailsPage {
     /// `page` replaces the compiled-in template when given.
     pub fn new(pack: Option<Arc<ResourcePack>>, page: Option<&str>) -> Self {
-        Self {
-            pack,
-            page: page.unwrap_or(PAGE).into(),
-        }
+        Self { pack, page: page.unwrap_or(PAGE).into() }
     }
 
     pub fn router(self) -> Router {

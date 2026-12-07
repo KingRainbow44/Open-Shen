@@ -184,10 +184,7 @@ fn draw_offer(
     let monster = pick_fresh(world, candidates, &record.week_monsters)?;
 
     Some(HuntingOffer {
-        pair: HuntingPair {
-            refresh_id,
-            monster,
-        },
+        pair: HuntingPair { refresh_id, monster },
         city,
         difficulty,
         state: OfferState::Unstarted,
@@ -339,12 +336,7 @@ fn pair_of(proto: Option<PairProto>) -> HuntingPair {
 }
 
 fn vector(at: Option<Vec3>) -> Option<Vector> {
-    at.map(|at| Vector {
-        x: at.x,
-        y: at.y,
-        z: at.z,
-        ..Vector::default()
-    })
+    at.map(|at| Vector { x: at.x, y: at.y, z: at.z, ..Vector::default() })
 }
 
 fn now_secs(world: &World) -> u32 {
@@ -365,14 +357,7 @@ fn unregister(world: &mut World, player: Entity, groups: Vec<GroupId>) {
         return;
     };
     if !groups.is_empty() {
-        request(
-            world,
-            GroupRequest::Unregister {
-                uid,
-                groups,
-                force: true,
-            },
-        );
+        request(world, GroupRequest::Unregister { uid, groups, force: true });
     }
 }
 
@@ -564,13 +549,7 @@ fn notify_final(world: &mut World, hunt: &OngoingHunt, succeeded: bool) {
         return;
     };
 
-    request(
-        world,
-        NotifyHuntingFinal {
-            group_id,
-            succeeded,
-        },
-    );
+    request(world, NotifyHuntingFinal { group_id, succeeded });
 }
 
 fn is_final_group(tables: &ExplorationTables, group: GroupId) -> bool {
@@ -600,14 +579,7 @@ fn change_ability(world: &mut World, player: Entity, monster: u32, change: Abili
     }
 
     let ability_group = row.ability_group.clone();
-    request(
-        world,
-        HuntingAbilityGroup {
-            uid,
-            ability_group,
-            change,
-        },
-    );
+    request(world, HuntingAbilityGroup { uid, ability_group, change });
 }
 
 /// Official `WorldHuntingStartEvent` and `WorldHuntingEndEvent`, heard by every guest.
@@ -735,14 +707,7 @@ fn register(
         .u32_at(REVISE_LEVEL_PARAM, difficulty as usize)
         .unwrap_or(0);
     let groups = vec![group];
-    request(
-        world,
-        GroupRequest::Register {
-            uid,
-            groups,
-            revise_level,
-        },
-    );
+    request(world, GroupRequest::Register { uid, groups, revise_level });
 }
 
 /// Official `calcNextClueGroupId`: a random clue kind, then a group ahead toward the final.
@@ -1061,9 +1026,7 @@ fn clue_gathers(
     let spawns = drawn.into_iter().map(|(point, at)| ClueSpawn {
         point,
         config_id: ConfigId(rows[at].config_id),
-        kind: ClueSpawnKind::Gather {
-            gather_id: rows[at].gather_id,
-        },
+        kind: ClueSpawnKind::Gather { gather_id: rows[at].gather_id },
     });
     Ok(spawns.collect())
 }
@@ -1422,10 +1385,7 @@ fn take_reward(
     record.week_monsters.insert(pair.monster);
     let redrawn = draw_offer(world, tables, &record, city, offer.difficulty);
     if let Some(slot) = record.offers.iter_mut().find(|slot| slot.pair == pair) {
-        *slot = redrawn.unwrap_or(HuntingOffer {
-            state: OfferState::Unstarted,
-            ..offer
-        });
+        *slot = redrawn.unwrap_or(HuntingOffer { state: OfferState::Unstarted, ..offer });
     }
     world.entity_mut(player).insert(record);
     if let Some(plan) = plan {
@@ -1497,10 +1457,7 @@ mod tests {
 
     fn loaded(harness: &mut Harness, group: GroupId, ref_index: u32) {
         let hunt = OngoingHunt {
-            pair: HuntingPair {
-                refresh_id: 1,
-                monster: 10001,
-            },
+            pair: HuntingPair { refresh_id: 1, monster: 10001 },
             city: CityId(CITY),
             started: true,
             loaded_group: Some(group),
@@ -1581,9 +1538,7 @@ mod tests {
         let gather = ClueSpawn {
             point: ConfigId(5),
             config_id: ConfigId(HUNT_CLUE_GATHER),
-            kind: ClueSpawnKind::Gather {
-                gather_id: HUNT_GATHER_ID,
-            },
+            kind: ClueSpawnKind::Gather { gather_id: HUNT_GATHER_ID },
         };
         assert_eq!(spawned, [gather]);
     }
@@ -1798,10 +1753,7 @@ mod tests {
     fn the_offer_list_needs_the_hunter_page() {
         let mut harness = Harness::new();
         harness.open_city();
-        let req = GetCityHuntingOfferReq {
-            city_id: CITY,
-            ..GetCityHuntingOfferReq::default()
-        };
+        let req = GetCityHuntingOfferReq { city_id: CITY, ..GetCityHuntingOfferReq::default() };
 
         let closed = harness.call(on_get_offer, req.clone());
         reputation::add_exp(&mut harness.world, harness.player, CityId(CITY), 100);
@@ -2221,14 +2173,8 @@ mod tests {
         on_monster_died(&mut harness.world, player, HUNT_FINAL_GROUP, pair.monster);
         harness.settle();
 
-        let told = NotifyHuntingFinal {
-            group_id: HUNT_FINAL_GROUP,
-            succeeded: true,
-        };
-        let finished = HuntingSettled {
-            uid: UID,
-            outcome: HuntingOutcome::Finished,
-        };
+        let told = NotifyHuntingFinal { group_id: HUNT_FINAL_GROUP, succeeded: true };
+        let finished = HuntingSettled { uid: UID, outcome: HuntingOutcome::Finished };
         assert_eq!(harness.intents_of::<NotifyHuntingFinal>(), [told]);
         assert_eq!(harness.events_of::<HuntingSettled>(), [finished]);
     }
@@ -2241,14 +2187,8 @@ mod tests {
 
         harness.advance_to(u64::from(fail_at) * 1000);
 
-        let told = NotifyHuntingFinal {
-            group_id: HUNT_FINAL_GROUP,
-            succeeded: false,
-        };
-        let failed = HuntingSettled {
-            uid: UID,
-            outcome: HuntingOutcome::Failed,
-        };
+        let told = NotifyHuntingFinal { group_id: HUNT_FINAL_GROUP, succeeded: false };
+        let failed = HuntingSettled { uid: UID, outcome: HuntingOutcome::Failed };
         assert_eq!(harness.intents_of::<NotifyHuntingFinal>(), [told]);
         assert_eq!(harness.events_of::<HuntingSettled>(), [failed]);
     }

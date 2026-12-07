@@ -186,18 +186,14 @@ pub(super) fn register_play(r: &mut Registrar) {
 
 fn quest_state_changed(world: &mut World, event: &QuestStateChanged) {
     if event.state == QuestState::Finished {
-        let input = WatcherEvent::QuestFinished {
-            quest_id: event.quest_id,
-        };
+        let input = WatcherEvent::QuestFinished { quest_id: event.quest_id };
         feed_uid(world, event.uid, &input);
     }
 }
 
 fn parent_quest_state_changed(world: &mut World, event: &ParentQuestStateChanged) {
     if event.state == ParentQuestState::Finished {
-        let input = WatcherEvent::ParentQuestFinished {
-            main_id: event.main_id,
-        };
+        let input = WatcherEvent::ParentQuestFinished { main_id: event.main_id };
         feed_uid(world, event.uid, &input);
     }
 }
@@ -268,10 +264,7 @@ pub(crate) fn hater_events(event: &BossKilledByHate, describe_id: u32) -> Vec<Wa
     let monster_id = event.monster_id;
     let mut events = vec![WatcherEvent::BossKilledByHate { monster_id }];
     if event.uids.len() > 1 {
-        events.push(WatcherEvent::MpMonsterKilled {
-            describe_id,
-            monster_id,
-        });
+        events.push(WatcherEvent::MpMonsterKilled { describe_id, monster_id });
     }
     events.push(WatcherEvent::WeeklyBossKilled(WeeklyBoss::World {
         group_id: event.group_id,
@@ -301,10 +294,7 @@ fn run_mode(world: &World) -> RunMode {
 }
 
 fn player_action_marked(world: &mut World, event: &PlayerActionMarked) {
-    let input = WatcherEvent::GroupActionMarked {
-        area_id: event.area_id,
-        params: event.params,
-    };
+    let input = WatcherEvent::GroupActionMarked { area_id: event.area_id, params: event.params };
     feed_uid(world, event.uid, &input);
 }
 
@@ -344,9 +334,7 @@ fn avatar_died(world: &mut World, event: &AvatarDied) {
     let Some(ability) = &event.ability else {
         return;
     };
-    let input = WatcherEvent::KilledByAbility {
-        ability: ability.name.clone(),
-    };
+    let input = WatcherEvent::KilledByAbility { ability: ability.name.clone() };
     feed_uid(world, event.uid, &input);
 }
 
@@ -590,9 +578,7 @@ fn coin_collect_step(config: &WatcherConfig, result: &CoinCollectResult) -> Opti
 /// Official `GalleryTimeUpEvent` comes from the timer alone, not from any other stop.
 #[cfg(feature = "world-play")]
 fn gallery_time_up(reason: StopReason, gallery_id: GalleryId) -> Option<WatcherEvent> {
-    let input = WatcherEvent::GalleryTimeUp {
-        gallery_id: gallery_id.0,
-    };
+    let input = WatcherEvent::GalleryTimeUp { gallery_id: gallery_id.0 };
     (reason == StopReason::TimeUp).then_some(input)
 }
 
@@ -605,9 +591,7 @@ fn gathered(world: &mut World, event: &Gathered) {
         return;
     }
 
-    let input = WatcherEvent::MpAreaGathered {
-        area_id: event.area_id,
-    };
+    let input = WatcherEvent::MpAreaGathered { area_id: event.area_id };
     feed(world, player, &input);
 }
 
@@ -623,27 +607,21 @@ fn world_gathered(world: &mut World, event: &Gathered) {
 
 /// Official `PlatformStartMoveEvent` reaches the scene's own player.
 fn platform_started(world: &mut World, event: &PlatformStarted) {
-    let input = WatcherEvent::PlatformStarted {
-        gadget_id: event.gadget_id,
-    };
+    let input = WatcherEvent::PlatformStarted { gadget_id: event.gadget_id };
     let owner = world.resource::<WorldOwner>().uid;
     feed_uid(world, owner, &input);
 }
 
 /// Official `GadgetInteractableEvent` reaches the scene's own player.
 fn interact_enabled(world: &mut World, event: &InteractEnabled) {
-    let input = WatcherEvent::GadgetInteractable {
-        gadget_id: event.gadget_id,
-    };
+    let input = WatcherEvent::GadgetInteractable { gadget_id: event.gadget_id };
     let owner = world.resource::<WorldOwner>().uid;
     feed_uid(world, owner, &input);
 }
 
 /// Official `TakeGeneralRewardEvent` reaches the taker.
 fn general_reward_taken(world: &mut World, event: &GeneralRewardTaken) {
-    let input = WatcherEvent::GeneralRewardTaken {
-        gadget_id: event.gadget_id,
-    };
+    let input = WatcherEvent::GeneralRewardTaken { gadget_id: event.gadget_id };
     feed_uid(world, event.uid, &input);
 }
 
@@ -674,24 +652,17 @@ fn gadget_died(world: &mut World, event: &GadgetDied) {
 }
 
 fn climate_area_entered(world: &mut World, event: &ClimateAreaEntered) {
-    let input = WatcherEvent::ClimateAreaEntered {
-        climate_type: event.climate_type,
-    };
+    let input = WatcherEvent::ClimateAreaEntered { climate_type: event.climate_type };
     feed_uid(world, event.uid, &input);
 }
 
 fn point_jump_started(world: &mut World, event: &PointJumpStarted) {
-    let input = WatcherEvent::PointJumped {
-        scene_id: event.scene_id,
-        point_id: event.point_id,
-    };
+    let input = WatcherEvent::PointJumped { scene_id: event.scene_id, point_id: event.point_id };
     feed_uid(world, event.uid, &input);
 }
 
 fn env_animal_caught(world: &mut World, event: &EnvAnimalCaught) {
-    let input = WatcherEvent::EnvAnimalCaught {
-        animal_id: event.animal_id,
-    };
+    let input = WatcherEvent::EnvAnimalCaught { animal_id: event.animal_id };
     feed_uid(world, event.uid, &input);
 }
 
@@ -923,10 +894,7 @@ fn vehicle_exited(world: &mut World, event: &VehicleExited) {
     let Some(vehicle_type) = event.vehicle_type.code() else {
         return;
     };
-    let input = WatcherEvent::VehicleExited {
-        vehicle_type,
-        seated_s: event.seated_s,
-    };
+    let input = WatcherEvent::VehicleExited { vehicle_type, seated_s: event.seated_s };
     feed_uid(world, event.uid, &input);
 }
 
@@ -946,10 +914,7 @@ fn vehicle_dash_ended(world: &mut World, event: &VehicleDashEnded) {
     let Some(vehicle_type) = event.vehicle_type.code() else {
         return;
     };
-    let input = WatcherEvent::VehicleDashed {
-        vehicle_type,
-        dash_s: event.dash_s,
-    };
+    let input = WatcherEvent::VehicleDashed { vehicle_type, dash_s: event.dash_s };
     feed_uid(world, event.uid, &input);
 }
 
@@ -1001,10 +966,7 @@ fn save_point_and(cx: &Cx, config: &WatcherConfig, &(coop, point): &(u32, u32)) 
         .iter()
         .all(|&id| id == point || cx.vars.contains_key(&id));
 
-    Some(Step::Mark {
-        key: point,
-        then: all_seen.then_some(cx.cur + 1),
-    })
+    Some(Step::Mark { key: point, then: all_seen.then_some(cx.cur + 1) })
 }
 
 /// Official `MainCoopSavePointOrWatcher`: any save point p1 lists among the coop's adds 1.
@@ -1154,9 +1116,7 @@ fn ability_state_passed(world: &mut World, event: &AbilityStatePassed) {
 }
 
 fn shield_source_num_updated(world: &mut World, event: &ShieldSourceNumUpdated) {
-    let input = WatcherEvent::ShieldSourceNumUpdated {
-        source_num: event.source_num,
-    };
+    let input = WatcherEvent::ShieldSourceNumUpdated { source_num: event.source_num };
     feed_uid(world, event.uid, &input);
 }
 
@@ -1228,10 +1188,7 @@ fn vehicle_dashed(world: &mut World, event: &AvatarMotionChanged) {
     let Some(vehicle_type) = rider_vehicle_type(world, uid).and_then(|kind| kind.code()) else {
         return;
     };
-    let input = WatcherEvent::VehicleDashed {
-        vehicle_type,
-        dash_s,
-    };
+    let input = WatcherEvent::VehicleDashed { vehicle_type, dash_s };
     feed(world, event.player, &input);
 }
 
@@ -1397,21 +1354,11 @@ mod tests {
             owner: UID,
         };
         let scene = world.spawn(root).id();
-        let presence = ScenePresence {
-            scene,
-            scene_id: root.id,
-            kind: root.kind,
-        };
+        let presence = ScenePresence { scene, scene_id: root.id, kind: root.kind };
         world.entity_mut(player).insert(presence);
         let avatar = spawn_object(&mut world, player, Guid::new(UID, 1)).unwrap();
-        let field = OnField {
-            slot: 0,
-            weapon_id: EntityId::from_raw(0),
-        };
-        let stand = Transform {
-            pos: center,
-            ..Transform::default()
-        };
+        let field = OnField { slot: 0, weapon_id: EntityId::from_raw(0) };
+        let stand = Transform { pos: center, ..Transform::default() };
         world
             .entity_mut(avatar)
             .insert((field, CurrentAvatar, stand));
@@ -1424,11 +1371,7 @@ mod tests {
             &record,
         );
 
-        let play = ScenePlayRef {
-            play_id: PLAY,
-            play_type: 3,
-            entry_id: PLAY,
-        };
+        let play = ScenePlayRef { play_id: PLAY, play_type: 3, entry_id: PLAY };
         scene_play::enable(&mut world, scene, play, BattleKind::Direct).unwrap();
         scene_play::set_uid_value(&mut world, scene, PLAY, UID, "kills", 3).unwrap();
         scene_play::stop(&mut world, scene, PLAY, BattleEnd::Win).unwrap();
@@ -1446,10 +1389,7 @@ mod tests {
 
     fn world_with_hilichurl() -> (World, Entity) {
         let mut pack = ResourcePack::for_tests("7.2.0");
-        let describe = MonsterDescribeRow {
-            id: 10101,
-            ..MonsterDescribeRow::default()
-        };
+        let describe = MonsterDescribeRow { id: 10101, ..MonsterDescribeRow::default() };
         pack.set_monster(MonsterTables {
             describes: Table::from_rows("describes", vec![describe]).unwrap(),
             ..MonsterTables::default()
@@ -1652,10 +1592,7 @@ mod tests {
             single,
             scores: BTreeMap::from([(owner, 1800), (guest, 2600)]),
         };
-        let reached = GalleryScore {
-            gallery_id: 1001,
-            score: 1800,
-        };
+        let reached = GalleryScore { gallery_id: 1001, score: 1800 };
 
         let balloon = reached_score(&settled(owner, SettleDetail::Balloon(scores(true))));
         let fall = reached_score(&settled(owner, SettleDetail::Fall(scores(true))));
@@ -1669,10 +1606,7 @@ mod tests {
         );
         let to_guest = settled(guest, SettleDetail::Balloon(scores(true)));
         let co_op = settled(owner, SettleDetail::Balloon(scores(false)));
-        let absent = PlayerScores {
-            scores: BTreeMap::new(),
-            ..scores(true)
-        };
+        let absent = PlayerScores { scores: BTreeMap::new(), ..scores(true) };
         let unscored = settled(owner, SettleDetail::Fall(absent));
         let other_kind = settled(owner, SettleDetail::None);
         for event in [to_guest, co_op, unscored, other_kind] {
@@ -1741,12 +1675,7 @@ mod tests {
         avatar(player, fed(120.0, 30.0));
         world.insert_resource(FieldAvatars(field));
         let vars = Default::default();
-        let cx = Cx {
-            world: &world,
-            player,
-            cur: 4,
-            vars: &vars,
-        };
+        let cx = Cx { world: &world, player, cur: 4, vars: &vars };
         let config = coop_config(WatcherTriggerType::FullSatiationTeamAvatarNum, ["", "", ""]);
 
         assert_eq!(full_satiation_team(&cx, &config), Some(Step::Set(2)));
@@ -1839,12 +1768,7 @@ mod tests {
     #[test]
     fn a_coop_var_watcher_needs_its_coop_key_and_value() {
         let config = coop_config(WatcherTriggerType::MainCoopVarEqual, ["103601", "1", "3"]);
-        let set = |coop_id, key, value| MainCoopVarSet {
-            uid: Uid(1),
-            coop_id,
-            key,
-            value,
-        };
+        let set = |coop_id, key, value| MainCoopVarSet { uid: Uid(1), coop_id, key, value };
 
         let steps = [
             set(103601, 1, 3),
@@ -1867,10 +1791,7 @@ mod tests {
             params: [gallery, score, "", "", ""].map(Box::from),
             progress: 1,
         };
-        let reached = GalleryScore {
-            gallery_id: 1001,
-            score: 1800,
-        };
+        let reached = GalleryScore { gallery_id: 1001, score: 1800 };
 
         let steps = [
             config("1001", "1800"),
@@ -1951,13 +1872,8 @@ mod tests {
             config_id: ConfigId(954),
             uids,
         };
-        let hated = WatcherEvent::BossKilledByHate {
-            monster_id: HILICHURL,
-        };
-        let co_op = WatcherEvent::MpMonsterKilled {
-            describe_id: 10101,
-            monster_id: HILICHURL,
-        };
+        let hated = WatcherEvent::BossKilledByHate { monster_id: HILICHURL };
+        let co_op = WatcherEvent::MpMonsterKilled { describe_id: 10101, monster_id: HILICHURL };
         let weekly = WatcherEvent::WeeklyBossKilled(WeeklyBoss::World {
             group_id: GroupId(133_002_259),
             config_id: ConfigId(954),
@@ -2052,15 +1968,11 @@ mod tests {
     fn only_a_dungeon_entry_counts_as_a_dungeon() {
         assert_eq!(
             scene_entered(SceneKind::Dungeon),
-            WatcherEvent::SceneEntered {
-                scene: SceneClass::Dungeon
-            }
+            WatcherEvent::SceneEntered { scene: SceneClass::Dungeon }
         );
         assert_eq!(
             scene_entered(SceneKind::Room),
-            WatcherEvent::SceneEntered {
-                scene: SceneClass::Other
-            }
+            WatcherEvent::SceneEntered { scene: SceneClass::Other }
         );
     }
 }

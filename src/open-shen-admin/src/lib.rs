@@ -51,13 +51,9 @@ pub async fn run(
     shutdown: CancellationToken,
 ) -> Result<(), AdminServerError> {
     tls::check_listen(config.listen, config.tls.as_ref())?;
-    let listener =
-        TcpListener::bind(config.listen)
-            .await
-            .map_err(|source| AdminServerError::Bind {
-                addr: config.listen,
-                source,
-            })?;
+    let listener = TcpListener::bind(config.listen)
+        .await
+        .map_err(|source| AdminServerError::Bind { addr: config.listen, source })?;
 
     run_on(listener, config, broker, shutdown).await
 }
@@ -71,10 +67,7 @@ pub async fn run_on(
 ) -> Result<(), AdminServerError> {
     let listen = listener
         .local_addr()
-        .map_err(|source| AdminServerError::Bind {
-            addr: config.listen,
-            source,
-        })?;
+        .map_err(|source| AdminServerError::Bind { addr: config.listen, source })?;
     let auth = TokenAuth::from_config(&config.tokens, |name| std::env::var(name).ok())?;
     tls::check_listen(listen, config.tls.as_ref())?;
     let tls = config.tls.as_ref().map(tls::server_tls).transpose()?;
@@ -105,10 +98,7 @@ pub async fn run_on(
     if let Some(tls) = tls {
         server = server
             .tls_config(tls)
-            .map_err(|source| AdminServerError::Listen {
-                addr: listen,
-                source,
-            })?;
+            .map_err(|source| AdminServerError::Listen { addr: listen, source })?;
     }
     info!(
         "admin listening on {} ({})",

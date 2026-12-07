@@ -159,10 +159,7 @@ pub(crate) fn on_contact_message(world: &mut World, message: ContactMessage) {
     let language = world
         .get::<ClientLanguage>(player)
         .map(|language| language.0);
-    let line = ChatLine {
-        text: message.text,
-        language,
-    };
+    let line = ChatLine { text: message.text, language };
     let line = match world.get::<ContactLines>(player) {
         Some(ContactLines(lines)) => match lines.try_send(line) {
             Ok(()) => return,
@@ -300,10 +297,7 @@ mod tests {
     }
 
     fn message(text: &str) -> ContactMessage {
-        ContactMessage {
-            uid: UID,
-            text: text.to_owned(),
-        }
+        ContactMessage { uid: UID, text: text.to_owned() }
     }
 
     fn line_text(line: &open_shen_proto::game::ChatInfo) -> &str {
@@ -421,10 +415,7 @@ mod tests {
     fn a_full_line_queue_answers_busy() {
         let (mut world, player) = chat_world(true);
         let (lines, _queued) = mpsc::channel(1);
-        let waiting = ChatLine {
-            text: "help".to_owned(),
-            language: None,
-        };
+        let waiting = ChatLine { text: "help".to_owned(), language: None };
         lines.try_send(waiting).unwrap();
         world.entity_mut(player).insert(ContactLines(lines));
 

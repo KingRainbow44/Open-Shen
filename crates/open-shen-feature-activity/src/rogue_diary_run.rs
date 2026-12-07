@@ -191,9 +191,7 @@ pub fn enter_dungeon(
     progress.avatars = run_avatars(world, player, stage);
     let start = DungeonStart {
         dungeon_id: DungeonId(progress.dungeon_id),
-        context: ActivityDungeon::RogueDiary {
-            stage_id: progress.stage_id,
-        },
+        context: ActivityDungeon::RogueDiary { stage_id: progress.stage_id },
         revise_level: None,
     };
     diary.save(world, player);
@@ -401,10 +399,7 @@ pub fn finish_room(
     crate::send_to(
         world,
         player,
-        RogueDiaryCoinAddNotify {
-            num: coins,
-            ..Default::default()
-        },
+        RogueDiaryCoinAddNotify { num: coins, ..Default::default() },
     );
 
     let place = Place::of(&data, progress, &runtime);
@@ -1272,11 +1267,7 @@ fn draw_rooms(
         let Some(&room_config_id) = pick_one(world, &pool) else {
             return Vec::new();
         };
-        rooms.push(RogueDiaryRoomPairBin {
-            room_config_id,
-            is_can_hard,
-            ..Default::default()
-        });
+        rooms.push(RogueDiaryRoomPairBin { room_config_id, is_can_hard, ..Default::default() });
     }
     rooms
 }
@@ -1385,10 +1376,7 @@ fn room_list(
 
 /// The next dungeon's in a dungeon's last room (not the stage's) once its repair is drawn or done.
 fn display_dungeon(data: &ResourcePack, progress: &RogueDiaryProgressBin, cur_room: u32) -> u32 {
-    let runtime = RogueDiaryRuntime {
-        cur_room,
-        ..RogueDiaryRuntime::default()
-    };
+    let runtime = RogueDiaryRuntime { cur_room, ..RogueDiaryRuntime::default() };
     let place = Place::of(data, progress, &runtime);
     let is_between_dungeons = place.is_dungeon_final_room() && !place.is_stage_final_room();
     let is_repairing = !progress.optional_cards.is_empty() || progress.is_round_repair_finished;
@@ -1465,14 +1453,7 @@ fn raise_event(
         return;
     };
 
-    let intent = RaiseRogueDiaryEvent {
-        uid,
-        group_id,
-        event,
-        param1,
-        param2,
-        param3,
-    };
+    let intent = RaiseRogueDiaryEvent { uid, group_id, event, param1, param2, param3 };
     request(world, intent);
 }
 
@@ -1522,12 +1503,7 @@ fn change_buffs(world: &mut World, player: Entity, cards: &[u32], change: Abilit
         return;
     }
 
-    let intent = ChangeRogueDiaryBuffs {
-        uid,
-        change,
-        team,
-        avatars,
-    };
+    let intent = ChangeRogueDiaryBuffs { uid, change, team, avatars };
     request(world, intent);
 }
 
@@ -1765,12 +1741,7 @@ mod tests {
             is_boss,
             ..RogueDiaryRoomRow::default()
         };
-        let weight = RogueDiaryCardWeightRow {
-            id: 1,
-            sr_count: 1,
-            weight: 10,
-            retry_weight: 10,
-        };
+        let weight = RogueDiaryCardWeightRow { id: 1, sr_count: 1, weight: 10, retry_weight: 10 };
         let buy_card = RogueDiaryResourceRow {
             id: 2,
             resource_type: RogueDiaryResourceType::GetBuycard,
@@ -1794,28 +1765,16 @@ mod tests {
             challenge_id: 111_198,
             ..room(33001, false)
         };
-        let no_hard_tide = RogueDiaryRoomRow {
-            challenge_id: 111_203,
-            ..room(33003, false)
-        };
+        let no_hard_tide = RogueDiaryRoomRow { challenge_id: 111_203, ..room(33003, false) };
         let rooms = vec![first_room, room(33002, false), no_hard_tide];
         let rooms = [rooms, vec![room(33004, true)]].concat();
         diary.rooms = Table::from_rows("rooms", rooms).unwrap();
         diary.card_weights = Table::from_rows("weights", vec![weight]).unwrap();
         diary.resources = Table::from_rows("resources", vec![buy_card]).unwrap();
         let fixed_pool = vec![
-            RogueDiaryCardPoolRow {
-                id: 11,
-                ..card_pool(602)[1].clone()
-            },
-            RogueDiaryCardPoolRow {
-                id: 12,
-                ..card_pool(602)[2].clone()
-            },
-            RogueDiaryCardPoolRow {
-                id: 13,
-                ..card_pool(602)[4].clone()
-            },
+            RogueDiaryCardPoolRow { id: 11, ..card_pool(602)[1].clone() },
+            RogueDiaryCardPoolRow { id: 12, ..card_pool(602)[2].clone() },
+            RogueDiaryCardPoolRow { id: 13, ..card_pool(602)[4].clone() },
         ];
         let card_pools = [card_pool(601), fixed_pool].concat();
         diary.card_pool = Table::from_rows("pool", card_pools).unwrap();
@@ -1871,10 +1830,7 @@ mod tests {
 
     /// Room 33001's pool, in config id order; 21099999 has no monster row.
     fn pool_monsters() -> PoolMonsters {
-        let monster = |id, level| PoolMonster {
-            monster_id: MonsterId(id),
-            level,
-        };
+        let monster = |id, level| PoolMonster { monster_id: MonsterId(id), level };
         let pool = vec![
             monster(21010301, 1),
             monster(21010301, 2),
@@ -1894,10 +1850,7 @@ mod tests {
         }
         ActivityWatcherRow {
             id,
-            trigger_config: TriggerConfig {
-                trigger: TypeName::Known(trigger),
-                params,
-            },
+            trigger_config: TriggerConfig { trigger: TypeName::Known(trigger), params },
             progress: 1,
             ..ActivityWatcherRow::default()
         }
@@ -2524,10 +2477,9 @@ mod tests {
     #[test]
     fn a_stage_record_keeps_the_best_difficulty_time_and_rounds_as_official() {
         let mut detail = RogueDiaryDetailBin::default();
-        detail.stages.push(crate::proto::RogueDiaryStageBin {
-            stage_id: 1,
-            ..Default::default()
-        });
+        detail
+            .stages
+            .push(crate::proto::RogueDiaryStageBin { stage_id: 1, ..Default::default() });
         let record = |detail: &RogueDiaryDetailBin| {
             let stage = &detail.stages[0];
             (

@@ -124,10 +124,7 @@ pub fn unlock(world: &mut World, player: Entity, line: u32) -> Result<(), Refusa
         return Err(fail);
     }
     check_unlockable(world, player, line)?;
-    let cost = Cost(vec![ItemCount {
-        item: KEY,
-        count: 1,
-    }]);
+    let cost = Cost(vec![ItemCount { item: KEY, count: 1 }]);
     let reason = ActionReasonType::UNLOCK_PERSON_LINE;
     let paid = check_cost(world, player, &cost, reason);
     let token = paid.map_err(|code| Refusal::Code(Retcode(code.0)))?;
@@ -154,10 +151,7 @@ pub fn redeem(world: &mut World, player: Entity) -> Result<(), Retcode> {
     if lines.finished_daily_tasks < price {
         return Err(Retcode::DAILY_TASK_NOT_ENOUGH_TO_REDEEM);
     }
-    let key = [ItemCount {
-        item: KEY,
-        count: 1,
-    }];
+    let key = [ItemCount { item: KEY, count: 1 }];
     let reason = ActionReason::new(ActionReasonType::DAILY_TASK_EXCHANGE_LEGENDARY_KEY);
     check_grant(world, player, &key, reason).map_err(|code| Retcode(code.0))?;
 
@@ -223,10 +217,7 @@ pub(crate) fn all_data(world: &mut World, player: Entity) -> wire::PersonalLineA
     repair(world, player);
     let data = tables(world);
     let Some(lines) = world.get::<PersonalLines>(player) else {
-        return wire::PersonalLineAllDataRsp {
-            retcode: Retcode::FAIL.0,
-            ..Default::default()
-        };
+        return wire::PersonalLineAllDataRsp { retcode: Retcode::FAIL.0, ..Default::default() };
     };
     let mut rsp = wire::PersonalLineAllDataRsp {
         legendary_key_count: prop(world, player, PlayerProp::LegendaryKey).max(0) as u32,
@@ -288,10 +279,8 @@ pub(crate) fn refresh(world: &mut World, player: Entity) {
     let Some(uid) = audience(world, player).filter(|_| !fresh.is_empty()) else {
         return;
     };
-    let message = wire::PersonalLineNewUnlockNotify {
-        personal_line_id_list: fresh,
-        ..Default::default()
-    };
+    let message =
+        wire::PersonalLineNewUnlockNotify { personal_line_id_list: fresh, ..Default::default() };
     send(world, Recipient::Player(uid), message);
 }
 
@@ -396,11 +385,7 @@ mod tests {
     }
 
     fn commission(harness: &mut Harness, rewarded: bool) {
-        let event = DailyTaskFinished {
-            uid: UID,
-            task_id: 1,
-            rewarded,
-        };
+        let event = DailyTaskFinished { uid: UID, task_id: 1, rewarded };
         on_daily_task_finished(&mut harness.world, &event);
     }
 
@@ -575,10 +560,7 @@ mod tests {
         let level_up = PlayerEvent {
             uid: UID,
             player: harness.player,
-            kind: PlayerEventKind::LevelUp {
-                old: 1,
-                new: HIGH_LEVEL,
-            },
+            kind: PlayerEventKind::LevelUp { old: 1, new: HIGH_LEVEL },
         };
         emit(&mut harness.world, level_up);
         harness.settle();

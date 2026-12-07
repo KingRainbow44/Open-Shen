@@ -1051,10 +1051,7 @@ mod tests {
         );
         assert_eq!(
             physical,
-            Some(GenericDamage {
-                element: DamageElement::Physical,
-                amount: 10
-            })
+            Some(GenericDamage { element: DamageElement::Physical, amount: 10 })
         );
         assert_eq!(
             generic_damage("Effect_Damage_Grass_1").map(|damage| damage.element),
@@ -1175,13 +1172,7 @@ mod tests {
         let melt = table.find(Element::Pyro, Element::Cryo, &[101, 102]);
         let other_rule = table.find(Element::Cryo, Element::Pyro, &[121]);
 
-        assert_eq!(
-            melt,
-            Some(Reaction {
-                id: 101,
-                skill: SkillId(101)
-            })
-        );
+        assert_eq!(melt, Some(Reaction { id: 101, skill: SkillId(101) }));
         assert_eq!(other_rule.map(|reaction| reaction.id), Some(121));
         assert_eq!(table.find(Element::Cryo, Element::Pyro, &[102]), None);
         assert_eq!(table.find(Element::Cryo, Element::Dendro, &[101]), None);
@@ -1208,11 +1199,7 @@ mod tests {
         assert_eq!(rule.init_timeout_ms, Some(100_000));
         assert_eq!(
             catalog.limits(),
-            DeckLimits {
-                deck_size: 30,
-                character_count: 3,
-                copy_limit: 2
-            }
+            DeckLimits { deck_size: 30, character_count: 3, copy_limit: 2 }
         );
     }
 
@@ -1248,10 +1235,7 @@ mod tests {
             catalog.character(CardId(1101)).unwrap().element,
             Some(Element::Cryo)
         );
-        let odd = [GcgCost {
-            cost_type: GcgCostType::Unknown,
-            count: 1,
-        }];
+        let odd = [GcgCost { cost_type: GcgCostType::Unknown, count: 1 }];
         assert_eq!(convert_cost(&odd), None);
     }
 
@@ -1269,10 +1253,7 @@ mod tests {
         let normal = catalog.skill(SkillId(11011)).unwrap();
         assert_eq!(
             normal.run,
-            SkillRun::Generic(GenericDamage {
-                element: DamageElement::Physical,
-                amount: 2
-            })
+            SkillRun::Generic(GenericDamage { element: DamageElement::Physical, amount: 2 })
         );
         assert_eq!(normal.cost.as_ref().unwrap().dice_count(), 3);
         let rule = catalog.rule(RuleId(1)).unwrap();

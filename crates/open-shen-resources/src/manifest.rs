@@ -31,10 +31,7 @@ impl PackManifest {
         // Format first: a future major may drop fields, and "missing field" hides the real cause.
         let found = parse_toml::<FormatOnly>(text)?.format;
         if found != PACK_FORMAT {
-            return Err(PackError::Format {
-                found,
-                expected: PACK_FORMAT,
-            });
+            return Err(PackError::Format { found, expected: PACK_FORMAT });
         }
         parse_toml(text)
     }

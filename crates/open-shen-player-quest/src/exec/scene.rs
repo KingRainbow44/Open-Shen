@@ -20,10 +20,7 @@ pub(super) fn activate_scenery(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), 
     let Some(row) = data.quest().sub_sceneries.get(sub_scenery) else {
         return Err(params.bad(0, "a sub scenery"));
     };
-    let scenery = Scenery {
-        sub_scenery,
-        state: SceneryState::Running,
-    };
+    let scenery = Scenery { sub_scenery, state: SceneryState::Running };
 
     let primary = row.primary;
     exec_state(cx.world, cx.player)
@@ -71,10 +68,7 @@ pub(super) fn clear_persistent_dungeon_scene(
         return Err(ExecError::Refused(Retcode::FAIL));
     }
 
-    let reset = ResetPersistentDungeon {
-        uid: cx.uid,
-        scene_id,
-    };
+    let reset = ResetPersistentDungeon { uid: cx.uid, scene_id };
     request(cx.world, reset);
     Ok(())
 }
@@ -142,10 +136,7 @@ mod tests {
         let bad = run_exec(&mut harness, QUEST, MAIN, activate_scenery, &["scenery"]);
         let unknown = run_exec(&mut harness, QUEST, MAIN, activate_scenery, &["10100199"]);
 
-        let running = |sub_scenery| Scenery {
-            sub_scenery,
-            state: SceneryState::Running,
-        };
+        let running = |sub_scenery| Scenery { sub_scenery, state: SceneryState::Running };
         let wanted = BTreeMap::from([(101001, running(10100103)), (101002, running(10200101))]);
         assert_eq!(state(&harness).sceneries, wanted);
         assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
@@ -235,10 +226,7 @@ mod tests {
             &["20299"],
         );
 
-        let reset = ResetPersistentDungeon {
-            uid: UID,
-            scene_id: PERSISTENT_SCENE,
-        };
+        let reset = ResetPersistentDungeon { uid: UID, scene_id: PERSISTENT_SCENE };
         assert_eq!(harness.intents(), [format!("{reset:?}")]);
         assert!(matches!(world, Err(ExecError::BadParam { index: 0, .. })));
         assert!(matches!(plain, Err(ExecError::BadParam { index: 0, .. })));
@@ -247,10 +235,9 @@ mod tests {
     #[test]
     fn clearing_a_persistent_dungeon_outside_the_own_world_asks_for_nothing() {
         let mut harness = Harness::new();
-        harness.world.insert_resource(WorldReads {
-            own_world: |_, _| false,
-            ..WorldReads::default()
-        });
+        harness
+            .world
+            .insert_resource(WorldReads { own_world: |_, _| false, ..WorldReads::default() });
         let scene = PERSISTENT_SCENE.0.to_string();
         let scene = scene.as_str();
 

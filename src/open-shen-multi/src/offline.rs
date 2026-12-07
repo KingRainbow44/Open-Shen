@@ -101,11 +101,7 @@ impl OfflineService {
     /// Off the reply path, so a slow node locate never holds it; dropping the service aborts it.
     fn push(&self, uid: Uid, seq: u64) {
         let pusher = self.pusher.clone();
-        let notify = OfflineOpNotify {
-            uid: uid.0,
-            seq,
-            ..OfflineOpNotify::default()
-        };
+        let notify = OfflineOpNotify { uid: uid.0, seq, ..OfflineOpNotify::default() };
 
         let mut pushes = self.pushes.lock().expect("push set lock poisoned");
         while pushes.try_join_next().is_some() {}
@@ -279,10 +275,9 @@ fn judge_result(result: AppendResult, seq: u64) -> Appended {
 fn judge_failure(error: &BrokerError) -> Appended {
     match error {
         BrokerError::PayloadTooLarge { .. }
-        | BrokerError::Remote {
-            status: FailStatus::BadRequest,
-            ..
-        } => Appended::Refused(error.to_string()),
+        | BrokerError::Remote { status: FailStatus::BadRequest, .. } => {
+            Appended::Refused(error.to_string())
+        }
         _ => Appended::Unsettled(error.to_string()),
     }
 }
@@ -350,10 +345,7 @@ mod tests {
     }
 
     fn offline(fixture: &Fixture, partitions: u16) -> OfflineService {
-        let config = MultiConfig {
-            partitions,
-            ..MultiConfig::default()
-        };
+        let config = MultiConfig { partitions, ..MultiConfig::default() };
         OfflineService::new(broker(&fixture.bus, ServiceKind::Multi, 2), &config)
     }
 
@@ -378,10 +370,7 @@ mod tests {
                         ..PlayerLocation::default()
                     })
                     .collect();
-                let reply = LocatePlayersRsp {
-                    players,
-                    ..LocatePlayersRsp::default()
-                };
+                let reply = LocatePlayersRsp { players, ..LocatePlayersRsp::default() };
                 request.reply(&reply).await.unwrap();
             }
         });
@@ -482,10 +471,7 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(elsewhere.status, FailStatus::BadRequest);
-        let empty = AddOfflineOpReq {
-            op: None,
-            ..add_request(7, 1)
-        };
+        let empty = AddOfflineOpReq { op: None, ..add_request(7, 1) };
         let refused = service.add(Partition(1), empty).await.unwrap_err();
         assert_eq!(refused.status, FailStatus::BadRequest);
         assert!(fixture.db().appends.is_empty());

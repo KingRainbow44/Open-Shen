@@ -37,11 +37,7 @@ pub(crate) struct PanicWindow {
 
 impl PanicWindow {
     pub(crate) fn new(limit: u32, window: Duration) -> Self {
-        Self {
-            limit,
-            window,
-            recent: VecDeque::new(),
-        }
+        Self { limit, window, recent: VecDeque::new() }
     }
 
     /// True once this panic makes `limit` within the window.
@@ -155,10 +151,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_panicking_handler_does_not_stop_the_world() {
-        let config = RuntimeConfig {
-            panic_limit: 2,
-            ..RuntimeConfig::default()
-        };
+        let config = RuntimeConfig { panic_limit: 2, ..RuntimeConfig::default() };
         let env = env_with(registry(), config);
         let mut link = Link::new().await;
         let (gate, game_end) = link.gate(2).await;
@@ -286,10 +279,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_panic_in_another_request_leaves_the_session_open() {
-        let config = RuntimeConfig {
-            panic_limit: 10,
-            ..RuntimeConfig::default()
-        };
+        let config = RuntimeConfig { panic_limit: 10, ..RuntimeConfig::default() };
         let env = env_with(registry(), config);
         let mut link = Link::new().await;
         let (gate, game_end) = link.gate(2).await;

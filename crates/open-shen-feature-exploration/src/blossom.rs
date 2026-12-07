@@ -653,19 +653,12 @@ fn place(world: &mut World, player: Entity, refresh_id: u32, camps: &[u32]) {
     let tables = data.exploration();
 
     update(world, player, |blossoms| {
-        let mut record = RefreshRecord {
-            last_refresh_time: now,
-            ..RefreshRecord::default()
-        };
+        let mut record = RefreshRecord { last_refresh_time: now, ..RefreshRecord::default() };
         for &camp_id in camps {
             let Some(row) = tables.blossom_camps.get(camp_id) else {
                 return;
             };
-            let camp = Camp {
-                refresh_id,
-                world_level,
-                ..Camp::default()
-            };
+            let camp = Camp { refresh_id, world_level, ..Camp::default() };
             record.camps.insert(camp_id, camp);
             record.used_camps.insert(camp_id);
             blossoms.recent_sections.insert(row.section_id, now);
@@ -709,11 +702,7 @@ fn start_camp(world: &mut World, player: Entity, camp_id: u32, camp: &Camp) {
     }
 
     let revise_level = revise_level(tables, refresh.revise_level, camp.world_level);
-    let register = GroupRequest::Register {
-        uid,
-        groups,
-        revise_level,
-    };
+    let register = GroupRequest::Register { uid, groups, revise_level };
     request(world, register);
 }
 
@@ -732,12 +721,7 @@ fn brief_info(world: &World, camp_id: u32, camp: &Camp) -> Option<BlossomBriefIn
     let base = revise_level(tables, refresh.revise_level, camp.world_level) + 1;
 
     Some(BlossomBriefInfo {
-        pos: Some(Vector {
-            x: pos.x,
-            y: pos.y,
-            z: pos.z,
-            ..Vector::default()
-        }),
+        pos: Some(Vector { x: pos.x, y: pos.y, z: pos.z, ..Vector::default() }),
         city_id: refresh.city_id,
         reward_id: reward.map_or(0, |reward| reward.preview_reward.0),
         monster_level: (reads(world).show_level)(world, base, camp.world_level),
@@ -1047,10 +1031,7 @@ pub fn add_progress(
     }
 
     if let Some(reward) = bag_reward(refresh, camp.world_level) {
-        let bag = GrantBlossomBagReward {
-            group_id: group,
-            reward,
-        };
+        let bag = GrantBlossomBagReward { group_id: group, reward };
         request(world, bag);
     }
 
@@ -1368,11 +1349,8 @@ mod tests {
         assert_eq!((moved.round, moved.state), (1, 0));
         assert!(moved.moved_rounds.contains(&1));
         let requests = harness.intents_of::<GroupRequest>();
-        let unregister = GroupRequest::Unregister {
-            uid: UID,
-            groups: vec![CAMP_GROUP],
-            force: true,
-        };
+        let unregister =
+            GroupRequest::Unregister { uid: UID, groups: vec![CAMP_GROUP], force: true };
         assert!(requests.contains(&unregister));
         assert_eq!(requests.last(), Some(&register(&[NEXT_GROUP])));
     }
@@ -1612,10 +1590,9 @@ mod tests {
         assert_eq!(camps.keys().copied().collect::<Vec<_>>(), [CAMP_SECOND]);
         assert!(!harness.sent_of::<BlossomBriefInfoNotify>().is_empty());
 
-        harness.world.insert_resource(BlossomReads {
-            activity_cond: |_, _, _, _| false,
-            ..met
-        });
+        harness
+            .world
+            .insert_resource(BlossomReads { activity_cond: |_, _, _, _| false, ..met });
         on_activity_cond_changed(&mut harness.world, harness.player, EVENT_COND);
         harness.settle();
         assert!(!blossoms(&harness).refreshes.contains_key(&BLOSSOM_EVENT));
@@ -1632,11 +1609,8 @@ mod tests {
         let camps = &blossoms.refreshes[&BLOSSOM_WEALTH].camps;
         assert_eq!(camps.keys().copied().collect::<Vec<_>>(), [CAMP_NEXT]);
         let requests = harness.intents_of::<GroupRequest>();
-        let unregister = GroupRequest::Unregister {
-            uid: UID,
-            groups: vec![CAMP_GROUP],
-            force: true,
-        };
+        let unregister =
+            GroupRequest::Unregister { uid: UID, groups: vec![CAMP_GROUP], force: true };
         assert!(requests.contains(&unregister));
         assert_eq!(requests.last(), Some(&register(&[NEXT_GROUP])));
     }
@@ -1654,10 +1628,7 @@ mod tests {
 
     #[test]
     fn only_an_island_to_bag_blossom_pays_into_the_bag_at_the_camp_world_level() {
-        let drop = |id| BlossomDrop {
-            drop_id: DropId(id),
-            ..BlossomDrop::default()
-        };
+        let drop = |id| BlossomDrop { drop_id: DropId(id), ..BlossomDrop::default() };
         let row = |refresh_type, reward_type| BlossomRefreshRow {
             refresh_type,
             reward_type,
@@ -1670,10 +1641,7 @@ mod tests {
         let bomb = bag_reward(&to_bag(BlossomRefreshType::IslandBomb), 5);
 
         let sentry = ActionReasonType::SUMMER_TIME_SENTRY_TOWER_REWARD;
-        let expected = BagReward {
-            drop_id: DropId(2),
-            reason: sentry,
-        };
+        let expected = BagReward { drop_id: DropId(2), reason: sentry };
         assert_eq!(tower, Some(expected));
         assert_eq!(
             bomb.map(|reward| reward.reason),

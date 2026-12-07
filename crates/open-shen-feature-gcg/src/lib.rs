@@ -43,11 +43,7 @@ pub const DECK_SYSTEM_OPEN_STATE: OpenStateId = OpenStateId(3304);
 /// Official `GCGBasic::onOpenStateChange`; Invokation level 1 comes with it.
 pub const LEVEL_OPEN_STATE: OpenStateId = OpenStateId(3300);
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-gcg",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-gcg", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
@@ -255,10 +251,7 @@ mod tests {
     fn a_deck_save_before_3304_is_refused_and_the_initial_deck_still_comes() {
         let mut harness = Harness::new();
         unlock_slots(&mut harness.world, harness.player);
-        let save = open_shen_proto::game::GCGDSDeckSaveReq {
-            deck_id: 1,
-            ..Default::default()
-        };
+        let save = open_shen_proto::game::GCGDSDeckSaveReq { deck_id: 1, ..Default::default() };
 
         let ctx = harness.ctx(5);
         let refused = deck::on_deck_save(&mut harness.world, &ctx, save);

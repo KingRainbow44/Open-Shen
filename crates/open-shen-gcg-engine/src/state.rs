@@ -586,11 +586,7 @@ impl Duel {
     }
 
     pub(crate) fn open_pack(&mut self, action: ActionKind, controller: Option<Controller>) {
-        self.log.push(Pack {
-            action,
-            controller,
-            msgs: Vec::new(),
-        });
+        self.log.push(Pack { action, controller, msgs: Vec::new() });
     }
 
     /// Appends to the open pack, opening a `SendMessage` pack when none is.
@@ -666,10 +662,7 @@ impl Duel {
 
         // Official `GCGUtils::moveCard` shows each card as a hand card first, burned ones too.
         for guid in &drawn {
-            let card = CardSnapshot {
-                zone: Zone::Hand,
-                ..self.snapshot(*guid)
-            };
+            let card = CardSnapshot { zone: Zone::Hand, ..self.snapshot(*guid) };
             self.emit(Msg::NewCard { card });
         }
         self.emit(Msg::MoveCard {
@@ -747,12 +740,7 @@ impl Duel {
                 .map(|character| character.hp)
                 .sum();
         }
-        self.outcome = Some(Outcome {
-            winner,
-            reason,
-            rounds: self.round,
-            stats,
-        });
+        self.outcome = Some(Outcome { winner, reason, rounds: self.round, stats });
         self.awaiting = Awaiting::Nothing;
         for controller in Controller::ALL {
             self.take_deadline(controller);
@@ -1022,9 +1010,7 @@ mod tests {
 
         assert_eq!(duel.field(Controller::A).characters.len(), 2);
         assert!(duel.field(Controller::A).hand.is_empty());
-        let only_b = Awaiting::Redraw {
-            who: BTreeSet::from([Controller::B]),
-        };
+        let only_b = Awaiting::Redraw { who: BTreeSet::from([Controller::B]) };
         assert_eq!(duel.awaiting(), &only_b);
     }
 

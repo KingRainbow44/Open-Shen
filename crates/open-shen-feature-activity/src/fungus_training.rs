@@ -118,10 +118,7 @@ pub fn training_entered(
         key: base.skill_name.clone(),
         count: run.skill_count,
     };
-    let runtime = TrainingRuntime {
-        data: run,
-        ..TrainingRuntime::default()
-    };
+    let runtime = TrainingRuntime { data: run, ..TrainingRuntime::default() };
     world.entity_mut(player).insert(runtime);
     notify_runtime(world, player);
 
@@ -720,10 +717,7 @@ mod tests {
 
         let skill = training_entered(&mut harness.world, harness.player, scene, TRAINING_DUNGEON);
 
-        let expected = SkillCount {
-            key: FUNGUS_SKILL_NAME.into(),
-            count: 3,
-        };
+        let expected = SkillCount { key: FUNGUS_SKILL_NAME.into(), count: 3 };
         assert_eq!(skill, Some(expected));
         let data = runtime(&harness).unwrap().data;
         assert_eq!(
@@ -1031,10 +1025,7 @@ mod tests {
 
         let settled = settle(&mut harness, scene, &won(FUNGUS_TRAINING_GALLERY, 20)).unwrap();
 
-        let next = RoundOutcome::NextRound {
-            group: FUNGUS_TRAINING_GROUP,
-            point: 0,
-        };
+        let next = RoundOutcome::NextRound { group: FUNGUS_TRAINING_GROUP, point: 0 };
         assert_eq!(settled.outcome, next);
         assert!(before_transfer.is_empty());
         let resent = harness.sent_of::<FungusFighterRuntimeDataNotify>();
@@ -1050,10 +1041,7 @@ mod tests {
             .fungus
             .training_dungeons
             .iter()
-            .map(|row| FungusTrainingDungeonRow {
-                transfer_point_config_id: 0,
-                ..row.clone()
-            });
+            .map(|row| FungusTrainingDungeonRow { transfer_point_config_id: 0, ..row.clone() });
         let rows = Table::from_rows("training dungeons", rows.collect()).unwrap();
         tables.fungus.training_dungeons = rows;
         let mut pack = test_pack();

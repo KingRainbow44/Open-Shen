@@ -727,10 +727,7 @@ mod tests {
         harness.world.get_mut::<Abilities>(current).unwrap().init = InitState::Finished;
         let joiner = harness.avatar(OWNER);
         let player = harness.player(OWNER);
-        let team = ActiveTeam {
-            avatars: vec![current, joiner],
-            current: joiner,
-        };
+        let team = ActiveTeam { avatars: vec![current, joiner], current: joiner };
         harness.world.entity_mut(player).insert(team);
         harness.clear_sent();
 
@@ -774,9 +771,7 @@ mod tests {
         let scene = harness.big_world();
         let current = harness.enter(OWNER, scene, Vec3::ZERO);
         let benched = harness.off_field_avatar(OWNER, scene);
-        let other = Avatar {
-            avatar_id: OTHER_AVATAR,
-        };
+        let other = Avatar { avatar_id: OTHER_AVATAR };
         harness.world.entity_mut(benched).insert(other);
         let guest = harness.enter(GUEST, scene, Vec3::ZERO);
         harness.settle();

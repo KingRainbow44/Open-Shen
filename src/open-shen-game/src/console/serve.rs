@@ -250,10 +250,7 @@ mod tests {
                 begin_exec: Vec::new(),
                 source: OverlaySource::Curated,
             }),
-            finish_cond: vec![QuestContent {
-                kind,
-                ..QuestContent::default()
-            }],
+            finish_cond: vec![QuestContent { kind, ..QuestContent::default() }],
             ..SubQuestRow::default()
         };
         let later = TypeName::Unknown("QUEST_CONTENT_FROM_A_LATER_CLIENT".into());
@@ -261,10 +258,7 @@ mod tests {
             step(90101, 901, TypeName::Known(QuestContentType::FinishPlot)),
             step(90201, 902, later),
         ];
-        let main = |id| MainQuestRow {
-            id: MainQuestId(id),
-            ..MainQuestRow::default()
-        };
+        let main = |id| MainQuestRow { id: MainQuestId(id), ..MainQuestRow::default() };
         let quests = QuestTables::new(
             Table::from_rows("mains", vec![main(901), main(902)]).unwrap(),
             Table::from_rows("subs", subs).unwrap(),
@@ -277,11 +271,7 @@ mod tests {
     }
 
     fn report_request(json: bool, main_id: u32) -> AdminCommandReq {
-        let report = QuestReportOp {
-            json,
-            main_id,
-            ..QuestReportOp::default()
-        };
+        let report = QuestReportOp { json, main_id, ..QuestReportOp::default() };
         AdminCommandReq {
             uid: 0,
             caller: Some(CallerInfo::default()),

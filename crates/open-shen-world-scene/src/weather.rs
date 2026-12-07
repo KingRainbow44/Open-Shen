@@ -736,10 +736,7 @@ mod tests {
         harness.clear_sent();
 
         close_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
-        let outside = PlayerWeather {
-            prev: rainy.prev,
-            ..PlayerWeather::default()
-        };
+        let outside = PlayerWeather { prev: rainy.prev, ..PlayerWeather::default() };
         assert_eq!(harness.world.get::<PlayerWeather>(owner), Some(&outside));
         assert_eq!(sent_weather(&mut harness), [(0, 0, 0)]);
 
@@ -826,11 +823,7 @@ mod tests {
         let owner = harness.entered_owner();
         open_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
         harness.clear_sent();
-        let to = |scene_id, pos| TransferDest::Pos {
-            scene_id,
-            pos,
-            rot: None,
-        };
+        let to = |scene_id, pos| TransferDest::Pos { scene_id, pos, rot: None };
 
         harness.transfer(
             owner,
@@ -1273,14 +1266,8 @@ mod tests {
         let owner = harness.entered_owner();
         open_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
         harness.clear_sent();
-        let snow = AbilityClimate {
-            climate: ClimateType(5),
-            trans_duration_s: 2.0,
-        };
-        let own = AbilityClimate {
-            climate: ClimateType::NONE,
-            trans_duration_s: 3.0,
-        };
+        let snow = AbilityClimate { climate: ClimateType(5), trans_duration_s: 2.0 };
+        let own = AbilityClimate { climate: ClimateType::NONE, trans_duration_s: 3.0 };
 
         set_ability_climate(&mut harness.world, SceneId(3), testing::RAINY, snow).unwrap();
         let weather = *harness.world.get::<PlayerWeather>(owner).unwrap();
@@ -1297,10 +1284,7 @@ mod tests {
     fn an_ability_climate_needs_an_open_area_and_closing_drops_it() {
         let mut harness = testing::harness();
         harness.entered_owner();
-        let snow = AbilityClimate {
-            climate: ClimateType(5),
-            trans_duration_s: 2.0,
-        };
+        let snow = AbilityClimate { climate: ClimateType(5), trans_duration_s: 2.0 };
 
         let closed = set_ability_climate(&mut harness.world, SceneId(3), testing::RAINY, snow);
         assert!(matches!(closed, Err(SceneError::WeatherAreaNotOpen(_))));

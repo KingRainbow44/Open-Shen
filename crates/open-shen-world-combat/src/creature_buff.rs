@@ -205,11 +205,7 @@ mod tests {
     const NOW: u64 = 1_000_000;
 
     fn rule(time_s: f32, group: u32, stack: BuffStackType) -> Rule {
-        Rule {
-            time_s,
-            group,
-            stack,
-        }
+        Rule { time_s, group, stack }
     }
 
     fn held(buffs: &CreatureBuffs) -> Vec<(u32, BuffId, BuffTime, u32)> {

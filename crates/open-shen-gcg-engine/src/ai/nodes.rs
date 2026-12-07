@@ -233,10 +233,7 @@ impl Tick<'_> {
             return;
         };
 
-        self.choose(Operation::SelectOnStage {
-            character: best.character,
-            dice: Vec::new(),
-        });
+        self.choose(Operation::SelectOnStage { character: best.character, dice: Vec::new() });
     }
 
     /// Official `ActionGenCandidateOnstageCharacter`, over living characters with an element.
@@ -262,10 +259,9 @@ impl Tick<'_> {
                 };
                 priority = priority.saturating_add(per.saturating_mul(value));
             }
-            self.board.candidates.push(Candidate {
-                character: *character,
-                priority,
-            });
+            self.board
+                .candidates
+                .push(Candidate { character: *character, priority });
         }
     }
 
@@ -343,11 +339,7 @@ impl Tick<'_> {
         for (order, card) in hand {
             let cost = self.printed_cost(*card);
             if reserve_card_dice(&cost, &mut dice.clone()).is_some() {
-                payable.push(HandCard {
-                    card: *card,
-                    order: *order,
-                    total: cost.total(),
-                });
+                payable.push(HandCard { card: *card, order: *order, total: cost.total() });
             }
         }
         payable.sort_by(|first, second| {
@@ -444,9 +436,7 @@ mod tests {
         tick.act(&AiAction::ReserveDiceByRole);
         tick.act(&AiAction::RerollDice);
 
-        let rerolled = Operation::Reroll {
-            dice: vec![1, 3, 4],
-        };
+        let rerolled = Operation::Reroll { dice: vec![1, 3, 4] };
         assert_eq!(tick.board.chosen, Some(rerolled));
     }
 
@@ -475,9 +465,7 @@ mod tests {
         tick.act(&AiAction::RerollDice);
 
         // The two-dice card keeps two Hydro, which leaves no face for the three-dice card.
-        let rerolled = Operation::Reroll {
-            dice: vec![1, 3, 4],
-        };
+        let rerolled = Operation::Reroll { dice: vec![1, 3, 4] };
         assert_eq!(tick.board.chosen, Some(rerolled));
     }
 
@@ -501,10 +489,7 @@ mod tests {
         tick.act(&AiAction::GenCandidateOnstageCharacter(params));
         tick.act(&AiAction::SelectOnstage);
 
-        let hydro = Operation::SelectOnStage {
-            character: characters[1],
-            dice: Vec::new(),
-        };
+        let hydro = Operation::SelectOnStage { character: characters[1], dice: Vec::new() };
         assert_eq!(tick.board.chosen, Some(hydro));
     }
 
@@ -528,10 +513,7 @@ mod tests {
         tick.act(&AiAction::GenCandidateOnstageCharacter(params));
         tick.act(&AiAction::SelectOnstage);
 
-        let pyro = Operation::SelectOnStage {
-            character: characters[2],
-            dice: Vec::new(),
-        };
+        let pyro = Operation::SelectOnStage { character: characters[2], dice: Vec::new() };
         assert_eq!(tick.board.chosen, Some(pyro));
     }
 }

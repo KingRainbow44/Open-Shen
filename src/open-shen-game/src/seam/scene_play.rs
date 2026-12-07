@@ -67,9 +67,7 @@ struct DeferredOpens(BTreeSet<u32>);
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
-        let rewards = BattleRewards {
-            grant: grant_direct_reward,
-        };
+        let rewards = BattleRewards { grant: grant_direct_reward };
         world.insert_resource(rewards);
     });
     r.on_intent(enable_direct);
@@ -83,11 +81,7 @@ pub(super) fn register(r: &mut Registrar) {
 #[cfg(feature = "feature-activity")]
 pub(super) fn register_activity(r: &mut Registrar) {
     r.on_intent(toggle_by_activity);
-    r.init_world(|world, _| {
-        world.insert_resource(ScenePlayReads {
-            activated: is_activated,
-        })
-    });
+    r.init_world(|world, _| world.insert_resource(ScenePlayReads { activated: is_activated }));
 }
 
 /// Official `SCENE_MP_PLAY_ACTIVATED`'s read of the player's own records, in any world.
@@ -820,10 +814,7 @@ mod tests {
         open(&mut world, host, PLAY).unwrap();
         let before = world.resource::<OpenEvents>().0;
         get_or_spawn_scene(&mut world, MAIN_WORLD_SCENE).unwrap();
-        let init = SceneInitFinished {
-            uid: Uid(1),
-            scene_id: MAIN_WORLD_SCENE,
-        };
+        let init = SceneInitFinished { uid: Uid(1), scene_id: MAIN_WORLD_SCENE };
         raise_deferred_opens(&mut world, &init);
         raise_deferred_opens(&mut world, &init);
 
@@ -840,10 +831,7 @@ mod tests {
 
         close(&mut world, host, PLAY).unwrap();
         get_or_spawn_scene(&mut world, MAIN_WORLD_SCENE).unwrap();
-        let init = SceneInitFinished {
-            uid: Uid(1),
-            scene_id: MAIN_WORLD_SCENE,
-        };
+        let init = SceneInitFinished { uid: Uid(1), scene_id: MAIN_WORLD_SCENE };
         raise_deferred_opens(&mut world, &init);
 
         assert_eq!(world.resource::<OpenEvents>().0, 0);
@@ -886,10 +874,7 @@ mod tests {
         out_of_region(
             world,
             &ctx,
-            ScenePlayOutofRegionNotify {
-                play_id,
-                ..Default::default()
-            },
+            ScenePlayOutofRegionNotify { play_id, ..Default::default() },
         );
         world.resource_mut::<Outbox>().take()
     }
@@ -977,10 +962,7 @@ mod tests {
             }],
             ..DropRow::default()
         };
-        let key = ItemLimitKey {
-            item_type: ItemType::Material,
-            index: ORE.0,
-        };
+        let key = ItemLimitKey { item_type: ItemType::Material, index: ORE.0 };
         let capped = OutputLimit {
             refresh: ItemLimitRefresh::Persistent,
             caps: HashMap::from([(key, 100)]),
@@ -1023,10 +1005,7 @@ mod tests {
         };
         toggle_by_activity(&mut world, by_activity);
         open_by_gm(&mut world, host, BARE_PLAY).unwrap();
-        let held = [ItemCount {
-            item: ORE,
-            count: 8,
-        }];
+        let held = [ItemCount { item: ORE, count: 8 }];
         grant(
             &mut world,
             host,
@@ -1038,13 +1017,7 @@ mod tests {
 
         let source = world.get::<PlayRecords>(host).unwrap().scene_plays[&PLAY].source_schedule;
         assert_eq!(source, SCHEDULE);
-        assert_eq!(
-            settled,
-            Some(vec![ItemCount {
-                item: ORE,
-                count: 2
-            }])
-        );
+        assert_eq!(settled, Some(vec![ItemCount { item: ORE, count: 2 }]));
         assert_eq!(count(&world, host, ORE), 10);
         let counted = world
             .get::<ItemLimitRecords>(host)

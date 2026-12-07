@@ -88,10 +88,7 @@ impl SubfieldDrops {
             }
         }
 
-        Ok(Self {
-            bands,
-            entities: by_entity,
-        })
+        Ok(Self { bands, entities: by_entity })
     }
 
     pub fn entity(&self, kind: SubfieldEntityType, id: u32) -> Option<&EntitySubfieldRow> {

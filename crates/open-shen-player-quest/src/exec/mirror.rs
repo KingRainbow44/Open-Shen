@@ -40,10 +40,7 @@ pub(super) fn lock_mirror_avatar_team(cx: &mut ExecCx, exec: &QuestExec) -> Resu
         .to_vec();
 
     grant_all_and_lock(cx, lent.iter().copied(), GrantMode::Compare)?;
-    let loan = MirrorTeamLoan {
-        main: cx.main,
-        trials: lent,
-    };
+    let loan = MirrorTeamLoan { main: cx.main, trials: lent };
     cx.world.entity_mut(cx.player).insert(loan);
     Ok(())
 }
@@ -139,10 +136,7 @@ fn lock_team_as_it_stands(cx: &mut ExecCx) -> Result<(), ExecError> {
 
     lock::lock_guids(cx.world, cx.player, &guids)
         .map_err(|retcode| ExecError::Refused(Retcode(retcode.0)))?;
-    let loan = MirrorTeamLoan {
-        main: cx.main,
-        trials: Vec::new(),
-    };
+    let loan = MirrorTeamLoan { main: cx.main, trials: Vec::new() };
     cx.world.entity_mut(cx.player).insert(loan);
     Ok(())
 }
@@ -308,9 +302,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Honour,
         });
-        harness.push(QuestOp::Finish {
-            quest: MIRROR_QUEST,
-        });
+        harness.push(QuestOp::Finish { quest: MIRROR_QUEST });
         let lent = trial_guids(&harness).len();
         let player = harness.player;
         harness.world.entity_mut(player).remove::<MirrorTeamLoan>();

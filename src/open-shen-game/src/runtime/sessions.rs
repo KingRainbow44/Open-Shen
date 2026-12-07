@@ -154,10 +154,7 @@ impl SessionTable {
     /// Returns the entry the same key replaced.
     fn open(&self, session: SessionRef) -> Option<Entry> {
         let key = session.key;
-        let entry = Entry {
-            route: Route::Login,
-            session,
-        };
+        let entry = Entry { route: Route::Login, session };
         self.write().insert(key, entry)
     }
 
@@ -239,25 +236,14 @@ struct Reader {
 
 impl Reader {
     fn key(&self, session: SessionId) -> SessionKey {
-        SessionKey {
-            gate: self.gate,
-            session,
-        }
+        SessionKey { gate: self.gate, session }
     }
 
     fn on_event(&mut self, event: TunnelEvent) {
         match event {
-            TunnelEvent::Opened {
-                session,
-                open,
-                trace,
-            } => {
+            TunnelEvent::Opened { session, open, trace } => {
                 let key = self.key(session);
-                let session = SessionRef {
-                    key,
-                    tunnel: self.tunnel.clone(),
-                    reader: self.id,
-                };
+                let session = SessionRef { key, tunnel: self.tunnel.clone(), reader: self.id };
                 if let Some(stale) = self.env.sessions.open(session.clone()) {
                     self.left(stale, CloseReason::ClientClose);
                 }
@@ -265,13 +251,7 @@ impl Reader {
                 login::on_session_open(&self.env, session, open, trace);
             }
             TunnelEvent::Frame {
-                session,
-                kind,
-                client_seq,
-                body,
-                sent_ms,
-                rtt_ms,
-                ..
+                session, kind, client_seq, body, sent_ms, rtt_ms, ..
             } => {
                 let key = self.key(session);
                 self.on_frame(key, kind, client_seq, sent_ms, rtt_ms, body);
@@ -340,11 +320,7 @@ impl Reader {
             Err(InboundError::Full) => {
                 count_dropped(DropReason::Full);
                 warn!("world inbox full, kicking session {}", key.session.get());
-                let session = SessionRef {
-                    key,
-                    tunnel: self.tunnel.clone(),
-                    reader: self.id,
-                };
+                let session = SessionRef { key, tunnel: self.tunnel.clone(), reader: self.id };
                 if let Some(route) = self
                     .env
                     .sessions
@@ -514,10 +490,7 @@ mod tests {
         let reader = spawn_reader(game_end, &env);
         let world = in_world(&env, &gate, 7, 10001).await;
 
-        let stamped = OutFrame {
-            rtt_ms: Some(87),
-            ..ping(2)
-        };
+        let stamped = OutFrame { rtt_ms: Some(87), ..ping(2) };
         gate.send(7, &[ping(1), stamped, ping(3)]);
         let expected = [None, Some(PlayerRtt(87)), Some(PlayerRtt(87))];
         let rtts = || world.run(|cx| cx.world.resource::<SeenRtt>().0.clone());
@@ -541,10 +514,7 @@ mod tests {
         gate.open(7);
         until(|| env.sessions.route(gate.key(7)).is_some()).await;
         let (world, mut inbox) = WorldHandle::unserved(big(10001), 1);
-        let route = Route::InWorld {
-            uid: Uid(10001),
-            world,
-        };
+        let route = Route::InWorld { uid: Uid(10001), world };
         let session = env.sessions.session(gate.key(7)).unwrap();
         assert!(env.sessions.set_route(&session, route));
 
@@ -661,10 +631,7 @@ mod tests {
             })
             .await
             .unwrap();
-        let route = Route::InWorld {
-            uid: Uid(10002),
-            world: world.clone(),
-        };
+        let route = Route::InWorld { uid: Uid(10002), world: world.clone() };
         let session = env.sessions.session(key).unwrap();
         assert!(env.sessions.set_route(&session, route));
 
@@ -702,10 +669,7 @@ mod tests {
         .await;
 
         let world = env.directory.get_or_start(big(10001), &env);
-        let route = Route::InWorld {
-            uid: Uid(10001),
-            world,
-        };
+        let route = Route::InWorld { uid: Uid(10001), world };
         assert!(!env.sessions.set_route(&old, route));
         assert!(matches!(env.sessions.route(key), Some(Route::Login)));
         env.shutdown.cancel();

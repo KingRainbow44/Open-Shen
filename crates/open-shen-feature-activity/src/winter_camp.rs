@@ -49,9 +49,7 @@ pub struct WinterCampReads {
 
 impl Default for WinterCampReads {
     fn default() -> Self {
-        Self {
-            group_gadgets: |_, _| None,
-        }
+        Self { group_gadgets: |_, _| None }
     }
 }
 
@@ -239,10 +237,7 @@ pub fn edit_snowman(
         .iter()
         .map(|(item, count)| (item.0, *count))
         .collect();
-    let snowman = WinterCampSnowmanBin {
-        used_items,
-        ..WinterCampSnowmanBin::default()
-    };
+    let snowman = WinterCampSnowmanBin { used_items, ..WinterCampSnowmanBin::default() };
     detail.snowmen.insert(gadget_id.0, snowman);
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
@@ -543,10 +538,7 @@ fn start_next_battle(
         return None;
     }
 
-    detail.battle = Some(WinterCampBattleBin {
-        id: next.id,
-        ..WinterCampBattleBin::default()
-    });
+    detail.battle = Some(WinterCampBattleBin { id: next.id, ..WinterCampBattleBin::default() });
     Some(next.group_link_id)
 }
 
@@ -569,10 +561,7 @@ fn start_due_races(
         if day < row.open_day || held {
             continue;
         }
-        let race = WinterCampRaceBin {
-            id: row.id,
-            ..WinterCampRaceBin::default()
-        };
+        let race = WinterCampRaceBin { id: row.id, ..WinterCampRaceBin::default() };
         detail.races.push(race);
         started.push(row.group_link_id);
     }
@@ -662,11 +651,7 @@ fn used_items(saved: &WinterCampDetailBin) -> Vec<ItemParam> {
         }
     }
 
-    let param = |(item_id, count)| ItemParam {
-        item_id,
-        count,
-        ..ItemParam::default()
-    };
+    let param = |(item_id, count)| ItemParam { item_id, count, ..ItemParam::default() };
     summed.into_iter().map(param).collect()
 }
 

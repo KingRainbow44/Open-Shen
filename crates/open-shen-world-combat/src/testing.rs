@@ -92,27 +92,19 @@ impl Scene {
         let avatar = spawn_object(&mut self.world, owner, guid).unwrap();
         let id = self.next_id(EntityCategory::Avatar);
         self.world.entity_mut(avatar).insert((
-            Avatar {
-                avatar_id: AVATAR_ID,
-            },
+            Avatar { avatar_id: AVATAR_ID },
             props,
             alive(),
             HpGuards::default(),
             EntityKind(EntityCategory::Avatar),
-            InScene {
-                scene: self.scene,
-                id,
-            },
+            InScene { scene: self.scene, id },
         ));
         avatar
     }
 
     pub fn monster(&mut self, props: FightProps) -> Entity {
         let id = self.next_id(EntityCategory::Monster);
-        let in_scene = InScene {
-            scene: self.scene,
-            id,
-        };
+        let in_scene = InScene { scene: self.scene, id };
         let kind = EntityKind(EntityCategory::Monster);
         let guards = HpGuards::default();
         self.world
@@ -122,10 +114,7 @@ impl Scene {
 
     pub fn gadget(&mut self) -> Entity {
         let id = self.next_id(EntityCategory::Gadget);
-        let in_scene = InScene {
-            scene: self.scene,
-            id,
-        };
+        let in_scene = InScene { scene: self.scene, id };
         let kind = EntityKind(EntityCategory::Gadget);
         self.world.spawn((kind, in_scene)).id()
     }

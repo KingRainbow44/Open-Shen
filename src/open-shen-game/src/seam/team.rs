@@ -429,10 +429,7 @@ mod tests {
     fn a_revive_inside_the_switch_cooldown_joins_the_share_as_its_lead() {
         let (mut world, host, team) = host_led_by_the_second();
         place_field(&mut world, &team, &[team[0], team[1]], team[1]);
-        let facts = WorldFacts {
-            world_mp: true,
-            ..WorldFacts::of(&world, host)
-        };
+        let facts = WorldFacts { world_mp: true, ..WorldFacts::of(&world, host) };
         world.entity_mut(host).insert(facts);
         let now = world.resource::<WallClock>().now();
         world.entity_mut(host).insert(LastAvatarChange(now));

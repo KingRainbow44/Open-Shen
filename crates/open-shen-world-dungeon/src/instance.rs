@@ -368,10 +368,7 @@ pub(crate) fn on_group_monsters_cleared(world: &mut World, cleared: &GroupMonste
 pub(crate) fn on_challenge_finished(world: &mut World, finished: &ChallengeFinished) {
     if let Some(scene) = scene_entity(world, finished.scene_id) {
         record_left_time(world, scene, finished);
-        let input = PassInput::ChallengeFinished {
-            index: finished.index,
-            result: finished.result,
-        };
+        let input = PassInput::ChallengeFinished { index: finished.index, result: finished.result };
         apply_input(world, scene, &input);
     }
 }
@@ -599,9 +596,7 @@ mod tests {
             ..SavedPresence::default()
         };
         harness.world.entity_mut(player).insert(saved);
-        let relogin = LoginEnter {
-            kind: LoginEnterKind::Relogin,
-        };
+        let relogin = LoginEnter { kind: LoginEnterKind::Relogin };
 
         begin_login_enter(&mut harness.world, player, relogin).unwrap();
         harness.settle();
@@ -648,9 +643,7 @@ mod tests {
         harness.enter(OWNER, FIGHT);
         pass(&mut harness, OWNER);
         let player = harness.player(OWNER);
-        let born = TransferDest::Born {
-            scene_id: DUNGEON_SCENE,
-        };
+        let born = TransferDest::Born { scene_id: DUNGEON_SCENE };
         begin_transfer(
             &mut harness.world,
             player,

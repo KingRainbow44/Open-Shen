@@ -220,10 +220,7 @@ impl LangNames {
             let (a, b) = (&entries[a], &entries[b]);
             (a.id_key(), &a.name).cmp(&(b.id_key(), &b.name))
         });
-        Self {
-            entries: entries.into(),
-            by_id: by_id.into(),
-        }
+        Self { entries: entries.into(), by_id: by_id.into() }
     }
 }
 
@@ -261,11 +258,7 @@ mod tests {
     use crate::config::ResourcesConfig;
 
     fn row(kind: NameKind, id: u32, name: &str) -> NameRow {
-        NameRow {
-            kind,
-            id,
-            name: name.to_owned(),
-        }
+        NameRow { kind, id, name: name.to_owned() }
     }
 
     fn english(rows: Vec<NameRow>) -> NameIndex {

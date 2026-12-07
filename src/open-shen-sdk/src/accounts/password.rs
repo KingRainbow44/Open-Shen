@@ -30,10 +30,7 @@ pub enum PasswordError {
 }
 
 impl PasswordPolicy {
-    pub const DEFAULT: Self = Self {
-        min_chars: 8,
-        max_chars: 128,
-    };
+    pub const DEFAULT: Self = Self { min_chars: 8, max_chars: 128 };
 
     /// Applied when a password is set, never on login, so older accounts keep working.
     pub fn check(&self, password: &str) -> Result<(), PasswordError> {

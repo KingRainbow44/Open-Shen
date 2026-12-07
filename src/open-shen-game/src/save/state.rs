@@ -217,9 +217,7 @@ mod tests {
         let (mut state, now) = (AggregateState::default(), Instant::now());
         state.submit(job(4));
         sent(&mut state, now);
-        let stale = Reply::Stale {
-            stored: DataVersion(4),
-        };
+        let stale = Reply::Stale { stored: DataVersion(4) };
         assert_eq!(
             state.settle(stale, now, BACKOFF),
             Settled::Acked(DataVersion(4), AckOutcome::Stale)
@@ -232,13 +230,8 @@ mod tests {
         state.submit(job(4));
         sent(&mut state, now);
         state.submit(job(5));
-        let stale = Reply::Stale {
-            stored: DataVersion(9),
-        };
-        let foreign = Settled::Foreign {
-            sent: DataVersion(4),
-            stored: DataVersion(9),
-        };
+        let stale = Reply::Stale { stored: DataVersion(9) };
+        let foreign = Settled::Foreign { sent: DataVersion(4), stored: DataVersion(9) };
         assert_eq!(state.settle(stale, now, BACKOFF), foreign);
         assert_eq!(sent(&mut state, now), None);
         assert!(state.is_idle());

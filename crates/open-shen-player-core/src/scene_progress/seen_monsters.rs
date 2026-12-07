@@ -61,10 +61,7 @@ pub(super) fn on_see_monster(
         }
     };
 
-    SeeMonsterRsp {
-        retcode,
-        ..SeeMonsterRsp::default()
-    }
+    SeeMonsterRsp { retcode, ..SeeMonsterRsp::default() }
 }
 
 /// Official `notifySeenMonster`, the login burst's `AllSeenMonsterNotify`, sent even when empty.
@@ -135,10 +132,7 @@ mod tests {
     fn the_request_answers_the_add_s_retcode() {
         let mut harness = Harness::spawned();
         let ctx = harness.ctx();
-        let req = |id: MonsterId| SeeMonsterReq {
-            monster_id: id.0,
-            ..SeeMonsterReq::default()
-        };
+        let req = |id: MonsterId| SeeMonsterReq { monster_id: id.0, ..SeeMonsterReq::default() };
 
         let known = on_see_monster(&mut harness.world, &ctx, req(SLIME));
         let unknown = on_see_monster(&mut harness.world, &ctx, req(MonsterId(1)));

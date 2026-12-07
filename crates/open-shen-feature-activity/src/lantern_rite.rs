@@ -300,11 +300,7 @@ fn unregister_salvage_bundles(world: &mut World, player: Entity) {
         let links = challenges.map(|row| row.group_link_id);
         for bundle_id in land.chain(sea).chain(links) {
             if is_registered(world, player, bundle_id) {
-                let unregister = UnregisterGroupBundle {
-                    uid,
-                    bundle_id,
-                    force: true,
-                };
+                let unregister = UnregisterGroupBundle { uid, bundle_id, force: true };
                 request(world, unregister);
             }
         }
@@ -362,14 +358,7 @@ fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> b
         register_stage(world, player, activity, &data, stage, &detail);
         if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
             let stage_id = stage.stage_id;
-            request(
-                world,
-                MarkOpenedStage {
-                    uid,
-                    activity,
-                    stage_id,
-                },
-            );
+            request(world, MarkOpenedStage { uid, activity, stage_id });
         }
     }
 

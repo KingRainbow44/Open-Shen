@@ -86,10 +86,7 @@ fn role_combat_tables() -> RoleCombatTables {
         schedule(30, "2026-10-01 04:00:00", "2026-11-01 03:59:59"),
         schedule(SCHEDULE, "2026-11-01 04:00:00", "2026-12-01 03:59:59"),
     ];
-    let config = RoleCombatAvatarConfigRow {
-        avatar_config_id: 1,
-        trial_ids: vec![GUEST],
-    };
+    let config = RoleCombatAvatarConfigRow { avatar_config_id: 1, trial_ids: vec![GUEST] };
     let entry = |key, coin| RoleCombatActEntry { key, coin };
     let act = RoleCombatActRow {
         schedule_id: SCHEDULE,
@@ -191,10 +188,7 @@ fn avatar_tables() -> AvatarTables {
         ..AvatarRow::default()
     };
     let avatars = vec![avatar(FURINA), avatar(BENNETT), avatar(GUEST_AVATAR)];
-    let depot = AvatarSkillDepotRow {
-        id: DEPOT,
-        ..AvatarSkillDepotRow::default()
-    };
+    let depot = AvatarSkillDepotRow { id: DEPOT, ..AvatarSkillDepotRow::default() };
     let guest = TrialAvatarRow {
         trial_avatar_id: GUEST,
         trial_avatar_param_list: vec![GUEST_AVATAR.0, GUEST_LEVEL],
@@ -216,10 +210,7 @@ fn avatar_tables() -> AvatarTables {
 fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(avatar_tables());
-    let blade = WeaponRow {
-        id: BLADE,
-        ..WeaponRow::default()
-    };
+    let blade = WeaponRow { id: BLADE, ..WeaponRow::default() };
     pack.set_weapon(WeaponTables {
         weapons: Table::from_rows("weapons", vec![blade]).unwrap(),
         ..WeaponTables::default()
@@ -318,10 +309,7 @@ impl Harness {
 
     /// Gives the pack a closed `OPEN_STATE` row the player has not opened.
     pub fn close_theater(&mut self) {
-        let closed = OpenStateRow {
-            id: crate::OPEN_STATE.0,
-            ..OpenStateRow::default()
-        };
+        let closed = OpenStateRow { id: crate::OPEN_STATE.0, ..OpenStateRow::default() };
         let mut pack = test_pack();
         let mut avatars = avatar_tables();
         avatars.open_states = Table::from_rows("open states", vec![closed]).unwrap();

@@ -66,23 +66,13 @@ impl fmt::Display for LockViolation {
             Self::ReservedReused { message, number } => {
                 write!(f, "{message} uses reserved number {number}")
             }
-            Self::TypeChanged {
-                message,
-                number,
-                old,
-                new,
-            } => {
+            Self::TypeChanged { message, number, old, new } => {
                 write!(
                     f,
                     "{message} field {number} changed type from {old} to {new}"
                 )
             }
-            Self::LabelChanged {
-                message,
-                number,
-                old,
-                new,
-            } => {
+            Self::LabelChanged { message, number, old, new } => {
                 write!(
                     f,
                     "{message} field {number} changed label from {old} to {new}"
@@ -91,10 +81,7 @@ impl fmt::Display for LockViolation {
             Self::OneofChanged { message, number } => {
                 write!(f, "{message} field {number} moved into or out of a oneof")
             }
-            Self::EnumValueRemoved {
-                enumeration,
-                number,
-            } => {
+            Self::EnumValueRemoved { enumeration, number } => {
                 write!(f, "{enumeration} value {number} was removed")
             }
             Self::CommandIdReused { id, old, new } => {
@@ -175,10 +162,8 @@ pub fn compare(old: &str, new: &str) -> Vec<LockViolation> {
         }
         for number in new_message.fields.keys() {
             if old_message.is_reserved(*number) {
-                violations.push(LockViolation::ReservedReused {
-                    message: name.clone(),
-                    number: *number,
-                });
+                violations
+                    .push(LockViolation::ReservedReused { message: name.clone(), number: *number });
             }
         }
     }
@@ -307,10 +292,7 @@ pub(crate) fn bless(old: &str, new: &str) -> String {
 }
 
 pub(crate) fn render(schema: &Schema) -> String {
-    let mut lock = Lock {
-        package: schema.package.clone(),
-        ..Lock::default()
-    };
+    let mut lock = Lock { package: schema.package.clone(), ..Lock::default() };
     for message in schema.messages.iter().filter(|m| m.role != Role::Common) {
         if let Some(id) = message.command_id {
             lock.commands.insert(id, message.dotted.clone());
@@ -683,10 +665,7 @@ mod tests {
         let new = lock(&OLD.replace("field 1 seq", "field 3 seq"));
         assert_eq!(
             compare(&lock(OLD), &new),
-            [LockViolation::FieldRemoved {
-                message: "PingReq".to_owned(),
-                number: 1
-            }]
+            [LockViolation::FieldRemoved { message: "PingReq".to_owned(), number: 1 }]
         );
         let reserved = lock(&OLD.replace("  field 1 seq uint32 implicit\n", "  reserved 1\n"));
         assert_eq!(compare(&lock(OLD), &reserved), []);
@@ -728,10 +707,7 @@ mod tests {
         ));
         assert_eq!(
             compare(&old, &new),
-            [LockViolation::ReservedReused {
-                message: "Point".to_owned(),
-                number: 5
-            }]
+            [LockViolation::ReservedReused { message: "Point".to_owned(), number: 5 }]
         );
         let dropped_reserved = lock(OLD);
         assert_eq!(compare(&old, &dropped_reserved), []);
@@ -764,11 +740,7 @@ mod tests {
         let renumbered = lock(&OLD.replace("command 1 PingReq\n", "command 2 PingReq\n"));
         assert_eq!(
             compare(&lock(OLD), &renumbered),
-            [LockViolation::CommandRenumbered {
-                name: "PingReq".to_owned(),
-                old: 1,
-                new: 2
-            }]
+            [LockViolation::CommandRenumbered { name: "PingReq".to_owned(), old: 1, new: 2 }]
         );
     }
 
@@ -810,10 +782,7 @@ mod tests {
         let new = with_point_line("  field 2 y float implicit\n");
         assert_eq!(
             compare(&old, &new),
-            [LockViolation::ReservedReused {
-                message: "Point".to_owned(),
-                number: 2
-            }]
+            [LockViolation::ReservedReused { message: "Point".to_owned(), number: 2 }]
         );
 
         let freed = unreserve(&old, "open_shen.proto.Point.2");

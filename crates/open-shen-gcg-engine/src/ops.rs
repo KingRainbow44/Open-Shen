@@ -80,30 +80,15 @@ impl Operation {
         map: impl Fn(&[u32]) -> Result<Vec<u32>, OpError>,
     ) -> Result<Self, OpError> {
         Ok(match self {
-            Self::SelectOnStage { character, dice } => Self::SelectOnStage {
-                character,
-                dice: map(&dice)?,
-            },
+            Self::SelectOnStage { character, dice } => {
+                Self::SelectOnStage { character, dice: map(&dice)? }
+            }
             Self::Reroll { dice } => Self::Reroll { dice: map(&dice)? },
-            Self::Attack { skill, dice } => Self::Attack {
-                skill,
-                dice: map(&dice)?,
-            },
-            Self::PlayCard {
-                card,
-                dice,
-                targets,
-                replace,
-            } => Self::PlayCard {
-                card,
-                dice: map(&dice)?,
-                targets,
-                replace,
-            },
-            Self::Tune { card, die } => Self::Tune {
-                card,
-                die: map(&[die])?[0],
-            },
+            Self::Attack { skill, dice } => Self::Attack { skill, dice: map(&dice)? },
+            Self::PlayCard { card, dice, targets, replace } => {
+                Self::PlayCard { card, dice: map(&dice)?, targets, replace }
+            }
+            Self::Tune { card, die } => Self::Tune { card, die: map(&[die])?[0] },
             other => other,
         })
     }
@@ -207,12 +192,9 @@ impl Duel {
     ) -> Result<(), OpError> {
         match op {
             Operation::Attack { skill, dice } => self.attack(catalog, who, skill, &dice),
-            Operation::PlayCard {
-                card,
-                dice,
-                targets,
-                replace,
-            } => self.play_card(catalog, who, card, &dice, &targets, replace),
+            Operation::PlayCard { card, dice, targets, replace } => {
+                self.play_card(catalog, who, card, &dice, &targets, replace)
+            }
             Operation::Tune { card, die } => self.tune(catalog, who, card, die),
             Operation::SelectOnStage { character, dice } => {
                 self.switch(catalog, who, character, &dice)
@@ -320,11 +302,7 @@ impl Duel {
             let field = &mut self.fields[controller.index()];
             field.active = Some(slot);
             let card = field.characters[slot];
-            self.emit(Msg::SelectOnStage {
-                controller,
-                card,
-                reason: Reason::InitOnStage,
-            });
+            self.emit(Msg::SelectOnStage { controller, card, reason: Reason::InitOnStage });
         }
 
         // Official `GCGPhaseOnStage::onPhaseExit`: round 1 is announced here, later ones in End.
@@ -407,11 +385,7 @@ impl Duel {
         }
         dice.sort(&priority);
         let faces = dice.slot_faces();
-        self.emit(Msg::DiceReroll {
-            controller: who,
-            selected: slots,
-            faces,
-        });
+        self.emit(Msg::DiceReroll { controller: who, selected: slots, faces });
     }
 
     /// Redraws the pending offer from its pool, as many cards, for one of the side's refreshes.
@@ -436,15 +410,8 @@ impl Duel {
             let card = self.snapshot(*card);
             self.emit(Msg::NewCard { card });
         }
-        self.emit(Msg::DiscoverRefresh {
-            controller: who,
-            offered: offered.clone(),
-            count,
-        });
-        self.emit(Msg::DiscoverRefreshCount {
-            controller: who,
-            count,
-        });
+        self.emit(Msg::DiscoverRefresh { controller: who, offered: offered.clone(), count });
+        self.emit(Msg::DiscoverRefreshCount { controller: who, count });
         self.wait(Awaiting::Discover { who, offered });
 
         Ok(())
@@ -470,10 +437,7 @@ impl Duel {
 
         self.open_pack(ActionKind::Trigger, Some(who));
         // Assumed first in the pick's pack: the 7.2 client finishes the offer page on it.
-        self.emit(Msg::DiscoverEnd {
-            controller: who,
-            card,
-        });
+        self.emit(Msg::DiscoverEnd { controller: who, card });
         self.done_waiting(who);
         let mut actions = self.create_card(catalog, &pending.ctx, picked);
         actions.push(Action::Fire(selected));
@@ -660,11 +624,7 @@ impl Duel {
         if !payment.dice.is_empty() {
             let selected = field.dice.slots_of(&payment.dice);
             field.dice.remove(&payment.dice);
-            self.emit(Msg::CostDice {
-                controller: who,
-                selected,
-                reason: Reason::Cost,
-            });
+            self.emit(Msg::CostDice { controller: who, selected, reason: Reason::Cost });
         }
 
         if payment.energy == 0 {
@@ -811,9 +771,7 @@ impl Duel {
     ) -> Vec<Action> {
         let invalidated = self.cards[&card].invalidated;
         let placement = match invalidated {
-            true => Placement::Event {
-                targets: Vec::new(),
-            },
+            true => Placement::Event { targets: Vec::new() },
             false => placement,
         };
 
@@ -931,9 +889,7 @@ impl Duel {
         };
         match (def.kind, targets) {
             (CardKind::Event, targets) if replace.is_none() && targets.iter().all(on_table) => {
-                Ok(Placement::Event {
-                    targets: targets.to_vec(),
-                })
+                Ok(Placement::Event { targets: targets.to_vec() })
             }
             (CardKind::Assist, []) => {
                 let full = field.supports.len() >= SUPPORTS_MAX;
@@ -966,10 +922,7 @@ impl Duel {
         card: CardGuid,
         placement: &Placement,
     ) -> Vec<Action> {
-        let reveal = CardSnapshot {
-            revealed: true,
-            ..self.snapshot(card)
-        };
+        let reveal = CardSnapshot { revealed: true, ..self.snapshot(card) };
         self.emit(Msg::CardUpdate { card: reveal });
         self.emit(Msg::RemoveCards {
             controller: who,
@@ -1287,10 +1240,7 @@ mod tests {
         let on_active = Place::Status { on: Target::Active };
         let vehicle = create(&mut duel, &catalog, Controller::A, SCRIPTED, on_active);
         let entered = duel.character(b).unwrap().hp;
-        let attack = Operation::Attack {
-            skill: SkillId(SCRIPTED * 10),
-            dice: vec![0],
-        };
+        let attack = Operation::Attack { skill: SkillId(SCRIPTED * 10), dice: vec![0] };
 
         duel.apply(&catalog, Controller::A, attack, T0).unwrap();
 
@@ -1311,10 +1261,7 @@ mod tests {
                 .build();
             let mut duel = in_main(&catalog, [0, 0]);
             give_omni(&mut duel, Controller::A, 8);
-            let normal = Operation::Attack {
-                skill: SkillId(11011),
-                dice: vec![0, 1, 2],
-            };
+            let normal = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
 
             duel.apply(&catalog, Controller::A, normal, T0).unwrap();
 
@@ -1345,10 +1292,7 @@ mod tests {
         give_omni(&mut duel, Controller::A, 8);
         let on_active = Place::Status { on: Target::Active };
         create(&mut duel, &catalog, Controller::A, SCRIPTED, on_active);
-        let attack = Operation::Attack {
-            skill: SkillId(SCRIPTED * 10),
-            dice: vec![0],
-        };
+        let attack = Operation::Attack { skill: SkillId(SCRIPTED * 10), dice: vec![0] };
 
         duel.apply(&catalog, Controller::A, attack, T0).unwrap();
 
@@ -1387,10 +1331,7 @@ mod tests {
         let on_active = Place::Status { on: Target::Active };
         create(&mut duel, &catalog, Controller::A, SCRIPTED, on_active);
         let watching = create(&mut duel, &catalog, Controller::A, WATCHING, on_active);
-        let attack = Operation::Attack {
-            skill: SkillId(SCRIPTED * 10),
-            dice: vec![0],
-        };
+        let attack = Operation::Attack { skill: SkillId(SCRIPTED * 10), dice: vec![0] };
 
         duel.apply(&catalog, Controller::A, attack, T0).unwrap();
 
@@ -1409,10 +1350,7 @@ mod tests {
             .build();
         let mut duel = in_main(&catalog, [0, 0]);
         give_omni(&mut duel, Controller::A, 8);
-        let elemental = Operation::Attack {
-            skill: SkillId(11012),
-            dice: vec![0, 1, 2],
-        };
+        let elemental = Operation::Attack { skill: SkillId(11012), dice: vec![0, 1, 2] };
 
         let refused = duel.apply(&catalog, Controller::A, elemental, T0);
 
@@ -1462,18 +1400,12 @@ mod tests {
             ),
             (
                 Controller::A,
-                Operation::Attack {
-                    skill: SkillId(11011),
-                    dice: vec![0, 1],
-                },
+                Operation::Attack { skill: SkillId(11011), dice: vec![0, 1] },
                 OpError::CannotPay,
             ),
             (
                 Controller::A,
-                Operation::Attack {
-                    skill: SkillId(12011),
-                    dice: vec![0, 1],
-                },
+                Operation::Attack { skill: SkillId(12011), dice: vec![0, 1] },
                 OpError::SkillUnavailable(SkillId(12011)),
             ),
             (
@@ -1508,10 +1440,7 @@ mod tests {
             ),
             (
                 Controller::A,
-                Operation::Tune {
-                    card: event,
-                    die: 5,
-                },
+                Operation::Tune { card: event, die: 5 },
                 OpError::BadDie(5),
             ),
         ];
@@ -1555,10 +1484,7 @@ mod tests {
         };
         duel.apply(&catalog, Controller::A, play, T0).unwrap();
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         duel.apply(&catalog, Controller::A, attack, T0).unwrap();
 
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
@@ -1573,10 +1499,7 @@ mod tests {
         duel.apply(&catalog, Controller::A, Operation::Pass, T0)
             .unwrap();
 
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         duel.apply(&catalog, Controller::B, attack, T0).unwrap();
 
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
@@ -1590,10 +1513,7 @@ mod tests {
         let attacker = duel.active(Controller::A).unwrap();
         let target = duel.active(Controller::B).unwrap();
 
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![5, 6, 7],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![5, 6, 7] };
         let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
 
         assert_eq!(packs[1].action, ActionKind::Attack);
@@ -1608,10 +1528,7 @@ mod tests {
         );
         assert_eq!(
             all[1],
-            &Msg::UseSkill {
-                card: attacker,
-                skill: SkillId(11011)
-            }
+            &Msg::UseSkill { card: attacker, skill: SkillId(11011) }
         );
         assert_eq!(
             all[2],
@@ -1639,10 +1556,7 @@ mod tests {
         );
         assert_eq!(
             all[5],
-            &Msg::UseSkillEnd {
-                card: attacker,
-                skill: SkillId(11011)
-            }
+            &Msg::UseSkillEnd { card: attacker, skill: SkillId(11011) }
         );
         assert_eq!(duel.character(attacker).unwrap().energy, 1);
         assert_eq!(duel.character(target).unwrap().hp, 8);
@@ -1663,10 +1577,7 @@ mod tests {
         let attacker = duel.active(Controller::A).unwrap();
         let drawn = duel.deck_top(Controller::A, 2);
 
-        let attack = Operation::Attack {
-            skill: SkillId(11012),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11012), dice: vec![0, 1, 2] };
         let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
 
         assert!(packs.iter().all(|pack| pack.action != ActionKind::Draw));
@@ -1711,10 +1622,7 @@ mod tests {
         );
         assert_eq!(
             attack.msgs[8],
-            Msg::UseSkillEnd {
-                card: attacker,
-                skill: SkillId(11012)
-            }
+            Msg::UseSkillEnd { card: attacker, skill: SkillId(11012) }
         );
     }
 
@@ -1728,10 +1636,7 @@ mod tests {
         let on_active = Place::Status { on: Target::Active };
         create(&mut duel, &catalog, Controller::A, 900_001, on_active);
 
-        let normal = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let normal = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         let refused = duel.apply(&catalog, Controller::A, normal, T0);
         let switch = Operation::SelectOnStage {
             character: duel.field(Controller::A).characters[1],
@@ -1899,10 +1804,7 @@ mod tests {
         let pick = Operation::Discover { card: offered[1] };
         let packs = duel.apply(&catalog, Controller::A, pick, T0).unwrap();
 
-        let end = Msg::DiscoverEnd {
-            controller: Controller::A,
-            card: offered[1],
-        };
+        let end = Msg::DiscoverEnd { controller: Controller::A, card: offered[1] };
         assert_eq!(packs[0].msgs.first(), Some(&end));
         assert_eq!(msgs(&packs).iter().filter(|msg| ***msg == end).count(), 1);
     }
@@ -1918,15 +1820,9 @@ mod tests {
         let freed = sent
             .iter()
             .position(|msg| matches!(msg, Msg::UpdateController { allowed } if allowed.is_empty()));
-        let left = sent.iter().position(|msg| {
-            matches!(
-                msg,
-                Msg::PhaseChange {
-                    before: Phase::Discover,
-                    ..
-                }
-            )
-        });
+        let left = sent
+            .iter()
+            .position(|msg| matches!(msg, Msg::PhaseChange { before: Phase::Discover, .. }));
         assert!(freed.is_some(), "no seat freed: {sent:?}");
         assert!(
             freed < left,
@@ -2129,10 +2025,7 @@ mod tests {
             offered: offered.clone(),
             count: 0,
         };
-        let count = Msg::DiscoverRefreshCount {
-            controller: Controller::A,
-            count: 0,
-        };
+        let count = Msg::DiscoverRefreshCount { controller: Controller::A, count: 0 };
         let all = msgs(&packs);
         let at = |wanted: &Msg| all.iter().position(|msg| *msg == wanted);
         assert!(
@@ -2164,11 +2057,7 @@ mod tests {
         let refreshable = |refreshes| {
             let (_, _, _, packs) = discovering(refreshes);
             msgs(&packs).into_iter().find_map(|msg| match msg {
-                Msg::PhaseChange {
-                    after: Phase::Discover,
-                    can_refresh,
-                    ..
-                } => Some(*can_refresh),
+                Msg::PhaseChange { after: Phase::Discover, can_refresh, .. } => Some(*can_refresh),
                 _ => None,
             })
         };
@@ -2200,10 +2089,7 @@ mod tests {
         let mut duel = in_main(&catalog, [0, 0]);
         give_omni(&mut duel, Controller::A, 8);
         let attacker = duel.active(Controller::A).unwrap();
-        let burst = Operation::Attack {
-            skill: SkillId(11013),
-            dice: vec![0, 1, 2],
-        };
+        let burst = Operation::Attack { skill: SkillId(11013), dice: vec![0, 1, 2] };
 
         let early = duel.apply(&catalog, Controller::A, burst.clone(), T0);
         duel.character_mut(attacker).unwrap().energy = 2;
@@ -2223,10 +2109,7 @@ mod tests {
         give_omni(&mut duel, Controller::A, 3);
         let next = duel.field(Controller::A).characters[2];
 
-        let switch = Operation::SelectOnStage {
-            character: next,
-            dice: vec![1],
-        };
+        let switch = Operation::SelectOnStage { character: next, dice: vec![1] };
         let packs = duel.apply(&catalog, Controller::A, switch, T0).unwrap();
 
         assert_eq!(duel.active(Controller::A), Some(next));
@@ -2238,10 +2121,7 @@ mod tests {
         }));
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
         let current = duel.field(Controller::B).characters[0];
-        let same = Operation::SelectOnStage {
-            character: current,
-            dice: vec![0],
-        };
+        let same = Operation::SelectOnStage { character: current, dice: vec![0] };
         assert_eq!(
             duel.apply(&catalog, Controller::B, same, T0),
             Err(OpError::BadCard(current))
@@ -2254,10 +2134,7 @@ mod tests {
             .into_iter()
             .filter_map(|msg| match msg {
                 Msg::PhaseChange {
-                    before: Phase::Main,
-                    after: Phase::Main,
-                    allowed,
-                    ..
+                    before: Phase::Main, after: Phase::Main, allowed, ..
                 } => Some(allowed.clone()),
                 _ => None,
             })
@@ -2299,9 +2176,7 @@ mod tests {
 
         let packs = switch_in_main(&catalog, &mut duel);
 
-        let ended = Msg::UpdateController {
-            allowed: Vec::new(),
-        };
+        let ended = Msg::UpdateController { allowed: Vec::new() };
         assert_eq!(packs[0].action, ActionKind::SendMessage);
         assert_eq!(packs[0].msgs, [ended]);
         assert_eq!(packs[1].action, ActionKind::SelectOnStage);
@@ -2346,10 +2221,7 @@ mod tests {
         assert_eq!(duel.card(card).unwrap().zone, Zone::Removed);
         assert_eq!(packs[0].action, ActionKind::Reboot);
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
-        let omni = Operation::Tune {
-            card: duel.field(Controller::A).hand[0],
-            die: 0,
-        };
+        let omni = Operation::Tune { card: duel.field(Controller::A).hand[0], die: 0 };
         duel.apply(&catalog, Controller::A, omni, T0).unwrap();
         assert_eq!(
             duel.field(Controller::A).dice.faces(),
@@ -2414,15 +2286,9 @@ mod tests {
         mark(&mut duel, hand[0], CardMark::Untunable);
         mark(&mut duel, hand[1], CardMark::Empowerment);
 
-        let untunable = Operation::Tune {
-            card: hand[0],
-            die: 0,
-        };
+        let untunable = Operation::Tune { card: hand[0], die: 0 };
         let refused = duel.apply(&catalog, Controller::A, untunable, T0);
-        let empowered = Operation::Tune {
-            card: hand[1],
-            die: 1,
-        };
+        let empowered = Operation::Tune { card: hand[1], die: 1 };
         duel.apply(&catalog, Controller::A, empowered, T0).unwrap();
 
         assert_eq!(refused.unwrap_err(), OpError::BadCard(hand[0]));
@@ -2785,10 +2651,7 @@ mod tests {
             replace: None,
         };
         duel.apply(&catalog, Controller::A, play, T0).unwrap();
-        let switch = Operation::SelectOnStage {
-            character,
-            dice: Vec::new(),
-        };
+        let switch = Operation::SelectOnStage { character, dice: Vec::new() };
         duel.apply(&catalog, Controller::A, switch, T0).unwrap();
 
         let usages: Vec<i32> = cards
@@ -2815,12 +2678,7 @@ mod tests {
 
     /// Plays `card` with the first die.
     fn play(card: CardGuid, targets: Vec<CardGuid>) -> Operation {
-        Operation::PlayCard {
-            card,
-            dice: vec![0],
-            targets,
-            replace: None,
-        }
+        Operation::PlayCard { card, dice: vec![0], targets, replace: None }
     }
 
     #[test]
@@ -2959,10 +2817,7 @@ mod tests {
         let mut duel = in_main(&catalog, [0, 0]);
         give_omni(&mut duel, Controller::A, 8);
         let active = duel.active(Controller::A).unwrap();
-        let burst = || Operation::Attack {
-            skill: SkillId(11013),
-            dice: vec![0, 1, 2],
-        };
+        let burst = || Operation::Attack { skill: SkillId(11013), dice: vec![0, 1, 2] };
         let spirit = |duel: &mut Duel, value| {
             let tokens = &mut duel.cards.get_mut(&active).unwrap().tokens;
             tokens.insert(TokenKey::SPECIAL_ENERGY, value);
@@ -2998,10 +2853,7 @@ mod tests {
         let mut duel = in_main(&catalog, [0, 0]);
         give_omni(&mut duel, Controller::A, 8);
         let active = duel.active(Controller::A).unwrap();
-        let burst = || Operation::Attack {
-            skill: SkillId(11013),
-            dice: vec![0, 1, 2],
-        };
+        let burst = || Operation::Attack { skill: SkillId(11013), dice: vec![0, 1, 2] };
         let hold = |duel: &mut Duel, key, value| {
             let tokens = &mut duel.cards.get_mut(&active).unwrap().tokens;
             tokens.insert(key, value);
@@ -3029,10 +2881,7 @@ mod tests {
         let mut duel = in_main(&catalog, [0, 0]);
         give_omni(&mut duel, Controller::A, 8);
 
-        let elemental = Operation::Attack {
-            skill: SkillId(11012),
-            dice: vec![0, 1, 2],
-        };
+        let elemental = Operation::Attack { skill: SkillId(11012), dice: vec![0, 1, 2] };
         let refused = duel.apply(&catalog, Controller::A, elemental, T0);
 
         assert_eq!(
@@ -3097,17 +2946,11 @@ mod tests {
         create(&mut duel, &catalog, Controller::A, SCRIPTED, combat);
         let foe = duel.active(Controller::B).unwrap();
         let standby = duel.field(Controller::A).characters[1];
-        let switch = Operation::SelectOnStage {
-            character: standby,
-            dice: vec![0],
-        };
+        let switch = Operation::SelectOnStage { character: standby, dice: vec![0] };
         duel.apply(&catalog, Controller::A, switch, T0).unwrap();
         duel.apply(&catalog, Controller::B, Operation::Pass, T0)
             .unwrap();
-        let attack = || Operation::Attack {
-            skill: SkillId(12011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = || Operation::Attack { skill: SkillId(12011), dice: vec![0, 1, 2] };
 
         duel.apply(&catalog, Controller::A, attack(), T0).unwrap();
         let plunged = duel.character(foe).unwrap().hp;

@@ -79,11 +79,7 @@ pub(super) fn stage_act(world: &mut World, player: Entity, scene: Entity) {
         return;
     };
 
-    let mut stage = ActStage {
-        player,
-        wave: 0,
-        waves,
-    };
+    let mut stage = ActStage { player, wave: 0, waves };
     if fight_next_wave(world, scene, &mut stage) == NextWave::AllCleared {
         warn!("no Theater act wave spawned anything, so the act stays unstaged");
         return;

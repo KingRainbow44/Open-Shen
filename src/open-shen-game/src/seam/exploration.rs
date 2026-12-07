@@ -224,12 +224,7 @@ fn set_aranara_collection(world: &mut World, intent: SetAranaraCollection) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
     };
-    let SetAranaraCollection {
-        collection_type,
-        id,
-        state,
-        ..
-    } = intent;
+    let SetAranaraCollection { collection_type, id, state, .. } = intent;
     if !aranara::set_state(world, player, collection_type, id, state) {
         debug!("{intent:?} refused: no such collection, or a bad state");
     }
@@ -609,10 +604,7 @@ fn recheck_polygon(
     pos: Vec3,
 ) -> u32 {
     let zone = zone_at(world, scene, pos);
-    let check = PolygonCheck {
-        pos: Some(moved),
-        zone,
-    };
+    let check = PolygonCheck { pos: Some(moved), zone };
     world.entity_mut(player).insert(check);
     zone
 }
@@ -1051,9 +1043,7 @@ fn close_region_search(
     world: &mut World,
     intent: open_shen_feature_activity::region_search::CloseRegionSearch,
 ) {
-    let change = region_search::PlayChange::Close {
-        play_id: intent.play_id,
-    };
+    let change = region_search::PlayChange::Close { play_id: intent.play_id };
     change_region_search(world, intent.uid, change);
 }
 
@@ -1143,10 +1133,7 @@ fn bundle_reward_drop(world: &mut World, intent: DropBundleReward) {
     let landed: Vec<Landed> = intent
         .items
         .iter()
-        .map(|&item| Landed {
-            item,
-            landing: landing(&data, item.item),
-        })
+        .map(|&item| Landed { item, landing: landing(&data, item.item) })
         .collect();
     grant_with_stack_limit(world, player, &bag_items(&landed), intent.reason);
     flush_item_notifies(world, player);
@@ -1159,18 +1146,11 @@ fn bundle_reward_origin(
     player: Entity,
     intent: &DropBundleReward,
 ) -> Option<DropOrigin> {
-    let ActionReason {
-        reason_type,
-        item_limit,
-        ..
-    } = intent.reason;
+    let ActionReason { reason_type, item_limit, .. } = intent.reason;
     let avatar = current_avatar(world, player);
     let at_avatar = avatar.and_then(|avatar| drop_origin(world, avatar, intent.uid, reason_type));
     if let Some(origin) = at_avatar {
-        return Some(DropOrigin {
-            item_limit,
-            ..origin
-        });
+        return Some(DropOrigin { item_limit, ..origin });
     }
 
     let (scene_id, pos) = group_place(world, intent.hint_group)?;
@@ -1249,12 +1229,7 @@ fn group_request(world: &mut World, intent: GroupRequest) {
                 unregister_dynamic_group(world, uid, scene, group, unload);
             }
             GroupRequest::Refresh { suite, .. } => {
-                let refresh = RefreshGroupSuite {
-                    uid,
-                    scene_id: scene,
-                    group_id: group,
-                    suite,
-                };
+                let refresh = RefreshGroupSuite { uid, scene_id: scene, group_id: group, suite };
                 request(world, refresh);
             }
         }
@@ -1520,12 +1495,7 @@ fn best_first(candidates: &mut [Candidate], scene_id: SceneId, pos: Vec3) {
 }
 
 fn vector(at: Vec3) -> Vector {
-    Vector {
-        x: at.x,
-        y: at.y,
-        z: at.z,
-        ..Vector::default()
-    }
+    Vector { x: at.x, y: at.y, z: at.z, ..Vector::default() }
 }
 
 fn group_script(
@@ -1946,10 +1916,7 @@ suites = {
 "#;
 
     fn vision_table() -> VisionTable {
-        let spec = |grid_width_m, range_m| VisionSpec {
-            grid_width_m,
-            range_m,
-        };
+        let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
         VisionTable::from_rows(&[
             (VisionLevel::Normal, spec(100, 250)),
             (VisionLevel::LittleRemote, spec(250, 500)),
@@ -1972,11 +1939,7 @@ suites = {
     }
 
     fn scene_row(scene_type: SceneType) -> SceneRow {
-        SceneRow {
-            id: BIG_WORLD,
-            scene_type,
-            ..SceneRow::default()
-        }
+        SceneRow { id: BIG_WORLD, scene_type, ..SceneRow::default() }
     }
 
     fn pack() -> ResourcePack {
@@ -1991,10 +1954,7 @@ suites = {
         pack.set_item(ItemTables::default());
         pack.set_dungeon(DungeonTables::default());
         pack.set_drops(DropTables::default());
-        let city = CityRow {
-            city_id: CAMP_CITY.0,
-            area_id_vec: vec![AREA],
-        };
+        let city = CityRow { city_id: CAMP_CITY.0, area_id_vec: vec![AREA] };
         let interval = RefreshPolicyRow {
             id: 1,
             refresh_type: RefreshType::Interval,
@@ -2113,10 +2073,7 @@ suites = {
         fn new() -> Self {
             let cache = script_cache();
             let scripts = scene_scripts(&cache);
-            let inputs = ScriptInputs {
-                cache,
-                limits: VmLimits::default(),
-            };
+            let inputs = ScriptInputs { cache, limits: VmLimits::default() };
             let layout = SceneLayout {
                 begin: Vec2::new(0.0, 0.0),
                 size: Vec2::new(2000.0, 2000.0),
@@ -2151,10 +2108,7 @@ suites = {
                 let player = registry
                     .restore_player(&mut world, uid, &save, role)
                     .unwrap();
-                let facts = WorldFacts {
-                    scene_id: BIG_WORLD,
-                    ..WorldFacts::default()
-                };
+                let facts = WorldFacts { scene_id: BIG_WORLD, ..WorldFacts::default() };
                 world.entity_mut(player).insert(facts);
                 player
             };
@@ -2187,10 +2141,7 @@ suites = {
 
         fn make_camp_a_pattern_group(&mut self) {
             let mut group = self.world.get_mut::<Group>(self.camp).unwrap();
-            group.origin = GroupOrigin::Pattern {
-                pattern_id: 1,
-                parent_quest: 0,
-            };
+            group.origin = GroupOrigin::Pattern { pattern_id: 1, parent_quest: 0 };
         }
 
         fn open_chest(&mut self, uid: Uid) {
@@ -2287,20 +2238,14 @@ suites = {
 
         fn join_guest(&mut self) -> Vec<Outbound> {
             self.world.resource_mut::<Outbox>().take();
-            let joined = PlayerJoinedWorld {
-                host: OWNER,
-                uid: GUEST,
-            };
+            let joined = PlayerJoinedWorld { host: OWNER, uid: GUEST };
             player_joined_world(&mut self.world, &joined);
             self.world.resource_mut::<Outbox>().take()
         }
 
         fn routine_notifies_after_init_finish(&mut self, uid: Uid) -> usize {
             self.world.resource_mut::<Outbox>().take();
-            let finished = SceneInitFinished {
-                uid,
-                scene_id: BIG_WORLD,
-            };
+            let finished = SceneInitFinished { uid, scene_id: BIG_WORLD };
             owner_scene_init_finished(&mut self.world, &finished);
 
             let sent = self.world.resource_mut::<Outbox>().take();
@@ -2328,17 +2273,11 @@ suites = {
 
         let nothing_saved = measure(&harness, owner);
         let mut owned = OwnedWorld::default();
-        let location = SceneLocation {
-            pos: saved,
-            ..SceneLocation::default()
-        };
+        let location = SceneLocation { pos: saved, ..SceneLocation::default() };
         owned.scenes.entry(BIG_WORLD).or_default().owner_location = Some(location);
         harness.world.entity_mut(owner).insert(owned);
         let logging_in = measure(&harness, owner);
-        let at = PlayerLocation {
-            pos: here,
-            ..PlayerLocation::default()
-        };
+        let at = PlayerLocation { pos: here, ..PlayerLocation::default() };
         harness.world.entity_mut(owner).insert(at);
         harness.world.entity_mut(guest).insert(at);
         harness
@@ -2634,10 +2573,7 @@ suites = {
         harness.world.entity_mut(harness.owner).insert(zones);
 
         let joined = harness.join_guest();
-        let finished = SceneInitFinished {
-            uid: GUEST,
-            scene_id: BIG_WORLD,
-        };
+        let finished = SceneInitFinished { uid: GUEST, scene_id: BIG_WORLD };
         death_zones_on_scene_init_finished(&mut harness.world, &finished);
         let entered = harness.world.resource_mut::<Outbox>().take();
 
@@ -2686,10 +2622,7 @@ suites = {
         let commissions = DailyTasks::default();
         harness.world.entity_mut(harness.owner).insert(commissions);
         harness.world.resource_mut::<Outbox>().take();
-        let finished = SceneInitFinished {
-            uid: OWNER,
-            scene_id: BIG_WORLD,
-        };
+        let finished = SceneInitFinished { uid: OWNER, scene_id: BIG_WORLD };
 
         owner_scene_init_finished(&mut harness.world, &finished);
 
@@ -2716,10 +2649,7 @@ suites = {
     fn the_owner_hears_its_bundles_after_the_blossoms_on_the_first_scene_init() {
         let mut harness = Harness::new();
         harness.world.resource_mut::<Outbox>().take();
-        let finished = SceneInitFinished {
-            uid: OWNER,
-            scene_id: BIG_WORLD,
-        };
+        let finished = SceneInitFinished { uid: OWNER, scene_id: BIG_WORLD };
 
         owner_scene_init_finished(&mut harness.world, &finished);
 
@@ -3041,17 +2971,9 @@ suites = {
 
     #[test]
     fn a_city_level_reaches_quests_as_a_step_up_from_the_level_before() {
-        let changed = CityLevelChanged {
-            uid: OWNER,
-            city_id: CityId(1),
-            level: 3,
-        };
+        let changed = CityLevelChanged { uid: OWNER, city_id: CityId(1), level: 3 };
 
-        let up = QuestTrigger::CityLevelUp {
-            city_id: 1,
-            last_level: 2,
-            level: 3,
-        };
+        let up = QuestTrigger::CityLevelUp { city_id: 1, last_level: 2, level: 3 };
         assert_eq!(city_level_trigger(&changed), up);
     }
 
@@ -3088,10 +3010,7 @@ suites = {
         let mut world = crate::coop::testing::world(&registry, OWNER);
         world.insert_resource(GameData(Arc::new(regional_play_pack())));
         crate::coop::testing::player(&mut world, &registry, OWNER, SceneKind::BigWorld);
-        let entered = SceneInitFinished {
-            uid: OWNER,
-            scene_id: BIG_WORLD,
-        };
+        let entered = SceneInitFinished { uid: OWNER, scene_id: BIG_WORLD };
         regional_plays_on_scene_init_finished(&mut world, &entered);
         crate::coop::testing::sent(&mut world);
 
@@ -3123,9 +3042,7 @@ suites = {
             },
             heights: None,
         };
-        let polygons = CommonPolygons {
-            polygons: vec![polygon],
-        };
+        let polygons = CommonPolygons { polygons: vec![polygon] };
 
         let mut pack = crate::runtime::testing::fixture_pack();
         pack.set_exploration(ExplorationTables {
@@ -3158,10 +3075,7 @@ suites = {
         let player =
             crate::coop::testing::player(&mut world, &registry, OWNER, SceneKind::BigWorld);
         crate::coop::testing::sent(&mut world);
-        let entered = SceneInitFinished {
-            uid: OWNER,
-            scene_id: BIG_WORLD,
-        };
+        let entered = SceneInitFinished { uid: OWNER, scene_id: BIG_WORLD };
 
         regional_plays_on_scene_init_finished(&mut world, &entered);
         let inside = zones_told(&mut world);
@@ -3199,10 +3113,7 @@ suites = {
             activity_type: TypeName::Known(NewActivityType::SeaLamp24),
             ..NewActivityRow::default()
         };
-        let unlock = ActivityCondRow {
-            cond_id: UNLOCK_COND,
-            ..ActivityCondRow::default()
-        };
+        let unlock = ActivityCondRow { cond_id: UNLOCK_COND, ..ActivityCondRow::default() };
         let stage = SalvageStageRow {
             stage_id: 1,
             unlock_cond_id: UNLOCK_COND,

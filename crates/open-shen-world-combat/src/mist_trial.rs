@@ -87,12 +87,7 @@ impl MistTrialStats {
             focus.by_type.entry(kind).or_default().insert(row.id);
         }
 
-        Self {
-            dungeon,
-            owner,
-            focus,
-            ..Self::default()
-        }
+        Self { dungeon, owner, focus, ..Self::default() }
     }
 
     /// Official `getStatValue`: 0 for a player or stat never moved.
@@ -468,13 +463,7 @@ fn update(world: &mut World, scene: Entity, change: impl FnOnce(&mut MistTrialSt
     let raised = change(&mut stats);
 
     for (uid, stat_id, delta) in raised {
-        let event = MistTrialStatRaised {
-            scene,
-            uid,
-            dungeon,
-            stat_id,
-            delta,
-        };
+        let event = MistTrialStatRaised { scene, uid, dungeon, stat_id, delta };
         emit(world, event);
     }
 }

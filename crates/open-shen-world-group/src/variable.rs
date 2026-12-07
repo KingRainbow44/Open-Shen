@@ -96,10 +96,7 @@ fn write(
         .ok_or(GroupError::NotAGroup(group))?
         .key
         .group;
-    let no_such = || GroupError::NoSuchVariable {
-        group: group_id,
-        name: name.to_owned(),
-    };
+    let no_such = || GroupError::NoSuchVariable { group: group_id, name: name.to_owned() };
     let mut variables = world.get_mut::<Variables>(group).ok_or_else(no_such)?;
     let old = variables.get(name).ok_or_else(no_such)?;
     let new = value(old);
@@ -129,10 +126,7 @@ pub fn create_variable(
         .get_mut::<Variables>(group)
         .ok_or(GroupError::NotAGroup(group))?;
     if variables.0.contains_key(name) {
-        return Err(GroupError::VariableExists {
-            group: group_id,
-            name: name.to_owned(),
-        });
+        return Err(GroupError::VariableExists { group: group_id, name: name.to_owned() });
     }
     variables.0.insert(name.to_owned(), value);
 
@@ -156,10 +150,7 @@ pub fn set_temp_value(
 ) -> Result<(), GroupError> {
     let group_id = group_id_of(world, group)?;
     if variable(world, group, name).is_some() {
-        return Err(GroupError::TempShadowsVariable {
-            group: group_id,
-            name: name.to_owned(),
-        });
+        return Err(GroupError::TempShadowsVariable { group: group_id, name: name.to_owned() });
     }
 
     let mut temps = world
@@ -179,10 +170,7 @@ pub fn change_temp_value(
     delta: i32,
 ) -> Result<(), GroupError> {
     let group_id = group_id_of(world, group)?;
-    let never_set = || GroupError::NoSuchTempValue {
-        group: group_id,
-        name: name.to_owned(),
-    };
+    let never_set = || GroupError::NoSuchTempValue { group: group_id, name: name.to_owned() };
 
     let mut temps = world.get_mut::<TempValues>(group).ok_or_else(never_set)?;
     let held = temps.0.get_mut(name).ok_or_else(never_set)?;

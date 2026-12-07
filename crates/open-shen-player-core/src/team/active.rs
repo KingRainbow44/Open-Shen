@@ -108,10 +108,7 @@ fn check_mp_team(
 
 /// Official `changeCurAvatar` starts the switch cooldown when the lead moves.
 fn put_mp_team(world: &mut World, player: Entity, guids: &[Guid], current: Guid) {
-    let team = MpTeam {
-        avatars: guids.to_vec(),
-        lead: current,
-    };
+    let team = MpTeam { avatars: guids.to_vec(), lead: current };
     world.entity_mut(player).insert(team);
     refresh_active(world, player);
 }
@@ -234,10 +231,7 @@ pub(crate) fn follow_world_facts(
 /// Official's scene team already holds a quest lock's avatars when co-op starts.
 fn share_seed(world: &World, player: Entity) -> Option<MpTeam> {
     match world.get::<lock::QuestTeamLock>(player) {
-        Some(lock) => Some(MpTeam {
-            avatars: lock.guids.clone(),
-            lead: lock.lead,
-        }),
+        Some(lock) => Some(MpTeam { avatars: lock.guids.clone(), lead: lock.lead }),
         None => preset_snapshot(world, player),
     }
 }
@@ -733,9 +727,7 @@ mod tests {
         let traveler_guid = born(&mut harness);
         let other_guid = obtain_into_first_team(&mut harness, OTHER_AVATAR);
         let other = by_id(&harness.world, harness.player, OTHER_AVATAR).unwrap();
-        let unknown = Avatar {
-            avatar_id: AvatarId(42),
-        };
+        let unknown = Avatar { avatar_id: AvatarId(42) };
         harness.world.entity_mut(other).insert(unknown);
         let envelope = harness.snapshot();
 
@@ -841,10 +833,7 @@ mod tests {
         let other = obtain_into_first_team(&mut harness, OTHER_AVATAR);
         let lumine = obtain_into_first_team(&mut harness, LUMINE);
         let player = harness.player;
-        let rules = TeamRules {
-            team_size: 2,
-            ..TeamRules::default()
-        };
+        let rules = TeamRules { team_size: 2, ..TeamRules::default() };
         harness.world.insert_resource(rules);
         let mut teams = harness.world.get_mut::<Teams>(player).unwrap();
         let first = teams.presets.get_mut(&TeamId::FIRST).unwrap();
@@ -868,10 +857,7 @@ mod tests {
     }
 
     fn co_op(harness: &mut Harness) {
-        let facts = WorldFacts {
-            players: 2,
-            ..WorldFacts::default()
-        };
+        let facts = WorldFacts { players: 2, ..WorldFacts::default() };
         harness.world.entity_mut(harness.player).insert(facts);
     }
 
@@ -1084,10 +1070,7 @@ mod tests {
         let mut harness = Harness::spawned();
         let [_, _, lumine] = party(&mut harness);
         let player = harness.player;
-        let team = MpTeam {
-            avatars: vec![lumine],
-            lead: lumine,
-        };
+        let team = MpTeam { avatars: vec![lumine], lead: lumine };
 
         restore_mp_team(&mut harness.world, player, Some(team));
 
@@ -1283,10 +1266,7 @@ mod tests {
         let player = harness.player;
         co_op(&mut harness);
         set_mp_team(&mut harness.world, player, &[lumine], lumine, 1, |_| true).unwrap();
-        let quest = TrialGrant::Quest {
-            main: MainQuestId(306),
-            quest: QuestId(30602),
-        };
+        let quest = TrialGrant::Quest { main: MainQuestId(306), quest: QuestId(30602) };
 
         let world = &mut harness.world;
         let trial = grant(world, player, TRIAL, quest, GrantMode::Compare)

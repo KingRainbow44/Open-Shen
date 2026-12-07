@@ -306,10 +306,7 @@ fn refresh_cgs(world: &mut World, player: Entity) {
         let Some(uid) = audience(world, player).filter(|_| !cg_list.is_empty()) else {
             continue;
         };
-        let notify = wire::CoopCgUpdateNotify {
-            cg_list,
-            ..Default::default()
-        };
+        let notify = wire::CoopCgUpdateNotify { cg_list, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
 }
@@ -329,10 +326,7 @@ fn show_cgs(world: &mut World, player: Entity, point: u32) {
     let Some(uid) = audience(world, player).filter(|_| !cg_list.is_empty()) else {
         return;
     };
-    let notify = wire::CoopCgShowNotify {
-        cg_list,
-        ..Default::default()
-    };
+    let notify = wire::CoopCgShowNotify { cg_list, ..Default::default() };
 
     send(world, Recipient::Player(uid), notify);
 }
@@ -444,10 +438,8 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         .insert(SentLocks(locks.into_iter().collect()));
     send(world, Recipient::Player(uid), notify);
     if let Some(main) = main {
-        let update = wire::MainCoopUpdateNotify {
-            main_coop_list: vec![main],
-            ..Default::default()
-        };
+        let update =
+            wire::MainCoopUpdateNotify { main_coop_list: vec![main], ..Default::default() };
         send(world, Recipient::Player(uid), update);
     }
 }
@@ -470,10 +462,7 @@ fn notify_main(world: &mut World, player: Entity) {
     let (Some(uid), Some(main)) = (audience(world, player), main.map(main_proto)) else {
         return;
     };
-    let notify = wire::MainCoopUpdateNotify {
-        main_coop_list: vec![main],
-        ..Default::default()
-    };
+    let notify = wire::MainCoopUpdateNotify { main_coop_list: vec![main], ..Default::default() };
 
     send(world, Recipient::Player(uid), notify);
 }
@@ -504,10 +493,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity) {
     let Some(uid) = audience(world, player).filter(|_| !chapter_list.is_empty()) else {
         return;
     };
-    let notify = wire::CoopChapterUpdateNotify {
-        chapter_list,
-        ..Default::default()
-    };
+    let notify = wire::CoopChapterUpdateNotify { chapter_list, ..Default::default() };
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -527,14 +513,8 @@ pub(crate) fn init_start(main: &mut MainCoop, config: Option<&MainCoopConfig>) -
 /// Official `CoopChapter::initWhenCreate`: every point unstarted but the start point.
 fn new_chapter(coop: &CoopTables, chapter: u32) -> Option<CoopChapter> {
     let fresh = |row: &CoopPointRow| {
-        let start = MainCoop {
-            id: chapter,
-            ..MainCoop::default()
-        };
-        let point = CoopPoint {
-            state: PointState::Unstarted,
-            start,
-        };
+        let start = MainCoop { id: chapter, ..MainCoop::default() };
+        let point = CoopPoint { state: PointState::Unstarted, start };
         (row.id, point)
     };
     let mut points: BTreeMap<u32, CoopPoint> = coop.chapter_points(chapter).map(fresh).collect();
@@ -548,10 +528,7 @@ fn new_chapter(coop: &CoopTables, chapter: u32) -> Option<CoopChapter> {
         return None;
     }
 
-    Some(CoopChapter {
-        points,
-        ..CoopChapter::default()
-    })
+    Some(CoopChapter { points, ..CoopChapter::default() })
 }
 
 /// Official `unlockCoopChapter`.
@@ -698,12 +675,7 @@ pub fn save_main_coop(
 
     if let Some(uid) = uid(world, player) {
         for (key, value) in temp_vars {
-            let set = MainCoopVarSet {
-                uid,
-                coop_id: req.id,
-                key,
-                value,
-            };
+            let set = MainCoopVarSet { uid, coop_id: req.id, key, value };
             emit(world, set);
         }
     }
@@ -719,11 +691,7 @@ fn reached(world: &mut World, player: Entity, coop: u32, point: u32) {
         .map(|main| main.save_points.clone())
         .unwrap_or_default();
     if let Some(uid) = uid(world, player) {
-        let saved = MainCoopSaved {
-            uid,
-            coop_id: coop,
-            save_points,
-        };
+        let saved = MainCoopSaved { uid, coop_id: coop, save_points };
         emit(world, saved);
     }
 
@@ -948,10 +916,7 @@ fn restored(
         }
     }
 
-    MainCoop {
-        temp_vars,
-        ..snapshot.clone()
-    }
+    MainCoop { temp_vars, ..snapshot.clone() }
 }
 
 /// Official `onRollbackRemoveQuest`: the steps after the target lose their snapshots.
@@ -1058,10 +1023,7 @@ fn enter_point(world: &mut World, player: Entity, point: u32) {
     book.point = point;
 
     if let Some(uid) = audience(world, player) {
-        let notify = wire::CoopPointUpdateNotify {
-            coop_point: Some(proto),
-            ..Default::default()
-        };
+        let notify = wire::CoopPointUpdateNotify { coop_point: Some(proto), ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
     notify_progress(world, player);
@@ -1109,10 +1071,7 @@ fn finish_point(world: &mut World, player: Entity, point: u32) {
     let proto = point_proto(point, state);
 
     if let Some(uid) = audience(world, player) {
-        let notify = wire::CoopPointUpdateNotify {
-            coop_point: Some(proto),
-            ..Default::default()
-        };
+        let notify = wire::CoopPointUpdateNotify { coop_point: Some(proto), ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
     refresh(world, player);
@@ -1232,10 +1191,7 @@ fn notify_chapter(world: &mut World, player: Entity, chapter: u32) {
         return;
     };
     let proto = unlocked_proto(world, player, chapter, unlocked);
-    let notify = wire::CoopChapterUpdateNotify {
-        chapter_list: vec![proto],
-        ..Default::default()
-    };
+    let notify = wire::CoopChapterUpdateNotify { chapter_list: vec![proto], ..Default::default() };
 
     send(world, Recipient::Player(uid), notify);
 }
@@ -1412,10 +1368,7 @@ pub(crate) fn on_start_point(
     ctx: &HandlerCtx,
     req: wire::StartCoopPointReq,
 ) -> wire::StartCoopPointRsp {
-    let mut rsp = wire::StartCoopPointRsp {
-        coop_point: req.coop_point,
-        ..Default::default()
-    };
+    let mut rsp = wire::StartCoopPointRsp { coop_point: req.coop_point, ..Default::default() };
     match start_point(world, ctx.player, req.coop_point) {
         Ok((main, is_start)) => {
             rsp.start_main_coop = Some(main);
@@ -1432,10 +1385,7 @@ pub(crate) fn on_save_main_coop(
     ctx: &HandlerCtx,
     req: wire::SaveMainCoopReq,
 ) -> wire::SaveMainCoopRsp {
-    let mut rsp = wire::SaveMainCoopRsp {
-        id: req.id,
-        ..Default::default()
-    };
+    let mut rsp = wire::SaveMainCoopRsp { id: req.id, ..Default::default() };
     match save_main_coop(world, ctx.player, &req) {
         Ok(save_points) => rsp.save_point_id_list = save_points,
         Err(code) => rsp.retcode = code.0,
@@ -1535,10 +1485,7 @@ mod tests {
     }
 
     fn give_material(harness: &mut Harness) {
-        let items = [ItemCount {
-            item: MATERIAL,
-            count: 1,
-        }];
+        let items = [ItemCount { item: MATERIAL, count: 1 }];
         let reason = ActionReason::new(ActionReasonType::TAKE_COOP_REWARD);
         grant(&mut harness.world, harness.player, &items, reason);
     }
@@ -1796,18 +1743,9 @@ mod tests {
             default_confidence: 3,
             max_confidence: 5,
             save_points: BTreeMap::new(),
-            temp_vars: BTreeMap::from([(
-                1,
-                CoopTempVar {
-                    is_coop_var: false,
-                    value: 2,
-                },
-            )]),
+            temp_vars: BTreeMap::from([(1, CoopTempVar { is_coop_var: false, value: 2 })]),
         };
-        let zero = MainCoopConfig {
-            default_confidence: 0,
-            ..config.clone()
-        };
+        let zero = MainCoopConfig { default_confidence: 0, ..config.clone() };
         let mut main = MainCoop {
             temp_vars: BTreeMap::from([(9, 9)]),
             ..MainCoop::default()
@@ -1968,10 +1906,7 @@ mod tests {
             QuestContentType::MainCoopEnterAnySavePoint,
             &[i64::from(COOP_CHAPTER)],
         );
-        let event = ContentEvent::CoopSavePoint {
-            coop: COOP_CHAPTER,
-            point: 202,
-        };
+        let event = ContentEvent::CoopSavePoint { coop: COOP_CHAPTER, point: 202 };
 
         assert_eq!(main_coop_enter_save_point_now(&cx, &entered), Some(1));
         assert_eq!(main_coop_enter_save_point_now(&cx, &other), None);
@@ -2301,10 +2236,7 @@ mod tests {
     #[test]
     fn the_point_and_end_conds_read_the_points() {
         let mut harness = unlocked();
-        let cond = |cond_type, args: &[u32]| CoopCond {
-            cond_type,
-            args: args.to_vec(),
-        };
+        let cond = |cond_type, args: &[u32]| CoopCond { cond_type, args: args.to_vec() };
         let point_done = cond(CoopCondType::CoopPointFinish, &[COOP_END]);
         let one_end = cond(CoopCondType::ChapterEndFinishCount, &[COOP_CHAPTER, 1]);
         let all_ends = cond(CoopCondType::ChapterEndAllFinish, &[COOP_CHAPTER]);
@@ -2363,10 +2295,7 @@ mod tests {
             quest: QUEST,
             main: COOP_MAIN,
         };
-        let cond = |params: &[i64]| QuestCond {
-            params: params.to_vec(),
-            ..QuestCond::default()
-        };
+        let cond = |params: &[i64]| QuestCond { params: params.to_vec(), ..QuestCond::default() };
         let chapter = i64::from(COOP_CHAPTER);
 
         assert!(main_coop_start(&cx, &cond(&[chapter])));

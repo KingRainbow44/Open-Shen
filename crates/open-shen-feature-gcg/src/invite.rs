@@ -86,11 +86,7 @@ fn invite(
     multi_enter_deck(world, guest_player).map_err(|error| target_retcode(error.retcode()))?;
 
     let confirm_end = UnixMillis(invited_at.0 + u64::from(expire_secs(world)) * 1000);
-    let invite = GcgGuestInvite {
-        guest,
-        invited_at,
-        game_id,
-    };
+    let invite = GcgGuestInvite { guest, invited_at, game_id };
     world.entity_mut(player).insert(invite);
 
     let notify = GCGInviteBattleNotify {
@@ -286,10 +282,7 @@ mod tests {
             name: "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID".into(),
             value: vec!["10".into()],
         };
-        let closed = OpenStateRow {
-            id: PVP_OPEN_STATE.0,
-            ..OpenStateRow::default()
-        };
+        let closed = OpenStateRow { id: PVP_OPEN_STATE.0, ..OpenStateRow::default() };
         let mut pack = test_pack();
         pack.set_avatar(AvatarTables {
             open_states: Table::from_rows("open states", vec![closed]).unwrap(),
@@ -325,10 +318,7 @@ mod tests {
     }
 
     fn invite(harness: &mut Harness, uid: Uid) -> GCGInviteGuestBattleRsp {
-        let req = GCGInviteGuestBattleReq {
-            uid: uid.0,
-            ..GCGInviteGuestBattleReq::default()
-        };
+        let req = GCGInviteGuestBattleReq { uid: uid.0, ..GCGInviteGuestBattleReq::default() };
         let ctx = harness.ctx(7);
         let rsp = on_invite_guest(&mut harness.world, &ctx, req);
         harness.settle();
@@ -378,10 +368,7 @@ mod tests {
             client_seq: open_shen_types::ClientSeq(8),
             sent_ms: None,
         };
-        let req = GCGApplyInviteBattleReq {
-            is_agree,
-            ..GCGApplyInviteBattleReq::default()
-        };
+        let req = GCGApplyInviteBattleReq { is_agree, ..GCGApplyInviteBattleReq::default() };
         let rsp = on_apply_invite(&mut harness.world, &ctx, req);
         harness.settle();
         rsp
@@ -424,11 +411,7 @@ mod tests {
         let confirm_end = u32::try_from(NOW.as_secs()).unwrap() + 30;
         assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
         assert_eq!(rsp.confirm_end_time, confirm_end);
-        let invite = GcgGuestInvite {
-            guest: GUEST,
-            invited_at: NOW,
-            game_id: GameId(0),
-        };
+        let invite = GcgGuestInvite { guest: GUEST, invited_at: NOW, game_id: GameId(0) };
         assert_eq!(kept(&harness), Some(invite));
         let sent = harness.world.resource_mut::<Outbox>().take();
         let notified: Vec<_> = sent
@@ -474,10 +457,9 @@ mod tests {
         let host = harness.player;
         ready(&mut harness, host);
         ready(&mut harness, guest);
-        harness.world.insert_resource(WorldOwner {
-            uid: STRANGER,
-            kind: WorldKind::Big,
-        });
+        harness
+            .world
+            .insert_resource(WorldOwner { uid: STRANGER, kind: WorldKind::Big });
 
         let rsp = invite(&mut harness, GUEST);
 
@@ -706,10 +688,7 @@ mod tests {
     fn a_host_gone_to_a_duel_table_is_refused_outside_a_player_scene() {
         let (mut harness, guest) = invited();
         let host = harness.player;
-        let at_table = WorldFacts {
-            scene_id: DUEL_SCENE,
-            ..WorldFacts::default()
-        };
+        let at_table = WorldFacts { scene_id: DUEL_SCENE, ..WorldFacts::default() };
         harness
             .world
             .entity_mut(host)

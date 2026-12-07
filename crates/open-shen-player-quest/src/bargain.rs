@@ -109,10 +109,7 @@ pub fn stop(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode> {
     bargain.state = BargainState::Unstarted;
 
     if let Some(uid) = audience(world, player).filter(|_| was_running) {
-        let notify = wire::BargainTerminateNotify {
-            bargain_id: id,
-            ..Default::default()
-        };
+        let notify = wire::BargainTerminateNotify { bargain_id: id, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
     Ok(())
@@ -132,19 +129,11 @@ pub(crate) fn offer(row: &BargainRow, bargain: &Bargain, price: u32) -> Result<O
         if bargain.mood < row.mood_low_limit {
             bargain.state = BargainState::Failed;
             let result = BargainResultType::COMPLETE_FAIL;
-            return Ok(Offer {
-                result,
-                param: None,
-                bargain,
-            });
+            return Ok(Offer { result, param: None, bargain });
         }
         let param = u32::from(ratio >= -0.3);
         let result = BargainResultType::SINGLE_FAIL;
-        return Ok(Offer {
-            result,
-            param: Some(param),
-            bargain,
-        });
+        return Ok(Offer { result, param: Some(param), bargain });
     }
 
     bargain.state = BargainState::Succeeded;
@@ -156,11 +145,7 @@ pub(crate) fn offer(row: &BargainRow, bargain: &Bargain, price: u32) -> Result<O
         1
     };
     let result = BargainResultType::COMPLETE_SUCC;
-    Ok(Offer {
-        result,
-        param: Some(param),
-        bargain,
-    })
+    Ok(Offer { result, param: Some(param), bargain })
 }
 
 /// Official `clientOfferPrice`.
@@ -176,10 +161,7 @@ pub(crate) fn on_offer_price(
             cur_mood: offer.bargain.mood,
             ..Default::default()
         },
-        Err(code) => wire::BargainOfferPriceRsp {
-            retcode: code.0,
-            ..Default::default()
-        },
+        Err(code) => wire::BargainOfferPriceRsp { retcode: code.0, ..Default::default() },
     }
 }
 
@@ -194,10 +176,7 @@ fn haggle(world: &mut World, player: Entity, id: u32, price: u32) -> Result<Offe
 
     let succeeded = offer.result == BargainResultType::COMPLETE_SUCC;
     if succeeded && row.delete_item {
-        let cost = Cost(vec![ItemCount {
-            item: row.item_id,
-            count: price,
-        }]);
+        let cost = Cost(vec![ItemCount { item: row.item_id, count: price }]);
         if let Ok(token) = check_cost(world, player, &cost, ActionReasonType::BARGAIN_DEDUCT) {
             pay(world, token);
         }
@@ -206,11 +185,7 @@ fn haggle(world: &mut World, player: Entity, id: u32, price: u32) -> Result<Offe
         let bargain = id;
         update(world, player, ContentEvent::Bargain { bargain, succeeded });
         if let Some(uid) = uid(world, player) {
-            let finished = BargainFinished {
-                uid,
-                bargain_id: id,
-                succeeded,
-            };
+            let finished = BargainFinished { uid, bargain_id: id, succeeded };
             emit(world, finished);
         }
     }
@@ -316,11 +291,7 @@ pub(crate) fn item_less_than_bargain(
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::Item {
-        change: ItemChange::Lost(_),
-        ..
-    } = event
-    else {
+    let ContentEvent::Item { change: ItemChange::Lost(_), .. } = event else {
         return None;
     };
     let id = u32::try_from(*content.params.first()?).ok()?;
@@ -439,10 +410,7 @@ mod tests {
 
     #[test]
     fn an_unstarted_finished_or_spaceless_bargain_refuses_an_offer() {
-        let at = |state| Bargain {
-            state,
-            ..running(90)
-        };
+        let at = |state| Bargain { state, ..running(90) };
         let spaceless = BargainRow { space: 0, ..row() };
 
         for state in [
@@ -501,10 +469,7 @@ mod tests {
     #[test]
     fn a_won_bargain_pays_and_finishes_the_quest_waiting_on_it() {
         let mut harness = Harness::new();
-        let items = [ItemCount {
-            item: MATERIAL,
-            count: 500,
-        }];
+        let items = [ItemCount { item: MATERIAL, count: 500 }];
         let reason = ActionReason::new(ActionReasonType::GM);
         grant(&mut harness.world, harness.player, &items, reason);
         harness.push(QuestOp::Accept {
@@ -515,11 +480,8 @@ mod tests {
         start(&mut harness.world, harness.player, BARGAIN).unwrap();
         harness.settle();
         harness.sent();
-        let req = |price| wire::BargainOfferPriceReq {
-            bargain_id: BARGAIN,
-            price,
-            ..Default::default()
-        };
+        let req =
+            |price| wire::BargainOfferPriceReq { bargain_id: BARGAIN, price, ..Default::default() };
 
         let ctx = harness.ctx();
         let rsp = on_offer_price(&mut harness.world, &ctx, req(200));
@@ -540,19 +502,13 @@ mod tests {
     }
 
     fn give(harness: &mut Harness, count: u32) {
-        let items = [ItemCount {
-            item: MATERIAL,
-            count,
-        }];
+        let items = [ItemCount { item: MATERIAL, count }];
         let reason = ActionReason::new(ActionReasonType::GM);
         grant(&mut harness.world, harness.player, &items, reason);
     }
 
     fn take(harness: &mut Harness, count: u32) {
-        let cost = Cost(vec![ItemCount {
-            item: MATERIAL,
-            count,
-        }]);
+        let cost = Cost(vec![ItemCount { item: MATERIAL, count }]);
         let reason = ActionReasonType::QUEST_ITEM;
         let token = check_cost(&harness.world, harness.player, &cost, reason).unwrap();
         pay(&mut harness.world, token);
@@ -645,11 +601,7 @@ mod tests {
         give(&mut harness, 100);
         start(&mut harness.world, harness.player, BARGAIN).unwrap();
         let limit = content(QuestContentType::ItemLessThanBargain, &[i64::from(BARGAIN)]);
-        let changed = |change| ContentEvent::Item {
-            item: MATERIAL,
-            held: 100,
-            change,
-        };
+        let changed = |change| ContentEvent::Item { item: MATERIAL, held: 100, change };
         let (lost, obtained) = (
             changed(ItemChange::Lost(1)),
             changed(ItemChange::Obtained(1)),
@@ -672,10 +624,7 @@ mod tests {
     #[test]
     fn the_requests_answer_404_for_a_bargain_never_started() {
         let mut harness = Harness::new();
-        let get = wire::GetBargainDataReq {
-            bargain_id: BARGAIN,
-            ..Default::default()
-        };
+        let get = wire::GetBargainDataReq { bargain_id: BARGAIN, ..Default::default() };
         let offer = wire::BargainOfferPriceReq {
             bargain_id: BARGAIN,
             price: 1,

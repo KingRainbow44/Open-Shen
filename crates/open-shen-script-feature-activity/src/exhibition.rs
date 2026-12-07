@@ -246,10 +246,7 @@ fn gallery_play(cx: &ScriptCx, param: &Table) -> Result<(PlayKey, Run), ScriptEr
     let gallery = gallery::find(cx.world, cx.frame.scene, gallery_id);
     let gallery = gallery.ok_or_else(|| bad_play(format!("no gallery {}", gallery_id.0)))?;
 
-    let play = PlayKey::Gallery {
-        scene: cx.frame.scene,
-        gallery_id,
-    };
+    let play = PlayKey::Gallery { scene: cx.frame.scene, gallery_id };
     Ok((play, Run::Gallery(gallery)))
 }
 
@@ -343,9 +340,7 @@ pub(crate) fn on_challenge_finished(world: &mut World, finished: &ChallengeFinis
         group_id: finished.group_id,
         index: finished.index,
     };
-    let run = Run::Challenge {
-        trans_no: finished.trans_no.clone(),
-    };
+    let run = Run::Challenge { trans_no: finished.trans_no.clone() };
     let Some(mut pending) = world
         .resource_mut::<ExhibitionPlays>()
         .0
@@ -416,10 +411,7 @@ fn refused(refusal: ExhibitionRefusal) -> ScriptError {
 }
 
 fn bad_play(message: String) -> ScriptError {
-    ScriptError::BadArgument {
-        name: "play_param",
-        message,
-    }
+    ScriptError::BadArgument { name: "play_param", message }
 }
 
 #[cfg(test)]
@@ -832,10 +824,7 @@ mod tests {
         harness.start_gallery();
         harness.call();
 
-        let guest = GallerySettled {
-            uid: Uid(2),
-            ..settled(&harness, true)
-        };
+        let guest = GallerySettled { uid: Uid(2), ..settled(&harness, true) };
         harness.emit(guest);
         assert_eq!(harness.exhibition(LEVEL).replaceable, 0);
         let owner = settled(&harness, true);

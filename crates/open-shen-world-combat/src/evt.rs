@@ -70,12 +70,7 @@ fn warn_too_many_hits(count: usize, ctx: &HandlerCtx) {
 fn invoke_ctx(world: &World, ctx: &HandlerCtx) -> Option<InvokeCtx> {
     let scene = world.get::<ScenePresence>(ctx.player)?.scene;
     let Peer(peer) = *world.get::<Peer>(ctx.player)?;
-    Some(InvokeCtx {
-        uid: ctx.uid,
-        player: ctx.player,
-        scene,
-        peer,
-    })
+    Some(InvokeCtx { uid: ctx.uid, player: ctx.player, scene, peer })
 }
 
 /// Official `forwardSendPacket` about no creature: the sender's scene, by `forward`.

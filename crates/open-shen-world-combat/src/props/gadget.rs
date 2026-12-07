@@ -247,20 +247,14 @@ mod tests {
     }
 
     fn ore_property() -> GadgetCombatProperty {
-        GadgetCombatProperty {
-            hp: 99999.0,
-            ..GadgetCombatProperty::default()
-        }
+        GadgetCombatProperty { hp: 99999.0, ..GadgetCombatProperty::default() }
     }
 
     #[test]
     fn a_gadget_without_a_combat_block_gets_only_its_creators_props() {
         let combat = gadget_combat(&tables(&[]), &row(PLAIN, "Plain"), 1);
 
-        let expected = GadgetCombat {
-            from_creator: true,
-            ..GadgetCombat::default()
-        };
+        let expected = GadgetCombat { from_creator: true, ..GadgetCombat::default() };
         assert_eq!(combat, Some(expected));
     }
 
@@ -293,10 +287,7 @@ mod tests {
 
     #[test]
     fn a_config_property_gives_flat_props() {
-        let search_point = GadgetCombatProperty {
-            is_lock_hp: true,
-            ..ore_property()
-        };
+        let search_point = GadgetCombatProperty { is_lock_hp: true, ..ore_property() };
         let zeros = GadgetCombatProperty {
             is_lock_hp: true,
             ..GadgetCombatProperty::default()
@@ -350,10 +341,7 @@ mod tests {
 
     #[test]
     fn a_gadget_with_hp_starts_alive_at_full_hp_under_its_config_piles() {
-        let lock = GadgetCombatProperty {
-            is_lock_hp: true,
-            ..ore_property()
-        };
+        let lock = GadgetCombatProperty { is_lock_hp: true, ..ore_property() };
         let mut scene = scene(&[("Point", lock)]);
         let gadget = scene.world.spawn_empty().id();
 
@@ -375,10 +363,7 @@ mod tests {
 
     #[test]
     fn a_gadget_at_zero_hp_has_props_but_no_life() {
-        let attack_only = GadgetCombatProperty {
-            attack: 50.0,
-            ..GadgetCombatProperty::default()
-        };
+        let attack_only = GadgetCombatProperty { attack: 50.0, ..GadgetCombatProperty::default() };
         let mut scene = scene(&[("Field", attack_only)]);
         let gadget = scene.world.spawn_empty().id();
 
@@ -440,10 +425,7 @@ mod tests {
 
     #[test]
     fn a_creator_property_gadget_takes_an_avatar_creators_level() {
-        let attack = GadgetCombatProperty {
-            use_creator_property: true,
-            ..ore_property()
-        };
+        let attack = GadgetCombatProperty { use_creator_property: true, ..ore_property() };
         let mut scene = scene(&[("Attack", attack)]);
         let base: &[(FightProp, f32)] =
             &[(FightProp::BaseHp, 900.0), (FightProp::BaseAttack, 19.5)];
@@ -511,10 +493,7 @@ mod tests {
 
     #[test]
     fn a_creator_property_gadget_without_a_creator_gets_no_props() {
-        let burst = GadgetCombatProperty {
-            use_creator_property: true,
-            ..ore_property()
-        };
+        let burst = GadgetCombatProperty { use_creator_property: true, ..ore_property() };
         let mut scene = scene(&[("Burst", burst)]);
         let propless = scene.world.spawn_empty().id();
         let gadget = scene.world.spawn_empty().id();

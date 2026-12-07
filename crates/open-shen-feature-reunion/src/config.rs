@@ -224,14 +224,7 @@ mod tests {
 
         let rules = Rules::from_consts(&values).unwrap();
 
-        assert_eq!(
-            rules,
-            Rules {
-                cd_days: 45,
-                lost_days: 14,
-                last_days: 15,
-            }
-        );
+        assert_eq!(rules, Rules { cd_days: 45, lost_days: 14, last_days: 15 });
     }
 
     #[test]
@@ -267,10 +260,7 @@ mod tests {
 
     #[test]
     fn only_a_single_schedule_row_is_current() {
-        let row = |id| ReunionScheduleRow {
-            id,
-            ..ReunionScheduleRow::default()
-        };
+        let row = |id| ReunionScheduleRow { id, ..ReunionScheduleRow::default() };
         let one = ReunionTables {
             schedules: Table::from_rows("schedules", vec![row(1005)]).unwrap(),
             ..ReunionTables::default()
@@ -326,14 +316,7 @@ mod tests {
 
         let rules = GiftRules::from_consts(&values).unwrap();
 
-        assert_eq!(
-            rules,
-            GiftRules {
-                level: 30,
-                lost_days: 45,
-                cd_days: 60,
-            }
-        );
+        assert_eq!(rules, GiftRules { level: 30, lost_days: 45, cd_days: 60 });
     }
 
     #[test]

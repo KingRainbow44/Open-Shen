@@ -266,11 +266,7 @@ pub fn check_custom_edit(
     let parts = check_piece(data, piece.furniture_id, &nodes)
         .ok_or(Retcode::HOME_CUSTOM_FURNITURE_INVALID)?;
 
-    Ok(CustomEdit {
-        guid: info.guid,
-        nodes,
-        parts,
-    })
+    Ok(CustomEdit { guid: info.guid, nodes, parts })
 }
 
 /// Items whose owned counts `apply_custom_edit` reads: the module's parts and the edit's.
@@ -314,10 +310,7 @@ pub fn apply_custom_edit(world: &mut World, edit: CustomEdit, owned: &BTreeMap<I
     let mut updated = repair(&mut custom, module, owned);
     updated.insert(edit.guid);
 
-    let change = CustomChange {
-        updated,
-        ..CustomChange::default()
-    };
+    let change = CustomChange { updated, ..CustomChange::default() };
     notify_custom_change(world, &change);
 }
 

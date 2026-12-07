@@ -79,10 +79,7 @@ fn achievements_from_bin(bin: AchievementsCompBin) -> Result<Achievements, PartE
     for saved in bin.achievements {
         let status =
             Status::from_code(saved.status).ok_or(PartError::Invalid("achievement status"))?;
-        let entry = Entry {
-            status,
-            finished_at_secs: saved.finished_at_secs,
-        };
+        let entry = Entry { status, finished_at_secs: saved.finished_at_secs };
         state.entries.insert(AchievementId(saved.id), entry);
     }
     state.taken_goals = bin.taken_goals.into_iter().map(GoalId).collect();
@@ -146,10 +143,7 @@ mod tests {
     use crate::codex::index::tests::{BIRD_CODEX, SLIME_CODEX, SWORD_CODEX, test_index};
 
     fn achievements() -> Achievements {
-        let entry = |status| Entry {
-            status,
-            finished_at_secs: 1000,
-        };
+        let entry = |status| Entry { status, finished_at_secs: 1000 };
         Achievements {
             entries: BTreeMap::from([
                 (AchievementId(81_001), entry(Status::Finished)),
@@ -195,10 +189,7 @@ mod tests {
 
     #[test]
     fn both_parts_match_golden_bytes() {
-        let entry = Entry {
-            status: Status::Finished,
-            finished_at_secs: 1000,
-        };
+        let entry = Entry { status: Status::Finished, finished_at_secs: 1000 };
         let state = Achievements {
             entries: BTreeMap::from([(AchievementId(81_001), entry)]),
             taken_goals: BTreeSet::from([GoalId(1)]),

@@ -19,10 +19,7 @@ fn start_home_gallery(
     let players = players_in_scene(cx.world, scene);
     let (id, owner) = (GalleryId(gallery_id), Uid(owner_uid));
     gallery::start_home(cx.world, scene, id, players, owner).map_err(|error| {
-        ScriptError::BadArgument {
-            name: "gallery_id",
-            message: error.to_string(),
-        }
+        ScriptError::BadArgument { name: "gallery_id", message: error.to_string() }
     })?;
 
     Ok(0)
@@ -33,10 +30,7 @@ fn update_stake_record(cx: &mut ScriptCx, uid_list: Vec<u32>) -> Result<i64, Scr
     let uids: Vec<Uid> = uid_list.into_iter().map(Uid).collect();
     let (scene, group) = (cx.frame.scene, cx.frame.group_id);
     records::add_stake_play(cx.world, scene, group, &uids).map_err(|error| {
-        ScriptError::BadArgument {
-            name: "uid_list",
-            message: error.to_string(),
-        }
+        ScriptError::BadArgument { name: "uid_list", message: error.to_string() }
     })?;
 
     Ok(0)

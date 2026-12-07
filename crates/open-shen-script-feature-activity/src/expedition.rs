@@ -42,10 +42,7 @@ fn opening(cx: &mut ScriptCx) -> Result<(Entity, ActivityId), ScriptError> {
 }
 
 fn refused(refusal: FinishRefusal) -> ScriptError {
-    ScriptError::BadArgument {
-        name: "context",
-        message: format!("{refusal:?}"),
-    }
+    ScriptError::BadArgument { name: "context", message: format!("{refusal:?}") }
 }
 
 #[cfg(test)]

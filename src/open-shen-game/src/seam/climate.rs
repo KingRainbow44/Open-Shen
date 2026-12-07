@@ -130,10 +130,7 @@ fn climate_meter_full(world: &mut World, event: &ClimateMeterFull) {
             event.area_id, event.scene_id.0
         );
     };
-    let dest = TransferDest::Point {
-        scene_id: event.scene_id,
-        point_id,
-    };
+    let dest = TransferDest::Point { scene_id: event.scene_id, point_id };
     if let Err(retcode) = begin_transfer(world, player, dest, event.reason) {
         warn!(
             "trans climate move of {} to point {} refused: {retcode:?}",

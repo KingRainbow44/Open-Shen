@@ -26,10 +26,7 @@ pub(crate) async fn follow_load(
     loop {
         let current = *sessions.borrow_and_update();
         let current = u32::try_from(current).unwrap_or(u32::MAX);
-        report.send_replace(LoadReport {
-            load: Load { current, max },
-            state,
-        });
+        report.send_replace(LoadReport { load: Load { current, max }, state });
         tokio::select! {
             () = stop.cancelled() => return,
             () = shutdown.cancelled(), if state == ServerState::Live => {
@@ -161,13 +158,7 @@ mod tests {
         let shutdown = CancellationToken::new();
         let (mut report, _stop) = follow(&table, &shutdown);
         let loaded = changed(&mut report).await;
-        assert_eq!(
-            loaded.load,
-            Load {
-                current: 1,
-                max: 100
-            }
-        );
+        assert_eq!(loaded.load, Load { current: 1, max: 100 });
         assert_eq!(loaded.state, ServerState::Live);
     }
 
@@ -194,10 +185,7 @@ mod tests {
             let (inbox, receiver) = mpsc::channel(8);
             let peer = SocketAddr::from(([127, 0, 0, 1], 5000));
             let handle = table.insert(Conv::new(conv).unwrap(), peer, inbox);
-            let session = NewSession {
-                handle,
-                inbox: receiver,
-            };
+            let session = NewSession { handle, inbox: receiver };
             sender.send(session).unwrap();
         }
         let shutdown = CancellationToken::new();
@@ -269,10 +257,7 @@ mod tests {
     fn encode_drops_are_set_per_version_and_kind() {
         let counters = Counters::default();
         let mut seen = HashMap::new();
-        let drops = EncodeDrops {
-            raw_entries: 3,
-            entity_ids: 5,
-        };
+        let drops = EncodeDrops { raw_entries: 3, entity_ids: 5 };
         metrics::with_local_recorder(&counters, || {
             set_encode_drops(Version::V72, drops, &mut seen);
         });

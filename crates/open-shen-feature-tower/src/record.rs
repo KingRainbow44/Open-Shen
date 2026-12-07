@@ -385,10 +385,7 @@ fn clear_daily_offers(world: &mut World, player: Entity) {
         return;
     }
 
-    records.daily_offers = DailyOffers {
-        cleared: now,
-        ..DailyOffers::default()
-    };
+    records.daily_offers = DailyOffers { cleared: now, ..DailyOffers::default() };
     world.entity_mut(player).insert(records);
 }
 
@@ -592,10 +589,7 @@ mod tests {
     #[test]
     fn a_run_inside_a_level_is_left_for_its_settle() {
         let mut records = with_floors(PREVIOUS_SCHEDULE);
-        let mut run = TowerProgress {
-            state: RunState::InLevel,
-            ..chosen()
-        };
+        let mut run = TowerProgress { state: RunState::InLevel, ..chosen() };
         let before = run.clone();
 
         refresh_schedule(
@@ -605,10 +599,7 @@ mod tests {
             &entrance(),
         );
 
-        let pending = TowerProgress {
-            reset_pending: true,
-            ..before
-        };
+        let pending = TowerProgress { reset_pending: true, ..before };
         assert_eq!(run, pending);
     }
 
@@ -641,10 +632,7 @@ mod tests {
             last_team_select: NOW,
             ..chosen()
         };
-        let mut in_level = TowerProgress {
-            state: RunState::InLevel,
-            ..pending.clone()
-        };
+        let mut in_level = TowerProgress { state: RunState::InLevel, ..pending.clone() };
         let mut out = pending;
         let mut not_pending = chosen();
 
@@ -656,10 +644,7 @@ mod tests {
 
         assert_eq!(reset, [false, true, false]);
         assert_eq!(in_level.state, RunState::InLevel);
-        let idle = TowerProgress {
-            last_team_select: NOW,
-            ..TowerProgress::default()
-        };
+        let idle = TowerProgress { last_team_select: NOW, ..TowerProgress::default() };
         assert_eq!(out, idle);
         assert_eq!(not_pending, chosen());
     }
@@ -733,10 +718,7 @@ mod tests {
     #[test]
     fn a_run_left_in_a_level_at_rollover_resets_once_out_of_it() {
         let mut harness = Harness::new();
-        let in_level = TowerProgress {
-            state: RunState::InLevel,
-            ..chosen()
-        };
+        let in_level = TowerProgress { state: RunState::InLevel, ..chosen() };
         let mut player = harness.world.entity_mut(harness.player);
         player.insert((with_floors(PREVIOUS_SCHEDULE), in_level));
 
@@ -762,10 +744,7 @@ mod tests {
     fn a_chosen_run_with_no_rollover_survives_every_refresh() {
         for floor in [FLOOR_3, FLOOR_1] {
             let mut harness = Harness::new();
-            let run = TowerProgress {
-                floor: Some(TowerFloorId(floor)),
-                ..chosen()
-            };
+            let run = TowerProgress { floor: Some(TowerFloorId(floor)), ..chosen() };
             harness.world.entity_mut(harness.player).insert(run.clone());
 
             refresh_and_notify(&mut harness.world, harness.player);
@@ -896,10 +875,7 @@ mod tests {
     #[test]
     fn offers_are_never_due_inside_a_level() {
         let offers = offers_cleared_at(UnixMillis(0));
-        let in_level = TowerProgress {
-            state: RunState::InLevel,
-            ..chosen()
-        };
+        let in_level = TowerProgress { state: RunState::InLevel, ..chosen() };
 
         assert!(!daily_offers_due(
             &offers,
@@ -923,10 +899,7 @@ mod tests {
 
         daily_refresh(&mut harness);
 
-        let stamped = |cleared| DailyOffers {
-            cleared,
-            ..DailyOffers::default()
-        };
+        let stamped = |cleared| DailyOffers { cleared, ..DailyOffers::default() };
         assert_eq!(at_login, stamped(NOW));
         assert_eq!(daily_offers(&harness), stamped(next_day));
     }

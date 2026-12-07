@@ -59,10 +59,7 @@ fn view<'a>(
     let bytes = image
         .get(start..start + header.mapped_len())
         .ok_or(PeError::Truncated(image.len()))?;
-    Ok(SectionView {
-        bytes,
-        rva: header.virtual_address,
-    })
+    Ok(SectionView { bytes, rva: header.virtual_address })
 }
 
 fn relocated_lengths(text: &SectionView<'_>, rva: u32) -> Vec<usize> {

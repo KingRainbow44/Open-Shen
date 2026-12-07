@@ -231,10 +231,7 @@ impl AdminRouter {
             StandingChange::Reactivate => (&sdk::ACCOUNT_REACTIVATE, "reactivate_account"),
         };
         let op = format!("{name} {}", account.0);
-        let request = AccountIdReq {
-            account_id: account.0,
-            ..AccountIdReq::default()
-        };
+        let request = AccountIdReq { account_id: account.0, ..AccountIdReq::default() };
 
         let changed = self.standing(rpc, &request, account.0).await;
         let scope = self.broker.scope().clone();
@@ -286,10 +283,7 @@ impl AdminRouter {
                 (&dbgate::PLAYER_REACTIVATE, "reactivate_player", Kick::No)
             }
         };
-        let request = UidReq {
-            uid: uid.0,
-            ..UidReq::default()
-        };
+        let request = UidReq { uid: uid.0, ..UidReq::default() };
 
         let changed = self
             .uid_standing_call(&scope, rpc, &request, uid, kick)
@@ -310,10 +304,7 @@ impl AdminRouter {
             0 => UnixMillis::now().0,
             set => set,
         };
-        let request = SendGlobalMailReq {
-            created_before_ms,
-            ..request
-        };
+        let request = SendGlobalMailReq { created_before_ms, ..request };
 
         let route = multi::MAIL_GLOBAL_SEND.to(&scope, PartitionMap::REGION.0);
         let sent = self.ask(route, &request, "multi").await;
@@ -478,9 +469,7 @@ impl AdminRouter {
             report if report.failed == report.gates => {
                 Err(AdminError::BadArgument(report.lines.join("; ")))
             }
-            report => Ok(AdminOutcome {
-                lines: report.lines,
-            }),
+            report => Ok(AdminOutcome { lines: report.lines }),
         }
     }
 
@@ -745,10 +734,7 @@ impl AdminRouter {
     }
 
     async fn servers(&self, scope: &Scope, kind: u32) -> Result<Vec<ServerInfo>, AdminError> {
-        let request = ListServersReq {
-            kind,
-            ..ListServersReq::default()
-        };
+        let request = ListServersReq { kind, ..ListServersReq::default() };
         let rsp = self
             .ask(node::SERVER_LIST.to(scope), &request, "node")
             .await?;
@@ -783,10 +769,7 @@ impl AdminRouter {
         let game = registered.or(ServerId::new(lowest));
         let game = game.ok_or_else(|| AdminError::Internal("node listed game 0".to_owned()))?;
 
-        let request = RunCommandReq {
-            caller: Some(CallerInfo::from(caller)),
-            ..request
-        };
+        let request = RunCommandReq { caller: Some(CallerInfo::from(caller)), ..request };
         let rsp = self
             .ask(game::ADMIN_RUN.to(scope, game), &request, "game")
             .await?;
@@ -1178,10 +1161,7 @@ impl AdminRouter {
         }
         gates.sort();
 
-        let mut report = GateReport {
-            gates: gates.len(),
-            ..GateReport::default()
-        };
+        let mut report = GateReport { gates: gates.len(), ..GateReport::default() };
         for gate in gates {
             let id = gate.get();
             match self.gate_op(scope, gate, op).await {
@@ -1358,10 +1338,7 @@ impl AdminRouter {
     }
 
     async fn export(&self, scope: &Scope, uid: Uid) -> Result<ExportedPlayer, AdminError> {
-        let request = LoadPlayerReq {
-            uid: uid.0,
-            ..LoadPlayerReq::default()
-        };
+        let request = LoadPlayerReq { uid: uid.0, ..LoadPlayerReq::default() };
         let rsp = self
             .ask(dbgate::PLAYER_LOAD.to(scope), &request, "dbgate")
             .await?;
@@ -1644,10 +1621,7 @@ pub fn text_mail(op: &SendMailOp) -> MailBody {
 }
 
 fn offline_op(op: offline_op::Op) -> OfflineOp {
-    OfflineOp {
-        op: Some(op),
-        ..OfflineOp::default()
-    }
+    OfflineOp { op: Some(op), ..OfflineOp::default() }
 }
 
 fn fresh_request_id() -> u64 {
@@ -1706,26 +1680,19 @@ fn check(retcode: i32) -> Result<(), AdminError> {
 fn maybe_queued(error: &BrokerError) -> bool {
     matches!(
         error,
-        BrokerError::Timeout { .. }
-            | BrokerError::Remote {
-                status: FailStatus::Unavailable,
-                ..
-            }
+        BrokerError::Timeout { .. } | BrokerError::Remote { status: FailStatus::Unavailable, .. }
     )
 }
 
 /// dbgate's own text for a moved block; `Unavailable` is node unreachable or a full lane.
 fn import_error(error: BrokerError) -> AdminError {
     match error {
-        BrokerError::Remote {
-            status: FailStatus::Unavailable,
-            ..
-        } => AdminError::Unavailable("node or dbgate".to_owned()),
-        BrokerError::Remote {
-            status: FailStatus::Internal,
-            error,
-            ..
-        } => AdminError::Internal(error),
+        BrokerError::Remote { status: FailStatus::Unavailable, .. } => {
+            AdminError::Unavailable("node or dbgate".to_owned())
+        }
+        BrokerError::Remote { status: FailStatus::Internal, error, .. } => {
+            AdminError::Internal(error)
+        }
         other => broker_error("dbgate", other),
     }
 }
@@ -1736,11 +1703,9 @@ fn broker_error(service: &'static str, error: BrokerError) -> AdminError {
             AdminError::Unavailable(service.to_owned())
         }
         BrokerError::Timeout { .. } => AdminError::Timeout(service.to_owned()),
-        BrokerError::Remote {
-            status: FailStatus::BadRequest,
-            error,
-            ..
-        } => AdminError::BadArgument(error),
+        BrokerError::Remote { status: FailStatus::BadRequest, error, .. } => {
+            AdminError::BadArgument(error)
+        }
         other => AdminError::Internal(other.to_string()),
     }
 }
@@ -1825,9 +1790,7 @@ mod tests {
     }
 
     fn console() -> Caller {
-        Caller::Console {
-            server: ServerId::new(1).unwrap(),
-        }
+        Caller::Console { server: ServerId::new(1).unwrap() }
     }
 
     fn token() -> Caller {
@@ -1844,22 +1807,13 @@ mod tests {
             region: None,
             target: Some(UID),
             server: None,
-            op: AdminOp {
-                op: Some(op),
-                ..AdminOp::default()
-            },
+            op: AdminOp { op: Some(op), ..AdminOp::default() },
         }
     }
 
     fn give() -> AdminRequest {
         request(admin_op::Op::GrantItems(GrantItemsOp {
-            items: vec![
-                ItemCount {
-                    item: ItemId(202),
-                    count: 1000,
-                }
-                .into(),
-            ],
+            items: vec![ItemCount { item: ItemId(202), count: 1000 }.into()],
             ..GrantItemsOp::default()
         }))
     }
@@ -2297,14 +2251,8 @@ mod tests {
     async fn an_op_without_a_target_or_a_variant_is_a_bad_argument() {
         let bus = InProcessBus::new();
         let _audits = answered_audits(&bus).await;
-        let untargeted = AdminRequest {
-            target: None,
-            ..give()
-        };
-        let empty = AdminRequest {
-            op: AdminOp::default(),
-            ..give()
-        };
+        let untargeted = AdminRequest { target: None, ..give() };
+        let empty = AdminRequest { op: AdminOp::default(), ..give() };
 
         for request in [untargeted, empty] {
             let ran = router(&bus).run(request).await;
@@ -2420,10 +2368,7 @@ mod tests {
     async fn mail_goes_to_the_partition_owning_the_uid() {
         let bus = InProcessBus::new();
         let _servers = multi_servers(&bus, 2).await;
-        let answer = |_: &SendMailReq| SendMailRsp {
-            mail_id: 5,
-            ..SendMailRsp::default()
-        };
+        let answer = |_: &SendMailReq| SendMailRsp { mail_id: 5, ..SendMailRsp::default() };
         let multi = broker(&bus, ServiceKind::Multi, 1);
         let owner = PartitionMap::new(2.try_into().unwrap()).of_uid(UID);
         let pick = move |multi: &Broker| multi.route_part(&multi::MAIL_SEND, owner.0);
@@ -2433,13 +2378,7 @@ mod tests {
             title: "Hi".to_owned(),
             content: "Welcome".to_owned(),
             sender: "Ops".to_owned(),
-            items: vec![
-                ItemCount {
-                    item: ItemId(202),
-                    count: 10,
-                }
-                .into(),
-            ],
+            items: vec![ItemCount { item: ItemId(202), count: 10 }.into()],
             expire_days: 7,
             ..SendMailOp::default()
         }));
@@ -2694,10 +2633,7 @@ mod tests {
         let _accounts = accounts(&bus, Some("*")).await;
         let mut writes = permission_writes(&bus).await;
         let _audits = answered_audits(&bus).await;
-        let change = SetPermissionsReq {
-            account_id: 7,
-            ..SetPermissionsReq::default()
-        };
+        let change = SetPermissionsReq { account_id: 7, ..SetPermissionsReq::default() };
 
         let changed = router(&bus)
             .set_permissions(&token(), &set("command.*"), change)
@@ -2712,10 +2648,7 @@ mod tests {
         let bus = InProcessBus::new();
         let _accounts = accounts(&bus, None).await;
         let _audits = answered_audits(&bus).await;
-        let change = SetPermissionsReq {
-            account_id: 7,
-            ..SetPermissionsReq::default()
-        };
+        let change = SetPermissionsReq { account_id: 7, ..SetPermissionsReq::default() };
 
         let changed = router(&bus)
             .set_permissions(&token(), &set("*"), change)
@@ -2801,16 +2734,12 @@ mod tests {
         let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 1)]).await;
         let answer = |find: &FindPlayerReq| {
             let players = match find.by {
-                Some(find_player_req::By::Uid(uid)) if uid == STORED.0 => vec![PlayerRowSummary {
-                    uid,
-                    ..PlayerRowSummary::default()
-                }],
+                Some(find_player_req::By::Uid(uid)) if uid == STORED.0 => {
+                    vec![PlayerRowSummary { uid, ..PlayerRowSummary::default() }]
+                }
                 _ => Vec::new(),
             };
-            FindPlayerRsp {
-                players,
-                ..FindPlayerRsp::default()
-            }
+            FindPlayerRsp { players, ..FindPlayerRsp::default() }
         };
         let dbgate = broker(&bus, ServiceKind::Dbgate, 1);
         let _finds = fake(dbgate, |dbgate| dbgate.route(&dbgate::PLAYER_FIND), answer).await;
@@ -2957,10 +2886,7 @@ mod tests {
 
     /// Answers every kick with `outcome`, and keeps each one.
     async fn kicks(bus: &InProcessBus, outcome: KickOutcome) -> UnboundedReceiver<KickPlayerReq> {
-        let answer = move |_: &KickPlayerReq| KickPlayerRsp {
-            outcome,
-            ..KickPlayerRsp::default()
-        };
+        let answer = move |_: &KickPlayerReq| KickPlayerRsp { outcome, ..KickPlayerRsp::default() };
         let node = broker(bus, ServiceKind::Node, 1);
         fake(node, |node| node.route(&node::PLAYER_KICK), answer).await
     }
@@ -3275,10 +3201,7 @@ mod tests {
         let _bans = fake(dbgate, pick, |_| UidStandingRsp::default()).await;
         let _kicks = kicks(&bus, KickOutcome::NOT_ONLINE).await;
         let _audits = answered_audits(&bus).await;
-        let ban = BanUidReq {
-            uid: UID.0,
-            ..BanUidReq::default()
-        };
+        let ban = BanUidReq { uid: UID.0, ..BanUidReq::default() };
 
         let banned = router(&bus).ban_uid(&token(), None, ban).await;
 
@@ -3292,11 +3215,7 @@ mod tests {
         let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_BAN);
         let mut bans = fake(dbgate, pick, |_| UidStandingRsp::default()).await;
         let _audits = answered_audits(&bus).await;
-        let ban = BanUidReq {
-            uid: UID.0,
-            until_ms: 99,
-            ..BanUidReq::default()
-        };
+        let ban = BanUidReq { uid: UID.0, until_ms: 99, ..BanUidReq::default() };
 
         let banned = router(&bus).ban_uid(&token(), None, ban).await;
 
@@ -3322,10 +3241,7 @@ mod tests {
         let _audits = answered_audits(&bus).await;
         let router = router(&bus);
 
-        let ban = BanUidReq {
-            uid: UID.0,
-            ..BanUidReq::default()
-        };
+        let ban = BanUidReq { uid: UID.0, ..BanUidReq::default() };
         let banned = router.ban_uid(&token(), None, ban).await;
         let delete = StandingChange::Delete;
         let deleted = router.uid_standing(&token(), None, delete, UID).await;
@@ -3398,10 +3314,7 @@ mod tests {
 
     #[test]
     fn a_text_mail_keeps_the_ops_item_limit_type() {
-        let op = SendMailOp {
-            item_limit_type: 7,
-            ..SendMailOp::default()
-        };
+        let op = SendMailOp { item_limit_type: 7, ..SendMailOp::default() };
 
         assert_eq!(text_mail(&op).item_limit_type, 7);
     }
@@ -3449,10 +3362,8 @@ mod tests {
         let bus = InProcessBus::new();
         let multi = broker(&bus, ServiceKind::Multi, 1);
         let pick = |multi: &Broker| multi.route_part(&multi::MAIL_GLOBAL_SEND, 0);
-        let answer = |_: &SendGlobalMailReq| SendGlobalMailRsp {
-            id: 5,
-            ..SendGlobalMailRsp::default()
-        };
+        let answer =
+            |_: &SendGlobalMailReq| SendGlobalMailRsp { id: 5, ..SendGlobalMailRsp::default() };
         let mut sends = fake(multi, pick, answer).await;
         let multi = broker(&bus, ServiceKind::Multi, 1);
         let pick = |multi: &Broker| multi.route_part(&multi::MAIL_GLOBAL_REVOKE, 0);
@@ -3463,10 +3374,7 @@ mod tests {
         let mut removes = fake(multi, pick, |_| RemoveCalendarEntriesRsp::default()).await;
         let _audits = answered_audits(&bus).await;
         let router = router(&bus);
-        let revoke = RevokeGlobalMailReq {
-            id: 5,
-            ..RevokeGlobalMailReq::default()
-        };
+        let revoke = RevokeGlobalMailReq { id: 5, ..RevokeGlobalMailReq::default() };
         let set = SetCalendarEntriesReq {
             entries: vec![calendar_entry(1, 1_000, 2_000)],
             ..SetCalendarEntriesReq::default()
@@ -3621,10 +3529,7 @@ mod tests {
             if let Some(events) = &events {
                 events.send("delete").unwrap();
             }
-            DeleteDeadOfflineOpRsp {
-                deleted,
-                ..DeleteDeadOfflineOpRsp::default()
-            }
+            DeleteDeadOfflineOpRsp { deleted, ..DeleteDeadOfflineOpRsp::default() }
         };
         let dbgate = broker(bus, ServiceKind::Dbgate, 1);
         let pick = |dbgate: &Broker| dbgate.route(&dbgate::OFFLINE_OP_DEAD_DELETE);
@@ -3718,10 +3623,7 @@ mod tests {
         let added = events.clone();
         let answer = move |_: &AddOfflineOpReq| {
             added.send("add").unwrap();
-            AddOfflineOpRsp {
-                seq: 12,
-                ..AddOfflineOpRsp::default()
-            }
+            AddOfflineOpRsp { seq: 12, ..AddOfflineOpRsp::default() }
         };
         let multi = broker(&bus, ServiceKind::Multi, 1);
         let pick = |multi: &Broker| multi.route_part(&multi::OFFLINE_OP_ADD, owner().0);
@@ -3765,10 +3667,7 @@ mod tests {
             let lost = deletes.next().await.unwrap();
             lost.fail(FailStatus::Internal, "lost").await.unwrap();
             let second = deletes.next().await.unwrap();
-            let rsp = DeleteDeadOfflineOpRsp {
-                deleted: true,
-                ..DeleteDeadOfflineOpRsp::default()
-            };
+            let rsp = DeleteDeadOfflineOpRsp { deleted: true, ..DeleteDeadOfflineOpRsp::default() };
             second.reply(&rsp).await.unwrap();
         });
         let first = router.replay_dead_op(&token(), None, UID, 4).await;
@@ -4039,10 +3938,7 @@ mod tests {
         let bus = InProcessBus::new();
         let mut puts = setting_puts(&bus).await;
         let _audits = answered_audits(&bus).await;
-        let backwards = StopServerWindow {
-            end_unix_secs: 1_700_000_000,
-            ..window()
-        };
+        let backwards = StopServerWindow { end_unix_secs: 1_700_000_000, ..window() };
 
         let set = router(&bus)
             .set_maintenance(&token(), Region::new("east").unwrap(), Some(backwards))
@@ -4213,10 +4109,8 @@ mod tests {
         page: fn(&ImportBlocksReq) -> SaveResult,
     ) -> Stored {
         let dbgate = || broker(bus, ServiceKind::Dbgate, 1);
-        let begin = move |_: &ImportPlayerReq| ImportPlayerRsp {
-            result,
-            ..ImportPlayerRsp::default()
-        };
+        let begin =
+            move |_: &ImportPlayerReq| ImportPlayerRsp { result, ..ImportPlayerRsp::default() };
         let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_IMPORT_BEGIN);
         let begins = fake(dbgate(), pick, begin).await;
         let page = move |request: &ImportBlocksReq| ImportPlayerRsp {
@@ -4233,18 +4127,11 @@ mod tests {
         let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_IMPORT_COMMIT);
         let commits = fake(dbgate(), pick, commit).await;
         let node = broker(bus, ServiceKind::Node, 1);
-        let held = move |_: &HoldLoginsReq| HoldLoginsRsp {
-            retcode: hold.0,
-            ..HoldLoginsRsp::default()
-        };
+        let held =
+            move |_: &HoldLoginsReq| HoldLoginsRsp { retcode: hold.0, ..HoldLoginsRsp::default() };
         let holds = fake(node, |node| node.route(&node::PLAYER_HOLD), held).await;
 
-        Stored {
-            holds,
-            begins,
-            pages,
-            commits,
-        }
+        Stored { holds, begins, pages, commits }
     }
 
     async fn failing<Q>(

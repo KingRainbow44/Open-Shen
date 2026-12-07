@@ -149,11 +149,7 @@ fn entry_cond(hint: ExploreHint) -> DungeonEntryCond {
         ExploreHint::Quest => (DungeonEntryBlockReason::QUEST, 0),
         ExploreHint::Several => (DungeonEntryBlockReason::MULIPLE, 0),
     };
-    DungeonEntryCond {
-        cond_reason,
-        param1,
-        ..DungeonEntryCond::default()
-    }
+    DungeonEntryCond { cond_reason, param1, ..DungeonEntryCond::default() }
 }
 
 /// Official `Scene::onPlayerLevelUp` on the main world: what the new level opens.
@@ -218,9 +214,7 @@ fn to_be_explored(world: &mut World, player: Entity, opened: &[ToBeExplored]) {
         };
         send(world, Recipient::Player(uid), notify);
 
-        let input = WatcherEvent::DungeonEntryToBeExplored {
-            point_id: entrance.point_id,
-        };
+        let input = WatcherEvent::DungeonEntryToBeExplored { point_id: entrance.point_id };
         feed(world, player, &input);
     }
 }
@@ -228,10 +222,7 @@ fn to_be_explored(world: &mut World, player: Entity, opened: &[ToBeExplored]) {
 /// Counts the request; true past the second one within a second of the window's first.
 fn too_frequent(window: &mut RequestWindow, now: UnixMillis) -> bool {
     if now.0 >= window.start.0 + WINDOW_MS {
-        *window = RequestWindow {
-            start: now,
-            count: 1,
-        };
+        *window = RequestWindow { start: now, count: 1 };
         return false;
     }
 

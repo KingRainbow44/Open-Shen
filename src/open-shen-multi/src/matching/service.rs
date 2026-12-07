@@ -159,10 +159,7 @@ impl MatchService {
             .in_pool(uid, |pool, now| pool.confirm(uid, agree, now))
             .await;
 
-        ConfirmMatchRsp {
-            retcode: confirmed.0,
-            ..ConfirmMatchRsp::default()
-        }
+        ConfirmMatchRsp { retcode: confirmed.0, ..ConfirmMatchRsp::default() }
     }
 
     pub(super) fn member(&mut self, notify: &MatchMemberNotify) {
@@ -265,10 +262,7 @@ impl MatchService {
 
     /// Publishes each notify to the player's game.
     async fn push(&mut self, effects: Vec<(MatchKind, MatchEffect)>, now: Instant) {
-        let clock = Clock {
-            now,
-            unix: self.clock.now(),
-        };
+        let clock = Clock { now, unix: self.clock.now() };
         for (kind, effect) in effects {
             let mut addressed = notifies(&effect, kind, clock);
             if let (MatchKind::Gcg(match_id), MatchEffect::TeamFormed { members, .. }) =
@@ -453,10 +447,7 @@ fn gcg_unit(deck: GcgMatchDeck, pick_ai_after: Duration) -> GcgUnit {
 }
 
 fn refused(retcode: Retcode) -> AddMatchUnitRsp {
-    AddMatchUnitRsp {
-        retcode: retcode.0,
-        ..AddMatchUnitRsp::default()
-    }
+    AddMatchUnitRsp { retcode: retcode.0, ..AddMatchUnitRsp::default() }
 }
 
 fn retcode(error: &MatchError) -> Retcode {
@@ -494,10 +485,7 @@ mod tests {
     fn dungeon(uids: &[u32], target_id: u32) -> AddMatchUnitReq {
         let players = uids
             .iter()
-            .map(|&uid| MatchPlayerInfo {
-                uid,
-                ..MatchPlayerInfo::default()
-            })
+            .map(|&uid| MatchPlayerInfo { uid, ..MatchPlayerInfo::default() })
             .collect();
         AddMatchUnitReq {
             kind: MatchKindBin::DUNGEON,

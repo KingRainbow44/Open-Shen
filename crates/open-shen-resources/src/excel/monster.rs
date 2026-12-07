@@ -643,10 +643,7 @@ mod tests {
         assert_eq!(hili.equips, [GadgetId(50004025), GadgetId(0)]);
         assert_eq!(hili.affix, [9009]);
         assert_eq!(hili.kill_drop_id, DropId(22010010));
-        let drop = HpDrop {
-            drop_id: DropId(22010010),
-            hp_percent: 60.0,
-        };
+        let drop = HpDrop { drop_id: DropId(22010010), hp_percent: 60.0 };
         assert_eq!(hili.hp_drops, [drop]);
         assert_eq!(hili.combat_config_hash, PathHash(4_026_676_864_005_180_208));
         assert_eq!(hili.describe_id, 10101);
@@ -725,10 +722,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(rows[0].key(), (AnimalEntity::Monster, 28010201));
-        let tail = ItemCount {
-            item: open_shen_types::ItemId(100083),
-            count: 1,
-        };
+        let tail = ItemCount { item: open_shen_types::ItemId(100083), count: 1 };
         assert_eq!(rows[0].gather_items, [tail]);
         assert_eq!(rows[1].key(), (AnimalEntity::Gadget, 70590006));
         assert!(rows[1].gather_items.is_empty());

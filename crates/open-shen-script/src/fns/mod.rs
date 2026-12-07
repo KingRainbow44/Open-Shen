@@ -62,8 +62,5 @@ fn status(done: bool) -> i64 {
 }
 
 fn bad(name: &'static str, error: &mlua::Error) -> ScriptError {
-    ScriptError::BadArgument {
-        name,
-        message: error.to_string(),
-    }
+    ScriptError::BadArgument { name, message: error.to_string() }
 }

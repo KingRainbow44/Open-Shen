@@ -95,11 +95,7 @@ pub(crate) fn push_state(
         record_source(world, entity, state, apply_entity_id);
         emit(
             world,
-            AbilityStateChanged {
-                entity,
-                state,
-                change: StateChange::Added,
-            },
+            AbilityStateChanged { entity, state, change: StateChange::Added },
         );
     }
 }
@@ -120,11 +116,7 @@ pub(crate) fn pop_state(world: &mut World, entity: Entity, state: AbilityState) 
     report_pass_time(world, entity, state);
     emit(
         world,
-        AbilityStateChanged {
-            entity,
-            state,
-            change: StateChange::Removed,
-        },
+        AbilityStateChanged { entity, state, change: StateChange::Removed },
     );
 }
 
@@ -259,12 +251,7 @@ mod tests {
             let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
             let monster = harness.monster(scene, OWNER);
             let player = harness.player(OWNER);
-            Self {
-                harness,
-                player,
-                avatar,
-                monster,
-            }
+            Self { harness, player, avatar, monster }
         }
 
         fn apply(&mut self, id: u32, state: AbilityState, applier: u32) {
@@ -293,9 +280,7 @@ mod tests {
         }
 
         fn time_every_holder(&mut self) {
-            let hooks = StateTimerHooks {
-                timed: Some(|_, _| true),
-            };
+            let hooks = StateTimerHooks { timed: Some(|_, _| true) };
             self.harness.world.insert_resource(hooks);
         }
 

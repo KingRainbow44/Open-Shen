@@ -287,10 +287,7 @@ where
     if let Some(kind) = activity {
         let record = counts.activities.entry(kind.clone()).or_default();
         if began_since(&begins, record.last_refresh, now) {
-            *record = ActivityCounts {
-                last_refresh: now,
-                counts: HashMap::new(),
-            };
+            *record = ActivityCounts { last_refresh: now, counts: HashMap::new() };
         }
     }
 

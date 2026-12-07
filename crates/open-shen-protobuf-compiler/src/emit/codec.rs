@@ -40,17 +40,11 @@ struct Val {
 
 impl Val {
     fn place(expr: impl Into<String>) -> Self {
-        Self {
-            expr: expr.into(),
-            is_ref: false,
-        }
+        Self { expr: expr.into(), is_ref: false }
     }
 
     fn reference(expr: impl Into<String>) -> Self {
-        Self {
-            expr: expr.into(),
-            is_ref: true,
-        }
+        Self { expr: expr.into(), is_ref: true }
     }
 
     fn borrow(&self) -> String {
@@ -168,16 +162,10 @@ impl Codec<'_> {
     fn wire(&self, id: MessageId, index: usize) -> Option<Wire<'_>> {
         let message = self.schema.message(id);
         if self.numbering.is_none() || message.role == Role::Shared {
-            return Some(Wire {
-                number: message.fields[index].number,
-                mask: None,
-            });
+            return Some(Wire { number: message.fields[index].number, mask: None });
         }
         let wire = self.numbering?.wire(id, index)?;
-        Some(Wire {
-            number: wire.number,
-            mask: wire.mask.as_deref(),
-        })
+        Some(Wire { number: wire.number, mask: wire.mask.as_deref() })
     }
 
     fn masked_default(&self, id: MessageId, index: usize) -> Option<&[MaskStep]> {

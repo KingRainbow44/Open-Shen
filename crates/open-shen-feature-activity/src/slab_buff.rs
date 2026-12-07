@@ -325,11 +325,8 @@ pub fn on_loop_scene_entered(world: &mut World, player: Entity, scene: Entity) -
     if opening_of_type(world, player, NewActivityType::ChannelerSlab).is_none() {
         return Vec::new();
     }
-    let Some(ActivityDungeon::SlabLoop {
-        dungeon_index,
-        difficulty,
-        conditions,
-    }) = world.get::<ActivityDungeon>(scene).cloned()
+    let Some(ActivityDungeon::SlabLoop { dungeon_index, difficulty, conditions }) =
+        world.get::<ActivityDungeon>(scene).cloned()
     else {
         return Vec::new();
     };
@@ -831,11 +828,7 @@ mod tests {
         let avatar = avatar::by_id(&harness.world, player, EXPEDITION_AVATARS[0]).unwrap();
         harness.world.get_mut::<AvatarCore>(avatar).unwrap().level = 90;
         let guid = harness.world.get::<ObjectGuid>(avatar).unwrap().0;
-        let kind = PlayerEventKind::AvatarLevelUp {
-            guid,
-            old_level: 20,
-            new_level: 90,
-        };
+        let kind = PlayerEventKind::AvatarLevelUp { guid, old_level: 20, new_level: 90 };
         emit_player(&mut harness.world, player, kind);
         harness.settle();
 
