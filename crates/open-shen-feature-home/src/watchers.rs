@@ -321,6 +321,7 @@ mod tests {
             params: [param, "", "", "", ""].map(Box::from),
             progress: 100,
         };
+
         let id = WatcherId::new(WatcherKind::Achievement, row);
         add(&mut harness.world, harness.player, id, &config);
 

@@ -1332,6 +1332,7 @@ mod tests {
             copy: CopyOption::Allowed,
             origin,
         };
+
         let mut blueprints = blueprints(&harness.world, harness.player);
         blueprints.slots.insert(BlueprintSlotId(slot), filled);
         harness.world.entity_mut(harness.player).insert(blueprints);
@@ -1394,6 +1395,7 @@ mod tests {
             share_code: code.to_owned(),
             ..HomeSearchBlueprintReq::default()
         };
+
         on_search(&mut harness.world, &ctx, req);
 
         harness.sent_of::<HomeSearchBlueprintRsp>().pop()
@@ -1747,6 +1749,7 @@ mod tests {
             is_allow_copy: false,
             ..HomeSetBlueprintSlotOptionReq::default()
         };
+
         on_set_option(&mut harness.world, &ctx, req);
 
         harness.sent_of::<HomeSetBlueprintSlotOptionRsp>().pop()
@@ -1994,6 +1997,7 @@ mod tests {
             share_code: code.to_owned(),
             ..HomeSaveBlueprintToSlotReq::default()
         };
+
         on_save(&mut harness.world, &ctx, req);
 
         harness.sent_of::<HomeSaveBlueprintToSlotRsp>().pop()
@@ -2140,6 +2144,7 @@ mod tests {
                 }
                 _ => BlueprintReply::Found(found(FRIEND, CopyOption::Allowed)),
             };
+
             reply(&mut harness, call, Ok(answer));
         }
 
@@ -2357,6 +2362,7 @@ mod tests {
             is_agreed: agreed,
             ..PlayerApplyCreateBlueprintResultReq::default()
         };
+
         let rsp = on_apply_result(&mut harness.world, &owner_ctx(owner), req);
         assert_eq!((rsp.apply_uid, rsp.is_agreed), (UID.0, agreed));
 
@@ -2640,6 +2646,7 @@ mod tests {
             is_agreed: agreed,
             ..PlayerApplyCreateBlueprintResultReq::default()
         };
+
         let rsp = on_apply_result_away(&mut harness.world, FRIEND, req);
         assert_eq!((rsp.apply_uid, rsp.is_agreed), (UID.0, agreed));
 
