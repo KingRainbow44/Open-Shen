@@ -100,7 +100,7 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
 
     let op = match parse_op(found, line.args, &input.names, usage) {
         Ok(op) => op,
-        Err(result) => return result,
+        Err(result) => return *result,
     };
 
     if let Some(node) = refused_flag(&op, input.permissions) {
@@ -136,22 +136,22 @@ fn parse_op(
     args: Vec<String>,
     names: &Names<'_>,
     usage: Option<&'static str>,
-) -> Result<AdminOp, LineResult> {
+) -> Result<AdminOp, Box<LineResult>> {
     match found {
         Found::Local(CommandSpec { kind: SpecKind::Op(parser), .. }) => {
-            parse(*parser, &args, names).map_err(|error| invalid(error, usage))
+            parse(*parser, &args, names).map_err(|error| Box::new(invalid(error, usage)))
         }
         Found::Local(CommandSpec { name, kind: SpecKind::Local { check, exec }, .. }) => {
-            Err(match read_all(&args, *check) {
+            Err(Box::new(match read_all(&args, *check) {
                 Ok(()) => LineResult::Local { command: name, exec: *exec, args },
                 Err(error) => invalid(error, usage),
-            })
+            }))
         }
         Found::Local(CommandSpec { kind: SpecKind::Account(parser), .. }) => {
-            Err(match read_all(&args, *parser) {
+            Err(Box::new(match read_all(&args, *parser) {
                 Ok(call) => LineResult::Account(call),
                 Err(error) => invalid(error, usage),
-            })
+            }))
         }
         _ => Ok(custom(found.guard().0, args)),
     }
