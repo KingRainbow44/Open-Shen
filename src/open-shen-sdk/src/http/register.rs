@@ -1,4 +1,4 @@
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Duration;
@@ -125,17 +125,8 @@ async fn attempt(
         return (StatusCode::TOO_MANY_REQUESTS, message);
     }
 
-    let turnstile = register
-        .turnstile
-        .as_ref()
-        .expect("the router is empty without Turnstile");
-    if let Err(error) = turnstile.verify(&form.turnstile, ip).await {
-        match error {
-            TurnstileError::Unreachable(_) => warn!("registration refused, {error}"),
-            _ => debug!("registration from {ip} failed the captcha: {error}"),
-        }
-        let message = "The captcha check failed. Please try again.";
-        return (StatusCode::BAD_REQUEST, message);
+    if let Err(refused) = check_captcha(register, &form.turnstile, ip).await {
+        return refused;
     }
 
     if form.password != form.password_again {
@@ -160,6 +151,27 @@ async fn attempt(
         ),
         Err(error) => refusal(&error),
     }
+}
+
+async fn check_captcha(
+    register: &Register,
+    token: &str,
+    ip: IpAddr,
+) -> Result<(), (StatusCode, &'static str)> {
+    let turnstile = register
+        .turnstile
+        .as_ref()
+        .expect("the router is empty without Turnstile");
+    if let Err(error) = turnstile.verify(token, ip).await {
+        match error {
+            TurnstileError::Unreachable(_) => warn!("registration refused, {error}"),
+            _ => debug!("registration from {ip} failed the captcha: {error}"),
+        }
+        let message = "The captcha check failed. Please try again.";
+        return Err((StatusCode::BAD_REQUEST, message));
+    }
+
+    Ok(())
 }
 
 fn refusal(error: &AccountError) -> (StatusCode, &'static str) {
