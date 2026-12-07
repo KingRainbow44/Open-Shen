@@ -152,7 +152,7 @@ impl AbilityTables {
     }
 }
 
-/// The avatar folder's files, then every monster file by pack path.
+/// Reads the avatar and monster entity configs, keyed by pack path.
 fn read_entities(pack: &PackDir, errors: &mut Vec<PackError>) -> HashMap<String, ConfigEntity> {
     let mut entities = HashMap::new();
     if pack.exists(AVATAR_CONFIG_DIR) {

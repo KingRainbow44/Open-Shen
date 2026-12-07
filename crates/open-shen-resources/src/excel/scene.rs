@@ -146,9 +146,7 @@ pub struct SceneTagCond {
     pub param2: u32,
 }
 
-/// The dump pads `cond` with `{}`.
-///
-/// Those are dropped here.
+/// Drops the `{}` entries the dump pads `cond` with.
 fn scene_tag_conds<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<SceneTagCond>, D::Error> {

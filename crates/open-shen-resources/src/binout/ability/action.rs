@@ -1482,9 +1482,9 @@ pub enum FrigidPriority {
     Level6,
 }
 
-/// Frigid's `Cost` moves the bar (energy first), the rest the energy.
+/// Frigid's `Cost` moves the bar (energy first) and its other types the energy.
 ///
-/// Phlogiston's all the bar.
+/// Every Phlogiston type moves the bar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum FrigidCostType {
     #[default]
