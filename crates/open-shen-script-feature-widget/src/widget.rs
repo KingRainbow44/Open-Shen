@@ -24,7 +24,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Official `findSlotWidget(ActionPanel)`: only the quick-use slot counts.
+/// Only the quick-use slot counts.
 fn is_widget_equipped(
     cx: &mut ScriptCx,
     (uid, material_id): (u32, u32),
@@ -37,7 +37,7 @@ fn is_widget_equipped(
     Ok(slotted == Some(ItemId(material_id)))
 }
 
-/// 5 is official's `NOT_FOUND_CONFIG` for a material whose widget is no client detector.
+/// 5 is `NOT_FOUND_CONFIG` for a material whose widget is no client detector.
 fn set_detector_cool_down(
     cx: &mut ScriptCx,
     (material_id, is_success): (u32, bool),
@@ -61,7 +61,7 @@ fn is_in_capture_match_tags(
     Ok(tags.contains(&capture_tag))
 }
 
-/// Official `Scene::findPlayer`: only a player standing in the frame's scene.
+/// Only a player standing in the frame's scene.
 fn scene_player(cx: &ScriptCx, uid: Uid) -> Result<Entity, ScriptError> {
     cx.world
         .resource::<PlayerIndex>()
@@ -74,7 +74,6 @@ fn scene_player(cx: &ScriptCx, uid: Uid) -> Result<Entity, ScriptError> {
         .ok_or(ScriptError::NoPlayer(uid))
 }
 
-/// Official `Scene::getOwnPlayer`.
 fn scene_owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
     let uid = cx.frame.owner_uid;
     cx.world
