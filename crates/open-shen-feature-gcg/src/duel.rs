@@ -216,13 +216,49 @@ pub fn plan_start(
     tables: &GcgTables,
     limits: &DeckLimits,
 ) -> Result<DuelPlan, StartError> {
-    // Step 1: Find the level the gate lets start.
     let business = business_of(level_type)?;
     let game_id = start_level(view, business, level_id, config_id, tables)?;
+    let custom_params = custom_start_params(view, business, game_id, config_id, tables)?;
+    if view.creating_duel {
+        return Err(StartError::InDuel);
+    }
+
+    let game = tables.games.get(game_id.0);
+    let game = game.ok_or(StartError::UnknownLevel(game_id))?;
+    check_unlocked_level(view, business, game_id, tables)?;
+
+    let deck = deck::duel_deck(view.sys, game, tables, limits)?;
+    check_quests_available(view, business, config_id, tables)?;
+
+    Ok(DuelPlan {
+        business,
+        game_id,
+        deck: deck.deck,
+        fixed_deck: deck.fixed,
+        custom_params,
+        dungeon_id: DUEL_DUNGEON,
+        point_id: PointId(0),
+        forbid_finish_challenges: Vec::new(),
+        pve: None,
+        opponent: None,
+        ai_hp_bonus: 0,
+        challenges: Vec::new(),
+    })
+}
+
+/// The start params a week or const challenge carries; other kinds have none.
+fn custom_start_params(
+    view: &StartView<'_>,
+    business: BusinessType,
+    game_id: GameId,
+    config_id: u32,
+    tables: &GcgTables,
+) -> Result<Vec<u32>, StartError> {
     let can_start = |level| unlock::can_start(view.challenges, tables, view.progress, level);
-    let custom_params = match business {
+
+    match business {
         BusinessType::WeekChallenge => {
-            week::start_params(view.week, config_id, game_id, view.is_open)?
+            week::start_params(view.week, config_id, game_id, view.is_open)
         }
         BusinessType::ConstChallenge => scene::const_start_params(
             view.scene,
@@ -231,17 +267,18 @@ pub fn plan_start(
             tables,
             view.is_open,
             &can_start,
-        )?,
-        _ => Vec::new(),
-    };
-
-    if view.creating_duel {
-        return Err(StartError::InDuel);
+        ),
+        _ => Ok(Vec::new()),
     }
+}
 
-    // Step 2: Refuse a locked level.
-    let game = tables.games.get(game_id.0);
-    let game = game.ok_or(StartError::UnknownLevel(game_id))?;
+/// Refuses a level the player has not unlocked, for the kinds that read the unlock conditions.
+fn check_unlocked_level(
+    view: &StartView<'_>,
+    business: BusinessType,
+    game_id: GameId,
+    tables: &GcgTables,
+) -> Result<(), StartError> {
     let reads_conds = !matches!(
         business,
         BusinessType::Quest
@@ -257,8 +294,16 @@ pub fn plan_start(
         return Err(StartError::Locked(game_id));
     }
 
-    // Step 3: Build the deck and check availability.
-    let deck = deck::duel_deck(view.sys, game, tables, limits)?;
+    Ok(())
+}
+
+/// Refuses a quest level whose quest is not running, and a tavern character with a quest running.
+fn check_quests_available(
+    view: &StartView<'_>,
+    business: BusinessType,
+    config_id: u32,
+    tables: &GcgTables,
+) -> Result<(), StartError> {
     let quest_level = matches!(business, BusinessType::Quest | BusinessType::GuideGroup);
     if quest_level && !(view.quest_running)(QuestId(config_id)) {
         return Err(StartError::QuestNotRunning(config_id));
@@ -275,20 +320,7 @@ pub fn plan_start(
         return Err(StartError::CondQuestRunning(config_id));
     }
 
-    Ok(DuelPlan {
-        business,
-        game_id,
-        deck: deck.deck,
-        fixed_deck: deck.fixed,
-        custom_params,
-        dungeon_id: DUEL_DUNGEON,
-        point_id: PointId(0),
-        forbid_finish_challenges: Vec::new(),
-        pve: None,
-        opponent: None,
-        ai_hp_bonus: 0,
-        challenges: Vec::new(),
-    })
+    Ok(())
 }
 
 /// The level a kind's gate lets start: a quest's or guide group's level, the invited tavern one.
@@ -707,7 +739,20 @@ fn create_level(
         return Err(StartError::InDraft);
     }
 
-    // Step 1: Gather what the start checks read into a view.
+    let (plan, level) = plan_level(world, ctx, level)?;
+
+    world.entity_mut(ctx.player).insert(level);
+    create_duel(world, ctx, plan, start);
+
+    Ok(())
+}
+
+/// The plan for `level`, and the level to remember for a restart.
+fn plan_level(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    level: GcgPreLevel,
+) -> Result<(DuelPlan, GcgPreLevel), StartError> {
     let data = world.resource::<GameData>().0.clone();
     let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
     let player = world.entity(ctx.player);
@@ -731,28 +776,7 @@ fn create_level(
         scene: &tavern.scene,
     };
 
-    // Step 2: Plan the start, as a PvE stage or a level.
-    let planned = match PveStage::of(level.level_type) {
-        Some(stage) => {
-            let hooks = world.get_resource::<GcgPveHooks>().copied();
-            let opening_schedule = hooks.unwrap_or_default().opening_schedule;
-            let pve_view = PveView {
-                schedule: opening_schedule(world, ctx.player, stage.activity_type()),
-                sys: &sys,
-                creating_duel: view.creating_duel,
-            };
-
-            pve::plan_stage(&pve_view, stage, level.level_id.0, data.gcg(), &limits)
-        }
-        None => plan_start(
-            &view,
-            level.level_type,
-            level.level_id,
-            level.config_id,
-            data.gcg(),
-            &limits,
-        ),
-    };
+    let planned = plan_stage_or_level(world, ctx, level, &view, &data, &limits);
 
     dismiss_if_busy(world, ctx, &planned);
     let mut plan = planned?;
@@ -764,11 +788,39 @@ fn create_level(
         _ => level,
     };
 
-    // Step 3: Remember the level for a restart and create the duel.
-    world.entity_mut(ctx.player).insert(level);
-    create_duel(world, ctx, plan, start);
+    Ok((plan, level))
+}
 
-    Ok(())
+/// Plans the start as a PvE stage or a level.
+fn plan_stage_or_level(
+    world: &World,
+    ctx: &HandlerCtx,
+    level: GcgPreLevel,
+    view: &StartView<'_>,
+    data: &ResourcePack,
+    limits: &DeckLimits,
+) -> Result<DuelPlan, StartError> {
+    match PveStage::of(level.level_type) {
+        Some(stage) => {
+            let hooks = world.get_resource::<GcgPveHooks>().copied();
+            let opening_schedule = hooks.unwrap_or_default().opening_schedule;
+            let pve_view = PveView {
+                schedule: opening_schedule(world, ctx.player, stage.activity_type()),
+                sys: view.sys,
+                creating_duel: view.creating_duel,
+            };
+
+            pve::plan_stage(&pve_view, stage, level.level_id.0, data.gcg(), limits)
+        }
+        None => plan_start(
+            view,
+            level.level_type,
+            level.level_id,
+            level.config_id,
+            data.gcg(),
+            limits,
+        ),
+    }
 }
 
 /// A character busy in a cond quest is refused and leaves the tavern.

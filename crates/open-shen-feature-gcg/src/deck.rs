@@ -323,26 +323,16 @@ pub(crate) fn on_deck_save(
         };
     }
 
-    // Step 1: Build the deck.
     let (data, limits) = limits(world);
     let now = world.resource::<WallClock>().now();
     let slot = DeckSlot(req.deck_id);
-    let mut sys = world
+    let sys = world
         .get::<GcgDeckSystem>(ctx.player)
         .cloned()
         .unwrap_or_default();
-    let old = sys.decks.get(&slot);
-    let deck = Deck {
-        name: req.name,
-        characters: req.character_card_list.into_iter().map(GcgCardId).collect(),
-        cards: req.card_list.into_iter().map(GcgCardId).collect(),
-        card_back: old.map_or(0, |old| old.card_back),
-        field: old.map_or(0, |old| old.field),
-        created_at: old.map_or(now, |old| old.created_at),
-        saved_at: now,
-    };
+    let deck_id = req.deck_id;
+    let deck = saved_deck(sys.decks.get(&slot), req, now);
 
-    // Step 2: Check the save and stamp the attempt.
     let last_save = world.get::<GcgDeckSaved>(ctx.player).map(|saved| saved.0);
     let checked = check_save(&sys, slot, &deck, data.gcg(), &limits, last_save, now);
     let refused_early = matches!(
@@ -357,20 +347,45 @@ pub(crate) fn on_deck_save(
     if let Err(error) = checked {
         return GCGDSDeckSaveRsp {
             retcode: error.retcode().0,
-            deck_id: req.deck_id,
+            deck_id,
             ..GCGDSDeckSaveRsp::default()
         };
     }
 
-    // Step 3: Store the deck and tell the client.
     let valid = is_valid(&deck, data.gcg(), &limits);
+
+    store_deck(world, ctx, sys, slot, deck, valid)
+}
+
+/// The deck `req` describes, keeping the back, field and creation time it replaces.
+fn saved_deck(old: Option<&Deck>, req: GCGDSDeckSaveReq, now: UnixMillis) -> Deck {
+    Deck {
+        name: req.name,
+        characters: req.character_card_list.into_iter().map(GcgCardId).collect(),
+        cards: req.card_list.into_iter().map(GcgCardId).collect(),
+        card_back: old.map_or(0, |old| old.card_back),
+        field: old.map_or(0, |old| old.field),
+        created_at: old.map_or(now, |old| old.created_at),
+        saved_at: now,
+    }
+}
+
+/// Keeps the saved deck, reports it and answers the save.
+fn store_deck(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    mut sys: GcgDeckSystem,
+    slot: DeckSlot,
+    deck: Deck,
+    valid: bool,
+) -> GCGDSDeckSaveRsp {
     let create_time = secs(deck.created_at);
 
     sys.decks.insert(slot, deck);
     world.entity_mut(ctx.player).insert(sys);
     watchers::report_deck_saved(world, ctx.player);
     let update = GCGDSDeckUpdateNotify {
-        deck_id: req.deck_id,
+        deck_id: slot.0,
         is_valid: valid,
         ..GCGDSDeckUpdateNotify::default()
     };
@@ -379,7 +394,7 @@ pub(crate) fn on_deck_save(
 
     GCGDSDeckSaveRsp {
         retcode: Retcode::SUCC.0,
-        deck_id: req.deck_id,
+        deck_id: slot.0,
         create_time,
         is_valid: valid,
         ..GCGDSDeckSaveRsp::default()
