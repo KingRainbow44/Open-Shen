@@ -113,9 +113,7 @@ impl EntityId {
         Some(wire as u32)
     }
 
-    /// The inverse.
-    ///
-    /// None when the category exceeds 31 or the index exceeds `MAX_INDEX`.
+    /// Decodes a wire id, or `None` when the category exceeds 31 or the index `MAX_INDEX`.
     #[must_use]
     pub const fn from_wire(wire: u32, shift: u32) -> Option<Self> {
         if shift >= u32::BITS {

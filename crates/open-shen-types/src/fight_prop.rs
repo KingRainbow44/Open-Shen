@@ -60,7 +60,7 @@ code_enum! {
         MaxWindEnergy = 74 => "FIGHT_PROP_MAX_WIND_ENERGY",
         MaxIceEnergy = 75 => "FIGHT_PROP_MAX_ICE_ENERGY",
         MaxRockEnergy = 76 => "FIGHT_PROP_MAX_ROCK_ENERGY",
-        // Not in Grasscutter; the special energy codes come from Starlight and AstaPS.
+        // Newer than the 3.x code lists.
         MaxSpecialEnergy = 77 => "FIGHT_PROP_MAX_SPECIAL_ENERGY",
         StartSpecialEnergy = 78 => "FIGHT_PROP_START_SPECIAL_ENERGY",
         SkillCdMinusRatio = 80 => "FIGHT_PROP_SKILL_CD_MINUS_RATIO",
@@ -78,7 +78,7 @@ code_enum! {
         CurAttack = 2001 => "FIGHT_PROP_CUR_ATTACK",
         CurDefense = 2002 => "FIGHT_PROP_CUR_DEFENSE",
         CurSpeed = 2003 => "FIGHT_PROP_CUR_SPEED",
-        // Not in Grasscutter; the debt codes come from Starlight.
+        // Newer than the 3.x code lists.
         CurHpDebts = 2004 => "FIGHT_PROP_CUR_HP_DEBTS",
         CurHpPaidDebts = 2005 => "FIGHT_PROP_CUR_HP_PAID_DEBTS",
         NonextraAttack = 3000 => "FIGHT_PROP_NONEXTRA_ATTACK",

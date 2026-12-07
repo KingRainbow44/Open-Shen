@@ -46,9 +46,7 @@ const fn saturating_millis(duration: Duration) -> u64 {
     }
 }
 
-/// A region's IANA time zone, from the tz database `jiff` bundles.
-///
-/// `Default` is UTC.
+/// A region's IANA time zone, from the tz database `jiff` bundles. `Default` is UTC.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "String"))]

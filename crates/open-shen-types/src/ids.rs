@@ -51,9 +51,7 @@ id!(
     ItemLimitType(u32)
 );
 id!(
-    /// A calendar entry's id.
-    ///
-    /// A new one for the same activity starts it over.
+    /// A calendar entry's id. A new one for the same activity starts it over.
     ActivityScheduleId(u32)
 );
 
