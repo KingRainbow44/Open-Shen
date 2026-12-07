@@ -700,7 +700,6 @@ impl Pool {
                 }
             })
             .collect();
-
         for (id, reason) in expired {
             self.drop_unit(id, reason, effects);
         }

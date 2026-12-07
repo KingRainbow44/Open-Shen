@@ -78,7 +78,6 @@ impl<K: Copy + Eq + Hash + Ord, T> Slots<K, T> {
             if Arc::strong_count(slot) > 1 {
                 return true;
             }
-
             let Ok(slot) = slot.try_lock() else {
                 return true;
             };

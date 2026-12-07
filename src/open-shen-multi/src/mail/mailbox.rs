@@ -270,7 +270,6 @@ impl Mailbox {
             if claiming || mail.expire_at > now {
                 return true;
             }
-
             expired.push(id);
 
             false

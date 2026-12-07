@@ -561,7 +561,6 @@ impl Room {
             let Seat::Player { uid, .. } = self.seats[controller.index()] else {
                 continue;
             };
-
             settles.push(self.settle_of(uid, controller, &outcome));
         }
 
@@ -820,7 +819,6 @@ impl Room {
             let Seat::Player { uid, game, link: Link::Ready } = self.seats[viewer.index()] else {
                 continue;
             };
-
             let beat = GCGHeartBeatNotify {
                 server_seq: self.server_seq[viewer.index()],
                 ..GCGHeartBeatNotify::default()

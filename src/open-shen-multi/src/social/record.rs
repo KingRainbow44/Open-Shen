@@ -147,7 +147,6 @@ impl SocialRecord {
                 if self.friends.contains_key(&other) {
                     return Err(SocialError::AlreadyFriends);
                 }
-
                 if !self.asks_in.contains_key(&other) {
                     return Err(SocialError::NoRequest);
                 }
