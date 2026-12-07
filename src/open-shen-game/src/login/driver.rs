@@ -161,38 +161,25 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     } = attempt;
 
     let uid = opened.uid;
-    let config = env.login.config;
-    let deadline = Instant::now() + config.login_timeout();
+    let deadline = Instant::now() + env.login.config.login_timeout();
+    let window = Window { closed: &closed, reason: &reason, deadline };
     let uncommitted = |error| Failure { error, commit: Commit::Before, req_seq: None };
 
     // Step 1: Read the login request and check the account with sdk.
-    let request = Box::pin(wait_for_request(&mut frames, config.login_req_timeout()));
-    let (req_seq, req) = before_commit(request, &closed, &reason, deadline)
-        .await
-        .map_err(uncommitted)?;
-
-    let checked = account::check(&env, opened.account, &context, &account_updated_at);
-    let checked = Box::pin(async { Ok(checked.await) });
-    let checked = before_commit(checked, &closed, &reason, deadline)
-        .await
-        .map_err(uncommitted)?;
-    let permissions = match checked {
-        Ok(permissions) => permissions,
-        Err(retcode) => {
-            return Err(Failure {
-                error: LoginError::AccountClosed(retcode),
-                commit: Commit::Before,
-                req_seq: Some(req_seq),
-            });
-        }
-    };
+    let (req_seq, req, permissions) = read_and_check(
+        &env,
+        &opened,
+        &context,
+        &account_updated_at,
+        &mut frames,
+        &window,
+    )
+    .await?;
 
     // Step 2: Wait for the uid lock, then commit the login at node.
     let uid_lock = env.login.uid_lock(uid);
     let locked = Box::pin(async { Ok(uid_lock.lock_owned().await) });
-    let _locked = before_commit(locked, &closed, &reason, deadline)
-        .await
-        .map_err(uncommitted)?;
+    let _locked = before_commit(locked, &window).await.map_err(uncommitted)?;
     if closed.is_cancelled() {
         return Err(uncommitted(closed_error(&reason)));
     }
@@ -239,28 +226,71 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         transfer: None,
     };
 
-    // Step 3: Rebind a player already here.
+    // Step 3: Enter the world, rebinding a player already here.
+    enter_player(&env, uid, opened.transfer, &context, input)
+        .await
+        .map_err(committed)
+}
+
+/// Reads the login request and checks its account, both before the commit.
+async fn read_and_check(
+    env: &RuntimeEnv,
+    opened: &Opened,
+    context: &Context,
+    account_updated_at: &AtomicU64,
+    frames: &mut mpsc::Receiver<(ClientSeq, Packet)>,
+    window: &Window<'_>,
+) -> Result<(ClientSeq, PlayerLoginReq, PermissionSet), Failure> {
+    let uncommitted = |error| Failure { error, commit: Commit::Before, req_seq: None };
+
+    let timeout = env.login.config.login_req_timeout();
+    let request = Box::pin(wait_for_request(frames, timeout));
+    let (req_seq, req) = before_commit(request, window).await.map_err(uncommitted)?;
+
+    let checked = account::check(env, opened.account, context, account_updated_at);
+    let checked = Box::pin(async { Ok(checked.await) });
+    let checked = before_commit(checked, window).await.map_err(uncommitted)?;
+    let permissions = match checked {
+        Ok(permissions) => permissions,
+        Err(retcode) => {
+            return Err(Failure {
+                error: LoginError::AccountClosed(retcode),
+                commit: Commit::Before,
+                req_seq: Some(req_seq),
+            });
+        }
+    };
+
+    Ok((req_seq, req, permissions))
+}
+
+/// Rebinds a player already here, else loads the player and enters its world.
+async fn enter_player(
+    env: &RuntimeEnv,
+    uid: Uid,
+    transfer: Option<Target>,
+    context: &Context,
+    input: impl Fn(WorldHandle) -> LoginInput,
+) -> Result<Entered, LoginError> {
+    // Step 1: Rebind a player already here.
     if let Some(online) = env.login.locator.get(uid) {
         let rebinding = LoginInput {
             created_at: online.created_at,
             ..input(online.world.clone())
         };
 
-        if rebind_online(&online, rebinding, uid)
-            .await
-            .map_err(committed)?
-        {
+        if rebind_online(&online, rebinding, uid).await? {
             return Ok(Entered::Rebound);
         }
     }
 
-    // Step 4: Load the player and its offline ops.
-    let (loaded, offline_ops) = load_player(&env, uid, &context).await.map_err(committed)?;
+    // Step 2: Load the player and its offline ops.
+    let (loaded, offline_ops) = load_player(env, uid, context).await?;
 
-    // Step 5: Enter the world.
-    let entry = match opened.transfer {
-        None => Entry::fresh(env.directory.get_or_start(big(uid), &env)),
-        Some(target) => Entry::admitted(target, coop::admit(&env, uid, target).await),
+    // Step 3: Enter the world.
+    let entry = match transfer {
+        None => Entry::fresh(env.directory.get_or_start(big(uid), env)),
+        Some(target) => Entry::admitted(target, coop::admit(env, uid, target).await),
     };
 
     let (versions, blocks, emptied) = split_blocks(loaded.version, loaded.blocks);
@@ -281,13 +311,15 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     // Sent at once: a handle held across a whole idle window can find its world gone.
     match entry.world.run(move |cx| enter_world(cx, entering)).await {
         Ok(Ok(())) => {}
-        Ok(Err(error)) => return Err(committed(error)),
-        Err(error) => return Err(committed(error.into())),
+        Ok(Err(error)) => return Err(error),
+        Err(error) => return Err(error.into()),
     }
 
     Ok(Entered::Loaded)
 }
 
+/// Rebinds the login to the player already online.
+///
 /// `false` when the player left before the rebind and a load follows.
 async fn rebind_online(
     online: &OnlineEntry,
@@ -311,6 +343,7 @@ async fn rebind_online(
     Ok(false)
 }
 
+/// Loads the player's blocks and offline ops, shutting down a stale world still holding the uid.
 async fn load_player(
     env: &RuntimeEnv,
     uid: Uid,
@@ -318,8 +351,6 @@ async fn load_player(
 ) -> Result<(LoadedPlayer, Vec<OfflineOpRow>), LoginError> {
     let loaded = load(&env.broker, &env.login.waits, uid, context).await?;
 
-/// Rebinds the login to the player already online.
-///
     let cursor = offline::cursor_in(&loaded.envelope);
     let offline_ops = offline::list(&env.broker, uid, cursor, context).await?;
 
@@ -343,7 +374,6 @@ fn split_blocks(
     let mut emptied = Vec::new();
     for (block, loaded) in loaded {
         versions.blocks.insert(block, loaded.version);
-/// Loads the player's blocks and offline ops, shutting down a stale world still holding the uid.
         blocks.push((block, loaded.groups));
         if loaded.dirty {
             emptied.push(block);
@@ -386,17 +416,19 @@ impl Entry {
 
 type Step<'a, T> = Pin<Box<dyn Future<Output = Result<T, LoginError>> + Send + 'a>>;
 
-/// Until the commit, a closed session or the login timeout ends the attempt.
-async fn before_commit<T>(
-    step: Step<'_, T>,
-    closed: &CancellationToken,
-    reason: &Mutex<Option<CloseReason>>,
+/// What ends an attempt before its commit: a closed session or the login timeout.
+struct Window<'a> {
+    closed: &'a CancellationToken,
+    reason: &'a Mutex<Option<CloseReason>>,
     deadline: Instant,
-) -> Result<T, LoginError> {
+}
+
+/// Until the commit, a closed session or the login timeout ends the attempt.
+async fn before_commit<T>(step: Step<'_, T>, window: &Window<'_>) -> Result<T, LoginError> {
     tokio::select! {
         biased;
-        () = closed.cancelled() => Err(closed_error(reason)),
-        () = tokio::time::sleep_until(deadline) => Err(LoginError::Timeout),
+        () = window.closed.cancelled() => Err(closed_error(window.reason)),
+        () = tokio::time::sleep_until(window.deadline) => Err(LoginError::Timeout),
         result = step => result,
     }
 }
