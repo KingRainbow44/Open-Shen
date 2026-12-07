@@ -21,7 +21,9 @@ use crate::group::{FromGroup, Group, GroupMembers, MemberKind};
 use crate::records::GroupRecords;
 use crate::region::{RegionMembers, ScriptRegion};
 
-/// What a builder spawns; `entity` already carries `FromGroup` and is the one to spawn onto.
+/// What a builder spawns.
+///
+/// `entity` already carries `FromGroup` and is the one to spawn onto.
 pub struct SpawnSpec<'a> {
     pub entity: Entity,
     pub scene: Entity,
@@ -30,17 +32,23 @@ pub struct SpawnSpec<'a> {
     pub config_id: ConfigId,
     pub level: u32,
     pub source: SpawnSource<'a>,
-    /// The block entry's `vision_type`; 0 when absent.
+    /// The block entry's `vision_type`.
+    ///
+    /// 0 when absent.
     pub vision_type: u32,
 }
 
 pub enum SpawnSource<'a> {
     Monster(&'a MonsterScript),
-    /// A `ScriptLib` create; `born` NONE keeps the default.
+    /// A `ScriptLib` create.
+    ///
+    /// `born` NONE keeps the default.
     ScriptMonster {
         script: &'a MonsterScript,
         born: MonsterBornType,
-        /// A client-walked level route; 0 for none.
+        /// A client-walked level route.
+        ///
+        /// 0 for none.
         level_route_id: u32,
     },
     Gadget(&'a GadgetScript),
@@ -49,7 +57,9 @@ pub enum SpawnSource<'a> {
         script: &'a MonsterScript,
         tide: u32,
     },
-    /// A pool tide's monster, bound to a group point; not marked as script-made.
+    /// A pool tide's monster, bound to a group point.
+    ///
+    /// Not marked as script-made.
     PoolMonster(&'a MonsterScript),
     Region(&'a RegionScript),
 }
@@ -80,14 +90,20 @@ pub enum SpawnError {
     Scene(#[from] SceneError),
 }
 
-/// Inserted by world-gadget's `init_world`; monsters, gadgets and NPCs are built there.
+/// Inserted by world-gadget's `init_world`.
+///
+/// Monsters, gadgets and NPCs are built there.
 #[derive(Resource, Clone, Copy)]
 pub struct MemberBuilders {
     pub spawn: fn(&mut World, &SpawnSpec) -> Result<Entity, SpawnError>,
-    /// False when it cannot revert in place; it is rebuilt.
+    /// False when it cannot revert in place.
+    ///
+    /// It is rebuilt.
     pub revert: fn(&mut World, Entity, &GadgetScript) -> bool,
     pub remove: fn(&mut World, Entity, RemoveMode),
-    /// Whether `KillIfAlive` kills it; only a `LIFE_ALIVE` creature with HP dies.
+    /// Whether `KillIfAlive` kills it.
+    ///
+    /// Only a `LIFE_ALIVE` creature with HP dies.
     pub alive: fn(&World, Entity) -> bool,
     /// A gadget's state, `None` for anything else.
     pub state: fn(&World, Entity) -> Option<u32>,
@@ -102,9 +118,13 @@ pub enum RemoveMode {
     Silent,
     /// `Silent`, but leaving with `VISION_REFRESH`.
     Refresh,
-    /// Dies when `MemberBuilders::alive` says so, no drops; anything else leaves, no death.
+    /// Dies when `MemberBuilders::alive` says so, no drops.
+    ///
+    /// Anything else leaves, no death.
     Kill,
-    /// `Kill` when `MemberBuilders::alive` says so; anything else stays in its group.
+    /// `Kill` when `MemberBuilders::alive` says so.
+    ///
+    /// Anything else stays in its group.
     KillIfAlive,
 }
 
@@ -112,7 +132,9 @@ pub(crate) const MEET: VisionContext = VisionContext { kind: VisionType::MEET, p
 
 pub(crate) const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
-/// Records the member in `GroupMembers`; regions are built here, the rest by `MemberBuilders`.
+/// Records the member in `GroupMembers`.
+///
+/// Regions are built here, the rest by `MemberBuilders`.
 pub fn spawn_member(
     world: &mut World,
     scene: Entity,
@@ -193,7 +215,9 @@ fn spawn_seeded(
     build(world, spec)
 }
 
-/// The `FromGroup` entity a builder spawns onto; refused up front when no builder would run.
+/// The `FromGroup` entity a builder spawns onto.
+///
+/// Refused up front when no builder would run.
 fn placeholder(
     world: &mut World,
     group: Entity,
@@ -278,7 +302,9 @@ pub fn remove_member(world: &mut World, member: Entity, mode: RemoveMode) {
     }
 }
 
-/// Regions never live; without builders nothing does.
+/// Regions never live.
+///
+/// Without builders nothing does.
 fn is_alive(world: &World, member: Entity) -> bool {
     world.get::<ScriptRegion>(member).is_none()
         && world
@@ -328,7 +354,9 @@ fn config_of(source: &SpawnSource) -> ConfigId {
     }
 }
 
-/// Copies the config's `room_id`; a region's is not parsed yet.
+/// Copies the config's `room_id`.
+///
+/// A region's is not parsed yet.
 fn room_of(source: &SpawnSource) -> u32 {
     match source {
         SpawnSource::Monster(script)

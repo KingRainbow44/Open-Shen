@@ -46,7 +46,9 @@ pub fn create_father(
     Ok(())
 }
 
-/// Attaches a child; a child of a running father begins at once.
+/// Attaches a child.
+///
+/// A child of a running father begins at once.
 // One argument per script argument, so the list stays long.
 #[allow(clippy::too_many_arguments)]
 pub fn attach_child(

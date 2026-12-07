@@ -20,7 +20,9 @@ use crate::oneoff_gather::OneoffGatherPoints;
 /// The mesh origin snaps in steps of this.
 const MESH_UNIT_M: f32 = 1000.0;
 
-/// The levels with a load mesh, in mesh order; Nearby and SuperNearby have none.
+/// The levels with a load mesh, in mesh order.
+///
+/// Nearby and SuperNearby have none.
 const MESH_LEVELS: [VisionLevel; 4] = [
     VisionLevel::Normal,
     VisionLevel::LittleRemote,
@@ -33,7 +35,9 @@ pub(crate) const REMOTE_MESH: usize = 2;
 
 const MISSING_BLOCK_SCENES_SHOWN: usize = 10;
 
-/// Every scene's groups, filled by the game at startup; a world clones the handle map.
+/// Every scene's groups, filled by the game at startup.
+///
+/// A world clones the handle map.
 #[derive(Resource, Clone, Default)]
 pub struct SceneScripts(pub Arc<HashMap<SceneId, Arc<SceneGroups>>>);
 
@@ -44,7 +48,9 @@ pub struct SceneGroups {
     pub oneoff_gathers: OneoffGatherPoints,
     /// From `groups_replacement.lua`: each group and the groups it replaces, cycles dropped.
     pub replaces: HashMap<GroupId, Vec<GroupId>>,
-    /// From `scene<N>_vision_type_mutex.lua`; a missing or broken file is none.
+    /// From `scene<N>_vision_type_mutex.lua`.
+    ///
+    /// A missing or broken file is none.
     pub vision_mutex: VisionTypeMutex,
     /// Groups with an `EVENT_DEATH_ZONE_STATUS_CHANGE` trigger, sorted.
     pub death_zone_listeners: Vec<GroupId>,
@@ -52,14 +58,18 @@ pub struct SceneGroups {
     pub missing_blocks: Vec<BlockId>,
 }
 
-/// A member row's `visionLevel`; `Unknown` for a name `VisionLevel` lacks.
+/// A member row's `visionLevel`.
+///
+/// `Unknown` for a name `VisionLevel` lacks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowLevel {
     Level(VisionLevel),
     Unknown,
 }
 
-/// `MonsterExcelConfigData` and `GadgetExcelConfigData` levels; a row without one is Normal.
+/// `MonsterExcelConfigData` and `GadgetExcelConfigData` levels.
+///
+/// A row without one is Normal.
 #[derive(Clone, Debug, Default)]
 pub struct MemberLevels {
     pub monsters: HashMap<MonsterId, RowLevel>,
@@ -136,7 +146,9 @@ impl GroupLoadMesh {
         (0..2).any(|mesh| self.coordinate(mesh, last) != self.coordinate(mesh, new))
     }
 
-    /// The Normal cell holding `pos`; none off the map, where the weather grid has none.
+    /// The Normal cell holding `pos`.
+    ///
+    /// None off the map, where the weather grid has none.
     pub fn normal_cell(&self, pos: Vec2) -> Option<MeshCell> {
         let cell = self.coordinate(0, pos);
         if !self.in_map(0, cell) {
@@ -306,7 +318,9 @@ fn load_range(table: &VisionTable, level: VisionLevel, mesh_width: u32) -> i32 {
     i32::try_from(range).unwrap_or(i32::MAX).max(1)
 }
 
-/// Loads scenes and blocks on `vm`, groups on it and its forks; a failure skips that part.
+/// Loads scenes and blocks on `vm`, groups on it and its forks.
+///
+/// A failure skips that part.
 pub fn load_scene_scripts(
     vm: &mut Vm,
     scenes: &[SceneId],
@@ -410,7 +424,9 @@ fn find_groups(vm: &mut Vm, id: SceneId) -> Option<FoundScene> {
     })
 }
 
-/// One summary line per boot; the per-block lines are debug.
+/// One summary line per boot.
+///
+/// The per-block lines are debug.
 fn warn_missing_blocks(found: &[FoundScene]) {
     let mut scenes: Vec<SceneId> = found
         .iter()
@@ -436,7 +452,9 @@ fn warn_missing_blocks(found: &[FoundScene]) {
     );
 }
 
-/// Every listed group of every scene, in listing order; a fork that fails only costs a thread.
+/// Every listed group of every scene, in listing order.
+///
+/// A fork that fails only costs a thread.
 fn load_groups(vm: &mut Vm, found: &[FoundScene]) -> Vec<Option<Arc<GroupScript>>> {
     let jobs: Vec<(SceneId, GroupId)> = found
         .iter()
@@ -473,7 +491,9 @@ fn worker_count(jobs: usize) -> usize {
         .max(1)
 }
 
-/// Runs `work` on every job, the first worker on this thread; results keep the jobs' order.
+/// Runs `work` on every job, the first worker on this thread.
+///
+/// Results keep the jobs' order.
 fn run_parallel<W: Send, J: Sync, R: Send>(
     workers: &mut [W],
     jobs: &[J],
@@ -529,7 +549,9 @@ fn run_parallel<W: Send, J: Sync, R: Send>(
 
 type Edges = HashMap<GroupId, Vec<GroupId>>;
 
-/// Edges between this scene's groups; an edge closing a cycle is logged and dropped.
+/// Edges between this scene's groups.
+///
+/// An edge closing a cycle is logged and dropped.
 fn replacement_edges(
     replacements: &[(GroupId, Vec<GroupId>)],
     entries: &HashMap<GroupId, (BlockId, BlockGroupEntry)>,

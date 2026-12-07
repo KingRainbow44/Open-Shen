@@ -45,7 +45,9 @@ pub struct PoolMonsterTide {
     pub max_alive: u32,
     pub values: BTreeMap<String, f32>,
     pub fill: PoolFill,
-    /// Wall clock; a pause shifts it by its length.
+    /// Wall clock.
+    ///
+    /// A pause shifts it by its length.
     pub last_fill_ms: u64,
     pub paused_ms: u64,
     pub created: u32,
@@ -65,7 +67,9 @@ pub struct FromMonsterPool;
 pub enum PoolFill {
     /// Below `min_alive` after a death, at most `MAX_SPAWNS_PER_FILL` at once.
     OnDeath,
-    /// Every `every_s` seconds whatever is alive, at most `count` at once; a death never refills.
+    /// Every `every_s` seconds whatever is alive, at most `count` at once.
+    ///
+    /// A death never refills.
     OnTimer { every_s: u32, count: u32 },
 }
 
@@ -121,7 +125,9 @@ pub struct PoolTideSpec {
     /// Replaces every pool monster's affixes when not empty.
     pub affix: Vec<u32>,
     pub filter: PointFilter,
-    /// Points by config id; otherwise script order.
+    /// Points by config id.
+    ///
+    /// Otherwise script order.
     pub ordered: bool,
     pub total: u32,
     pub min_alive: u32,
@@ -138,7 +144,9 @@ pub(crate) struct PoolPlan {
     pub finish: bool,
 }
 
-/// Empty when the file is missing or broken; the `Vm` logs why.
+/// Empty when the file is missing or broken.
+///
+/// The `Vm` logs why.
 pub fn load_monster_pools(vm: &mut Vm) -> MonsterPools {
     let pools = vm.load_monster_pools(POOL_SCENE).unwrap_or_default();
     let by_id = pools.into_iter().map(|pool| (pool.pool_id, pool)).collect();
@@ -146,7 +154,9 @@ pub fn load_monster_pools(vm: &mut Vm) -> MonsterPools {
     MonsterPools(Arc::new(by_id))
 }
 
-/// Each pool monster takes the first free point it admits; one with none is left out.
+/// Each pool monster takes the first free point it admits.
+///
+/// One with none is left out.
 pub(crate) fn pool_candidates(
     monsters: &[MonsterScript],
     points: &[PointScript],

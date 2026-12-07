@@ -86,7 +86,9 @@ impl TriggerTable {
         self.slots.insert(script.name.clone(), slot);
     }
 
-    /// Drops `suite` from every slot; a slot no suite holds any more goes.
+    /// Drops `suite` from every slot.
+    ///
+    /// A slot no suite holds any more goes.
     pub(crate) fn remove_suite(&mut self, suite: u32) {
         let mut gone = Vec::new();
         for (name, slot) in &mut self.slots {
@@ -200,7 +202,9 @@ pub(crate) fn matches_source(kind: EventType, source: &str, evt: &ScriptEvent) -
     }
 }
 
-/// Every condition runs before the first action; returns fires.
+/// Every condition runs before the first action.
+///
+/// Returns fires.
 pub fn evaluate(world: &mut World, group: Entity, event: &GroupEvent) -> Result<u32, GroupError> {
     let collected = collect(world, group, event)?;
     let mut fired = 0;
@@ -308,7 +312,9 @@ fn collect(
     Ok(collected)
 }
 
-/// A spent budget is `error!` (likely an infinite loop); either way only this call fails.
+/// A spent budget is `error!` (likely an infinite loop).
+///
+/// Either way only this call fails.
 fn log_call_failure(world: &mut World, error: &GroupError, function: &str) {
     let GroupError::Lua(group_id, lua) = error else {
         warn!("{function}: {error}");

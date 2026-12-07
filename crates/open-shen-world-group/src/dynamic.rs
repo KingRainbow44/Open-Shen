@@ -53,7 +53,9 @@ pub enum Unload {
     WhenOutOfRange,
 }
 
-/// Marks a `dynamic_load` group loadable and reloads its scene; anything else is skipped.
+/// Marks a `dynamic_load` group loadable and reloads its scene.
+///
+/// Anything else is skipped.
 pub fn register_dynamic_group(
     world: &mut World,
     uid: Uid,

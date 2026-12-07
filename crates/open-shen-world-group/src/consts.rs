@@ -234,7 +234,9 @@ pub const GROUP_KILL_POLICY: ConstTable = ConstTable {
 pub enum FlowSuitePolicy {
     /// Every gadget of the disk, in its script state.
     Default = 0,
-    /// Gadgets in their disk state; removal spares one whose state moved on.
+    /// Gadgets in their disk state.
+    ///
+    /// Removal spares one whose state moved on.
     Complete = 1,
 }
 
@@ -310,7 +312,9 @@ pub const CHALLENGE_EVENT_MARK_TYPE: ConstTable = ConstTable {
     ],
 };
 
-/// 3.4's quest states; player-quest's `QuestState` holds the same codes.
+/// 3.4's quest states.
+///
+/// Player-quest's `QuestState` holds the same codes.
 pub const QUEST_STATE: ConstTable = ConstTable {
     name: "QuestState",
     members: &[
@@ -390,7 +394,9 @@ pub const GALLERY_PROGRESS_SCORE_UI_TYPE: ConstTable = ConstTable {
     ],
 };
 
-/// 3.4's gallery progress score types; NONE is bound to NO_DEGRADE's 1.
+/// 3.4's gallery progress score types.
+///
+/// NONE is bound to NO_DEGRADE's 1.
 pub const GALLERY_PROGRESS_SCORE_TYPE: ConstTable = ConstTable {
     name: "GalleryProgressScoreType",
     members: &[
@@ -411,7 +417,9 @@ pub const MECHANICUS_CHALLENGE: ConstTable = ConstTable {
     members: &[("None", 0), ("OnGoing", 1), ("Fail", 2), ("Success", 3)],
 };
 
-/// This crate's tables only; the gadget crate brings `GadgetState` and its own.
+/// This crate's tables only.
+///
+/// The gadget crate brings `GadgetState` and its own.
 pub const SANDBOX_TABLES: &[ConstTable] = &[
     EVENT_TYPE,
     REGION_SHAPE,

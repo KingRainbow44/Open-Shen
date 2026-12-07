@@ -48,7 +48,9 @@ impl GroupRecords {
         self.dead.contains(&(kind, config)) || self.oneoff_dead.contains_key(&(kind, config))
     }
 
-    /// Dead lists clear on a refresh; one-off records stay, chest records unless `Clear`.
+    /// Dead lists clear on a refresh.
+    ///
+    /// One-off records stay, chest records unless `Clear`.
     pub(crate) fn clean_for_refresh(&mut self, chest: ChestRecords) {
         self.dead.clear();
         if chest == ChestRecords::Clear {
@@ -167,7 +169,9 @@ fn is_init_config(script: &GroupScript, suite: u32, from: FromGroup) -> bool {
     }
 }
 
-/// `None` when the script has no such monster or gadget; the viewpoint overlay adds gadgets.
+/// `None` when the script has no such monster or gadget.
+///
+/// The viewpoint overlay adds gadgets.
 fn script_oneoff(world: &World, script: &GroupScript, from: FromGroup) -> Option<bool> {
     match from.kind {
         MemberKind::Monster => script

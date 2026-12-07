@@ -69,7 +69,9 @@ pub struct GroupLoadConfig {
     pub unload_delay: Duration,
     pub max_unloads_per_pass: u32,
     pub pass_every: Duration,
-    /// Stands in for a vision level name `VisionLevel` lacks; no 7.2 row names one.
+    /// Stands in for a vision level name `VisionLevel` lacks.
+    ///
+    /// No 7.2 row names one.
     pub half_remote_level: VisionLevel,
     /// On by default (human): their init suite is a guess, and some may be quest or activity only.
     pub unlisted_npc_born: bool,
@@ -482,7 +484,9 @@ fn scene_owner(world: &World, scene_id: SceneId) -> Option<Entity> {
     world.resource::<PlayerIndex>().get(root.owner)
 }
 
-/// The `FORBID_GROUP` entries of the cond table; absent: none.
+/// The `FORBID_GROUP` entries of the cond table.
+///
+/// Absent: none.
 #[derive(Resource, Clone)]
 pub struct ActivityGroupGate {
     pub forbidding: HashMap<GroupId, Vec<u32>>,
@@ -545,7 +549,9 @@ fn forbidden_by_activity(world: &World, owner: Entity, id: GroupId) -> bool {
         .any(|cond| (gate.cond_met)(world, owner, *cond))
 }
 
-/// Some player of the scene holds it; 0 needs a player.
+/// Some player of the scene holds it.
+///
+/// 0 needs a player.
 fn vision_type_held(world: &World, scene_id: SceneId, vision_type: u32) -> bool {
     let Some(scene) = scene_entity(world, scene_id) else {
         return false;
@@ -572,7 +578,9 @@ fn is_delay_unregistered(world: &World, scene_id: SceneId, id: GroupId) -> bool 
         .is_some_and(|held| held.life == GroupLife::Active)
 }
 
-/// The climate in the group's Normal cell; off the mesh is no climate.
+/// The climate in the group's Normal cell.
+///
+/// Off the mesh is no climate.
 fn climate_at(world: &World, groups: &SceneGroups, pos: Vec3) -> ClimateType {
     let Some(cell) = groups.load_mesh.normal_cell(Vec2::new(pos.x, pos.z)) else {
         return ClimateType::NONE;
@@ -599,7 +607,9 @@ pub(crate) fn load_strategy_allows(world: &World, strategy: Option<u32>) -> bool
     }
 }
 
-/// In the owner's dead-group set; the scene need not be spawned.
+/// In the owner's dead-group set.
+///
+/// The scene need not be spawned.
 pub fn is_dead(world: &World, scene_id: SceneId, id: GroupId) -> bool {
     let owner = world.resource::<WorldOwner>().uid;
     world
@@ -873,7 +883,9 @@ fn spawn_group(world: &mut World, group: Group) -> Entity {
         .id()
 }
 
-/// A block or overlay group's entry and script; true when the `Vm` adopts the chunk after a call.
+/// A block or overlay group's entry and script.
+///
+/// True when the `Vm` adopts the chunk after a call.
 fn block_source(
     world: &mut World,
     groups: &SceneGroups,
@@ -895,7 +907,9 @@ fn block_source(
     Ok((block, entry, script, deferred))
 }
 
-/// A pattern group's script moved to its place; its chunk runs under the group's own id.
+/// A pattern group's script moved to its place.
+///
+/// Its chunk runs under the group's own id.
 fn pattern_source(
     world: &mut World,
     pattern_id: u32,
@@ -1101,7 +1115,9 @@ fn refresh_due(world: &World, group: Entity, script: &GroupScript, state: &Suite
     }
 }
 
-/// Judged on the entry's `refresh_id`; an id without a row never expires.
+/// Judged on the entry's `refresh_id`.
+///
+/// An id without a row never expires.
 fn refresh_expired(world: &World, group: Entity) -> bool {
     let Some(refresh_id) = world
         .get::<Group>(group)
@@ -1206,7 +1222,9 @@ fn stored_envelope(world: &World, groups: &SceneGroups, group_id: GroupId) -> Sa
         .unwrap_or_default()
 }
 
-/// Will-unload runs before anything goes; the rest waits for events already queued.
+/// Will-unload runs before anything goes.
+///
+/// The rest waits for events already queued.
 pub fn unload_group(world: &mut World, group: Entity, reason: UnloadReason) -> bool {
     let Some(mut held) = world.get_mut::<Group>(group) else {
         return false;
@@ -1321,7 +1339,9 @@ fn drop_unused_chunk(world: &mut World, group: GroupId) {
     }
 }
 
-/// Groups of a despawned scene go without Lua or notify; only a block scene's are saved.
+/// Groups of a despawned scene go without Lua or notify.
+///
+/// Only a block scene's are saved.
 fn drop_groups(world: &mut World, gone: impl Fn(&World, Entity) -> bool) {
     let dropped: Vec<(Entity, GroupId, BlockId, SceneKind)> = {
         let mut query = world.query::<(Entity, &Group)>();
@@ -2912,7 +2932,9 @@ function action_loaded(context, evt) Record(context, "loaded " .. evt.param1) en
         assert!(records.opened_chests.contains(&ConfigId(9)));
     }
 
-    /// Group 133301038's two load triggers; its boss library's refreshes to the init suite.
+    /// Group 133301038's two load triggers.
+    ///
+    /// Its boss library's refreshes to the init suite.
     const END_SUITE_LOAD: &str = r#"
 triggers = {
     { config_id = 1038004, name = "GROUP_LOAD_38004", event = EventType.EVENT_GROUP_LOAD, source = "", condition = "", action = "action_EVENT_GROUP_LOAD_38004", trigger_count = 0 },

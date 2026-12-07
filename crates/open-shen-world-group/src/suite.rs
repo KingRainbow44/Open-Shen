@@ -374,7 +374,9 @@ fn create_kinds(
     }
 }
 
-/// A member neither present nor dead; `gadget` stands in for its script entry when given.
+/// A member neither present nor dead.
+///
+/// `gadget` stands in for its script entry when given.
 fn spawn_missing(
     world: &mut World,
     group: Entity,
@@ -490,7 +492,9 @@ pub fn kill_extra_suite(world: &mut World, group: Entity, suite: u32) -> Result<
     drop_extra_suite(world, group, suite, RemoveMode::KillIfAlive)
 }
 
-/// Drops what no other active suite holds; regions and NPCs go silently whatever `mode` says.
+/// Drops what no other active suite holds.
+///
+/// Regions and NPCs go silently whatever `mode` says.
 fn drop_extra_suite(
     world: &mut World,
     group: Entity,
@@ -566,7 +570,9 @@ pub fn go_to_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), G
     Ok(())
 }
 
-/// Back to the init suite, chests forgotten; no suite history.
+/// Back to the init suite, chests forgotten.
+///
+/// No suite history.
 pub fn go_back_suite(world: &mut World, group: Entity) -> Result<(), GroupError> {
     let (script, _) = script_and_state(world, group)?;
     let init = script.init_config;

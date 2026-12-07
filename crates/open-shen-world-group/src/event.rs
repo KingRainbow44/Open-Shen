@@ -43,7 +43,9 @@ impl Event for GroupDispatch {
 /// A group's loop handles 501 events and clears the rest.
 const EVENTS_PER_LOOP: u32 = 501;
 
-/// Events each group handled this settle round; a loop ends once the signal queue drains.
+/// Events each group handled this settle round.
+///
+/// A loop ends once the signal queue drains.
 #[derive(Resource, Default)]
 pub(crate) struct LoopCounts(HashMap<Entity, u32>);
 
@@ -51,7 +53,9 @@ pub(crate) fn end_loops(mut counts: ResMut<LoopCounts>) {
     counts.0.clear();
 }
 
-/// Queued behind whatever is running; dropped for an unloading or muted group.
+/// Queued behind whatever is running.
+///
+/// Dropped for an unloading or muted group.
 pub fn raise(world: &mut World, event: GroupEvent) {
     if let GroupTarget::Group(group) = event.target
         && !accepts_events(world, group)
@@ -73,7 +77,9 @@ pub fn raise_now(world: &mut World, event: GroupEvent) {
     handle_now(world, event);
 }
 
-/// Runs now unless Lua or the group's trigger loop runs, then queues; skips the muted filter.
+/// Runs now unless Lua or the group's trigger loop runs, then queues.
+///
+/// Skips the muted filter.
 pub(crate) fn handle_now(world: &mut World, event: GroupEvent) {
     if crate::vm::lua_running(world) || in_trigger_loop(world, event.target) {
         emit(world, GroupDispatch(event));
@@ -82,7 +88,9 @@ pub(crate) fn handle_now(world: &mut World, event: GroupEvent) {
     }
 }
 
-/// Groups inside `evaluate`, innermost last; their events are cached.
+/// Groups inside `evaluate`, innermost last.
+///
+/// Their events are cached.
 #[derive(Resource, Default)]
 pub(crate) struct TriggerLoops(Vec<Entity>);
 
@@ -135,7 +143,9 @@ pub(crate) fn dispatch(world: &mut World, event: &GroupEvent) {
     }
 }
 
-/// False past the loop cap; only events the group has a trigger for count.
+/// False past the loop cap.
+///
+/// Only events the group has a trigger for count.
 fn count_in_loop(world: &mut World, group: Entity, kind: EventType) -> bool {
     let listens = world
         .get::<TriggerTable>(group)
@@ -221,7 +231,9 @@ pub enum RegionMove {
     Leave,
 }
 
-/// Group regions only; routed to quest facts.
+/// Group regions only.
+///
+/// Routed to quest facts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerEnteredRegion {
     pub uid: Uid,
@@ -233,7 +245,9 @@ pub struct PlayerEnteredRegion {
 
 impl Event for PlayerEnteredRegion {}
 
-/// From `MarkPlayerAction`; `area_id` 0 without one.
+/// From `MarkPlayerAction`.
+///
+/// `area_id` 0 without one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerActionMarked {
     pub uid: Uid,

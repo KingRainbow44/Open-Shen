@@ -14,7 +14,9 @@ pub(super) enum Change {
     Take,
 }
 
-/// The row's `teamAbilityGroupList` on or off `uids`; a grant marks `group` as the source.
+/// The row's `teamAbilityGroupList` on or off `uids`.
+///
+/// A grant marks `group` as the source.
 pub(super) fn change(
     world: &mut World,
     group: Entity,

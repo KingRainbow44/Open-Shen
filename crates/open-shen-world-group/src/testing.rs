@@ -64,7 +64,9 @@ pub(crate) const TEAM_GROUP_ABILITY: &str = "TeamAbility_Test_Challenge_Ability"
 pub(crate) const SOURCE_GROUP: &str = "AvatarAbility_Test_Source";
 pub(crate) const SOURCE_GROUP_ABILITY: &str = "AvatarAbility_Test_Source_Ability";
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
-/// Big world weather area over x and z 0 to 300, raining; `NEAR` in load tests is inside.
+/// Big world weather area over x and z 0 to 300, raining.
+///
+/// `NEAR` in load tests is inside.
 const RAINY_AREA: u32 = 10;
 
 /// Scene 3: a 2 km square from the origin, one block, anchored at the origin.
@@ -86,7 +88,9 @@ pub(crate) struct Log(pub Vec<String>);
 #[derive(Component, Debug)]
 pub(crate) struct TestMember;
 
-/// What the test builder spawned a gadget with; `state` follows `MemberBuilders::set_state`.
+/// What the test builder spawned a gadget with.
+///
+/// `state` follows `MemberBuilders::set_state`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct TestGadget {
     pub state: u32,
@@ -335,7 +339,9 @@ pub(crate) struct Setup<'a> {
     /// Extra keys of each block entry, by group id, as Lua text.
     pub entry_keys: &'a [(u32, &'a str)],
     pub replacements: &'a str,
-    /// Scene 3's `scene3_vision_type_mutex.lua`; empty is no file.
+    /// Scene 3's `scene3_vision_type_mutex.lua`.
+    ///
+    /// Empty is no file.
     pub vision_mutex: &'a str,
     pub limits: VmLimits,
     pub config: GroupLoadConfig,
@@ -693,7 +699,9 @@ impl Harness {
         get_or_spawn_scene_of_kind(&mut self.world, DUNGEON, SceneKind::Room).unwrap()
     }
 
-    /// Scene 1001 spawned as a home exterior; needs a `WorldKind::Home` setup.
+    /// Scene 1001 spawned as a home exterior.
+    ///
+    /// Needs a `WorldKind::Home` setup.
     pub fn home(&mut self) -> Entity {
         get_or_spawn_scene_of_kind(&mut self.world, DUNGEON, SceneKind::HomeWorld).unwrap()
     }

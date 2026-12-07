@@ -19,7 +19,9 @@ use crate::consts::EventType;
 use crate::event::{GroupEvent, GroupTarget, raise_now};
 use crate::group::{FromGroup, Group};
 
-/// The current-play group sets world-play holds; script-world-play installs both.
+/// The current-play group sets world-play holds.
+///
+/// Script-world-play installs both.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct CurPlayGroups {
     pub gallery_control: Option<fn(&World, Entity) -> BTreeSet<GroupId>>,
@@ -106,7 +108,9 @@ fn server_lua_trigger_event(
     Ok(())
 }
 
-/// The groups the call type names; `CurRogueBossGroup` and 7.2's newer types name none.
+/// The groups the call type names.
+///
+/// `CurRogueBossGroup` and 7.2's newer types name none.
 fn target_groups(world: &mut World, config: &LuaCallParams, ctx: &ExecCtx) -> Vec<Entity> {
     let src = if config.is_target {
         ctx.target
@@ -181,7 +185,9 @@ fn has_controller(world: &World, src: Entity) -> bool {
         .is_some_and(|row| row.controller().is_some())
 }
 
-/// The member's group; none once the group is gone.
+/// The member's group.
+///
+/// None once the group is gone.
 fn group_of(world: &World, member: Entity) -> Option<Entity> {
     let group = world.get::<FromGroup>(member)?.group;
     world.get::<Group>(group).map(|_| group)
@@ -250,7 +256,9 @@ end
 
     const NEAR: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
-    /// Group 7's two monsters; group 8 (no members) loaded beside it.
+    /// Group 7's two monsters.
+    ///
+    /// Group 8 (no members) loaded beside it.
     fn stage() -> (Harness, Entity, Entity) {
         let setup = Setup {
             groups: &[(7, NEAR, NOTIFIED), (8, NEAR, OTHER)],

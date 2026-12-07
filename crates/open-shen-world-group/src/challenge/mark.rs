@@ -33,7 +33,9 @@ impl EventMark {
     }
 }
 
-/// To the world owner's activities; flight and sprint boat listen.
+/// To the world owner's activities.
+///
+/// Flight and sprint boat listen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChallengeMarked {
     pub owner: Uid,
@@ -47,7 +49,9 @@ pub struct ChallengeMarked {
 
 impl Event for ChallengeMarked {}
 
-/// What raised the marked event; only a finish carries a result.
+/// What raised the marked event.
+///
+/// Only a finish carries a result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MarkedBy {
     /// `SetChallengeEventMark`, which skips the time marks.

@@ -37,7 +37,9 @@ pub struct ScriptRegion {
     pub vision_types: BTreeSet<u32>,
 }
 
-/// A non-avatar entity a player drives; it enters regions as itself, with the player's uid.
+/// A non-avatar entity a player drives.
+///
+/// It enters regions as itself, with the player's uid.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 #[component(on_remove = remember_release)]
 pub struct PlayerControlled(pub Uid);
@@ -89,7 +91,9 @@ impl ScriptRegion {
         })
     }
 
-    /// Whether the shape holds `pos`; `None` contains nothing.
+    /// Whether the shape holds `pos`.
+    ///
+    /// `None` contains nothing.
     pub fn contains(&self, pos: Vec3) -> bool {
         let within_height = |half: f32| (pos.y - self.center.y).abs() <= half;
         match self.shape {
@@ -306,7 +310,9 @@ fn move_vision_types(world: &mut World, region: Entity, avatar: Entity, movement
     }
 }
 
-/// Avatars only; 7.2 players can also drive other entities.
+/// Avatars only.
+///
+/// 7.2 players can also drive other entities.
 fn candidate(
     (entity, in_scene, transform, kind, current, controlled, visibility): (
         Entity,

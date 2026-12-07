@@ -130,7 +130,9 @@ fn raised_in(
     raised
 }
 
-/// The `Trigger` or `Lua` condition at `param_index`; no challenge type composes two.
+/// The `Trigger` or `Lua` condition at `param_index`.
+///
+/// No challenge type composes two.
 fn counted_cond(challenge: &Challenge, param_index: u32) -> Option<usize> {
     challenge.conds.iter().position(|cond| {
         matches!(cond.kind, CondKind::Trigger | CondKind::Lua) && cond.param_index == param_index

@@ -25,7 +25,9 @@ pub struct ScriptInputs {
 #[derive(Resource)]
 pub struct ScriptVm(pub Vm);
 
-/// The running trigger call; the bindings read it instead of the Lua `context` table.
+/// The running trigger call.
+///
+/// The bindings read it instead of the Lua `context` table.
 #[derive(Resource, Clone, Debug)]
 pub struct CurrentCall {
     pub scene: Entity,
@@ -55,7 +57,9 @@ pub fn lua_running(world: &World) -> bool {
     world.contains_resource::<RunningLua>()
 }
 
-/// Builds `ScriptVm` on first use; while a call holds it, nested use is `LuaRunning`.
+/// Builds `ScriptVm` on first use.
+///
+/// While a call holds it, nested use is `LuaRunning`.
 pub(crate) fn ensure_vm(world: &mut World) -> Result<(), GroupError> {
     if world.contains_resource::<ScriptVm>() {
         return Ok(());

@@ -51,7 +51,9 @@ pub fn member(world: &World, group: Entity, kind: MemberKind, config: ConfigId) 
     world.get::<GroupMembers>(group)?.get(kind, config)
 }
 
-/// `ScriptLib.CreateMonster` and `CreateGadget`; an existing member is returned as it is.
+/// `ScriptLib.CreateMonster` and `CreateGadget`.
+///
+/// An existing member is returned as it is.
 pub fn spawn_by_config(
     world: &mut World,
     group: Entity,
@@ -65,7 +67,9 @@ pub fn spawn_by_config(
     spawn_by_config_with(world, group, kind, config, ())
 }
 
-/// `spawn_by_config` with `extra` in the first appear; a held member refuses.
+/// `spawn_by_config` with `extra` in the first appear.
+///
+/// A held member refuses.
 pub fn spawn_by_config_with(
     world: &mut World,
     group: Entity,
@@ -118,7 +122,9 @@ pub fn spawn_by_config_with(
     spawn_member_with(world, group, level, source, extra)
 }
 
-/// Quest exec `REFRESH_GROUP_MONSTER`; kills nothing.
+/// Quest exec `REFRESH_GROUP_MONSTER`.
+///
+/// Kills nothing.
 pub fn refresh_all_monsters(world: &mut World, group: Entity) -> Result<(), GroupError> {
     let held = world
         .get::<Group>(group)
@@ -186,7 +192,9 @@ fn respawn_first_dead_monster(world: &mut World, group: Entity) {
     }
 }
 
-/// `ScriptLib.RemoveEntityByConfigId` and `KillEntityByConfigId`; a suite member stays dead.
+/// `ScriptLib.RemoveEntityByConfigId` and `KillEntityByConfigId`.
+///
+/// A suite member stays dead.
 pub fn remove_by_config(
     world: &mut World,
     group: Entity,
@@ -219,7 +227,9 @@ pub fn notify_lua(world: &mut World, target: GroupTarget, evt: ScriptEvent) {
     raise(world, GroupEvent::new(kind, target, evt));
 }
 
-/// Saved on the owner; false without an entry or when already dead.
+/// Saved on the owner.
+///
+/// False without an entry or when already dead.
 pub fn set_group_dead(world: &mut World, scene: Entity, group: GroupId) -> bool {
     let Some(groups) = scene_groups(world, scene) else {
         return false;
@@ -259,7 +269,9 @@ pub fn is_group_dead(world: &World, scene: Entity, group: GroupId) -> bool {
         .is_some_and(|root| is_dead(world, root.id, group))
 }
 
-/// Only leaves the dead set; the next reload loads it if valid.
+/// Only leaves the dead set.
+///
+/// The next reload loads it if valid.
 pub fn recover_dead_group(world: &mut World, scene: Entity, group: GroupId) -> bool {
     let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
         return false;

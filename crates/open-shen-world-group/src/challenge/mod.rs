@@ -53,7 +53,9 @@ pub struct ChallengeIndex(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ChallengeId(pub u32);
 
-/// On a dungeon scene: the dungeon row's `type` (`DUNGEON_EFFIGY`, ...); world-dungeon puts it on.
+/// On a dungeon scene: the dungeon row's `type` (`DUNGEON_EFFIGY`, ...).
+///
+/// World-dungeon puts it on.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct SceneDungeonType(pub Arc<str>);
 
@@ -80,13 +82,19 @@ pub struct Challenge {
     /// 0 for a plain challenge, its own index on a father, the father's on a child.
     pub father_index: u32,
     pub conds: Vec<Cond>,
-    /// The padded script params; a child keeps them until its father starts it.
+    /// The padded script params.
+    ///
+    /// A child keeps them until its father starts it.
     pub params: Vec<u32>,
     /// `DungeonChallengeBeginNotify.param_list`.
     pub display: Vec<u32>,
-    /// Scene-clock begin; `None` until it starts.
+    /// Scene-clock begin.
+    ///
+    /// `None` until it starts.
     pub start_ms: Option<u64>,
-    /// `AttachChildChallenge`'s uid list; empty shows it to every viewer.
+    /// `AttachChildChallenge`'s uid list.
+    ///
+    /// Empty shows it to every viewer.
     pub uid_set: BTreeSet<Uid>,
     /// Viewers it is shown to, kept in step with the group's view.
     pub viewers: BTreeSet<Uid>,
@@ -188,11 +196,15 @@ pub struct ChallengeSettle {
 /// One viewer's detail for its copy of `DungeonChallengeFinishNotify`.
 pub type ChallengeSettleFill = fn(&mut World, &ChallengeSettle, Uid) -> Option<FinishDetail>;
 
-/// Runs when a dungeon challenge settles; the game seam sets it.
+/// Runs when a dungeon challenge settles.
+///
+/// The game seam sets it.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct ChallengeSettleHook(pub Option<ChallengeSettleFill>);
 
-/// The strengthen points for a player in a scene; empty outside a dungeon.
+/// The strengthen points for a player in a scene.
+///
+/// Empty outside a dungeon.
 pub type StrengthenAdvice = fn(&World, Entity, Uid) -> BTreeMap<u32, StrengthenPointData>;
 
 /// Set by the game seam, which alone reaches the player's avatars.
@@ -312,7 +324,9 @@ pub fn stop(
     finish(world, group, index, result, FinishReason::Script, stat)
 }
 
-/// A finish of type `PAUSE`; nothing resumes it.
+/// A finish of type `PAUSE`.
+///
+/// Nothing resumes it.
 pub fn pause(
     world: &mut World,
     group: Entity,
@@ -833,7 +847,9 @@ pub(crate) fn finish(
     Ok(())
 }
 
-/// One copy per viewer whenever a hook is set; one copy if the hook fills none.
+/// One copy per viewer whenever a hook is set.
+///
+/// One copy if the hook fills none.
 fn send_finish(
     world: &mut World,
     settle: &ChallengeSettle,
@@ -975,7 +991,9 @@ fn begin_notify(challenge: &Challenge, group_id: GroupId) -> DungeonChallengeBeg
     }
 }
 
-/// Each condition's opening data notify; an inherited time sends the father's deadline.
+/// Each condition's opening data notify.
+///
+/// An inherited time sends the father's deadline.
 fn initial_data(world: &World, group: Entity, challenge: &Challenge) -> Vec<ChallengeDataNotify> {
     let father = father_window(world, group, challenge);
     challenge
@@ -1071,7 +1089,9 @@ fn for_conds(
     }
 }
 
-/// Runs `step` on an unfinished condition; `None` once the run (index and `trans_no`) is gone.
+/// Runs `step` on an unfinished condition.
+///
+/// `None` once the run (index and `trans_no`) is gone.
 fn with_cond(
     world: &mut World,
     group: Entity,
@@ -1354,7 +1374,9 @@ fn build_conds(
     Ok(())
 }
 
-/// Only the recompute emits `ShieldAbsorbed`; without it the count could never move.
+/// Only the recompute emits `ShieldAbsorbed`.
+///
+/// Without it the count could never move.
 fn recompute_damage(world: &World) -> bool {
     world
         .get_resource::<CombatLimits>()

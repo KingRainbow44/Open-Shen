@@ -10,7 +10,9 @@ use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::Group;
 use crate::timer::group_id_of;
 
-/// Every `set_variable`, changed or not; never a change.
+/// Every `set_variable`, changed or not.
+///
+/// Never a change.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GroupVariableSet {
     pub group_id: GroupId,
@@ -59,7 +61,7 @@ pub fn is_logic_state(world: &World, group: Entity, name: &str) -> Option<bool> 
 
 const LOGIC_STATE: u32 = 1;
 
-/// Raises `GroupVariableSet`, and `VARIABLE_CHANGE { name, param1: new, param2: old }` on every write.
+/// Raises `GroupVariableSet`, and `VARIABLE_CHANGE` with the new and old value on every write.
 pub fn set_variable(
     world: &mut World,
     group: Entity,
@@ -146,7 +148,9 @@ pub fn temp_value(world: &World, group: Entity, name: &str) -> Option<i32> {
     world.get::<TempValues>(group)?.0.get(name).copied()
 }
 
-/// Refuses a declared variable's name; raises `VARIABLE_CHANGE` even when the value stays.
+/// Refuses a declared variable's name.
+///
+/// Raises `VARIABLE_CHANGE` even when the value stays.
 pub fn set_temp_value(
     world: &mut World,
     group: Entity,
@@ -167,7 +171,9 @@ pub fn set_temp_value(
     Ok(())
 }
 
-/// Saturating; a name never set is an error.
+/// Saturating.
+///
+/// A name never set is an error.
 pub fn change_temp_value(
     world: &mut World,
     group: Entity,

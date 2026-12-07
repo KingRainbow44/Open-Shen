@@ -15,7 +15,9 @@ use crate::load::{GroupReload, UnloadReason, load_group, reload_scene, unload_gr
 /// The override of a group from a home arrangement.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GroupOverride {
-    /// The group piece's position; nonzero moves every unlisted member by `center - entry.pos`.
+    /// The group piece's position.
+    ///
+    /// Nonzero moves every unlisted member by `center - entry.pos`.
     pub center: Vec3,
     /// Member config id to its position and rotation.
     pub members: BTreeMap<ConfigId, (Vec3, Vec3)>,
@@ -48,7 +50,9 @@ pub fn reload_home_groups(world: &mut World, scene: Entity, set: BTreeMap<GroupI
     reload_scene(world, scene);
 }
 
-/// A home scene's reload: the set is what it wants; a copy still unloading reloads when done.
+/// A home scene's reload: the set is what it wants.
+///
+/// A copy still unloading reloads when done.
 pub(crate) fn reload_home(world: &mut World, scene: Entity) {
     let wanted: BTreeSet<GroupId> = world
         .get::<HomeGroups>(scene)

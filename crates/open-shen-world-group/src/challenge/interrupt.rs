@@ -14,7 +14,9 @@ use crate::challenge::{
 };
 use crate::group::Group;
 
-/// The button by its excel name; empty is `INTERRUPT_BUTTON_TYPE_NONE`.
+/// The button by its excel name.
+///
+/// Empty is `INTERRUPT_BUTTON_TYPE_NONE`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Button {
     None,

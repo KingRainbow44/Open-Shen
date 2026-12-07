@@ -11,7 +11,9 @@ use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::Group;
 
-/// Neither kind is saved; unloading cancels both.
+/// Neither kind is saved.
+///
+/// Unloading cancels both.
 #[derive(Resource, Default)]
 pub struct ScriptTimers {
     next: u64,
@@ -82,7 +84,9 @@ impl ScriptTimers {
     }
 }
 
-/// A second timer of the same name replaces the first; fires `TIMER_EVENT` on the scene clock.
+/// A second timer of the same name replaces the first.
+///
+/// Fires `TIMER_EVENT` on the scene clock.
 pub fn create_timer(
     world: &mut World,
     group: Entity,
@@ -255,7 +259,9 @@ fn on_timer(world: &mut World, fired: Fired) {
     );
 }
 
-/// Cues, then raises the event; an equal next point stalls it silently.
+/// Cues, then raises the event.
+///
+/// An equal next point stalls it silently.
 fn on_axis_cue(world: &mut World, fired: Fired) {
     let slot = fired.payload;
     let Some(ScriptTimerSlot::Axis(mut axis)) =

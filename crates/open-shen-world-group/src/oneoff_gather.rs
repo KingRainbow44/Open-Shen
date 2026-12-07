@@ -144,7 +144,9 @@ fn gadgets(members: impl Iterator<Item = (MemberKind, ConfigId)>) -> BTreeSet<Co
         .collect()
 }
 
-/// An unreadable save holds none; the group's own load reports it.
+/// An unreadable save holds none.
+///
+/// The group's own load reports it.
 fn saved_dead(envelope: &SaveEnvelope, group: GroupId, deaths: Deaths) -> BTreeSet<ConfigId> {
     let Some(blob) = envelope.components.get(GROUP_STATE.tag) else {
         return BTreeSet::new();

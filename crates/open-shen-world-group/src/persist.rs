@@ -51,7 +51,9 @@ impl DeadGroups {
     }
 }
 
-/// The host's block rows; guests' blocks are never loaded.
+/// The host's block rows.
+///
+/// Guests' blocks are never loaded.
 #[derive(Resource, Debug, Default)]
 pub struct BlockStore(BTreeMap<BlockId, BlockState>);
 
@@ -91,7 +93,9 @@ impl BlockStore {
     }
 }
 
-/// Called with the owner's block rows at each login; a block already held is newer.
+/// Called with the owner's block rows at each login.
+///
+/// A block already held is newer.
 pub fn insert_loaded_blocks(
     world: &mut World,
     blocks: Vec<(BlockId, BTreeMap<GroupId, SaveEnvelope>)>,

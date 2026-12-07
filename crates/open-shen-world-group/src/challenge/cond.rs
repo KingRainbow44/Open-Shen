@@ -386,7 +386,9 @@ impl Cond {
         }
     }
 
-    /// The value sent in the challenge data notify; `None` for kinds that send nothing.
+    /// The value sent in the challenge data notify.
+    ///
+    /// `None` for kinds that send nothing.
     pub fn notify_value(&self) -> Option<u32> {
         Some(match &self.body {
             Body::InTime(window) => window.deadline_s(),
@@ -430,7 +432,9 @@ impl Cond {
         }
     }
 
-    /// In seconds; only `InTime` keeps one.
+    /// In seconds.
+    ///
+    /// Only `InTime` keeps one.
     pub fn left_time_s(&self, now_ms: u64) -> Option<u32> {
         let (Body::InTime(window) | Body::InheritedTime(window)) = &self.body else {
             return None;

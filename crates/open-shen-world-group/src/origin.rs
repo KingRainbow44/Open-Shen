@@ -94,7 +94,9 @@ init_config = { suite = 1 }
 suites = { { regions = { 3 }, rand_weight = 100 } }
 "#;
 
-    /// Group 7 is force clean, 8 is not; each with its region 3 loaded.
+    /// Group 7 is force clean, 8 is not.
+    ///
+    /// Each with its region 3 loaded.
     fn loaded() -> (Harness, Entity, [Entity; 2]) {
         let setup = Setup {
             groups: &[(7, POS, REGION), (8, POS, REGION)],
