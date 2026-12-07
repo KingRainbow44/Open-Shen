@@ -34,6 +34,7 @@ impl ForgeReport {
             .filter_map(|line| weapons.get(line.item))
             .map(|weapon| weapon.rank_level)
             .collect();
+
         Self { count, weapon_ranks }
     }
 }
@@ -171,6 +172,7 @@ fn do_cook(config: &WatcherConfig, cooked: &CookReport) -> Option<Step> {
     } else {
         cooked.quality >= quality
     };
+
     counts.then_some(Step::Add(cooked.count))
 }
 
@@ -178,6 +180,7 @@ fn do_cook(config: &WatcherConfig, cooked: &CookReport) -> Option<Step> {
 fn forge_weapon(config: &WatcherConfig, forged: &ForgeReport) -> Option<Step> {
     let rank = config.param(0).unwrap_or(0);
     let holds = forged.weapon_ranks.contains(&rank);
+
     holds.then_some(Step::Add(forged.count))
 }
 
@@ -191,6 +194,7 @@ fn combine_item(config: &WatcherConfig, combined: &CombineReport) -> Option<Step
 fn listed_unlocked(config: &WatcherConfig, unlocked: &BTreeSet<u32>) -> Option<Step> {
     let listed: BTreeSet<u32> = id_set(config, 0).into_iter().collect();
     let count = listed.intersection(unlocked).count();
+
     Some(Step::Set(count as u32))
 }
 

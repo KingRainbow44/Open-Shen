@@ -18,9 +18,11 @@ pub(crate) fn binomial(rng: &mut WorldRng, trials: u32, probability: f64) -> u32
     if probability <= 0.0 {
         return 0;
     }
+
     if probability >= 1.0 {
         return trials;
     }
+
     if trials <= EXACT_TRIALS {
         return (0..trials).filter(|_| unit(rng) < probability).count() as u32;
     }

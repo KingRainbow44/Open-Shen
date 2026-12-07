@@ -52,6 +52,7 @@ fn save_cook(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let compounds = root.get::<CompoundQueues>().cloned().unwrap_or_default();
     let escoffier = root.get::<EscoffierCooks>().copied().unwrap_or_default();
     cook_to_bin(&cooking, &compounds, escoffier).encode(out);
+
     Ok(())
 }
 
@@ -59,12 +60,14 @@ fn load_cook(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let bin = CookCompBin::decode(bytes)?;
     cx.world().entity_mut(root).insert(cook_from_bin(bin));
+
     Ok(())
 }
 
 fn save_forge(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let forging = cx.root().get::<ForgeQueues>().cloned().unwrap_or_default();
     forge_to_bin(&forging).encode(out);
+
     Ok(())
 }
 
@@ -72,6 +75,7 @@ fn load_forge(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let forging = forge_from_bin(ForgeCompBin::decode(bytes)?)?;
     cx.world().entity_mut(root).insert(forging);
+
     Ok(())
 }
 
@@ -86,6 +90,7 @@ fn save_combine(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..CombineCompBin::default()
     };
     bin.encode(out);
+
     Ok(())
 }
 
@@ -94,6 +99,7 @@ fn load_combine(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let bin = CombineCompBin::decode(bytes)?;
     let unlocked = UnlockedCombines(bin.unlocked_combines.into_iter().collect());
     cx.world().entity_mut(root).insert(unlocked);
+
     Ok(())
 }
 
@@ -143,6 +149,7 @@ fn cook_from_bin(bin: CookCompBin) -> (Cooking, CompoundQueues, EscoffierCooks) 
         last_cook: UnixMillis(bin.escoffier_last_cook_ms),
         cooks: bin.escoffier_week_cooks,
     };
+
     (cooking, compounds, escoffier)
 }
 
@@ -179,6 +186,7 @@ fn forge_from_bin(bin: ForgeCompBin) -> Result<ForgeQueues, PartError> {
         last_point_refresh: UnixMillis(bin.last_point_refresh_ms),
         ..ForgeQueues::default()
     };
+
     for (id, saved) in bin.queues {
         if saved.single_secs == 0 {
             return Err(PartError::Invalid("forge queue saved with zero item time"));
@@ -194,6 +202,7 @@ fn forge_from_bin(bin: ForgeCompBin) -> Result<ForgeQueues, PartError> {
         };
         forging.queues.insert(id, queue);
     }
+
     Ok(forging)
 }
 
@@ -209,10 +218,12 @@ mod tests {
             grade: 2,
             recipes: BTreeMap::from([(1003, 5), (901, 0)]),
         };
+
         let compounds = CompoundQueues {
             unlocked: BTreeSet::from([4]),
             queues: BTreeMap::from([(1, VecDeque::from([100, 160]))]),
         };
+
         let escoffier = EscoffierCooks { last_cook: UnixMillis(1_795_003_200_000), cooks: 3 };
 
         let mut bytes = Vec::new();
@@ -233,6 +244,7 @@ mod tests {
             start_secs: 1_800_000_000,
             single_secs: 14_400,
         };
+
         let forging = ForgeQueues {
             unlocked: BTreeSet::from([11002]),
             queues: BTreeMap::from([(4, queue)]),

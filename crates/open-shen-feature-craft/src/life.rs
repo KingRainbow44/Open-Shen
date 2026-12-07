@@ -137,6 +137,7 @@ pub fn parse(row: &ProudSkillRow) -> Option<LifeEffect> {
             row.proud_skill_id, row.life_effect_type
         );
     }
+
     effect
 }
 
@@ -153,6 +154,7 @@ pub fn proud_skills(world: &World, avatar: Entity) -> Vec<ProudSkillId> {
 pub fn effects_of(world: &World, avatar: Entity) -> Vec<(ProudSkillId, LifeEffect)> {
     let data = world.resource::<GameData>().0.clone();
     let rows = &data.avatar().proud_skills;
+
     proud_skills(world, avatar)
         .into_iter()
         .filter_map(|skill| Some((skill, parse(rows.get(skill.0)?)?)))
@@ -171,6 +173,7 @@ fn list(params: &[String], index: usize) -> Option<Vec<u32>> {
     if param.is_empty() {
         return Some(Vec::new());
     }
+
     param
         .split(',')
         .map(|part| part.trim().parse().ok())

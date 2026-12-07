@@ -33,6 +33,7 @@ fn build(r: &mut Registrar) {
     r.init_world(|world, _| {
         world.init_resource::<cook::CookRules>();
     });
+
     r.init_world(|world, _| watchers::install_refreshes(world));
     r.on_player(PlayerPhase::Spawned, forge::on_spawned);
     r.on_event::<PlayerEvent>(on_player_event);

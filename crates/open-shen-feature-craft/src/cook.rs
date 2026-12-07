@@ -130,19 +130,23 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     let count = req.cook_count.max(1);
     let assist_id = AvatarId(req.assist_avatar);
     let Some(assist) = avatar::by_id(world, player, assist_id) else {
         return Err(Retcode::CAN_NOT_FIND_AVATAR);
     };
+
     let data = world.resource::<GameData>().0.clone();
     let craft = data.craft();
     let Some(recipe) = craft.recipes.get(req.recipe_id) else {
         return Err(Retcode::RECIPE_NOT_EXIST);
     };
+
     if !is_unlocked(world, player, recipe) {
         return Err(Retcode::RECIPE_LOCKED);
     }
+
     if req.qte_quality > MAX_QUALITY {
         warn!(
             "cook quality {} is past the max_qte_quality",
@@ -168,12 +172,15 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
         if old < recipe.max_proficiency {
             return Err(Retcode::RECIPE_NOT_AUTO_QTE);
         }
+
         let rolled = roll_auto_qualities(&recipe.qte_quality_weight_vec, count, rng(world));
         if rolled.is_empty() {
             error!("recipe {} rolled no auto quality", recipe.id);
             return Err(Retcode::FAIL);
         }
+
         qte_quality = PERFECT;
+
         rolled
     } else {
         BTreeMap::from([(qte_quality, 1)])
@@ -197,6 +204,7 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
         let extra = extra_proficiency(&effects);
         add_proficiency(world, player, recipe, extra.saturating_add(1));
     }
+
     if let Some(bonus) = bonus.filter(|bonus| bonus.bonus_type == CookBonusType::Proficiency) {
         match bonus.param_vec.first() {
             Some(&amount) => add_proficiency(world, player, recipe, amount),
@@ -233,6 +241,7 @@ fn publish_pot_cook(world: &mut World, player: Entity, req: &PlayerCookReq, dish
     if group_id.0 == 0 || config_id.0 == 0 {
         return;
     }
+
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
@@ -252,6 +261,7 @@ pub fn qte_range_ratio(
     let Some(assist) = avatar::by_id(world, player, AvatarId(req.assist_avatar)) else {
         return Err(Retcode::CAN_NOT_FIND_AVATAR);
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(recipe) = data.craft().recipes.get(req.recipe_id) else {
         return Err(Retcode::RECIPE_NOT_EXIST);
@@ -283,6 +293,7 @@ pub fn roll_auto_qualities(weights: &[u32], count: u32, rng: &mut WorldRng) -> B
         };
         *qualities.entry(quality(index)).or_insert(0) += 1;
     }
+
     qualities
 }
 
@@ -306,10 +317,12 @@ fn cook_outputs(
             error!("recipe {} has no output for quality {quality}", recipe.id);
             return Err(Retcode::FAIL);
         };
+
         let mut output = vec![ItemCount {
             item: default.item,
             count: default.count.saturating_mul(count),
         }];
+
         if let Some(bonus) = bonus {
             let known = |item: ItemId| data.item().materials.contains(item);
             if let Some(replaced) =
@@ -318,11 +331,14 @@ fn cook_outputs(
                 output = replaced;
             }
         }
+
         for line in &output {
             roll::add(&mut items, line.item, line.count);
         }
+
         extra_on_quality(recipe, effects, quality, &output, &mut extra, rng(world));
     }
+
     Ok(Outputs {
         items: roll::lines(&items),
         extra: roll::lines(&extra),
@@ -342,11 +358,13 @@ fn replace_with_bonus(
     if bonus.bonus_type != CookBonusType::Replace {
         return None;
     }
+
     let &percent = bonus.complex_param_vec.get(quality as usize - 1)?;
     let Some(&bonus_item) = bonus.param_vec.first() else {
         warn!("cook bonus of recipe {} names no dish", bonus.recipe_id);
         return None;
     };
+
     let bonus_item = ItemId(bonus_item);
     if !known(bonus_item) {
         warn!("cook bonus dish {bonus_item} has no material row");
@@ -362,12 +380,14 @@ fn replace_with_bonus(
             count: replaced.saturating_mul(default.count),
         });
     }
+
     if replaced < count {
         output.push(ItemCount {
             item: default.item,
             count: (count - replaced).saturating_mul(default.count),
         });
     }
+
     Some(output)
 }
 
@@ -414,6 +434,7 @@ fn extra_on_quality(
                     warn!("recipe {} has no quality {extra_quality} dish", recipe.id);
                     continue;
                 };
+
                 let total = output
                     .iter()
                     .fold(0u32, |sum, line| sum.saturating_add(line.count));
@@ -552,6 +573,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let cooking = world.get::<Cooking>(player).cloned().unwrap_or_default();
     let mut recipe_data_list: Vec<CookRecipeData> = cooking
@@ -577,6 +599,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         grade: cooking.grade,
         ..CookDataNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -591,6 +614,7 @@ pub fn ability_cook(
     if avatar::by_id(world, player, avatar).is_none() {
         return Err(Retcode::CAN_NOT_FIND_AVATAR);
     }
+
     let cap = world.resource::<CookRules>().escoffier_weekly_cap;
     if cooks_this_week(world, player) >= cap {
         return Err(Retcode::ESCOFFIER_SKILL_COOK_OVER_LIMIT);
@@ -602,6 +626,7 @@ pub fn ability_cook(
         let mut rng = world.resource_mut::<WorldRng>();
         pick_drop(&drops, &mut |bound| rng.below(bound))
     });
+
     let Some(drop) = drop else {
         return Err(cook_refused(avatar, "its const row has no drop to pick"));
     };
@@ -625,6 +650,7 @@ fn cooks_this_week(world: &World, player: Entity) -> u32 {
         return 0;
     };
     let now = world.resource::<WallClock>().now();
+
     if week_of(world, cooks.last_cook) >= week_of(world, now) {
         cooks.cooks
     } else {
@@ -645,6 +671,7 @@ fn count_cook(world: &mut World, player: Entity) {
 fn week_of(world: &World, at: UnixMillis) -> i64 {
     let rules = *world.resource::<DailyRules>();
     let reset_ms = i64::from(rules.reset_hour) * HOUR_MS;
+
     rules.timezone.monday(at, reset_ms)
 }
 
@@ -873,6 +900,7 @@ mod tests {
             config_id: ConfigId(30001),
             item_id: NORMAL_DISH,
         };
+
         assert_eq!(harness.world.resource::<PotCooks>().0, [cooked]);
     }
 
@@ -908,6 +936,7 @@ mod tests {
             complex_param_vec: vec![0, 100, 0],
             ..CookBonusRow::default()
         };
+
         let mut rng = WorldRng::from_seed(1);
         let normal = line(NORMAL_DISH, 2);
 
@@ -1054,6 +1083,7 @@ mod tests {
             name: COOK_DROP_PARAM.to_owned(),
             value: value.iter().map(|slot| slot.to_string()).collect(),
         };
+
         let read = |value: &[&str]| {
             let constants = ConstValues::from_rows("constants", vec![row(value)]).unwrap();
             cook_drops(&constants)
