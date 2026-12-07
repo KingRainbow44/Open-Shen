@@ -262,19 +262,13 @@ fn finish_root(
     pass: Pass,
 ) {
     let Pass { mut cache, objects, claimed, linked, dropped } = pass;
-    let preserved: BTreeMap<_, _> = envelope
-        .components
-        .iter()
-        .filter(|(tag, _)| {
-            registry
-                .get(tag)
-                .is_none_or(|entry| !scopes.contains(&entry.scope))
-        })
-        .map(|(tag, blob)| (tag.clone(), blob.clone()))
-        .collect();
+
+    // Step 1: Set aside the parts this session does not load.
+    let preserved = preserved_components(registry, scopes, envelope);
     // A part this session does not load may own the object, so it and its links survive the save.
     let part_not_loaded = !preserved.is_empty();
 
+    // Step 2: Settle the unclaimed objects.
     // Only the restart's pass gets here with a linked object; there is no second restart.
     let gone: HashMap<Entity, Guid> = objects
         .iter()
@@ -282,40 +276,12 @@ fn finish_root(
         .map(|(guid, (entity, _))| (*entity, *guid))
         .collect();
     move_nested_to_root(world, root, &gone);
-    for (guid, (entity, tag)) in objects {
-        if claimed.contains(&guid) {
-            continue;
-        }
+    settle_unclaimed(world, objects, &claimed, &linked, part_not_loaded);
 
-        match linked.get(&guid) {
-            Some(linker) => warn!(
-                "{linker} links object {guid}, unclaimed after the restart, breaking the claim \
-                 rule; treating it as gone"
-            ),
-            None if part_not_loaded => {
-                if let Ok(mut object) = world.get_entity_mut(entity) {
-                    warn!("{tag} mentions object {guid}, which no loaded tag claims; disabling it");
-                    object.insert(Disabled);
-                }
-                continue;
-            }
-            None => warn!("{tag} mentions object {guid}, which no tag claims; despawning it"),
-        }
+    // Step 3: Settle the links to objects nothing claims.
+    let unresolved = settle_dropped_links(dropped, &mut cache, part_not_loaded);
 
-        world.despawn(entity);
-    }
-
-    let mut unresolved: BTreeMap<_, Vec<_>> = BTreeMap::new();
-    for (tag, at, guid) in dropped {
-        if part_not_loaded {
-            warn!("{tag} links object {guid}, which no loaded tag claims; keeping the guid");
-            unresolved.entry(tag).or_default().push((at, guid));
-        } else {
-            warn!("{tag} links object {guid}, which no tag claims; dropping the link");
-            cache.remove(tag);
-        }
-    }
-
+    // Step 4: Insert the save cursor.
     if !preserved.is_empty() {
         world
             .entity_mut(root)
@@ -338,6 +304,76 @@ fn finish_root(
         members,
         outside: HashMap::new(),
     });
+}
+
+/// The envelope's blobs whose entries are not in `scopes`.
+fn preserved_components(
+    registry: &PersistRegistry,
+    scopes: &'static [PersistScope],
+    envelope: &SaveEnvelope,
+) -> BTreeMap<String, StoredBlob> {
+    envelope
+        .components
+        .iter()
+        .filter(|(tag, _)| {
+            registry
+                .get(tag)
+                .is_none_or(|entry| !scopes.contains(&entry.scope))
+        })
+        .map(|(tag, blob)| (tag.clone(), blob.clone()))
+        .collect()
+}
+
+/// Despawns each unclaimed object, or disables it while a part not loaded may own it.
+fn settle_unclaimed(
+    world: &mut World,
+    objects: HashMap<Guid, (Entity, &'static str)>,
+    claimed: &HashSet<Guid>,
+    linked: &HashMap<Guid, &'static str>,
+    part_not_loaded: bool,
+) {
+    for (guid, (entity, tag)) in objects {
+        if claimed.contains(&guid) {
+            continue;
+        }
+
+        match linked.get(&guid) {
+            Some(linker) => warn!(
+                "{linker} links object {guid}, unclaimed after the restart, breaking the claim \
+                 rule; treating it as gone"
+            ),
+            None if part_not_loaded => {
+                if let Ok(mut object) = world.get_entity_mut(entity) {
+                    warn!("{tag} mentions object {guid}, which no loaded tag claims; disabling it");
+                    object.insert(Disabled);
+                }
+                continue;
+            }
+            None => warn!("{tag} mentions object {guid}, which no tag claims; despawning it"),
+        }
+
+        world.despawn(entity);
+    }
+}
+
+/// Keeps the guid of each dropped link while a part not loaded may own the object, else drops it.
+fn settle_dropped_links(
+    dropped: BTreeSet<(&'static str, LinkSlot, Guid)>,
+    cache: &mut BTreeMap<&'static str, StoredBlob>,
+    part_not_loaded: bool,
+) -> BTreeMap<&'static str, Vec<(LinkSlot, Guid)>> {
+    let mut unresolved: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for (tag, at, guid) in dropped {
+        if part_not_loaded {
+            warn!("{tag} links object {guid}, which no loaded tag claims; keeping the guid");
+            unresolved.entry(tag).or_default().push((at, guid));
+        } else {
+            warn!("{tag} links object {guid}, which no tag claims; dropping the link");
+            cache.remove(tag);
+        }
+    }
+
+    unresolved
 }
 
 /// Objects a `load` parented under a gone one, at any depth, go back under the root.
