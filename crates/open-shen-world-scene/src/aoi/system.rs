@@ -616,17 +616,17 @@ mod tests {
     use std::collections::BTreeSet;
 
     use open_shen_proto::game::{
-        SceneEntityAppearNotify, SceneEntityDisappearNotify, SceneEntityMoveNotify,
+        MotionState, SceneEntityAppearNotify, SceneEntityDisappearNotify, SceneEntityMoveNotify,
     };
     use open_shen_types::{ClientSeq, EntityCategory, QuestId, SceneId};
 
     use super::*;
-    use crate::aoi::LoadAnchor;
     use crate::aoi::batch::ViewHooks;
     use crate::aoi::group_vision::{
         GroupVisionType, add_group_vision_types, del_group_vision_types, set_group_vision_types,
     };
     use crate::aoi::vision::VisionLevel;
+    use crate::aoi::{LOBBY_ROOM, LoadAnchor, Slot};
     use crate::authority::AuthorityRule;
     use crate::entity::{Motion, SpawnId, SpawnSpec, spawn_entities};
     use crate::kind::SceneKind;
@@ -1076,8 +1076,7 @@ mod tests {
         let scene = harness.big_world();
         let avatar = harness.field_avatar(harness.owner, scene, at(0.0, 0.0));
         let monster = harness.spawn_in(scene, EntityCategory::Monster, at(200.0, 0.0));
-        harness.world.get_mut::<Motion>(monster).unwrap().state =
-            open_shen_proto::game::MotionState::WALK;
+        harness.world.get_mut::<Motion>(monster).unwrap().state = MotionState::WALK;
         drain(&mut harness);
 
         move_to(&mut harness, avatar, at(150.0, 0.0));
@@ -1197,7 +1196,7 @@ mod tests {
         let lyre = harness.spawn_in(room, EntityCategory::Gadget, at(0.0, 5.0));
         drain(&mut harness);
 
-        move_room(&mut harness.world, lyre, crate::aoi::LOBBY_ROOM);
+        move_room(&mut harness.world, lyre, LOBBY_ROOM);
         harness.tick();
 
         assert_eq!(viewers_of(&harness.world, lyre), [harness.owner]);
@@ -1223,7 +1222,7 @@ mod tests {
         on_entity_move_room(&mut harness.world, &ctx, to_zero);
 
         let sight = harness.world.get::<SceneSight>(room).unwrap();
-        assert_eq!(sight.placement(lamp).unwrap().at, crate::aoi::Slot::Room(2));
+        assert_eq!(sight.placement(lamp).unwrap().at, Slot::Room(2));
     }
 
     fn spawn_with_room(harness: &mut Harness, scene: Entity, room: u32) -> Entity {

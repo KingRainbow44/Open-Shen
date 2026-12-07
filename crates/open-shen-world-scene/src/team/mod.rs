@@ -6,7 +6,7 @@ pub mod notify;
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::VisionType;
-use open_shen_types::{EntityCategory, Uid};
+use open_shen_types::{EntityCategory, EntityId, Uid};
 use tracing::debug;
 
 use crate::aoi::{Eye, SceneSight, Visibility, set_visibility};
@@ -18,6 +18,7 @@ use crate::entity::{
     Motion, SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, hide_avatar,
     spawn_entities,
 };
+use crate::error::SceneError;
 use crate::events::{AvatarSwitched, SceneTeamChanged};
 use crate::ids::{EntityIdAlloc, InScene};
 use crate::info::{mark_resonances_shown, run_team_changed, run_team_updated};
@@ -29,7 +30,7 @@ use crate::world::{WorldMode, WorldState};
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OnField {
     pub slot: u8,
-    pub weapon_id: open_shen_types::EntityId,
+    pub weapon_id: EntityId,
 }
 
 /// The avatar the player controls: the only one of its team shown in sight.
@@ -221,10 +222,7 @@ pub fn on_field(world: &World, player: Entity) -> Vec<Entity> {
 /// The new id for a field avatar's weapon.
 ///
 /// Off the field, none.
-pub fn renew_weapon_id(
-    world: &mut World,
-    avatar: Entity,
-) -> Result<Option<open_shen_types::EntityId>, crate::error::SceneError> {
+pub fn renew_weapon_id(world: &mut World, avatar: Entity) -> Result<Option<EntityId>, SceneError> {
     let (Some(field), Some(in_scene)) = (
         world.get::<OnField>(avatar).copied(),
         world.get::<InScene>(avatar).copied(),
@@ -463,7 +461,7 @@ fn field_joiners(
     uid: Uid,
     joining: &[Entity],
     (transform, motion): (Transform, Motion),
-) -> Result<(), crate::error::SceneError> {
+) -> Result<(), SceneError> {
     if joining.is_empty() {
         return Ok(());
     }
@@ -534,9 +532,12 @@ mod tests {
         SceneEntityAppearNotify, SceneEntityDisappearNotify, SceneTeamAvatar,
         SceneTeamUpdateNotify, scene_entity_info,
     };
+    use open_shen_types::Vec3;
 
     use super::*;
     use crate::aoi::PlayerView;
+    use crate::enter::{TransferDest, TransferReason};
+    use crate::info::InfoHooks;
     use crate::testing;
     use crate::world::{WorldMode, set_mode};
 
@@ -574,7 +575,7 @@ mod tests {
     fn renewing_a_weapon_id_reserves_a_new_one_and_frees_the_old() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
-        let avatar = harness.field_avatar(harness.owner, scene, open_shen_types::Vec3::ZERO);
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
         let old = harness.world.get::<OnField>(avatar).unwrap().weapon_id;
 
         let new = renew_weapon_id(&mut harness.world, avatar).unwrap();
@@ -847,13 +848,13 @@ mod tests {
         let mut harness = testing::harness();
         let (owner, team) = four_avatar_owner(&mut harness);
         set_mode(&mut harness.world, WorldMode::Multi);
-        let dungeon = crate::enter::TransferDest::Pos {
+        let dungeon = TransferDest::Pos {
             scene_id: testing::DUNGEON,
-            pos: open_shen_types::Vec3::ZERO,
+            pos: Vec3::ZERO,
             rot: None,
         };
 
-        harness.transfer(owner, dungeon, crate::enter::TransferReason::DungeonEnter);
+        harness.transfer(owner, dungeon, TransferReason::DungeonEnter);
         harness.add_player(Uid(20));
         let changed = harness.events::<SceneTeamChanged>().len();
 
@@ -926,13 +927,13 @@ mod tests {
         let mut harness = testing::harness();
         let (owner, team) = four_avatar_owner(&mut harness);
         set_mode(&mut harness.world, WorldMode::Multi);
-        let dungeon = crate::enter::TransferDest::Pos {
+        let dungeon = TransferDest::Pos {
             scene_id: testing::DUNGEON,
-            pos: open_shen_types::Vec3::ZERO,
+            pos: Vec3::ZERO,
             rot: None,
         };
 
-        harness.transfer(owner, dungeon, crate::enter::TransferReason::DungeonEnter);
+        harness.transfer(owner, dungeon, TransferReason::DungeonEnter);
         harness.add_player(Uid(20));
         harness.arrive_until_init(Uid(20));
         harness.done_and_post(Uid(20));
@@ -1114,7 +1115,7 @@ mod tests {
         harness.world.init_resource::<Hidden>();
         harness
             .world
-            .resource_mut::<crate::info::InfoHooks>()
+            .resource_mut::<InfoHooks>()
             .avatar_hidden
             .push(record);
 
@@ -1129,13 +1130,13 @@ mod tests {
     fn a_switch_in_a_room_scene_keeps_the_room_of_the_old_avatar() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
-        let room = crate::enter::TransferDest::Pos {
+        let room = TransferDest::Pos {
             scene_id: testing::ROOM,
-            pos: open_shen_types::Vec3::ZERO,
+            pos: Vec3::ZERO,
             rot: None,
         };
 
-        harness.transfer(owner, room, crate::enter::TransferReason::TransPoint);
+        harness.transfer(owner, room, TransferReason::TransPoint);
         let [first, second] = on_field(&harness.world, owner)[..] else {
             unreachable!()
         };
@@ -1279,7 +1280,7 @@ mod tests {
     }
 
     fn hook_resonance(harness: &mut testing::Harness) {
-        let mut hooks = harness.world.resource_mut::<crate::info::InfoHooks>();
+        let mut hooks = harness.world.resource_mut::<InfoHooks>();
         hooks.team_changed.push(resonate);
     }
 

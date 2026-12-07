@@ -320,6 +320,7 @@ mod tests {
 
     use super::*;
     use crate::enter::{Resolved, TransferDest};
+    use crate::proto::SCHEMA_LOCK;
     use crate::team::current_avatar;
     use crate::testing;
 
@@ -381,7 +382,7 @@ mod tests {
     #[test]
     fn schema_matches_the_lock_file() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto/schema.lock");
-        open_shen_protobuf_compiler::lock::check(&path, crate::proto::SCHEMA_LOCK);
+        open_shen_protobuf_compiler::lock::check(&path, SCHEMA_LOCK);
     }
 
     #[test]

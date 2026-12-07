@@ -923,13 +923,14 @@ mod tests {
         CombatInvocationsNotify, CombatTypeArgument, EnterType, EvtCombatForceSetPosInfo,
         EvtSyncTransform, ForwardType, SceneEntityDisappearNotify, VisionType,
     };
-    use open_shen_types::{QuestId, SceneId, UnixMillis};
+    use open_shen_types::{QuestId, SceneId, UnixMillis, Vec2};
 
     use super::*;
     use crate::aoi::viewers_of;
     use crate::config::SpeedCheckConfig;
     use crate::enter::Entering;
     use crate::events::{LeftQuestSceneRange, MonsterOutOfBounds};
+    use crate::invoke::CombatInvokeRoutes;
     use crate::kind::SceneKind;
     use crate::location::{QuestSceneRange, register_quest_scene_range};
     use crate::testing::{self, Harness};
@@ -951,8 +952,8 @@ mod tests {
 
     fn with_bounds(harness: &mut Harness) {
         let layout = SceneLayout {
-            begin: open_shen_types::Vec2::new(-1000.0, -1000.0),
-            size: open_shen_types::Vec2::new(2000.0, 2000.0),
+            begin: Vec2::new(-1000.0, -1000.0),
+            size: Vec2::new(2000.0, 2000.0),
             born_pos: Vec3::ZERO,
             born_rot: Vec3::ZERO,
             die_y: -100.0,
@@ -960,14 +961,14 @@ mod tests {
         let layouts = std::collections::HashMap::from([(SceneId(3), layout)]);
         harness
             .world
-            .insert_resource(crate::scene::SceneLayouts(std::sync::Arc::new(layouts)));
+            .insert_resource(SceneLayouts(std::sync::Arc::new(layouts)));
     }
 
     #[test]
     fn check_move_rejects_nan_and_out_of_bounds_positions() {
         let layout = SceneLayout {
-            begin: open_shen_types::Vec2::new(0.0, 0.0),
-            size: open_shen_types::Vec2::new(10.0, 10.0),
+            begin: Vec2::new(0.0, 0.0),
+            size: Vec2::new(10.0, 10.0),
             born_pos: Vec3::ZERO,
             born_rot: Vec3::ZERO,
             die_y: 0.0,
@@ -1089,8 +1090,8 @@ mod tests {
         let owner = harness.entered_owner();
         with_bounds(&mut harness);
         let avatar = crate::team::current_avatar(&harness.world, owner).unwrap();
-        let born = crate::enter::TransferDest::Born { scene_id: SceneId(3) };
-        let reason = crate::enter::TransferReason::Revival;
+        let born = TransferDest::Born { scene_id: SceneId(3) };
+        let reason = TransferReason::Revival;
         crate::enter::begin_transfer(&mut harness.world, owner, born, reason).unwrap();
 
         let void = Vec3::new(1.0, -500.0, 0.0);
@@ -1291,7 +1292,7 @@ mod tests {
         let mut harness = enforcing();
         let (avatar, far) = fast_owner(&mut harness);
         let player = harness.player(harness.owner);
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
         let id = EntityId::new(EntityCategory::Avatar, 1).unwrap();
         harness
             .world
@@ -1325,7 +1326,7 @@ mod tests {
     fn watch_later_moves(harness: &mut Harness) {
         harness
             .world
-            .resource_mut::<crate::invoke::CombatInvokeRoutes>()
+            .resource_mut::<CombatInvokeRoutes>()
             .add(CombatTypeArgument::ENTITY_MOVE, record_later);
     }
 

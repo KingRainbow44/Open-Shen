@@ -211,9 +211,12 @@ fn end(world: &mut World, scene: Entity, outcome: CutSceneOutcome) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::VisionType;
     use open_shen_types::SceneId;
 
     use super::*;
+    use crate::entity::VisionContext;
+    use crate::kind::SceneKind;
     use crate::tags::{SceneTagOp, TagOp, set_scene_tag};
     use crate::testing::{self, Harness};
 
@@ -358,7 +361,7 @@ mod tests {
     fn a_finish_for_another_cutscene_or_player_is_ignored() {
         let (mut harness, scene) = two_in_scene();
         let outsider = harness.add_player(Uid(30));
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
         harness.join(outsider, dungeon);
         play_cut_scene(&mut harness.world, scene, cutscene(60)).unwrap();
 
@@ -432,10 +435,7 @@ mod tests {
         finish(&mut harness, testing::OWNER, CUTSCENE);
 
         let guest = harness.player(GUEST);
-        let vision = crate::entity::VisionContext {
-            kind: open_shen_proto::game::VisionType::REMOVE,
-            param: 0,
-        };
+        let vision = VisionContext { kind: VisionType::REMOVE, param: 0 };
 
         crate::enter::membership::leave_scene(&mut harness.world, guest, vision);
 

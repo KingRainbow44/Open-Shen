@@ -493,14 +493,17 @@ pub fn leave_world(world: &mut World, player: Entity) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::SceneEntityDisappearNotify;
     use open_shen_types::{EntityCategory, Uid, Vec3};
 
     use super::*;
-    use crate::enter::{TransferDest, TransferReason};
+    use crate::aoi::{PlayerView, VisionTypeMutex};
+    use crate::enter::{LoginEnter, LoginEnterKind, TransferDest, TransferReason};
     use crate::peer::peer_of;
     use crate::scene::scene_entity;
     use crate::team::current_avatar;
-    use crate::team::entities::team_entity;
+    use crate::team::entities::{TeamEntity, team_entity};
     use crate::testing;
 
     const GUEST: Uid = Uid(20);
@@ -549,7 +552,7 @@ mod tests {
         harness.transfer(owner, dungeon(), TransferReason::DungeonEnter);
 
         let types = [5].into_iter().collect();
-        let mutex = crate::aoi::VisionTypeMutex::new();
+        let mutex = VisionTypeMutex::new();
         crate::aoi::add_region_group_vision_types(&mut harness.world, owner, region, types, &mutex);
         assert!(crate::aoi::holds_group_vision_type(
             &harness.world,
@@ -563,7 +566,7 @@ mod tests {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
         let seen: Vec<u32> = {
-            let view = harness.world.get::<crate::aoi::PlayerView>(owner).unwrap();
+            let view = harness.world.get::<PlayerView>(owner).unwrap();
             let mut ids: Vec<u32> = view.visible.values().map(|id| id.raw()).collect();
             ids.sort_unstable();
             ids
@@ -582,7 +585,7 @@ mod tests {
         let vision = harness.world.get::<Entering>(owner).unwrap().vision;
         leave_scene(&mut harness.world, owner, vision);
 
-        let gone = harness.sent::<open_shen_proto::game::SceneEntityDisappearNotify>();
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
         assert_eq!(gone.len(), 1, "{gone:?}");
         assert_eq!(gone[0].1.entity_list, seen);
         assert_eq!(gone[0].1.disappear_type, VisionType::MISS);
@@ -599,7 +602,7 @@ mod tests {
         let team = harness.give_team(harness.owner);
         let owner = harness.player(harness.owner);
         harness.world.despawn(team[1]);
-        let login = crate::enter::LoginEnter { kind: crate::enter::LoginEnterKind::Fresh };
+        let login = LoginEnter { kind: LoginEnterKind::Fresh };
         let token = crate::enter::begin_login_enter(&mut harness.world, owner, login).unwrap();
         let ctx = harness.ctx(harness.owner);
         let ready = EnterSceneReadyReq {
@@ -627,7 +630,7 @@ mod tests {
             .insert(ActiveTeam { avatars: vec![team[0]], current: team[0] });
         let rsp = on_scene_init_finish(&mut harness.world, &ctx, init);
         assert_eq!(rsp.retcode, 0);
-        let mut teams = harness.world.query::<&crate::team::entities::TeamEntity>();
+        let mut teams = harness.world.query::<&TeamEntity>();
         assert_eq!(teams.iter(&harness.world).count(), 1);
         assert_eq!(on_field(&harness.world, owner), [team[0]]);
     }
@@ -918,7 +921,7 @@ mod tests {
             .collect();
         assert_eq!(order, watched);
         let update = sent.into_iter().find_map(|outbound| match outbound.packet {
-            open_shen_proto::Packet::SceneTeamUpdateNotify(update) => Some((outbound.to, update)),
+            Packet::SceneTeamUpdateNotify(update) => Some((outbound.to, update)),
             _ => None,
         });
 

@@ -207,6 +207,7 @@ fn is_revive_point(point: &ScenePoint) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::enter::TransferReason;
     use crate::testing;
 
     #[test]
@@ -238,13 +239,13 @@ mod tests {
     fn a_point_of_another_scene_is_refused_only_with_strict_point_scene() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
-        let dungeon = crate::enter::TransferDest::Pos {
+        let dungeon = TransferDest::Pos {
             scene_id: testing::DUNGEON,
             pos: Vec3::new(95.0, 200.0, 300.0),
             rot: None,
         };
 
-        harness.transfer(owner, dungeon, crate::enter::TransferReason::DungeonEnter);
+        harness.transfer(owner, dungeon, TransferReason::DungeonEnter);
         assert_eq!(
             check_point_reach(&harness.world, owner, SceneId(3), testing::WAYPOINT),
             Ok(())
@@ -388,7 +389,7 @@ mod tests {
             rot: None,
         };
 
-        harness.transfer(owner, dungeon, crate::enter::TransferReason::DungeonEnter);
+        harness.transfer(owner, dungeon, TransferReason::DungeonEnter);
 
         let dest = revive_destination(&harness.world, owner, hurt(), &|_| false);
 

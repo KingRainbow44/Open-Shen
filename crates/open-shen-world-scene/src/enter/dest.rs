@@ -454,6 +454,7 @@ pub fn enter_type(origin: &Origin, to: SceneKind, own_world: OwnWorld) -> EnterT
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::enter::LoginEnterKind;
     use crate::location::SavedPresence;
     use crate::testing::{self, Harness};
     use crate::world::{OwnedScene, SceneLocation, owned_world_mut};
@@ -787,7 +788,7 @@ mod tests {
             enter_type(&arrival, SceneKind::HomeWorld, OwnWorld::No),
             EnterType::ENTER_OTHER_HOME
         );
-        let login = Origin::Login(crate::enter::LoginEnterKind::Fresh);
+        let login = Origin::Login(LoginEnterKind::Fresh);
         assert_eq!(
             enter_type(&login, big, OwnWorld::Yes),
             EnterType::ENTER_SELF

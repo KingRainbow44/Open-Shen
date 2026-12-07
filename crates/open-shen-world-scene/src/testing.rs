@@ -23,9 +23,9 @@ use open_shen_types::{
     SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 
+use crate::PLUGIN;
 use crate::aoi::{Visibility, VisionLevel, activate_view, seed_table};
 use crate::authority::AuthorityRule;
-use crate::enter::ScenePresence;
 use crate::enter::handlers::{
     on_enter_scene_done, on_enter_scene_ready, on_post_enter_scene, on_scene_init_finish,
 };
@@ -34,6 +34,7 @@ use crate::enter::{
     Arrival, ArrivalFrom, LoginEnter, LoginEnterKind, Resolved, TransferDest, TransferReason,
     TransferStart, begin_arrival, begin_login_enter, begin_transfer, resolve,
 };
+use crate::enter::{Entering, ScenePresence};
 use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
 use crate::events::{
     AvatarOutOfBounds, AvatarSwitched, ClimateAreaChanged, ClimateAreaEntered, ClimateChanged,
@@ -529,7 +530,7 @@ fn weather_cell(_: &World, _: SceneId, pos: Vec2) -> Option<MeshCell> {
 
 fn registry() -> Arc<Registry> {
     let mut registrar = Registrar::new();
-    registrar.add(crate::PLUGIN).add(RECORDER);
+    registrar.add(PLUGIN).add(RECORDER);
 
     Arc::new(registrar.finish().unwrap())
 }
@@ -725,7 +726,7 @@ impl Harness {
     fn token(&self, uid: Uid) -> u32 {
         let player = self.player(uid);
         self.world
-            .get::<crate::enter::Entering>(player)
+            .get::<Entering>(player)
             .map_or(0, |entering| entering.token.0)
     }
 

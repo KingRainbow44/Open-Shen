@@ -519,6 +519,7 @@ fn notify_scene_time(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use open_shen_resources::ConstValueRow;
+    use open_shen_types::ClientSeq;
 
     use super::*;
     use crate::testing;
@@ -720,7 +721,7 @@ mod tests {
         let ctx = HandlerCtx {
             uid,
             player: harness.player(uid),
-            client_seq: open_shen_types::ClientSeq(1),
+            client_seq: ClientSeq(1),
             sent_ms: None,
         };
         on_change_game_time(&mut harness.world, &ctx, req)
@@ -734,7 +735,7 @@ mod tests {
         let ctx = HandlerCtx {
             uid,
             player: harness.player(uid),
-            client_seq: open_shen_types::ClientSeq(1),
+            client_seq: ClientSeq(1),
             sent_ms: None,
         };
         let req = ClientSetGameTimeReq {
@@ -948,10 +949,10 @@ mod tests {
     fn the_owners_spawn_restores_the_saved_game_clock_and_lock() {
         let mut harness = testing::harness();
         let owner = harness.player(harness.owner);
-        let saved = crate::world::OwnedWorld {
+        let saved = OwnedWorld {
             game_ms: 90_000,
             game_lock: TimeLock::Locked,
-            ..crate::world::OwnedWorld::default()
+            ..OwnedWorld::default()
         };
 
         harness.world.entity_mut(owner).insert(saved);

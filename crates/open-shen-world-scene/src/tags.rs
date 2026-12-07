@@ -743,8 +743,7 @@ mod tests {
     fn a_player_already_entering_is_not_reloaded() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
-        let point =
-            crate::enter::TransferDest::Point { scene_id: SceneId(3), point_id: testing::WAYPOINT };
+        let point = TransferDest::Point { scene_id: SceneId(3), point_id: testing::WAYPOINT };
         crate::enter::begin_transfer(&mut harness.world, owner, point, TransferReason::TransPoint)
             .unwrap();
         harness.clear_sent();

@@ -271,14 +271,15 @@ mod tests {
         MotionState, PlayerEnterSceneNotify, SceneAreaWeatherNotify, SceneEntityAppearNotify,
         SceneEntityDisappearNotify, SceneTeamUpdateNotify,
     };
-    use open_shen_types::{SceneId, Uid, Vec3};
+    use open_shen_types::{EntityCategory, SceneId, Uid, Vec3};
 
     use super::*;
-    use crate::aoi::Visibility;
-    use crate::enter::{TransferDest, TransferReason, begin_transfer};
+    use crate::aoi::{PlayerView, Visibility};
+    use crate::enter::{LoginEnter, LoginEnterKind, TransferDest, TransferReason, begin_transfer};
     use crate::entity::Transform;
     use crate::events::LeftScene;
     use crate::ids::InScene;
+    use crate::info::InfoHooks;
     use crate::location::PlayerLocation;
     use crate::team::entities::team_entity;
     use crate::team::{OnField, on_field};
@@ -336,7 +337,7 @@ mod tests {
         harness.world.init_resource::<Hidden>();
         harness
             .world
-            .resource_mut::<crate::info::InfoHooks>()
+            .resource_mut::<InfoHooks>()
             .avatar_hidden
             .push(record);
 
@@ -413,9 +414,9 @@ mod tests {
         let id = harness.world.get::<InScene>(avatar).unwrap().id.raw();
         let scene = harness.world.get::<ScenePresence>(owner).unwrap().scene;
         let pos = harness.world.get::<Transform>(avatar).unwrap().pos;
-        let gadget = harness.spawn_in(scene, open_shen_types::EntityCategory::Gadget, pos);
+        let gadget = harness.spawn_in(scene, EntityCategory::Gadget, pos);
         harness.tick();
-        let view = harness.world.get::<crate::aoi::PlayerView>(owner).unwrap();
+        let view = harness.world.get::<PlayerView>(owner).unwrap();
         assert!(view.visible.contains_key(&gadget));
         let reason = TransferReason::TransPoint;
         begin_transfer(&mut harness.world, owner, here(Vec3::ZERO), reason).unwrap();
@@ -440,7 +441,7 @@ mod tests {
             gone.iter()
                 .all(|(_, notify)| notify.disappear_type == VisionType::MISS)
         );
-        let view = harness.world.get::<crate::aoi::PlayerView>(owner).unwrap();
+        let view = harness.world.get::<PlayerView>(owner).unwrap();
         assert!(view.visible.is_empty());
         assert!(harness.world.get::<ScenePresence>(owner).is_some());
         assert!(harness.world.get::<InScene>(avatar).is_some());
@@ -533,7 +534,7 @@ mod tests {
         let owner = harness.player(harness.owner);
         harness.set_layout(SceneId(3), testing::layout());
         harness.give_team(harness.owner);
-        let login = crate::enter::LoginEnter { kind: crate::enter::LoginEnterKind::Fresh };
+        let login = LoginEnter { kind: LoginEnterKind::Fresh };
         let token = crate::enter::begin_login_enter(&mut harness.world, owner, login).unwrap();
         let ctx = harness.ctx(harness.owner);
 

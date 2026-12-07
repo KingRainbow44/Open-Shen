@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    HostPlayerNotify, PlayerRTTInfo, ScenePlayerInfo, ScenePlayerInfoNotify, WorldPlayerInfoNotify,
-    WorldPlayerRTTNotify,
+    HostPlayerNotify, OnlinePlayerInfo, PlayerRTTInfo, ScenePlayerInfo, ScenePlayerInfoNotify,
+    WorldPlayerInfoNotify, WorldPlayerRTTNotify,
 };
 use open_shen_types::{PeerId, Uid};
 
@@ -112,7 +112,7 @@ pub(crate) fn host_player(world: &World) -> HostPlayerNotify {
     }
 }
 
-fn card(world: &World, player: Entity) -> open_shen_proto::game::OnlinePlayerInfo {
+fn card(world: &World, player: Entity) -> OnlinePlayerInfo {
     world
         .get::<PlayerCard>(player)
         .map(|card| card.0.clone())

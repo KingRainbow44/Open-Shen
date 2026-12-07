@@ -312,6 +312,7 @@ mod tests {
     use super::*;
     use crate::aoi::{VisionLevel, viewers_of};
     use crate::info::InfoHooks;
+    use crate::kind::SceneKind;
     use crate::testing;
 
     fn meet() -> VisionContext {
@@ -369,7 +370,7 @@ mod tests {
     fn spawning_sends_one_appear_batch_per_viewer() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
         harness.field_avatar(harness.owner, scene, Vec3::ZERO);
         harness.add_player(Uid(20));
         harness.field_avatar(Uid(20), scene, Vec3::ZERO);

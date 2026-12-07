@@ -342,7 +342,9 @@ pub fn force_forecast(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{MotionState, SceneAreaWeatherNotify};
-    use open_shen_resources::{Area, ResourcePack, ResourcesConfig, Table, WeatherTemplateRow};
+    use open_shen_resources::{
+        Area, ConstValueRow, ResourcePack, ResourcesConfig, Table, WeatherTemplateRow,
+    };
     use open_shen_types::{UnixMillis, Vec3};
 
     use super::*;
@@ -559,7 +561,7 @@ mod tests {
     #[test]
     fn the_weather_interval_is_its_hours_in_game_minutes() {
         let consts = |value: &str| {
-            let row = open_shen_resources::ConstValueRow {
+            let row = ConstValueRow {
                 name: WEATHER_INTERVAL.to_owned(),
                 value: vec![value.to_owned()],
             };

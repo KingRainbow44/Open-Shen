@@ -942,7 +942,7 @@ fn host_in_scene(world: &World, players: &Players, entity: Entity) -> Option<Pee
 mod tests {
     use open_shen_proto::game::{
         EntityAuthorityChangeNotify, SceneEntityAppearNotify, SceneEntityInfo, SceneMonsterInfo,
-        scene_entity_info,
+        VisionType, scene_entity_info,
     };
     use open_shen_types::{EntityCategory, UnixMillis, Vec3};
 
@@ -951,6 +951,7 @@ mod tests {
     use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
     use crate::ids::InScene;
     use crate::info::InfoHooks;
+    use crate::kind::SceneKind;
     use crate::peer::release_peer;
     use crate::testing;
     use crate::world::set_mode;
@@ -1003,10 +1004,7 @@ mod tests {
         spawn_entities(
             &mut harness.world,
             vec![(None, spec)],
-            VisionContext {
-                kind: open_shen_proto::game::VisionType::MEET,
-                param: 0,
-            },
+            VisionContext { kind: VisionType::MEET, param: 0 },
         )
         .unwrap()[0]
     }
@@ -1020,10 +1018,7 @@ mod tests {
             authority: AuthorityRule::Follow(leader),
             id: SpawnId::Allocate,
         };
-        let meet = VisionContext {
-            kind: open_shen_proto::game::VisionType::MEET,
-            param: 0,
-        };
+        let meet = VisionContext { kind: VisionType::MEET, param: 0 };
 
         spawn_entities(&mut harness.world, vec![(None, spec)], meet).unwrap()[0]
     }
@@ -1043,10 +1038,7 @@ mod tests {
             authority: AuthorityRule::Viewer,
             id: SpawnId::Allocate,
         };
-        let meet = VisionContext {
-            kind: open_shen_proto::game::VisionType::MEET,
-            param: 0,
-        };
+        let meet = VisionContext { kind: VisionType::MEET, param: 0 };
 
         spawn_entities(&mut harness.world, vec![(Some(entity), spec)], meet).unwrap()[0]
     }
@@ -1061,10 +1053,7 @@ mod tests {
             authority: AuthorityRule::Viewer,
             id: SpawnId::Allocate,
         };
-        let meet = VisionContext {
-            kind: open_shen_proto::game::VisionType::MEET,
-            param: 0,
-        };
+        let meet = VisionContext { kind: VisionType::MEET, param: 0 };
 
         spawn_entities(&mut harness.world, vec![(Some(entity), spec)], meet).unwrap()[0]
     }
@@ -1128,7 +1117,7 @@ mod tests {
         let (mut harness, guest, monster, closest) = three_viewers();
         let scene = harness.world.get::<InScene>(monster).unwrap().scene;
         let weapon = spawn_follower(&mut harness, scene, monster);
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
         harness.sent::<EntityAuthorityChangeNotify>();
 
         harness.join(guest, dungeon);
@@ -1325,7 +1314,7 @@ mod tests {
                 set_rtt(&mut harness, Uid(30), rtt_ms);
             }
 
-            let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+            let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
             harness.join(guest, dungeon);
             refresh_authority(&mut harness.world);
             harness.world.get::<Authority>(plain).copied()
@@ -1339,7 +1328,7 @@ mod tests {
     ///
     /// The plain and the closest monster's new holders.
     fn re_pick(mut harness: testing::Harness, guest: Entity, monsters: [Entity; 2]) -> [u32; 2] {
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
         harness.join(guest, dungeon);
         refresh_authority(&mut harness.world);
 
@@ -1503,10 +1492,7 @@ mod tests {
             authority: AuthorityRule::Viewer,
             id: SpawnId::Allocate,
         };
-        let meet = VisionContext {
-            kind: open_shen_proto::game::VisionType::MEET,
-            param: 0,
-        };
+        let meet = VisionContext { kind: VisionType::MEET, param: 0 };
 
         spawn_entities(&mut harness.world, vec![(Some(entity), spec)], meet).unwrap()[0]
     }
@@ -1535,10 +1521,7 @@ mod tests {
         assert!(stamped(&harness));
 
         let guest = harness.player(Uid(20));
-        let vision = VisionContext {
-            kind: open_shen_proto::game::VisionType::REMOVE,
-            param: 0,
-        };
+        let vision = VisionContext { kind: VisionType::REMOVE, param: 0 };
 
         crate::enter::membership::leave_scene(&mut harness.world, guest, vision);
 
@@ -1603,16 +1586,13 @@ mod tests {
             id: SpawnId::Allocate,
         };
 
-        let meet = VisionContext {
-            kind: open_shen_proto::game::VisionType::MEET,
-            param: 0,
-        };
+        let meet = VisionContext { kind: VisionType::MEET, param: 0 };
 
         let weapon = spawn_entities(&mut harness.world, vec![(None, far_off)], meet).unwrap()[0];
         assert_eq!(viewers_of(&harness.world, weapon), [Uid(40)]);
         harness.sent::<EntityAuthorityChangeNotify>();
 
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
         harness.join(guest, dungeon);
         refresh_authority(&mut harness.world);
 
@@ -1637,7 +1617,7 @@ mod tests {
         harness.field_avatar(Uid(40), scene, Vec3::new(1_000.0, 0.0, 0.0));
         harness.sent::<EntityAuthorityChangeNotify>();
 
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
         harness.join(guest, dungeon);
         refresh_authority(&mut harness.world);
 
@@ -1703,7 +1683,7 @@ mod tests {
         harness.world.get_mut::<Transform>(monster).unwrap().pos = Vec3::new(100.0, 0.0, 0.0);
         harness.tick();
         assert_eq!(viewers_of(&harness.world, monster), [harness.owner]);
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
         harness.join(guest, dungeon);
         refresh_authority(&mut harness.world);
         assert_eq!(
@@ -2005,7 +1985,7 @@ mod tests {
     fn authority_moves_only_when_the_holder_stops_seeing_the_entity() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
         harness.field_avatar(harness.owner, scene, Vec3::new(30.0, 0.0, 0.0));
         let guest = harness.add_player(Uid(20));
         harness.field_avatar(Uid(20), scene, Vec3::new(10.0, 0.0, 0.0));
@@ -2014,7 +1994,7 @@ mod tests {
         harness
             .world
             .entity_mut(guest)
-            .get_mut::<crate::location::PlayerLocation>()
+            .get_mut::<PlayerLocation>()
             .unwrap()
             .pos = Vec3::new(500.0, 0.0, 0.0);
         refresh_authority(&mut harness.world);
@@ -2047,19 +2027,13 @@ mod tests {
             id: SpawnId::Allocate,
         };
 
-        let vision = VisionContext {
-            kind: open_shen_proto::game::VisionType::MEET,
-            param: 0,
-        };
+        let vision = VisionContext { kind: VisionType::MEET, param: 0 };
 
         let gadget = spawn_entities(&mut harness.world, vec![(None, spec)], vision).unwrap()[0];
         harness.sent::<EntityAuthorityChangeNotify>();
 
         release_peer(&mut harness.world, guest);
-        harness
-            .world
-            .entity_mut(guest)
-            .remove::<crate::enter::ScenePresence>();
+        harness.world.entity_mut(guest).remove::<ScenePresence>();
         let third = harness.add_player(Uid(30));
         harness.join(third, scene);
         refresh_authority(&mut harness.world);
@@ -2084,7 +2058,7 @@ mod tests {
     fn a_viewer_entity_never_falls_back_to_a_host_in_another_scene() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
         harness.field_avatar(harness.owner, dungeon, Vec3::ZERO);
         let guest = harness.add_player(Uid(20));
         harness.field_avatar(Uid(20), scene, Vec3::ZERO);
@@ -2278,7 +2252,7 @@ mod tests {
         set_rtt(&mut harness, owner, 50);
         set_rtt(&mut harness, Uid(30), 120);
         let summon = spawn_member(&mut harness, summoner, CLOSEST);
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
 
         harness.join(guest, dungeon);
         refresh_authority(&mut harness.world);
@@ -2290,7 +2264,7 @@ mod tests {
     fn a_holder_leaving_the_scene_with_no_other_viewer_leaves_the_entity_unheld() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
         harness.field_avatar(harness.owner, scene, Vec3::new(1_000.0, 0.0, 0.0));
         let guest = harness.add_player(Uid(20));
         harness.field_avatar(Uid(20), scene, Vec3::new(10.0, 0.0, 0.0));
@@ -2316,7 +2290,7 @@ mod tests {
         let second = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
         harness.sent::<EntityAuthorityChangeNotify>();
 
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
         harness.join(guest, dungeon);
         refresh_authority(&mut harness.world);
 

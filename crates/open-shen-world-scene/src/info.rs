@@ -356,6 +356,7 @@ mod tests {
     use open_shen_types::{EntityCategory, Uid, Vec3};
 
     use super::*;
+    use crate::scene::SceneRoot;
     use crate::testing;
 
     #[derive(Resource, Default)]
@@ -371,12 +372,12 @@ mod tests {
 
     fn mark_scene(world: &mut World, entity: Entity, kind: ServerEntity) {
         assert_eq!(kind, ServerEntity::Scene);
-        assert!(world.get::<crate::scene::SceneRoot>(entity).is_some());
+        assert!(world.get::<SceneRoot>(entity).is_some());
         world.resource_mut::<Order>().0.push("spawned");
     }
 
     fn count_members(world: &mut World, scene: Entity) {
-        assert!(world.get::<crate::scene::SceneRoot>(scene).is_some());
+        assert!(world.get::<SceneRoot>(scene).is_some());
         let mut members = world.query::<&InScene>();
         let held = members
             .iter(world)
@@ -399,11 +400,7 @@ mod tests {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
         let avatar = crate::team::current_avatar(&harness.world, owner).unwrap();
-        let weapon_id = harness
-            .world
-            .get::<crate::team::OnField>(avatar)
-            .unwrap()
-            .weapon_id;
+        let weapon_id = harness.world.get::<OnField>(avatar).unwrap().weapon_id;
         harness
             .world
             .get_mut::<AvatarSceneInfo>(avatar)
