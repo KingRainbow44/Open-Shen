@@ -400,8 +400,13 @@ pub(crate) fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
         .filter(|row| row.seq >= stopped.seq)
         .collect();
     driver.parking = true;
+    defer_stop(cx.world, uid, player, step, stopped);
+}
+
+/// Parks or relays `stopped` on a spawned task, after the flush.
+fn defer_stop(world: &mut World, uid: Uid, player: Entity, step: Stop, stopped: OfflineOpRow) {
     // After the flush, so a login parks or relays once it is attached and has answered.
-    defer(cx.world, move |cx| {
+    defer(world, move |cx| {
         let here = cx.env().directory.get(cx.key());
         let Some(world) = here.filter(|world| world.id() == cx.id()) else {
             return debug!("offline op stop of {uid} dropped, its world is stopping");
