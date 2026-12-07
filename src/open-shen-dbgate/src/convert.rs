@@ -236,10 +236,9 @@ pub(crate) fn import(req: ImportPlayerReq) -> Result<ImportRequest, InvalidReque
     })
 }
 
-/// Validates one page of an import's blocks.
+/// Validates one page of an import's blocks, ignoring versions.
 ///
 /// At most `MAX_BLOCK_PAGE` blocks, so the page fits under the broker cap.
-/// Versions are ignored.
 pub(crate) fn import_blocks(req: ImportBlocksReq) -> Result<ImportBlocks, InvalidRequest> {
     if req.expected_data_version == u32::MAX {
         return Err(InvalidRequest::VersionExhausted);
