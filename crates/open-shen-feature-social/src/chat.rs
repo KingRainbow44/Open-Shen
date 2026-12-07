@@ -328,6 +328,7 @@ pub(crate) fn on_get_emoji_collection(
         emoji_id_list,
         ..ChatEmojiCollectionData::default()
     };
+
     GetChatEmojiCollectionRsp {
         chat_emoji_collection_data: Some(data),
         ..GetChatEmojiCollectionRsp::default()

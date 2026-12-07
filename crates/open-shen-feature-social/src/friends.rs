@@ -536,6 +536,7 @@ pub(crate) fn on_added_push(
         target_friend_brief: Some(pushed_brief(world, uid, brief)),
         ..AddFriendNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
