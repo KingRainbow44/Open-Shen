@@ -93,11 +93,13 @@ impl ClientCore {
             self.pending().remove(&token);
             return Err(BackendError::Closed);
         }
+
         let to = ReplyTo::new(format!("{}.{token}", self.inbox));
         let exchange = async {
             send(to).await?;
             receiver.await.unwrap_or(Err(BackendError::Closed))
         };
+
         let result = tokio::time::timeout(timeout, exchange).await;
         self.pending().remove(&token);
 

@@ -240,6 +240,7 @@ pub(crate) async fn serve_connection<S>(
     else {
         return;
     };
+
     reader.set_max_frame(max_frame(hub.max_payload));
     debug!("hub client {name:?} connected from {peer}");
     let closing = shutdown.child_token();
@@ -248,6 +249,7 @@ pub(crate) async fn serve_connection<S>(
         read_loop(reader, lease, control, closing.clone()),
         write_loop(writer, deliveries, control_rx, closing),
     );
+
     debug!("hub client {name:?} from {peer} disconnected");
 }
 

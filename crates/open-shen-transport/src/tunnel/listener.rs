@@ -233,6 +233,7 @@ fn listen_endpoint(
     if listen != "mem" {
         return listen.parse();
     }
+
     let Scope::Region(region) = scope else {
         return Err(TunnelError::BadEndpoint(listen.to_owned()));
     };
