@@ -1,4 +1,4 @@
-//! The quick hit tree widget: official `widgetQuickHitTree`'s checks and the trees it keeps.
+//! The quick hit tree widget: its checks and the trees it keeps.
 
 use std::collections::BTreeMap;
 
@@ -19,7 +19,7 @@ pub struct HitTreeReach {
     pub limit: u32,
 }
 
-/// Official `widgetQuickHitTree` before the scene: the row, its quick-use slot, its reach, armed.
+/// Before the scene: the row, its quick-use slot, its reach, armed.
 pub fn check_armed(world: &World, player: Entity) -> Result<HitTreeReach, Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let row = kind::hit_tree(data.widget()).ok_or(Retcode::FAIL)?;
@@ -35,9 +35,11 @@ pub fn check_armed(world: &World, player: Entity) -> Result<HitTreeReach, Retcod
         tolerance: row.hit_radius_tolerance,
         limit: row.hit_num_limit,
     };
+
     if reach.radius <= 0.0 || reach.limit == 0 {
         return Err(Retcode::FAIL);
     }
+
     let state = world.get::<WidgetState>(player);
     if !state.is_some_and(|state| state.hit_tree_armed) {
         return Err(Retcode::FAIL);
@@ -46,14 +48,14 @@ pub fn check_armed(world: &World, player: Entity) -> Result<HitTreeReach, Retcod
     Ok(reach)
 }
 
-/// Official clears the flag once the scene, the tree count and the avatar passed.
+/// The flag is cleared once the scene, the tree count and the avatar passed.
 pub fn disarm(world: &mut World, player: Entity) {
     if let Some(mut state) = world.get_mut::<WidgetState>(player) {
         state.hit_tree_armed = false;
     }
 }
 
-/// Each known tree type's trees within reach of `avatar`, farthest first, as official sorts them.
+/// Each known tree type's trees within reach of `avatar`, farthest first.
 pub fn pick_trees(
     reach: &HitTreeReach,
     avatar: Vec3,
@@ -67,6 +69,7 @@ pub fn pick_trees(
             near.push((distance, tree));
         }
     }
+
     near.sort_by(|left, right| right.0.total_cmp(&left.0));
 
     let mut by_type: BTreeMap<u32, Vec<Vec3>> = BTreeMap::new();
@@ -104,6 +107,7 @@ mod tests {
             in_own_world: true,
             permissions: &permissions,
         };
+
         let req = QuickUseWidgetReq::default();
         let plan = check_quick_use(&harness.world, harness.player, &req, &cx).unwrap();
         apply_use(&mut harness.world, harness.player, plan);
@@ -131,6 +135,7 @@ mod tests {
         assert_eq!(check_armed(&harness.world, harness.player), Ok(REACH));
         assert_eq!(harness.sent_of::<WidgetCoolDownNotify>().len(), 1);
         disarm(&mut harness.world, harness.player);
+
         let disarmed = check_armed(&harness.world, harness.player);
         assert_eq!(disarmed, Err(Retcode::FAIL));
     }

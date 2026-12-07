@@ -25,6 +25,7 @@ pub const ACTIVITIES: PersistEntry = PersistEntry {
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let activities = cx.root().get::<Activities>().cloned().unwrap_or_default();
     to_bin(&activities).encode(out);
+
     Ok(())
 }
 
@@ -32,6 +33,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let activities = from_bin(ActivitiesCompBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(activities);
+
     Ok(())
 }
 
@@ -229,6 +231,7 @@ mod tests {
         };
         let mut activities = small();
         activities.records.insert(ActivityId(6001), record);
+
         activities
     }
 
@@ -236,9 +239,7 @@ mod tests {
     fn activities_round_trip_through_the_save_part() {
         let mut bytes = Vec::new();
         to_bin(&full()).encode(&mut bytes);
-
         let loaded = from_bin(ActivitiesCompBin::decode(&bytes[..]).unwrap());
-
         assert_eq!(loaded, full());
     }
 
@@ -246,7 +247,6 @@ mod tests {
     fn activities_part_matches_the_golden_bytes() {
         let mut bytes = Vec::new();
         to_bin(&small()).encode(&mut bytes);
-
         assert_eq!(bytes, GOLDEN);
         assert_eq!(
             from_bin(ActivitiesCompBin::decode(GOLDEN).unwrap()),
@@ -263,10 +263,12 @@ mod tests {
             detail: vec![9],
             ..ActivityRecordBin::default()
         };
+
         let bin = ActivitiesCompBin {
             records: vec![unknown],
             ..ActivitiesCompBin::default()
         };
+
         let mut bytes = Vec::new();
         bin.encode(&mut bytes);
 

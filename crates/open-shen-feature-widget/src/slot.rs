@@ -42,7 +42,7 @@ impl WidgetSlots {
     }
 }
 
-/// One `WidgetSlotChangeNotify`; `material` is the widget that took or left the slot.
+/// One `WidgetSlotChangeNotify`, `material` being the widget that took or left the slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SlotChange {
     pub tag: SlotTag,
@@ -50,7 +50,7 @@ pub struct SlotChange {
     pub material: ItemId,
 }
 
-/// Official `commonCheckWidgetBeforeUse`.
+/// Checks a material can be slotted as a widget, returning its config.
 pub fn check_usable(
     world: &World,
     player: Entity,
@@ -60,12 +60,15 @@ pub fn check_usable(
     if material.0 == 0 {
         return Err(Retcode::FAIL);
     }
+
     if data.item().materials.get(material).is_none() {
         return Err(Retcode::NOT_FOUND_CONFIG);
     }
+
     if item::count(world, player, material) == 0 {
         return Err(Retcode::ITEM_COUNT_IS_ZERO);
     }
+
     let config = WidgetConfig::find(data, material).ok_or(Retcode::INVALID_QUICK_USE_WIDGET)?;
     if !active::is_active(world, player, data, material) {
         return Err(Retcode::WIDGET_NOT_ACTIVE);
@@ -74,7 +77,7 @@ pub fn check_usable(
     Ok(config)
 }
 
-/// Official `setSlot`: the config's own tags decide the slots, whatever `tag_list` says.
+/// The config's own tags decide the slots, whatever `tag_list` says.
 pub fn set_slot(
     slots: &mut WidgetSlots,
     data: &ResourcePack,
@@ -87,6 +90,7 @@ pub fn set_slot(
             clear(slots, tag, &mut changes);
             continue;
         }
+
         if let Some(held) = slots.get(tag) {
             let held_tags = WidgetConfig::find(data, held).map_or(vec![tag], |held| held.slots);
             for held_tag in held_tags {
@@ -104,7 +108,7 @@ pub fn set_slot(
     changes
 }
 
-/// Official `doClearSlot`: an empty slot clears silently.
+/// An empty slot clears silently.
 fn clear(slots: &mut WidgetSlots, tag: SlotTag, changes: &mut Vec<SlotChange>) {
     if let Some(material) = slots.slot_mut(tag).take() {
         changes.push(SlotChange { tag, op: WidgetSlotOp::DETACH, material });
@@ -118,6 +122,7 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
     let Some(config) = WidgetConfig::find(&data, material) else {
         return Retcode::FAIL;
     };
+
     if req.op != WidgetSlotOp::DETACH {
         match check_usable(world, player, &data, material) {
             Ok(_) | Err(Retcode::WIDGET_NOT_ACTIVE) => {}
@@ -128,12 +133,13 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
     let mut entity = world.entity_mut(player);
     let mut slots = entity.entry::<WidgetSlots>().or_default().get().clone();
     let changes = set_slot(&mut slots, &data, &config, req.op);
-    // Official order per tag: occupy, check, notify; a two-slot widget flips between its notifies.
+    // Order per tag: occupy, check, notify; a two-slot widget flips between its notifies.
     for &change in &changes {
         if let Some(mut slots) = world.get_mut::<WidgetSlots>(player) {
             let attached = change.op == WidgetSlotOp::ATTACH;
             *slots.slot_mut(change.tag) = attached.then_some(change.material);
         }
+
         active::arm(world, player);
 
         let is_active = active::shown_active(world, player, &data, change.material);
@@ -145,6 +151,7 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return Retcode::SUCC;
     };
+
     for change in changes {
         let effect =
             ability_effect(&data, change).or_else(|| take_off(world, player, &data, change));
@@ -153,16 +160,18 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
         for effect in [effect, level.flatten()].into_iter().flatten() {
             request(world, ApplyWidgetEffect { uid, effect });
         }
+
         if let Some(changed) = light_stone_change(&data, uid, change) {
             emit(world, changed);
         }
     }
+
     emit(world, WidgetSlotsChanged { uid, slots: after });
 
     Retcode::SUCC
 }
 
-/// Official `onLogin` of the generator, feather and trigger: world-ability's groups start empty.
+/// Login of the generator, feather and trigger: world-ability's groups start empty.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     let slots = world
         .get::<WidgetSlots>(player)
@@ -177,6 +186,7 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
         let Some(material) = slots.get(tag) else {
             continue;
         };
+
         let change = SlotChange { tag, op: WidgetSlotOp::ATTACH, material };
         let effect = ability_effect(&data, change).or_else(|| light_stone_on_login(&data, change));
         if let Some(effect) = effect {
@@ -203,7 +213,7 @@ fn light_stone_change(
     })
 }
 
-/// Official light stone `onLogin` adds its group whenever it is slotted, play or not.
+/// The light stone's login adds its group whenever it is slotted, play or not.
 fn light_stone_on_login(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffect> {
     let config = WidgetConfig::find(data, change.material)?;
     if change.tag != SlotTag::QuickUse || config.kind != Some(WidgetKind::LightStone) {
@@ -221,7 +231,7 @@ fn ability_effect(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffec
             config.kind,
             Some(WidgetKind::AbilityGroupGenerator | WidgetKind::WeatherWizard)
         ),
-        // Official's quick hit tree and crystal toy extend the attach ability trigger.
+        // The quick hit tree and crystal toy extend the attach ability trigger.
         SlotTag::QuickUse => matches!(
             config.kind,
             Some(
@@ -232,6 +242,7 @@ fn ability_effect(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffec
             )
         ),
     };
+
     if !rides_the_slot {
         return None;
     }
@@ -240,6 +251,7 @@ fn ability_effect(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffec
     if change.op == WidgetSlotOp::DETACH {
         return Some(WidgetEffect::DetachAbility { group, scope });
     }
+
     Some(WidgetEffect::AttachAbility { group, scope })
 }
 
@@ -254,10 +266,13 @@ fn take_off(
         return None;
     }
     let config = WidgetConfig::find(data, change.material)?;
+
     attach_group::clear(world, player, &config)
 }
 
-/// `is_active` is the attached widget's; official's detach sends material 0, active.
+/// The slot change notify, `is_active` being the attached widget's.
+///
+/// A detach sends material 0, active.
 pub(crate) fn change_notify(change: SlotChange, is_active: bool) -> WidgetSlotChangeNotify {
     let (material, is_active) = match change.op {
         WidgetSlotOp::DETACH => (ItemId(0), true),
@@ -283,7 +298,7 @@ pub(crate) fn tag_to_client(tag: SlotTag) -> WidgetSlotTag {
     }
 }
 
-/// Official `packSlotInfo`: quick use, then attach avatar, an empty one as material 0, inactive.
+/// Quick use, then attach avatar, an empty one as material 0, inactive.
 pub fn slot_list(world: &World, player: Entity, data: &ResourcePack) -> Vec<WidgetSlotData> {
     let slots = world.get::<WidgetSlots>(player);
     let slot = |tag: SlotTag| {
@@ -346,8 +361,10 @@ mod tests {
         assert_eq!(no_row, Retcode::FAIL);
         assert_eq!(harness.slots().quick_use, Some(BUILDER));
         assert_eq!(harness.slots().attach_avatar, None);
+
         let notify = harness.sent_of::<WidgetSlotChangeNotify>();
         let slot = notify[0].slot.clone().unwrap();
+
         assert_eq!((notify.len(), notify[0].op), (1, WidgetSlotOp::ATTACH));
         assert_eq!(
             (slot.tag, slot.material_id),
@@ -387,6 +404,7 @@ mod tests {
                 ..WidgetPlace::default()
             })
         }));
+
         let in_scene = usable(&harness);
         harness.world.insert_resource(WidgetPlaceRead(|_, _| {
             Some(WidgetPlace {
@@ -395,6 +413,7 @@ mod tests {
                 ..WidgetPlace::default()
             })
         }));
+
         let elsewhere = usable(&harness);
 
         assert_eq!(placeless, Err(Retcode::WIDGET_NOT_ACTIVE));
@@ -498,6 +517,7 @@ mod tests {
                 detach(WEATHER_WIZARD_ABILITY),
             ]
         );
+
         let detached = harness.sent_of::<WidgetSlotChangeNotify>();
         let last = detached.last().unwrap();
         assert_eq!(
@@ -514,6 +534,7 @@ mod tests {
             attach_avatar: Some(SEELIE),
             ..WidgetSlots::default()
         };
+
         harness.world.entity_mut(harness.player).insert(slots);
 
         harness.spawned();
@@ -522,6 +543,7 @@ mod tests {
             group: SEELIE_ABILITY.to_owned(),
             scope: AbilityScope::Team,
         };
+
         assert_eq!(harness.effects(), [attach]);
     }
 
@@ -533,6 +555,7 @@ mod tests {
             attach_avatar: Some(SEELIE),
             ..WidgetSlots::default()
         };
+
         harness.world.entity_mut(harness.player).insert(slots);
 
         harness.spawned();
@@ -541,10 +564,12 @@ mod tests {
             group: FEATHER_ABILITY.to_owned(),
             scope: AbilityScope::Team,
         };
+
         let seelie = WidgetEffect::AttachAbility {
             group: SEELIE_ABILITY.to_owned(),
             scope: AbilityScope::Team,
         };
+
         assert_eq!(harness.effects(), [feather, seelie]);
     }
 
@@ -559,6 +584,7 @@ mod tests {
             group: LIGHT_STONE_ABILITY.to_owned(),
             scope: AbilityScope::Team,
         };
+
         assert_eq!(harness.effects(), [attach]);
     }
 
@@ -608,6 +634,7 @@ mod tests {
             true => WidgetEffect::AttachAbility { group: group.to_owned(), scope },
             false => WidgetEffect::DetachAbility { group: group.to_owned(), scope },
         };
+
         let (team, none) = (AbilityScope::Team, AbilityScope::NoneFilter);
         assert_eq!(
             harness.effects(),
@@ -635,6 +662,7 @@ mod tests {
             group: HIT_TREE_ABILITY.to_owned(),
             scope: AbilityScope::NoneFilter,
         };
+
         assert_eq!(harness.effects(), [attach]);
     }
 
@@ -691,7 +719,7 @@ mod tests {
     }
 
     #[test]
-    fn the_slot_list_names_both_slots_in_official_order() {
+    fn the_slot_list_names_both_slots_in_order() {
         let mut harness = Harness::new();
         harness.give(SEELIE, 1);
         set_slot_req(

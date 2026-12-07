@@ -1,4 +1,4 @@
-//! Official `ChessActivity` without its play: map unlocks, finished maps, exp, level and detail.
+//! Chess activity without its play: map unlocks, levels and detail.
 
 use std::collections::BTreeMap;
 
@@ -33,7 +33,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Chess)
 };
 
-/// Official `checkEnterDungeon`, for an opening record.
+/// The enter-dungeon check, for an opening record.
 pub(crate) fn check_enter_dungeon(
     world: &World,
     player: Entity,
@@ -48,6 +48,7 @@ pub(crate) fn check_enter_dungeon(
     if detail.is_content_closed {
         return Err(Retcode::ACTIVITY_CLOSE);
     }
+
     let day = schedule_day_index(world, schedule).unwrap_or(0);
     if day < map.unlock_day {
         return Err(Retcode::CHESS_MAP_LOCKED);
@@ -60,9 +61,11 @@ pub(crate) fn check_enter_dungeon(
         }
         return Ok(());
     }
+
     if !detail.is_teach_dungeon_finished {
         return Err(Retcode::CHESS_TEACH_MAP_UNFINISHED);
     }
+
     if !finished(map.prev_map_id) {
         return Err(Retcode::CHESS_PREV_MAP_UNFINISHED);
     }
@@ -70,7 +73,7 @@ pub(crate) fn check_enter_dungeon(
     Ok(())
 }
 
-/// Official `PlayerMatchComp`'s chess case and `checkMatchDungeon`: the punish window first.
+/// The chess match case and the match dungeon check: the punish window first.
 pub fn check_match_dungeon(
     world: &World,
     player: Entity,
@@ -87,15 +90,17 @@ pub fn check_match_dungeon(
     check_enter_dungeon(world, player, activity, schedule, dungeon_id)
 }
 
-/// Official `dealPunish`, for a player leaving a chess play before its dungeon settles.
+/// Punishes a player leaving a chess play before its dungeon settles.
 pub fn deal_punish(world: &mut World, player: Entity) {
     let Ok(activity) = opening_chess(world, player) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(preview) = data.activity().chess.previews.get(activity.0) else {
         return warn!("chess {} has no preview row to punish by", activity.0);
     };
+
     let now_s = world.resource::<WallClock>().now().as_secs();
     let over_s = now_s.saturating_add(u64::from(preview.punish_time));
 
@@ -104,7 +109,7 @@ pub fn deal_punish(world: &mut World, player: Entity) {
     });
 }
 
-/// Official `onEnterChessDungeonReq` and `enterChessDungeon`'s checks.
+/// The enter chess dungeon request and its checks.
 pub fn start_chess(world: &World, player: Entity, map_id: u32) -> Result<DungeonStart, Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::Chess);
     let (activity, schedule) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -125,7 +130,7 @@ pub fn start_chess(world: &World, player: Entity, map_id: u32) -> Result<Dungeon
     })
 }
 
-/// Official GM `CHESS FINISH_MAP`.
+/// GM `CHESS FINISH_MAP`.
 pub fn finish_map_by_gm(world: &mut World, player: Entity, map_id: u32) -> Result<(), Retcode> {
     let activity = opening_chess(world, player)?;
     let data = world.resource::<GameData>().0.clone();
@@ -137,10 +142,11 @@ pub fn finish_map_by_gm(world: &mut World, player: Entity, map_id: u32) -> Resul
         .ok_or(Retcode::FAIL)?;
 
     update(world, player, activity, |detail| finish_map(detail, map));
+
     Ok(())
 }
 
-/// Official GM `CHESS CLEAR_FINISHED_MAP`.
+/// GM `CHESS CLEAR_FINISHED_MAP`.
 pub fn clear_finished_maps_by_gm(world: &mut World, player: Entity) -> Result<(), Retcode> {
     let activity = opening_chess(world, player)?;
 
@@ -148,10 +154,11 @@ pub fn clear_finished_maps_by_gm(world: &mut World, player: Entity) -> Result<()
         detail.finished_maps.clear();
         detail.is_teach_dungeon_finished = false;
     });
+
     Ok(())
 }
 
-/// Official GM `CHESS SET_LEVEL`, which also zeroes the exp.
+/// GM `CHESS SET_LEVEL`, which also zeroes the exp.
 pub fn set_level_by_gm(world: &mut World, player: Entity, level: u32) -> Result<(), Retcode> {
     let activity = opening_chess(world, player)?;
     let max_level = world.resource::<GameData>().0.activity().chess.max_level();
@@ -163,16 +170,17 @@ pub fn set_level_by_gm(world: &mut World, player: Entity, level: u32) -> Result<
         detail.level = level;
         detail.exp = 0;
     });
+
     Ok(())
 }
 
-/// Official `getLevel` of the player's opening chess, for 051's chess play.
+/// The level of the player's opening chess, for the chess play.
 pub fn opening_level(world: &World, player: Entity) -> Option<u32> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::Chess)?;
     read_detail::<ChessDetailBin>(world, player, activity).map(|detail| detail.level)
 }
 
-/// Official settle event's tower watcher, then `ChessActivity::onDungeonSettle`'s map update.
+/// The settle event's tower watcher, then the map update of the dungeon settle.
 pub fn on_dungeon_settle(
     world: &mut World,
     player: Entity,
@@ -183,6 +191,7 @@ pub fn on_dungeon_settle(
     let Ok(activity) = opening_chess(world, player) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(map) = data.activity().chess.map_of_dungeon(dungeon_id.0) else {
         return warn!("chess dungeon {} has no map row", dungeon_id.0);
@@ -201,13 +210,13 @@ pub fn on_dungeon_settle(
     });
 }
 
-/// Official `ChessDungeonTowerCountWatcher` on a won map: map at least p0, at most p1 towers.
+/// The tower count watcher on a won map: map at least `param[0]`, at most `param[1]` towers.
 fn tower_count_step(config: &WatcherConfig, &(map_id, tower_count): &(u32, u32)) -> Option<Step> {
     let within = map_id >= config.param(0)? && tower_count <= config.param(1)?;
     within.then_some(Step::Add(1))
 }
 
-/// Official's `finished_map_id_set_` insert, and the teach flag for a teach map.
+/// Inserts into the finished map set, plus the teach flag for a teach map.
 fn finish_map(detail: &mut ChessDetailBin, map: &ChessMapRow) {
     if let Err(at) = detail.finished_maps.binary_search(&map.chess_map_id) {
         detail.finished_maps.insert(at, map.chess_map_id);
@@ -217,32 +226,37 @@ fn finish_map(detail: &mut ChessDetailBin, map: &ChessMapRow) {
     }
 }
 
-/// Official `addVirtualItem`'s items 129 and 130: chess exp and coins obtained while open.
+/// Items 129 and 130: chess exp and coins obtained while open.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsObtained { items, .. } = &event.kind else {
         return;
     };
+
     let obtained = |applied: AppliedVirtual| {
         let id = applied.item_id();
         let counts = items.iter().filter(|item| item.item_id == id);
+
         counts.fold(0, |sum: u32, item| sum.saturating_add(item.count))
     };
+
     let exp = obtained(AppliedVirtual::ChessExp);
     let coin = obtained(AppliedVirtual::ChessCoin);
 
     if exp > 0 {
         add_exp(world, event.player, exp);
     }
+
     if coin > 0 {
         add_coin(world, event.player, coin);
     }
 }
 
-/// Official `addCoin`, its `checkAddCoin` overflow refused as 9185 is.
+/// Adds coins, the overflow refused as 9185 is.
 fn add_coin(world: &mut World, player: Entity, count: u32) {
     let Ok(activity) = opening_chess(world, player) else {
         return debug!("{count} chess coins lost: no chess is open");
     };
+
     let mut detail = read_detail::<ChessDetailBin>(world, player, activity).unwrap_or_default();
     let Some(coin) = detail.coin.checked_add(count) else {
         return warn!(
@@ -256,17 +270,17 @@ fn add_coin(world: &mut World, player: Entity, count: u32) {
     send_coin_info(world, player, activity);
 }
 
-/// Official `fillActivityCoinInfo`.
 fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32> {
     let coin = read_detail::<ChessDetailBin>(world, player, activity).map_or(0, |held| held.coin);
     BTreeMap::from([(AppliedVirtual::ChessCoin.item_id().0, coin)])
 }
 
-/// Official `addVirtualItem`'s cap by `getRemainExp`, then `addExp`.
+/// Caps the add by the remaining exp, then adds the exp.
 fn add_exp(world: &mut World, player: Entity, count: u32) {
     let Some((activity, schedule)) = opening_of_type(world, player, NewActivityType::Chess) else {
         return debug!("{count} chess exp lost: no chess is open");
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().chess;
     let day = schedule_day_index(world, schedule).unwrap_or(0);
@@ -282,6 +296,7 @@ fn add_exp(world: &mut World, player: Entity, count: u32) {
         let obtained = detail.daily_obtained_exp.entry(day).or_default();
         *obtained = obtained.saturating_add(added);
     }
+
     write_detail(world, player, activity, &detail);
     if !levelled {
         return warn!("chess level {old_level} has no row: {added} exp kept without a level-up");
@@ -291,15 +306,17 @@ fn add_exp(world: &mut World, player: Entity, count: u32) {
         let kind = WatcherTriggerType::ChessReachLevel;
         watcher::report_with(world, player, kind, &detail.level, reach_level);
     }
+
     send_info(world, player, activity);
 }
 
-/// Official `addExp`'s loop; false for a level with no row, which keeps the exp all the same.
+/// The exp loop, false for a level with no row, which keeps the exp all the same.
 fn level_up(tables: &ChessTables, detail: &mut ChessDetailBin, added: u32) -> bool {
     detail.exp = detail.exp.saturating_add(added);
     let Some(mut row) = tables.levels.get(detail.level) else {
         return false;
     };
+
     let max_level = tables.max_level();
 
     while detail.exp >= row.exp_to_next {
@@ -307,10 +324,12 @@ fn level_up(tables: &ChessTables, detail: &mut ChessDetailBin, added: u32) -> bo
             detail.exp = row.exp_to_next;
             break;
         }
+
         let Some(next) = tables.levels.get(detail.level + 1) else {
             warn!("chess level {} has no row past it", detail.level);
             break;
         };
+
         detail.level += 1;
         detail.exp -= row.exp_to_next;
         row = next;
@@ -319,7 +338,7 @@ fn level_up(tables: &ChessTables, detail: &mut ChessDetailBin, added: u32) -> bo
     true
 }
 
-/// Official `getRemainExp`: every day's `expUpLimit` up to `day`, less what those days took.
+/// The remaining exp: every day's `expUpLimit` up to `day`, less what those days took.
 fn remain_exp(tables: &ChessTables, detail: &ChessDetailBin, day: u32) -> u32 {
     let mut obtained: u32 = 0;
     let mut available: u32 = 0;
@@ -334,18 +353,18 @@ fn remain_exp(tables: &ChessTables, detail: &ChessDetailBin, day: u32) -> u32 {
     available.saturating_sub(obtained)
 }
 
-/// Official `ChessLevelWatcher`: one step for each level-up to p0 or above.
+/// One step for each level-up to `param[0]` or above.
 fn reach_level(config: &WatcherConfig, &level: &u32) -> Option<Step> {
     (level >= config.param(0).unwrap_or(0)).then_some(Step::Add(1))
 }
 
-/// Official GM's -1 without an opening chess; `start_chess` answers `ACTIVITY_CLOSE`.
+/// GM's -1 without an opening chess, where `start_chess` answers `ACTIVITY_CLOSE`.
 fn opening_chess(world: &World, player: Entity) -> Result<ActivityId, Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::Chess);
     opening.map(|(activity, _)| activity).ok_or(Retcode::FAIL)
 }
 
-/// Official's write then `notifyClientData`.
+/// The write, then the client data notify.
 fn update(
     world: &mut World,
     player: Entity,
@@ -355,11 +374,10 @@ fn update(
     let mut detail = read_detail::<ChessDetailBin>(world, player, activity).unwrap_or_default();
     change(&mut detail);
     write_detail(world, player, activity, &detail);
-
     send_info(world, player, activity);
 }
 
-/// Official `onStart` sets only the level: the opening execs ran with the conds before it.
+/// Start sets only the level: the opening execs ran with the conds before it.
 fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     let mut detail = read_detail::<ChessDetailBin>(world, player, activity).unwrap_or_default();
     detail.level = 1;
@@ -371,6 +389,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<ChessDetailBin>(world, player, activity) else {
         return;
     };
+
     let closing = !detail.is_content_closed && close_cond_met(world, player, activity);
     if detail.level != 0 && !closing {
         return;
@@ -388,6 +407,7 @@ fn close_cond_met(world: &World, player: Entity, activity: ActivityId) -> bool {
     else {
         return false;
     };
+
     let conds = &world.resource::<GameData>().0.activity().conds;
     let close = TypeName::Known(NewActivityActionType::CloseChessContent);
     let met = record.conds_in(CondState::Met).into_iter();
@@ -396,7 +416,7 @@ fn close_cond_met(world: &World, player: Entity, activity: ActivityId) -> bool {
         .any(|row| row.meet_exec.iter().any(|exec| exec.exec_type == close))
 }
 
-/// Official `execAction`'s `CLOSE_CHESS_CONTENT`, then `closeContent`.
+/// `CLOSE_CHESS_CONTENT`, then the content close.
 fn on_exec(
     world: &mut World,
     player: Entity,
@@ -413,10 +433,11 @@ fn on_exec(
             detail.is_content_closed = true;
         });
     }
+
     true
 }
 
-/// Official `toClient`; 7.2 drops the obtained and available exp and the punish end.
+/// 7.2 drops the obtained and available exp and the punish end.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let saved = read_detail::<ChessDetailBin>(world, player, activity)?;
@@ -453,6 +474,7 @@ mod tests {
         let player = harness.player;
         let finished = finish_map_by_gm(&mut harness.world, player, map_id);
         harness.settle();
+
         finished
     }
 
@@ -472,7 +494,6 @@ mod tests {
     fn give_exp(harness: &mut Harness, count: u32) {
         let items = [ItemCount { item: AppliedVirtual::ChessExp.item_id(), count }];
         let reason = ActionReason::new(ActionReasonType::GM);
-
         item::grant(&mut harness.world, harness.player, &items, reason);
         harness.settle();
     }
@@ -489,7 +510,6 @@ mod tests {
     fn give_coins(harness: &mut Harness, count: u32) {
         let items = [ItemCount { item: AppliedVirtual::ChessCoin.item_id(), count }];
         let reason = ActionReason::new(ActionReasonType::GM);
-
         item::grant(&mut harness.world, harness.player, &items, reason);
         harness.settle();
     }
@@ -510,6 +530,7 @@ mod tests {
         let notifies: Vec<ActivityCoinInfoNotify> = harness.sent_of();
         assert_eq!(notifies.len(), 2);
         assert_eq!(notifies[1].activity_coin_map, coins);
+
         let held = coins_of(&harness);
         assert_eq!(held, coins);
         harness.relog();
@@ -543,6 +564,7 @@ mod tests {
 
         let over_s = left_at.as_secs() + CHESS_PUNISH_S;
         assert_eq!(chess_info(&harness).punish_over_time, over_s as u32);
+
         let punished = Err(Retcode::CHESS_IN_PUNISH_TIME);
         assert_eq!(match_check(&harness, CHESS_DUNGEON), punished);
         harness.advance_to(UnixMillis(over_s * 1000 - 1000));
@@ -592,6 +614,7 @@ mod tests {
 
         give_exp(&mut harness, 1100);
         give_exp(&mut harness, 500);
+
         let first_cap = first_day - CHESS_EXP_TO_NEXT[0];
         assert_eq!(level_and_exp(&harness), (2, first_cap));
         give_exp(&mut harness, 50);
@@ -698,6 +721,7 @@ mod tests {
         for dungeon in [CHESS_DUNGEON, CHESS_FIRST_DUNGEON, CHESS_LATE_DUNGEON] {
             assert_eq!(check(&harness, dungeon), Err(Retcode::ACTIVITY_CLOSE));
         }
+
         harness.sent();
         let (player, activity) = (harness.player, ActivityId(CHESS));
         let close = NewActivityActionType::CloseChessContent;
@@ -752,6 +776,7 @@ mod tests {
             context: ActivityDungeon::Chess { map_id: CHESS_TEACH_MAP },
             revise_level: None,
         };
+
         assert_eq!(start(CHESS_TEACH_MAP), Ok(expected));
         assert_eq!(start(404), Err(Retcode::FAIL));
         assert_eq!(
@@ -775,12 +800,16 @@ mod tests {
             [CHESS_FIRST_MAP, CHESS_TEACH_MAP]
         );
         assert!(info.is_teach_dungeon_finished);
+
         let player = harness.player;
         clear_finished_maps_by_gm(&mut harness.world, player).unwrap();
+
         let info = chess_info(&harness);
         assert!(info.finished_map_id_list.is_empty() && !info.is_teach_dungeon_finished);
+
         let mut other = Harness::open(BANNER);
         let other_player = other.player;
+
         assert_eq!(finish(&mut other, CHESS_TEACH_MAP), Err(Retcode::FAIL));
         assert_eq!(
             clear_finished_maps_by_gm(&mut other.world, other_player),
@@ -800,8 +829,10 @@ mod tests {
 
         on_dungeon_settle(&mut harness.world, player, CHESS_FIRST_DUNGEON, false, 0);
         harness.settle();
+
         let after_loss = chess_info(&harness);
         let loss_notifies = harness.sent_of::<ActivityInfoNotify>().len();
+
         on_dungeon_settle(&mut harness.world, player, CHESS_DUNGEON, true, 0);
         on_dungeon_settle(&mut harness.world, player, CHESS_FIRST_DUNGEON, true, 0);
         on_dungeon_settle(&mut harness.world, player, CHESS_UNMAPPED_DUNGEON, true, 0);
@@ -809,14 +840,17 @@ mod tests {
 
         assert!(after_loss.finished_map_id_list.is_empty());
         assert_eq!(loss_notifies, 1);
+
         let info = chess_info(&harness);
         assert_eq!(
             info.finished_map_id_list,
             [CHESS_FIRST_MAP, CHESS_TEACH_MAP]
         );
         assert!(info.is_teach_dungeon_finished);
+
         let mut other = Harness::open(BANNER);
         let other_player = other.player;
+
         other.sent();
         on_dungeon_settle(&mut other.world, other_player, CHESS_DUNGEON, true, 0);
         other.settle();
@@ -832,6 +866,7 @@ mod tests {
         for (id, params) in (1..).zip(watchers) {
             harness.add_mission(id, kind, params);
         }
+
         let player = harness.player;
 
         on_dungeon_settle(&mut harness.world, player, CHESS_DUNGEON, true, 0);

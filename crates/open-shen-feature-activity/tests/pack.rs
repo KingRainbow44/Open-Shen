@@ -8,7 +8,9 @@ fn real_pack() -> Option<ResourcePack> {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return None;
     };
+
     let config = ResourcesConfig { path: pack.into() };
+
     Some(ResourcePack::load(&config, &[Area::Activity, Area::Exploration]).unwrap())
 }
 
@@ -17,6 +19,7 @@ fn the_7_2_activity_tables_load_with_their_scrambled_cond_params() {
     let Some(data) = real_pack() else {
         return;
     };
+
     let tables = data.activity();
     let unknown = tables
         .activities
@@ -50,10 +53,11 @@ fn the_7_2_activity_tables_load_with_their_scrambled_cond_params() {
 }
 
 #[test]
-fn activity_5049_reads_its_bundle_finish_cond_through_the_official_3_4_group_row() {
+fn activity_5049_reads_its_bundle_finish_cond_through_the_3_4_group_row() {
     let Some(data) = real_pack() else {
         return;
     };
+
     let row = data.activity().activities.get(5049).unwrap();
     let index = ActivityIndex::build(&data);
     let conds = index.activity_conds(ActivityId(5049));
@@ -69,6 +73,7 @@ fn the_7_2_sign_in_and_op_activity_rows_load_and_gate_only_on_player_level() {
     let Some(data) = real_pack() else {
         return;
     };
+
     let op = &data.activity().op;
     let conds = op.sign_in_conds.iter().flat_map(|row| row.cond_list.iter());
     let unknown = conds.filter(|cond| matches!(cond.kind, TypeName::Unknown(_)));
@@ -88,6 +93,7 @@ fn the_7_2_web_event_rows_load_and_list_their_watchers() {
     let Some(data) = real_pack() else {
         return;
     };
+
     let h5 = &data.activity().h5;
     let watchers = |event| h5.activities.get(event).unwrap().watcher_ids.clone();
 
@@ -102,6 +108,7 @@ fn the_7_2_bonus_activity_rows_load_and_gate_only_on_player_level_10() {
     let Some(data) = real_pack() else {
         return;
     };
+
     let bonuses = &data.activity().op.bonus_activities;
     let levels: Vec<(u32, Vec<u32>)> = bonuses
         .iter()

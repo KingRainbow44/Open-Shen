@@ -1,4 +1,4 @@
-//! Official `BaseActivity::quest_content_map_`, read by the quest's `ACTIVITY_TRIGGER_UPDATE`.
+//! The quest content map, read by the quest's `ACTIVITY_TRIGGER_UPDATE`.
 
 use open_shen_ecs::prelude::*;
 
@@ -6,28 +6,32 @@ use crate::event::ActivityTriggerUpdated;
 use crate::ids::ActivityId;
 use crate::record::Activities;
 
-/// Official `updateQuestContent`; a player without a record of the activity counts nothing.
+/// A player without a record of the activity counts nothing.
 pub fn update_quest_content(world: &mut World, player: Entity, activity: ActivityId, key: u32) {
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return;
     };
+
     let Some(record) = activities.records.get_mut(&activity) else {
         return;
     };
+
     *record.quest_contents.entry(key).or_default() += 1;
 
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let updated = ActivityTriggerUpdated { uid, activity_id: activity, key };
     emit(world, updated);
 }
 
-/// Official `getQuestContentValue` on an opening record, 0 for a key never counted.
+/// The quest content value on an opening record, 0 for a key never counted.
 pub fn quest_content(world: &World, player: Entity, activity: ActivityId, key: u32) -> Option<u32> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let now = world.resource::<WallClock>().now();
     let count = record.quest_contents.get(&key).copied().unwrap_or(0);
+
     record.is_opening(now).then_some(count)
 }
 
@@ -65,15 +69,14 @@ mod tests {
             activity_id: ActivityId(BANNER),
             key: KEY,
         };
+
         assert_eq!(published[0], first);
     }
 
     #[test]
     fn an_activity_with_no_record_counts_nothing() {
         let mut harness = Harness::open(BANNER);
-
         count(&mut harness, OTHER, KEY);
-
         assert!(harness.records().get(ActivityId(OTHER)).is_none());
         assert!(harness.caught().trigger_updates.is_empty());
     }

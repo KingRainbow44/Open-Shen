@@ -1,7 +1,7 @@
 syntax = "proto3";
 package open_shen.feature_achievement;
 
-// The `feature-achievement/achievements` part; official `PlayerAchievementCompBin`.
+// The `feature-achievement/achievements` part.
 message AchievementsCompBin {
   // Finished and reward-taken achievements only, ascending id.
   repeated AchievementBin achievements = 1;
@@ -15,7 +15,7 @@ message AchievementBin {
   uint32 finished_at_secs = 3;
 }
 
-// The `feature-achievement/codex` part; official `PlayerCodexCompBin`.
+// The `feature-achievement/codex` part.
 message CodexCompBin {
   // Ascending `CodexType` code.
   repeated CodexTypeBin types = 1;
@@ -23,9 +23,9 @@ message CodexCompBin {
   map<uint32, uint32> killed = 2;
   uint32 last_read_codex = 3;
   uint32 last_read_type = 4;
-  // The last official one-off data fix run on this codex, as official `data_version`.
+  // The last one-off data fix run on this codex.
   uint32 data_version = 5;
-  // Tutorial codex ids, oldest first; official `recent_viewed_pushtips_list`.
+  // Tutorial codex ids, oldest first.
   repeated uint32 recent_push_tips = 6;
   // Animal codex id to capture widget catches.
   map<uint32, uint32> captured = 7;

@@ -16,13 +16,14 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// `{config_id, difficulty_id}`; no Aster activity check, as official.
+/// `{config_id, difficulty_id}`, with no Aster activity check.
 fn create_mid_reward_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let uid = cx.frame.owner_uid;
     if cx.world.resource::<PlayerIndex>().get(uid).is_none() {
         return Err(ScriptError::NoPlayer(uid));
     }
+
     let config_id = whole_number(&params, "config_id")?;
     let difficulty_id = whole_number(&params, "difficulty_id")?;
     let data = cx.world.resource::<GameData>().0.clone();
@@ -39,6 +40,7 @@ fn create_mid_reward_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, Scr
         drop_num: 1,
         ..RewardDrop::default()
     };
+
     let reward = GeneralReward {
         drop: Some(drop),
         resin: difficulty.resin,
@@ -47,13 +49,14 @@ fn create_mid_reward_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, Scr
     };
 
     let config = ConfigId(config_id);
+
     match spawn_by_config_with(cx.world, group, MemberKind::Gadget, config, reward) {
         Err(GroupError::OneoffDead { .. }) => Ok(0),
         spawned => spawned.map(|_| 0).map_err(Into::into),
     }
 }
 
-/// Official `getTableValue`: a missing or non-number key fails the call.
+/// A missing or non-number key fails the call.
 fn whole_number(params: &Table, key: &'static str) -> Result<u32, ScriptError> {
     match params.get::<Option<u32>>(key) {
         Ok(Some(value)) => Ok(value),
@@ -96,12 +99,14 @@ mod tests {
             drop_num: 1,
             ..RewardDrop::default()
         };
+
         let expected = GeneralReward {
             drop: Some(drop),
             resin: 20,
             item_limit: ItemLimitType::ACTIVITY_ASTER_DROP,
             ..GeneralReward::for_players(RewardId(ASTER_REWARD), players)
         };
+
         assert_eq!(*reward, expected);
         assert!(
             harness

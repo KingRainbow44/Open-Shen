@@ -1,4 +1,4 @@
-//! Official `VintageActivity`'s seek presents: stages of presents, each a group set and a reward.
+//! Vintage seek presents: stages of presents, each a group set and a reward.
 
 use std::collections::BTreeMap;
 
@@ -54,12 +54,12 @@ pub enum PresentRefusal {
     Grant(Retcode),
 }
 
-/// Official `findOpenningActivity<VintageActivity>`.
+/// The player's opening vintage activity, if any.
 pub fn opening_vintage(world: &World, player: Entity) -> Option<ActivityId> {
     opening_of_type(world, player, NewActivityType::Vintage).map(|(activity, _)| activity)
 }
 
-/// Official `finishGroupsByPresentId`: paid, taken, then its groups unloaded once out of range.
+/// Paid, taken, then its groups unloaded once out of range.
 pub fn finish_present(
     world: &mut World,
     player: Entity,
@@ -73,6 +73,7 @@ pub fn finish_present(
     if !detail.open_stages.contains(&row.open_order) {
         return Err(PresentRefusal::NotOpen(present_id));
     }
+
     if detail.taken_presents.contains(&present_id) {
         return Err(PresentRefusal::Taken(present_id));
     }
@@ -81,6 +82,7 @@ pub fn finish_present(
         warn!("vintage present {present_id} refused, its reward does not resolve: {error}");
         PresentRefusal::Grant(Retcode::FAIL)
     })?;
+
     let reason = ActionReason::limited(
         ActionReasonType::VINTAGE_PRESENT,
         ItemLimitType::ACTIVITY_VINTAGE,
@@ -95,7 +97,8 @@ pub fn finish_present(
     if is_stage_taken(&data, &detail, row.open_order) {
         update_record_conds(world, player, activity, Notify::Send);
     }
-    // Official also sends `VintagePresentFinishNotify`, which base gives no command.
+
+    // `VintagePresentFinishNotify` is not sent, since base gives no command.
     send_info(world, player, activity);
     let groups = row.group_id_list.clone();
     unregister(world, player, groups, GroupUnload::WhenOutOfRange);
@@ -108,7 +111,7 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     vintage_camp::open_due_camps(world, player, activity);
 }
 
-/// Registrations are world runtime state; official keeps them in the scene's save.
+/// Registrations are world runtime state, not part of the scene's save.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let detail = read_detail::<VintageDetailBin>(world, player, activity).unwrap_or_default();
     if !detail.is_content_closed {
@@ -119,9 +122,11 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
             }
         }
     }
+
     if !(group_bundle::reads(world).is_relogin)(world, player) {
         vintage_hunting::unregister_held_bundles(world, player);
     }
+
     open_due_stages(world, player, activity);
     vintage_camp::open_due_camps(world, player, activity);
 }
@@ -134,14 +139,16 @@ fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official `closeContent`, its groups unloaded at once.
+/// Closes the content, its groups unloaded at once.
 pub(crate) fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<VintageDetailBin>(world, player, activity) else {
         return;
     };
+
     if detail.is_content_closed {
         return;
     }
+
     detail.is_content_closed = true;
     write_detail(world, player, activity, &detail);
 
@@ -151,7 +158,7 @@ pub(crate) fn close_content(world: &mut World, player: Entity, activity: Activit
     unregister(world, player, groups.collect(), GroupUnload::Now);
 }
 
-/// Official `NEW_ACTIVITY_COND_FINISH_SEEK_PRESENT_STAGE` and the market's coin A and store.
+/// `NEW_ACTIVITY_COND_FINISH_SEEK_PRESENT_STAGE` and the market's coin A and store.
 fn cond(
     world: &World,
     player: Entity,
@@ -180,6 +187,7 @@ fn seek_met(world: &World, detail: &VintageDetailBin, item: &ActivityCondItem) -
         let stage = param.trim().parse::<u32>().ok();
         stage.is_some_and(|stage| is_stage_taken(&data, detail, stage))
     };
+
     let mut params = item.params.iter().map(|param| &**param);
 
     !item.params.is_empty() && params.all(taken)
@@ -204,6 +212,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
                 open_time: stage_open_time(&data, stage_id, begin, rules),
                 ..VintagePresentStageData::default()
             });
+
         let place = u32::try_from(stage.present_level_map.len()).unwrap_or(u32::MAX) + 1;
         let present = VintagePresentLevelData {
             present_id: row.present_id,
@@ -212,6 +221,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             is_finish: detail.taken_presents.contains(&row.present_id),
             ..VintagePresentLevelData::default()
         };
+
         stage.present_level_map.insert(place, present);
     }
 
@@ -226,14 +236,16 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Official opens a stage by a server-only exec; here on its rows' first `openDay` (079).
+/// A stage opens here on its rows' first `openDay`, not by a server-only exec.
 fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(mut detail) = read_detail::<VintageDetailBin>(world, player, activity) else {
         return false;
     };
+
     if detail.is_content_closed {
         return false;
     }
+
     let day = day_index(world, player, activity);
     let data = world.resource::<GameData>().0.clone();
     let mut opened = Vec::new();
@@ -244,6 +256,7 @@ fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> b
             opened.push(stage);
         }
     }
+
     if opened.is_empty() {
         return false;
     }
@@ -251,16 +264,18 @@ fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> b
     for &stage in &opened {
         insert_sorted(&mut detail.open_stages, stage);
     }
+
     write_detail(world, player, activity, &detail);
     for stage in opened {
         for group in untaken_groups(&data, &detail, stage) {
             register(world, player, group);
         }
     }
+
     true
 }
 
-/// Official `getDayIndexAfterStart`: 1 on the reset day of the begin, 0 before it.
+/// 1 on the reset day of the begin, 0 before it.
 pub(crate) fn day_index(world: &World, player: Entity, activity: ActivityId) -> u32 {
     let record = world
         .get::<Activities>(player)
@@ -268,6 +283,7 @@ pub(crate) fn day_index(world: &World, player: Entity, activity: ActivityId) -> 
     let Some(begin) = record.map(|record| record.begin) else {
         return 0;
     };
+
     let now = world.resource::<WallClock>().now();
     if now < begin {
         return 0;
@@ -290,23 +306,24 @@ fn stage_rows(data: &ResourcePack, stage: u32) -> impl Iterator<Item = &VintageP
 fn untaken_groups(data: &ResourcePack, detail: &VintageDetailBin, stage: u32) -> Vec<GroupId> {
     let rows = stage_rows(data, stage);
     let untaken = rows.filter(|row| !detail.taken_presents.contains(&row.present_id));
+
     untaken
         .flat_map(|row| row.group_id_list.iter().copied())
         .collect()
 }
 
-/// Official `updatePresentDataState`'s stage finish: every present of the stage taken.
+/// The stage finish: every present of the stage taken.
 fn is_stage_taken(data: &ResourcePack, detail: &VintageDetailBin, stage: u32) -> bool {
     let mut rows = stage_rows(data, stage).peekable();
     rows.peek().is_some() && rows.all(|row| detail.taken_presents.contains(&row.present_id))
 }
 
-/// Official `registerGroups(groups, 0, 0)`: revise level 0, the group's saved suite kept.
+/// Revise level 0, the group's saved suite kept.
 pub(crate) fn register(world: &mut World, player: Entity, group: GroupId) {
     register_revised(world, player, group, 0);
 }
 
-/// Official `registerGroups(groups, revise_level, 0)`.
+/// Registers a group at the given revise level.
 pub(crate) fn register_revised(
     world: &mut World,
     player: Entity,
@@ -326,7 +343,7 @@ pub(crate) fn register_revised(
     request(world, register);
 }
 
-/// Official `getGroupSceneMap`: one unregistration per scene.
+/// One unregistration per scene.
 pub(crate) fn unregister(
     world: &mut World,
     player: Entity,
@@ -336,6 +353,7 @@ pub(crate) fn unregister(
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let mut by_scene: BTreeMap<SceneId, Vec<GroupId>> = BTreeMap::new();
     for group in groups {
         by_scene
@@ -350,7 +368,7 @@ pub(crate) fn unregister(
     }
 }
 
-/// Official `getSceneIdByGroupId`.
+/// The scene a group lives in, the main world without a loaded script.
 pub(crate) fn group_scene(world: &World, group: GroupId) -> SceneId {
     let reads = WorldReads::of(world);
     // A group no loaded scene script lists; every 7.2 present group but one is in 3.
@@ -393,6 +411,7 @@ mod tests {
         let player = harness.player;
         let finished = finish_present(&mut harness.world, player, ActivityId(VINTAGE), present_id);
         harness.settle();
+
         finished
     }
 
@@ -408,6 +427,7 @@ mod tests {
             revise_level: 0,
             suite: InitSuite::Keep,
         };
+
         assert_eq!(harness.caught().registered[0], register);
         assert_eq!(registered_groups(&harness), PRESENT_GROUPS[..2]);
         let opening = opening_vintage(&harness.world, harness.player);
@@ -447,6 +467,7 @@ mod tests {
 
         assert_eq!(harness.count(GEM), 5);
         assert_eq!(state(&harness).taken_presents, [1]);
+
         let unregistered = &harness.caught().unregistered;
         assert_eq!(unregistered.len(), 1);
         assert_eq!(unregistered[0].groups, [PRESENT_GROUPS[0]]);
@@ -471,12 +492,10 @@ mod tests {
     #[test]
     fn a_full_bag_refuses_the_present_and_keeps_it_open() {
         let mut harness = Harness::open(VINTAGE);
-
         assert_eq!(
             finish(&mut harness, 2),
             Err(PresentRefusal::Grant(Retcode::FAIL))
         );
-
         assert!(state(&harness).taken_presents.is_empty());
         assert!(harness.caught().unregistered.is_empty());
     }
@@ -512,6 +531,7 @@ mod tests {
             };
             cond(&harness.world, harness.player, ActivityId(VINTAGE), &item)
         };
+
         day(&mut harness, 3);
         finish(&mut harness, 3).unwrap();
 
@@ -535,6 +555,7 @@ mod tests {
             group_scene: |_, group| (group == PRESENT_GROUPS[1]).then_some(SceneId(1004)),
             ..WorldReads::default()
         });
+
         harness.world.resource_mut::<Caught>().registered.clear();
 
         harness.relog();
@@ -593,6 +614,7 @@ mod tests {
             .map(|(key, stage)| (*key, stage.stage_id, stage.is_open, stage.is_finish))
             .collect();
         assert_eq!(stages, [(1, 1, true, false), (2, 2, false, false)]);
+
         let begin = u32::try_from(BEGIN.as_secs()).unwrap();
         let open_times: Vec<u32> = detail
             .present_stage_map
@@ -600,6 +622,7 @@ mod tests {
             .map(|stage| stage.open_time)
             .collect();
         assert_eq!(open_times, [begin, begin + 2 * 86_400]);
+
         let first = &detail.present_stage_map[&1].present_level_map;
         let presents: Vec<(u32, u32, bool, bool)> = first
             .iter()

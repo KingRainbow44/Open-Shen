@@ -1,4 +1,4 @@
-//! Official `GachaActivity`: stages of targets that build robots, and robots to furniture.
+//! Stages of targets that build robots, and robots to furniture.
 
 use std::collections::BTreeMap;
 
@@ -38,14 +38,14 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
 
 const FIRST_STAGE: u32 = 1;
 const FULL_PERCENT: u32 = 100;
-/// Official `randWeightProduct` weighs the stage and the two before it.
+/// The product weighs the stage and the two before it.
 const WEIGHED_STAGES: u32 = 3;
 
-/// Official's unsaved `group_num_map_`, still full after a later robot cleared the saved counts.
+/// Unsaved group counts, still full after a later robot cleared the saved counts.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct KeptFull(ActivityId);
 
-/// Official `onPreStart`: every robot at 0, every stage closed, stage 1.
+/// Every robot at 0, every stage closed, stage 1.
 fn on_pre_start(world: &mut World, player: Entity, activity: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().gacha_activity;
@@ -64,7 +64,7 @@ fn on_pre_start(world: &mut World, player: Entity, activity: ActivityId) {
     write_detail(world, player, activity, &detail);
 }
 
-/// A record the base kind opened has no detail: official's start setup, then its met opens.
+/// A record the base kind opened has no detail: its start setup, then its met opens.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(record) = world
         .get::<Activities>(player)
@@ -72,9 +72,11 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     else {
         return;
     };
+
     if !record.detail.is_empty() {
         return;
     }
+
     let met = record.conds_in(CondState::Met);
 
     on_pre_start(world, player, activity);
@@ -90,17 +92,20 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official `execAction`'s `OPEN_GACHA_STAGE`: a stage without an entry stops the exec.
+/// `OPEN_GACHA_STAGE`: a stage without an entry stops the exec.
 pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityId, stages: &[u32]) {
     let Some(mut detail) = read_detail::<GachaActivityDetailBin>(world, player, activity) else {
         return;
     };
+
     for &stage_id in stages {
         let Some(stage) = stage_mut(&mut detail, stage_id) else {
             debug!("gacha {activity:?}: no stage {stage_id}, the open exec stops");
             write_detail(world, player, activity, &detail);
+
             return;
         };
+
         stage.is_open = true;
     }
 
@@ -109,7 +114,7 @@ pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityI
     send_info(world, player, activity);
 }
 
-/// Official `checkAndUpdate`; `quick_use` is the player's slotted quick-use widget.
+/// `quick_use` is the player's slotted quick-use widget.
 pub fn update_target(
     world: &mut World,
     player: Entity,
@@ -117,26 +122,34 @@ pub fn update_target(
     target_id: u32,
     quick_use: Option<ItemId>,
 ) {
+    // Step 1: Check the stage and the target.
     let Ok((activity, mut detail)) = opening(world, player) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().gacha_activity;
     let Some(base) = tables.bases.get(activity.0) else {
         return;
     };
+
     let Some(stage) = tables.stages.get(detail.item_stage) else {
         return;
     };
+
     if quick_use != Some(base.material_id) || stage.target_type != target_type {
         return;
     }
+
     let Some(target) = tables.targets.get(target_id) else {
         return;
     };
+
     let Some(info) = tables.target_info(detail.item_stage, target_id) else {
         return;
     };
+
+    // Step 2: Check the group still has room.
     let done = group_done(tables, &detail, info.group_id);
     let full = done >= info.need || kept_full(world, player, activity);
     if info.index != detail.sub_stage || full {
@@ -148,6 +161,7 @@ pub fn update_target(
     } else {
         1
     };
+
     let added = elem_time.saturating_mul(target.scale).min(info.need - done);
     let item_stage = detail.item_stage;
     let stage_counts = stage_or_insert(&mut detail, item_stage);
@@ -156,11 +170,13 @@ pub fn update_target(
     if group_finished {
         detail.sub_stage = (detail.sub_stage + 1).min(info.group_count.saturating_sub(1));
     }
+
     write_detail(world, player, activity, &detail);
 
     if group_finished && info.task_content != 0 {
         update_quest_content(world, player, activity, info.task_content);
     }
+
     if stage.is_tech {
         let _ = change_stage(world, player, Made::Nothing);
     } else {
@@ -169,7 +185,9 @@ pub fn update_target(
     }
 }
 
-/// Official `calcWeightAndProduct`, `GachaActivityCreateRobotReq` (no 7.2 command id).
+/// Calculates the weight and product.
+///
+/// `GachaActivityCreateRobotReq` (no 7.2 command id).
 pub fn create_robot(world: &mut World, player: Entity) -> Result<u32, Retcode> {
     let (activity, mut detail) = opening(world, player)?;
     let data = world.resource::<GameData>().0.clone();
@@ -181,6 +199,7 @@ pub fn create_robot(world: &mut World, player: Entity) -> Result<u32, Retcode> {
     if !stage.is_need_finish || tech_done || !full {
         return Err(Retcode::FAIL);
     }
+
     if room(base, &detail) == 0 {
         return Err(Retcode::GACHA_ACTIVITY_HAVE_ROBOT_LIMIT);
     }
@@ -189,12 +208,14 @@ pub fn create_robot(world: &mut World, player: Entity) -> Result<u32, Retcode> {
         let mut rng = world.resource_mut::<WorldRng>();
         pick_robot(tables, base, &mut detail, &mut rng)
     };
+
     let robot = robot.ok_or(Retcode::FAIL)?;
     *detail.robot_nums.entry(robot).or_default() += 1;
     detail.created_robots.push(robot);
     if let Err(at) = detail.got_robots.binary_search(&robot) {
         detail.got_robots.insert(at, robot);
     }
+
     let first = detail.robot_finish_num == 0;
     detail.robot_finish_num += 1;
     if first {
@@ -203,6 +224,7 @@ pub fn create_robot(world: &mut World, player: Entity) -> Result<u32, Retcode> {
         clear_weighed_stages(&mut detail);
         world.entity_mut(player).insert(KeptFull(activity));
     }
+
     write_detail(world, player, activity, &detail);
 
     if first {
@@ -210,6 +232,7 @@ pub fn create_robot(world: &mut World, player: Entity) -> Result<u32, Retcode> {
         update_conds(world, player);
         send_info(world, player, activity);
     }
+
     watcher::report_with(
         world,
         player,
@@ -219,10 +242,11 @@ pub fn create_robot(world: &mut World, player: Entity) -> Result<u32, Retcode> {
     );
     watcher::report_with(world, player, WatcherTriggerType::GachaGetRobotNum, &1, add);
     let _ = change_stage(world, player, Made::Robot);
+
     Ok(robot)
 }
 
-/// Official `onTakeReward`, `GachaActivityTakeRewardReq` (base 621).
+/// Takes a reward on `GachaActivityTakeRewardReq` (base 621).
 pub fn take_reward(
     world: &mut World,
     player: Entity,
@@ -235,6 +259,7 @@ pub fn take_reward(
     if total(&detail.rewarded_robot_nums) >= base.max_convert {
         return Err(Retcode::GACHA_ACTIVITY_HAVE_REWARD_LIMIT);
     }
+
     let mut furniture = Vec::with_capacity(robots.len());
     for (&robot, &count) in robots {
         let held = detail.robot_nums.get(&robot).copied();
@@ -242,11 +267,14 @@ pub fn take_reward(
         let (Some(held), Some(row)) = (held, row) else {
             return Err(Retcode::FAIL);
         };
+
         if count > held {
             return Err(Retcode::FAIL);
         }
+
         furniture.push(ItemCount { item: row.furniture_id, count });
     }
+
     let reason = ActionReason::limited(
         ActionReasonType::GACHA_ACTIVITY_ROBOT_REWARD,
         ItemLimitType::ACTIVITY_GACHA,
@@ -259,6 +287,7 @@ pub fn take_reward(
         *detail.rewarded_robot_nums.entry(robot).or_default() += count;
         total = total.saturating_add(count);
     }
+
     write_detail(world, player, activity, &detail);
     item::grant(world, player, &furniture, reason);
 
@@ -266,6 +295,7 @@ pub fn take_reward(
     watcher::report_with(world, player, kind, &total, add);
     update_conds(world, player);
     send_info(world, player, activity);
+
     Ok(())
 }
 
@@ -289,7 +319,7 @@ pub(crate) fn on_take_reward(
     }
 }
 
-/// Official `resetStage`, `GachaActivityResetReq` (no 7.2 command id).
+/// Resets a stage on `GachaActivityResetReq`, which has no 7.2 command id.
 pub fn reset_stage(world: &mut World, player: Entity, stage_id: u32) -> Result<(), Retcode> {
     let (activity, mut detail) = opening(world, player)?;
     let tables = tables(world);
@@ -303,6 +333,7 @@ pub fn reset_stage(world: &mut World, player: Entity, stage_id: u32) -> Result<(
             stage.target_nums.clear();
         }
     }
+
     detail.item_stage = stage_id;
     detail.sub_stage = 0;
     world.entity_mut(player).remove::<KeptFull>();
@@ -310,10 +341,13 @@ pub fn reset_stage(world: &mut World, player: Entity, stage_id: u32) -> Result<(
 
     send_percent(world, player, &detail, 0);
     send_info(world, player, activity);
+
     Ok(())
 }
 
-/// Official `itemStageChange(false)`, `GachaActivityNextStageReq` (no 7.2 command id).
+/// Changes the item stage.
+///
+/// Moves on to the next stage on `GachaActivityNextStageReq`, which has no 7.2 command id.
 pub fn next_stage(world: &mut World, player: Entity) -> Result<u32, Retcode> {
     change_stage(world, player, Made::Nothing)?;
     let (_, detail) = opening(world, player)?;
@@ -328,7 +362,7 @@ enum Made {
     Robot,
 }
 
-/// Official `itemStageChange`: at 100 percent into the open next stage, else a percent notify.
+/// At 100 percent into the open next stage, else a percent notify.
 fn change_stage(world: &mut World, player: Entity, made: Made) -> Result<(), Retcode> {
     let (activity, mut detail) = opening(world, player)?;
     let data = world.resource::<GameData>().0.clone();
@@ -337,8 +371,10 @@ fn change_stage(world: &mut World, player: Entity, made: Made) -> Result<(), Ret
     if !kept_full(world, player, activity) && percent(tables, &detail) != FULL_PERCENT {
         let percent = sub_percent(tables, &detail);
         send_percent(world, player, &detail, percent);
+
         return Err(Retcode::FAIL);
     }
+
     let next = stage_mut(&mut detail, stage.next_stage_id).ok_or(Retcode::FAIL)?;
     let waits_for_robot = stage.is_need_finish && !stage.is_tech && made == Made::Nothing;
     if !next.is_open || waits_for_robot {
@@ -357,10 +393,11 @@ fn change_stage(world: &mut World, player: Entity, made: Made) -> Result<(), Ret
     send_percent(world, player, &detail, 0);
     update_conds(world, player);
     send_info(world, player, activity);
+
     Ok(())
 }
 
-/// Official `GachaFinishStageWatcher`: `param[0]` the stage left.
+/// `param[0]` the stage left.
 fn finished_stage(config: &WatcherConfig, stage_id: &u32) -> Option<Step> {
     (config.param(0) == Some(*stage_id)).then_some(Step::Add(1))
 }
@@ -370,7 +407,7 @@ fn add(_: &WatcherConfig, count: &u32) -> Option<Step> {
     Some(Step::Add(*count))
 }
 
-/// Official `guarProduct`, else `randWeightProduct`, then `finialProduct`.
+/// The guaranteed product, else the weighted random one, then the final product.
 fn pick_robot(
     tables: &GachaActivityTables,
     base: &GachaBaseRow,
@@ -386,23 +423,25 @@ fn pick_robot(
         None => streak_breaker(tables, base, detail, rng)
             .or_else(|| weighed_robot(tables, base, detail, rng))?,
     };
+
     if !hidden.contains(&robot) {
         return Some(robot);
     }
 
     detail.hidden_robot_finish_num += 1;
+
     match detail.hidden_robot_finish_num {
         1 => {
             detail.first_hidden_robot_id = robot;
             Some(robot)
         }
-        // Official's second hidden robot is never the first one again.
+        // The second hidden robot is never the first one again.
         2 => pick_other(&hidden, detail.first_hidden_robot_id, rng),
         _ => Some(robot),
     }
 }
 
-/// Official `guarProduct`'s hidden half: none hidden among the newest few made.
+/// The hidden half of the guarantee: none hidden among the newest few made.
 fn guaranteed_hidden(
     base: &GachaBaseRow,
     detail: &GachaActivityDetailBin,
@@ -419,9 +458,11 @@ fn guaranteed_hidden(
     } else {
         0
     };
+
     if checked == 0 {
         return None;
     }
+
     let mut newest = detail.created_robots.iter().rev().take(checked);
     if newest.any(|robot| hidden.contains(robot)) {
         return None;
@@ -430,7 +471,7 @@ fn guaranteed_hidden(
     pick_other(hidden, 0, rng)
 }
 
-/// Official `guarProduct`'s normal half: the newest few made all alike take another robot.
+/// The normal half of the guarantee: the newest few made all alike take another robot.
 fn streak_breaker(
     tables: &GachaActivityTables,
     base: &GachaBaseRow,
@@ -441,8 +482,9 @@ fn streak_breaker(
     if detail.created_robots.len() < streak {
         return None;
     }
+
     let mut newest = detail.created_robots.iter().rev().take(streak);
-    // A streak of 0 is always met, as official's, so every robot is then a random normal one.
+    // A streak of 0 is always met, so every robot is then a random normal one.
     let last = newest.next().copied().unwrap_or(0);
     if newest.any(|&robot| robot != last) {
         return None;
@@ -451,7 +493,7 @@ fn streak_breaker(
     pick_other(&robots_of(tables, GachaRobotKind::Normal), last, rng)
 }
 
-/// Official `randWeightProduct` with its `robot_guar_rate` of 0, the only value 3.4 has.
+/// The weighted random product with a `robot_guar_rate` of 0, the only value 3.4 has.
 fn weighed_robot(
     tables: &GachaActivityTables,
     base: &GachaBaseRow,
@@ -465,6 +507,7 @@ fn weighed_robot(
             traits.insert(robot_trait, value);
         }
     }
+
     let value = |robot_trait| traits.get(&robot_trait).copied().unwrap_or(0);
     let shape = value(GachaRobotTrait::Shape);
     let roll = rng.below(FULL_PERCENT);
@@ -489,7 +532,7 @@ fn weighed_robot(
     robot.map(|row| row.robot_id)
 }
 
-/// Official `randWeightProduct`'s lambda: the first target's trait, a value by count and weight.
+/// The weighting closure: the first target's trait, a value by count and weight.
 fn weigh_stage(
     tables: &GachaActivityTables,
     detail: &GachaActivityDetailBin,
@@ -506,17 +549,19 @@ fn weigh_stage(
         let Some(target) = tables.targets.get(target_id) else {
             continue;
         };
+
         robot_trait.get_or_insert(target.robot_trait);
         let weight = weights.entry(target.robot_num).or_default();
         *weight = weight.saturating_add(target.weight.saturating_mul(count));
     }
+
     let weights: Vec<(u32, u32)> = weights.into_iter().collect();
     let value = rng.pick_weighted(&weights).copied().unwrap_or(0);
 
     Some((robot_trait?, value))
 }
 
-/// A uniform pick among `ids` other than `except`, as official's pick of two then the other.
+/// A uniform pick among `ids` other than `except`: a pick of two, then the other.
 fn pick_other(ids: &[u32], except: u32, rng: &mut WorldRng) -> Option<u32> {
     let others: Vec<u32> = ids.iter().copied().filter(|&id| id != except).collect();
     let count = u32::try_from(others.len()).ok()?;
@@ -542,7 +587,7 @@ fn clear_weighed_stages(detail: &mut GachaActivityDetailBin) {
     }
 }
 
-/// Official `getCanRecvRobotNum`: room under `robot_limit`.
+/// Room under `robot_limit`.
 fn room(base: &GachaBaseRow, detail: &GachaActivityDetailBin) -> u32 {
     base.robot_limit.saturating_sub(total(&detail.robot_nums))
 }
@@ -557,7 +602,7 @@ fn kept_full(world: &World, player: Entity, activity: ActivityId) -> bool {
     world.get::<KeptFull>(player) == Some(&KeptFull(activity))
 }
 
-/// Official's unsaved `group_num_map_`: the current stage's counts of the group's targets.
+/// Unsaved group counts: the current stage's counts of the group's targets.
 fn group_done(tables: &GachaActivityTables, detail: &GachaActivityDetailBin, group_id: u32) -> u32 {
     let item_stage = detail.item_stage;
     let Some(stage) = detail
@@ -567,6 +612,7 @@ fn group_done(tables: &GachaActivityTables, detail: &GachaActivityDetailBin, gro
     else {
         return 0;
     };
+
     let in_group = stage.target_nums.iter().filter(|&(&target_id, _)| {
         let info = tables.target_info(item_stage, target_id);
         info.is_some_and(|info| info.group_id == group_id)
@@ -575,17 +621,20 @@ fn group_done(tables: &GachaActivityTables, detail: &GachaActivityDetailBin, gro
     in_group.fold(0_u32, |sum, (_, &count)| sum.saturating_add(count))
 }
 
-/// Official `calcPercent`: every group of the current stage.
+/// Every group of the current stage.
 fn percent(tables: &GachaActivityTables, detail: &GachaActivityDetailBin) -> u32 {
     let Some(stage) = tables.stages.get(detail.item_stage) else {
         return 0;
     };
+
     if stage.group_num_list.len() < stage.group_id_list.len() {
         return 0;
     }
+
     let done = stage.group_id_list.iter().fold(0_u32, |sum, &group| {
         sum.saturating_add(group_done(tables, detail, group))
     });
+
     let need = stage.group_num_list[..stage.group_id_list.len()]
         .iter()
         .fold(0_u32, |sum, &need| sum.saturating_add(need));
@@ -593,14 +642,16 @@ fn percent(tables: &GachaActivityTables, detail: &GachaActivityDetailBin) -> u32
     ratio(done, need)
 }
 
-/// Official `calcSubPercent`: the sub stage's group.
+/// The sub stage's group.
 fn sub_percent(tables: &GachaActivityTables, detail: &GachaActivityDetailBin) -> u32 {
     let Some(stage) = tables.stages.get(detail.item_stage) else {
         return 0;
     };
+
     let Ok(index) = usize::try_from(detail.sub_stage) else {
         return 0;
     };
+
     let (Some(&group), Some(&need)) = (
         stage.group_id_list.get(index),
         stage.group_num_list.get(index),
@@ -615,6 +666,7 @@ fn ratio(done: u32, need: u32) -> u32 {
     if need == 0 {
         return 0;
     }
+
     if done >= need {
         return FULL_PERCENT;
     }
@@ -622,12 +674,13 @@ fn ratio(done: u32, need: u32) -> u32 {
     u32::try_from(u64::from(done) * u64::from(FULL_PERCENT) / u64::from(need)).unwrap_or(0)
 }
 
-/// Official `sendNotifyToClient`: a tech stage lists only the sub stage's targets.
+/// A tech stage lists only the sub stage's targets.
 fn send_percent(world: &mut World, player: Entity, detail: &GachaActivityDetailBin, percent: u32) {
     let tables = tables(world);
     let Some(stage) = tables.stages.get(detail.item_stage) else {
         return;
     };
+
     let current = detail
         .stages
         .iter()
@@ -639,6 +692,7 @@ fn send_percent(world: &mut World, player: Entity, detail: &GachaActivityDetailB
         let info = tables.target_info(detail.item_stage, target_id);
         !stage.is_tech || info.is_some_and(|info| info.index == detail.sub_stage)
     });
+
     let notify = GachaActivityPercentNotify {
         target_num_map: listed.collect(),
         percent,
@@ -650,7 +704,7 @@ fn send_percent(world: &mut World, player: Entity, detail: &GachaActivityDetailB
     crate::send_to(world, player, notify);
 }
 
-/// Official `checkCondIsMeet`'s `GACHA_CAN_CREATE_ROBOT`: room to convert and a robot held.
+/// The `GACHA_CAN_CREATE_ROBOT` cond: room to convert and a robot held.
 fn cond(
     world: &World,
     player: Entity,
@@ -660,16 +714,17 @@ fn cond(
     if item.cond_type != TypeName::Known(NewActivityCondType::GachaCanCreateRobot) {
         return None;
     }
+
     let detail = read_detail::<GachaActivityDetailBin>(world, player, activity)?;
     let Some(base) = tables(world).bases.get(activity.0) else {
         return Some(false);
     };
+
     let held = detail.robot_nums.values().any(|&count| count != 0);
 
     Some(total(&detail.rewarded_robot_nums) < base.max_convert && held)
 }
 
-/// Official `toClient`.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<GachaActivityDetailBin>(world, player, activity)?;
     let stages = saved.stages.iter().map(|stage| GachaStageData {
@@ -690,11 +745,12 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Official's handlers answer `ACTIVITY_CLOSE` (860) when no gacha activity is opening.
+/// The handlers answer `ACTIVITY_CLOSE` (860) when no gacha activity is opening.
 fn opening(world: &World, player: Entity) -> Result<(ActivityId, GachaActivityDetailBin), Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::Gacha);
     let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
     let detail = read_detail(world, player, activity).unwrap_or_default();
+
     Ok((activity, detail))
 }
 
@@ -703,7 +759,7 @@ fn stage_mut(detail: &mut GachaActivityDetailBin, stage_id: u32) -> Option<&mut 
     stages.into_iter().find(|stage| stage.stage_id == stage_id)
 }
 
-/// Official's `stage_data_map_[item_stage_]` makes the entry it lacks.
+/// The stage data map makes the entry it lacks.
 fn stage_or_insert(detail: &mut GachaActivityDetailBin, stage_id: u32) -> &mut GachaStageBin {
     let stages = &mut detail.stages;
     let at = match stages.binary_search_by_key(&stage_id, |stage| stage.stage_id) {
@@ -711,9 +767,11 @@ fn stage_or_insert(detail: &mut GachaActivityDetailBin, stage_id: u32) -> &mut G
         Err(at) => {
             let fresh = GachaStageBin { stage_id, ..GachaStageBin::default() };
             stages.insert(at, fresh);
+
             at
         }
     };
+
     &mut stages[at]
 }
 
@@ -771,6 +829,7 @@ mod tests {
         let player = harness.player;
         let made = create_robot(&mut harness.world, player);
         harness.settle();
+
         made
     }
 
@@ -778,6 +837,7 @@ mod tests {
         let player = harness.player;
         let moved = next_stage(&mut harness.world, player);
         harness.settle();
+
         moved
     }
 
@@ -785,6 +845,7 @@ mod tests {
         let player = harness.player;
         let reset = reset_stage(&mut harness.world, player, stage_id);
         harness.settle();
+
         reset
     }
 
@@ -833,6 +894,7 @@ mod tests {
         for stage in &mut detail.stages {
             stage.is_open = true;
         }
+
         detail.robot_nums.extend(robots.iter().copied());
         detail.item_stage = 6;
         detail.robot_finish_num = 1;
@@ -841,10 +903,12 @@ mod tests {
                 .target_nums
                 .insert(target_id, count);
         }
+
         stage_or_insert(&mut detail, 6)
             .target_nums
             .insert(GACHA_MONSTER, 2);
         save(harness, &detail);
+
         detail
     }
 
@@ -864,6 +928,7 @@ mod tests {
             }],
             ..ActivityCondRow::default()
         });
+
         tables.conds = Table::from_rows("conds", conds).unwrap();
 
         let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
@@ -873,6 +938,7 @@ mod tests {
 
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         pack
     }
 
@@ -895,6 +961,7 @@ mod tests {
             second_hidden,
         ];
         assert_eq!(robots, zeroes.map(|robot| (robot, 0)));
+
         let stage_ids: Vec<u32> = detail.stages.iter().map(|stage| stage.stage_id).collect();
         assert_eq!(stage_ids, [1, 2, 3, 4, 5, 6]);
         assert_eq!((detail.item_stage, detail.sub_stage), (1, 0));
@@ -943,9 +1010,7 @@ mod tests {
     fn an_open_exec_stops_at_a_stage_without_an_entry() {
         let mut harness = Harness::open(GACHA);
         let player = harness.player;
-
         open_stages(&mut harness.world, player, ACTIVITY, &[4, 99, 5]);
-
         assert_eq!(opened(&saved(&harness)), [1, 2, 3, 4]);
     }
 
@@ -984,6 +1049,7 @@ mod tests {
         assert_eq!(detail.sub_stage, 1);
         assert_eq!(counts(&detail, 1), BTreeMap::from([(GACHA_GATHER, 2)]));
         assert_eq!(quest_count(&harness, GACHA_STAGE_TASKS[0]), 1);
+
         let percent = last_percent(&mut harness);
         assert_eq!((percent.sub_item_stage, percent.percent), (1, 0));
         assert!(percent.target_num_map.is_empty());
@@ -1001,6 +1067,7 @@ mod tests {
         assert_eq!((detail.item_stage, detail.sub_stage), (2, 0));
         assert_eq!(quest_count(&harness, GACHA_STAGE_TASKS[1]), 1);
         assert_eq!(harness.watcher_cur(GACHA_STAGE_WATCHER), 1);
+
         let percent = last_percent(&mut harness);
         assert_eq!((percent.item_stage, percent.percent), (2, 0));
 
@@ -1038,15 +1105,17 @@ mod tests {
         assert_eq!(quest_count(&harness, GACHA_TASK), 1);
         assert_eq!(harness.watcher_cur(GACHA_MAKE_WATCHER), 1);
         assert_eq!(harness.watcher_cur(GACHA_GET_WATCHER), 1);
+
         let met = harness.record(GACHA).conds_in(CondState::Met);
         assert!(met.contains(&COND_GACHA_ROBOT));
         assert_eq!(make(&mut harness), Err(Retcode::FAIL));
     }
 
     #[test]
-    fn a_robot_is_refused_by_officials_checks() {
+    fn a_robot_is_refused_by_the_creation_checks() {
         let mut closed = Harness::new();
         assert_eq!(make(&mut closed), Err(Retcode::ACTIVITY_CLOSE));
+
         let mut harness = Harness::open(GACHA);
         assert_eq!(make(&mut harness), Err(Retcode::FAIL));
         reach_stage_three(&mut harness);
@@ -1073,8 +1142,10 @@ mod tests {
                 ..GachaActivityDetailBin::default()
             };
             let robot = pick_robot(tables, base, &mut detail, &mut rng);
+
             (robot, detail)
         };
+
         let [first_hidden, second_hidden] = GACHA_HIDDEN_ROBOTS;
         let normal = GACHA_NORMAL_ROBOT;
 
@@ -1119,6 +1190,7 @@ mod tests {
         for stage_id in [4, 5, 6] {
             assert!(counts(&detail, stage_id).is_empty(), "stage {stage_id}");
         }
+
         assert_eq!(counts(&detail, 3), BTreeMap::from([(GACHA_MONSTER, 2)]));
         assert_eq!(quest_count(&harness, GACHA_TASK), 1);
         assert_eq!(harness.watcher_cur(GACHA_MAKE_WATCHER), 2);
@@ -1154,6 +1226,7 @@ mod tests {
         let robot = make(&mut harness);
 
         assert!(robot.is_ok_and(|robot| GACHA_HIDDEN_ROBOTS.contains(&robot)));
+
         let detail = saved(&harness);
         assert_eq!((detail.item_stage, detail.robot_finish_num), (6, 3));
         assert_eq!(last_percent(&mut harness).percent, FULL_PERCENT);
@@ -1178,19 +1251,23 @@ mod tests {
 
         assert_eq!(take(&[(GACHA_NORMAL_ROBOT, 5)]).retcode, Retcode::FAIL.0);
         assert_eq!(take(&[(99, 1)]).retcode, Retcode::FAIL.0);
+
         let taken = take(&[(GACHA_NORMAL_ROBOT, 2)]);
         assert_eq!(taken.retcode, 0);
         assert_eq!(
             taken.robot_num_map,
             BTreeMap::from([(GACHA_NORMAL_ROBOT, 2)])
         );
+
         let limit = Retcode::GACHA_ACTIVITY_HAVE_REWARD_LIMIT;
         assert_eq!(take(&[(GACHA_OTHER_ROBOT, 1)]).retcode, limit.0);
 
         let furniture = ItemId(GACHA_FURNITURE + GACHA_NORMAL_ROBOT);
         assert_eq!(harness.count(furniture), 2);
+
         let detail = saved(&harness);
         assert_eq!(detail.robot_nums[&GACHA_NORMAL_ROBOT], 1);
+
         let rewarded = BTreeMap::from([(GACHA_NORMAL_ROBOT, 2)]);
         assert_eq!(detail.rewarded_robot_nums, rewarded);
         assert_eq!(harness.watcher_cur(GACHA_CONVERT_WATCHER), 2);
@@ -1241,10 +1318,12 @@ mod tests {
             cond_type: TypeName::Known(NewActivityCondType::GachaCanCreateRobot),
             params: Vec::new(),
         };
+
         let other = ActivityCondItem {
             cond_type: TypeName::Known(NewActivityCondType::DaysGreatEqual),
             params: vec!["1".into()],
         };
+
         let met = |harness: &Harness, item| cond(&harness.world, harness.player, ACTIVITY, item);
         assert_eq!(met(&harness, &item), Some(false));
         assert_eq!(met(&harness, &other), None);
@@ -1280,6 +1359,7 @@ mod tests {
             (1, GACHA_NORMAL_ROBOT)
         );
         assert_eq!(info.gacha_stage_data_list.len(), 6);
+
         let last = &info.gacha_stage_data_list[5];
         assert_eq!((last.stage_id, last.is_open), (6, true));
         assert_eq!(last.target_num_map, BTreeMap::from([(GACHA_MONSTER, 2)]));

@@ -39,14 +39,16 @@ const KINDS: [(WatcherTriggerType, Meets); 6] = [
     ),
 ];
 
-/// Built on assumed readings (061): each finish a kind's check passes adds one.
+/// Built on assumed readings: each finish a kind's check passes adds one.
 pub fn play_level_finished(world: &mut World, player: Entity, finish: &PlayLevelFinish) {
     for (kind, meets) in KINDS {
         watcher::report_with(world, player, kind, &(finish, meets), finished_level);
     }
 }
 
-/// A settled gallery a ranked match level names reports that level; any other gallery is skipped.
+/// A settled gallery a ranked match level names reports that level.
+///
+/// Any other gallery is skipped.
 pub fn ranked_match_settled(
     world: &mut World,
     player: Entity,
@@ -68,6 +70,7 @@ pub fn ranked_match_settled(
         elapsed_secs,
         ..PlayLevelFinish::default()
     };
+
     play_level_finished(world, player, &finish);
 }
 
@@ -130,7 +133,9 @@ enum Comparison {
     AtLeast,
 }
 
-/// The data holds only `==` and `>=`; any other term, or an unknown field, never holds.
+/// The data holds only `==` and `>=`.
+///
+/// Any other term, or an unknown field, never holds.
 fn term_holds(config: &WatcherConfig, finish: &PlayLevelFinish, term: &str) -> bool {
     let split = match term.split_once(">=") {
         Some(sides) => Some((sides, Comparison::AtLeast)),
@@ -138,9 +143,11 @@ fn term_holds(config: &WatcherConfig, finish: &PlayLevelFinish, term: &str) -> b
             .split_once("==")
             .map(|sides| (sides, Comparison::Equal)),
     };
+
     let Some(((field, value), comparison)) = split else {
         return false;
     };
+
     let (Some(actual), Some(wanted)) = (field_value(finish, field.trim()), operand(config, value))
     else {
         return false;
@@ -218,6 +225,7 @@ mod tests {
             score: 6000,
             ..finish_of("DigV2", 5)
         };
+
         let won = PlayLevelFinish { succeeded: true, ..lost.clone() };
 
         assert!(meets_cond(&cond("", ""), &lost));
@@ -307,6 +315,7 @@ mod tests {
             hit_point: 6,
             ..finish_of("Party", 2)
         };
+
         play_level_finished(&mut harness.world, player, &finish);
         harness.settle();
 
@@ -328,6 +337,7 @@ mod tests {
             finished,
             &config(kind, ["TeyvatRescue", "301", "", ""]),
         );
+
         let kind = WatcherTriggerType::ActivityPlayLevelSucc;
         watcher::add(
             &mut harness.world,

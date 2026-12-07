@@ -45,7 +45,7 @@ fn open_mode_schedule(
     let day = schedule_day_index(world, schedule)?;
     let has_match = gcg.matches.get(row.match_id).is_some();
 
-    // Official opens any mode; one multi cannot run would only fail its match button.
+    // Any mode opens; one multi cannot run would only fail its match button.
     (day >= row.open_day && row.mode_type.is_built() && has_match).then_some(schedule)
 }
 
@@ -130,9 +130,7 @@ mod tests {
     #[test]
     fn a_schedule_naming_a_festival_row_opens_its_mode_from_the_first_day() {
         let harness = Harness::open_in(GCG_FESTIVAL, festival_pack(1, GcgFestivalMode::Paimon));
-
         let schedule = open_mode_schedules(&harness.world, harness.player);
-
         assert_eq!(schedule, vec![ActivityScheduleId(1)]);
         assert_eq!(mode_open(&harness), Some(true));
     }
@@ -152,7 +150,6 @@ mod tests {
     fn practice_and_reinforcements_schedules_open_their_modes() {
         for mode_type in [GcgFestivalMode::CostReduction, GcgFestivalMode::Fast] {
             let harness = Harness::open_in(GCG_FESTIVAL, festival_pack(1, mode_type));
-
             assert_eq!(mode_open(&harness), Some(true), "{mode_type:?}");
         }
     }
@@ -161,7 +158,6 @@ mod tests {
     fn the_pick_schedules_open_their_modes() {
         for mode_type in [GcgFestivalMode::Pick, GcgFestivalMode::RushPick] {
             let harness = Harness::open_in(GCG_FESTIVAL, festival_pack(1, mode_type));
-
             assert_eq!(mode_open(&harness), Some(true), "{mode_type:?}");
         }
     }
@@ -198,6 +194,7 @@ mod tests {
             open_day: 1,
             close_day: 10,
         };
+
         let festivals = vec![
             row(1, GcgFestivalMode::Paimon),
             row(2, GcgFestivalMode::Abc),
@@ -208,6 +205,7 @@ mod tests {
             matches: Table::from_rows("matches", vec![festival_match()]).unwrap(),
             ..GcgTables::default()
         });
+
         let mut harness = Harness::open_in(GCG_FESTIVAL, pack);
         harness.apply_next(vec![month(1, GCG_FESTIVAL), month(2, GCG_AUTO_BATTLE_CARD)]);
 

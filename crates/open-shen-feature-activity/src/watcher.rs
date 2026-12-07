@@ -1,4 +1,4 @@
-//! Activity watchers on the client and their reward claims (official `takeWatcherReward`).
+//! Activity watchers on the client and their reward claims.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason};
@@ -22,23 +22,25 @@ use crate::record::Activities;
 use crate::score::reward_item_limit;
 use crate::send_to;
 
-/// Official `ExhibitionAccumulableValueWatcher` is refreshable: a value held before it counts.
+/// The accumulable value watcher is refreshable: a value held before it counts.
 pub(crate) fn install_refreshes(world: &mut World) {
     let kind = WatcherTriggerType::ExhibitionAccumulableValue;
     watcher::set_leaf_refresh(world, kind, accumulable_value_now);
+
     let kind = WatcherTriggerType::ActivityScoreExceedValue;
     watcher::set_leaf_refresh(world, kind, score_exceed_value_now);
+
     let kind = WatcherTriggerType::ActivityExpeditionFinish;
     watcher::set_leaf_refresh(world, kind, expedition_path::finish_count_now);
 }
 
-/// Official `triggerActivityScoreChange`, after a score add that landed.
+/// Triggers a score change, after a score add that landed.
 pub(crate) fn on_score_added(world: &mut World, player: Entity, activity: ActivityId, added: u32) {
     let kind = WatcherTriggerType::ActivityScoreExceedValue;
     watcher::report_with_cx(world, player, kind, &(activity, added), score_exceed_value);
 }
 
-/// Official `triggerExhibition*ValueIncrease`, after every write that landed.
+/// Triggers the exhibition value increases, after every write that landed.
 pub(crate) fn on_exhibition_added(world: &mut World, player: Entity, change: &ExhibitionChange) {
     match change.field {
         ExhibitionField::Accumulable => {
@@ -52,31 +54,39 @@ pub(crate) fn on_exhibition_added(world: &mut World, player: Entity, change: &Ex
     }
 }
 
-/// Progress of a watcher of an open activity goes to the client; a finished auto-grant one pays.
+/// Progress of a watcher of an open activity goes to the client.
+///
+/// A finished auto-grant one pays.
 pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::Activity {
         return;
     }
+
     let id = event.watcher_id.id;
     let data = world.resource::<GameData>().0.clone();
     if data.activity().watchers.get(id).is_none() {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(activity) = world.resource::<ActivityIndex>().watcher(id) else {
         return;
     };
+
     let open = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
     let Some(record) = open.filter(|record| record.is_open()) else {
         return debug!("progress of watcher {id} outside an open activity ignored");
     };
+
     if record.finished_watchers.contains(&id) {
         return;
     }
+
     if event.status == WatcherStatus::Finished {
         return finish(world, player, activity, event.watcher_id);
     }
@@ -85,7 +95,7 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     update_conds(world, player);
 }
 
-/// Official `onWatcherProgressUpdate`'s finish: the one notify goes last, after the auto claim.
+/// The finish: the one notify goes last, after the auto claim.
 fn finish(world: &mut World, player: Entity, activity: ActivityId, watcher_id: WatcherId) {
     let id = watcher_id.id;
     mark_finished(world, player, activity, &[id]);
@@ -95,6 +105,7 @@ fn finish(world: &mut World, player: Entity, activity: ActivityId, watcher_id: W
     if let Some(row) = data.activity().activities.get(activity.0) {
         (kind_of(world, &row.activity_type).on_watcher_finished)(world, player, activity, id);
     }
+
     update_conds(world, player);
 
     let row = data.activity().watchers.get(id);
@@ -108,7 +119,9 @@ fn finish(world: &mut World, player: Entity, activity: ActivityId, watcher_id: W
     send_watcher(world, player, activity, id);
 }
 
-/// Official `takeWatcherReward`, then the conds `NOT_TAKE_ALL_WATCHER` reads; no watcher notify.
+/// Takes the watcher reward, then the conds `NOT_TAKE_ALL_WATCHER` reads.
+///
+/// Sends no watcher notify.
 pub(crate) fn take_watcher_reward(
     world: &mut World,
     player: Entity,
@@ -122,7 +135,7 @@ pub(crate) fn take_watcher_reward(
     Ok(items)
 }
 
-/// Official `takeWatcherReward`: the checks in official order, then the grant and the claim.
+/// Takes the watcher reward: the checks in order, then the grant and the claim.
 fn claim(
     world: &mut World,
     player: Entity,
@@ -141,9 +154,11 @@ fn claim(
     if index.watcher(watcher_id) != Some(activity) {
         return Err(Retcode::ACTIVITY_CLOSE);
     }
+
     if !record.finished_watchers.contains(&watcher_id) {
         return Err(Retcode::ACTIVITY_WATCHER_REWARD_NOT_FINISHED);
     }
+
     if record.taken_watchers.contains(&watcher_id) {
         return Err(Retcode::ACTIVITY_WATCHER_REWARD_TAKEN);
     }
@@ -158,6 +173,7 @@ fn claim(
         warn!("activity watcher {watcher_id} claimed without its reward: {error}");
         Vec::new()
     });
+
     let reason = ActionReason::limited(reason, reward_item_limit(&data, activity));
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
     let items = if item::check_and_record_reward(world, player, row.reward_id, reason.item_limit) {
@@ -166,11 +182,13 @@ fn claim(
     } else {
         Vec::new()
     };
+
     if let Some(mut activities) = world.get_mut::<Activities>(player)
         && let Some(record) = activities.records.get_mut(&activity)
     {
         record.taken_watchers.insert(watcher_id);
     }
+
     if let Some(row) = data.activity().activities.get(activity.0) {
         let kind = kind_of(world, &row.activity_type);
         (kind.on_watcher_reward_taken)(world, player, activity, watcher_id);
@@ -179,7 +197,7 @@ fn claim(
     Ok(items)
 }
 
-/// Official `fillWatcherProto`: finished shows its total, live its progress, anything else zeroes.
+/// Finished shows its total, live its progress, anything else zeroes.
 pub(crate) fn watcher_info(
     world: &World,
     player: Entity,
@@ -200,6 +218,7 @@ pub(crate) fn watcher_info(
         let Some(progress) = watcher::progress(world, player, id) else {
             return Some(ActivityWatcherInfo::default());
         };
+
         progress.cur
     };
 
@@ -229,6 +248,7 @@ pub(crate) fn record_watchers(
     let rewards = gcg_pve::reward_watchers(data, activity_type).into_iter();
     let own = rewards.filter(|&(schedule, _)| schedule == record.schedule_id);
     let own: Vec<u32> = own.map(|(_, watcher)| watcher).collect();
+
     if own.is_empty() {
         row.watchers.clone()
     } else {
@@ -249,6 +269,7 @@ pub(crate) fn restore_finished(world: &mut World, player: Entity, activity: Acti
         let Some(total) = tables.watchers.get(id).map(|row| row.progress) else {
             continue;
         };
+
         let saved =
             watcher::saved_progress(world, player, WatcherId::new(WatcherKind::Activity, id));
         // A total of 0 finishes through its add, with the notify and the auto claim.
@@ -256,6 +277,7 @@ pub(crate) fn restore_finished(world: &mut World, player: Entity, activity: Acti
             finished.push(id);
         }
     }
+
     mark_finished(world, player, activity, &finished);
 }
 
@@ -266,6 +288,7 @@ fn mark_finished(world: &mut World, player: Entity, activity: ActivityId, ids: &
     let Some(record) = record else {
         return;
     };
+
     if ids.iter().all(|id| record.finished_watchers.contains(id)) {
         return;
     }
@@ -277,23 +300,25 @@ fn mark_finished(world: &mut World, player: Entity, activity: ActivityId, ids: &
     }
 }
 
-/// Official `ExhibitionAccumulableValueWatcher`: p0 the id, stepped by what the write added.
+/// `param[0]` the id, stepped by what the write added.
 fn accumulable_value(config: &WatcherConfig, change: &ExhibitionChange) -> Option<Step> {
     let added = change.after - change.before;
     (config.param(0) == Some(change.id.0)).then_some(Step::Add(added))
 }
 
-/// Official `refreshProgressImpl`: only a watcher with no progress takes the held value.
+/// Only a watcher with no progress takes the held value.
 fn accumulable_value_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if cx.cur != 0 {
         return None;
     }
+
     let id = ExhibitionId(config.param(0)?);
     let held = exhibition::value(cx.world, cx.player, id).accumulable;
+
     (held != 0).then_some(Step::Add(held))
 }
 
-/// Official `ActivityScoreExceedValueWatcher`: p0 the activity, while its record is opening.
+/// `param[0]` the activity, while its record is opening.
 fn score_exceed_value(
     cx: &Cx,
     config: &WatcherConfig,
@@ -305,12 +330,13 @@ fn score_exceed_value(
     opening_score(cx, activity).map(|_| Step::Add(added))
 }
 
-/// Official `refreshProgressImpl`: only a watcher with no progress takes the held score.
+/// Only a watcher with no progress takes the held score.
 fn score_exceed_value_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if cx.cur != 0 {
         return None;
     }
     let held = opening_score(cx, ActivityId(config.param(0)?))?;
+
     (held != 0).then_some(Step::Add(held))
 }
 
@@ -318,16 +344,19 @@ fn score_exceed_value_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
 fn opening_score(cx: &Cx, activity: ActivityId) -> Option<u32> {
     let now = cx.world.resource::<WallClock>().now();
     let record = cx.world.get::<Activities>(cx.player)?.get(activity)?;
+
     record.is_opening(now).then_some(record.score)
 }
 
-/// Official `ExhibitionReplaceableValueSettleNumWatcher`: p0 the id, once per crossing of p1.
+/// `param[0]` the id, once per crossing of `param[1]`.
 fn replaceable_settle_num(config: &WatcherConfig, change: &ExhibitionChange) -> Option<Step> {
     if config.param(0) != Some(change.id.0) {
         return None;
     }
+
     let target = config.param(1)?;
     let crossed = change.before < target && target <= change.after;
+
     crossed.then_some(Step::Add(1))
 }
 
@@ -366,6 +395,7 @@ mod tests {
             progress: 1_000,
         };
         watcher::add(&mut harness.world, harness.player, id, &config);
+
         id
     }
 
@@ -392,6 +422,7 @@ mod tests {
             ActivityId(BANNER),
             SCORE_LIMIT_300,
         );
+
         harness
     }
 
@@ -423,18 +454,14 @@ mod tests {
     #[test]
     fn a_mission_of_a_closed_activity_takes_nothing() {
         let mut harness = Harness::new();
-
         let mission = add_score_mission(&mut harness, 40_208, BANNER);
-
         assert_eq!(mission_cur(&harness, mission), 0);
     }
 
     #[test]
     fn claiming_an_unfinished_watcher_fails_with_not_finished() {
         let mut harness = Harness::open(BANNER);
-
         let claimed = harness.claim_watcher(BANNER, WATCHER);
-
         assert_eq!(claimed, Err(Retcode::ACTIVITY_WATCHER_REWARD_NOT_FINISHED));
     }
 
@@ -471,18 +498,14 @@ mod tests {
     fn a_watcher_of_another_activity_is_refused_as_closed() {
         let mut harness = Harness::open(BANNER);
         harness.progress(0);
-
         let claimed = harness.claim_watcher(BANNER, OTHER_WATCHER);
-
         assert_eq!(claimed, Err(Retcode::ACTIVITY_CLOSE));
     }
 
     #[test]
     fn an_auto_grant_watcher_is_claimed_when_it_finishes() {
         let mut harness = Harness::open(BANNER);
-
         harness.progress(AUTO_PARAM);
-
         assert!(
             harness
                 .record(BANNER)
@@ -522,9 +545,7 @@ mod tests {
     #[test]
     fn progress_of_a_watcher_outside_any_open_activity_is_ignored() {
         let mut harness = Harness::new();
-
         harness.progress(0);
-
         assert!(harness.sent_of::<ActivityUpdateWatcherNotify>().is_empty());
     }
 
@@ -566,6 +587,7 @@ mod tests {
             params: ["", "", "", "", ""].map(Box::from),
             progress: 1,
         };
+
         watcher::add(&mut harness.world, player, id, &config);
         harness.sent();
 
@@ -573,8 +595,10 @@ mod tests {
 
         assert!(notified(&mut harness, ROWLESS_WATCHER).is_empty());
         assert!(live(&harness, ROWLESS_WATCHER));
+
         let finished = harness.record(BANNER).finished_watchers;
         assert!(!finished.contains(&ROWLESS_WATCHER));
+
         let info = watcher_info(&harness.world, player, ActivityId(BANNER), ROWLESS_WATCHER);
         assert!(info.is_none());
     }
@@ -598,6 +622,7 @@ mod tests {
     fn notified(harness: &mut Harness, watcher_id: u32) -> Vec<ActivityWatcherInfo> {
         let sent = harness.sent_of::<ActivityUpdateWatcherNotify>();
         let infos = sent.into_iter().filter_map(|notify| notify.watcher_info);
+
         infos.filter(|info| info.watcher_id == watcher_id).collect()
     }
 
@@ -687,6 +712,7 @@ mod tests {
         harness.progress(0);
         set_phase(&mut harness, BANNER, ActivityPhase::Open);
         harness.sent();
+
         let envelope = harness.extract();
 
         harness.rejoin(&envelope);
@@ -706,6 +732,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.set_level(ZERO_WATCHER_LEVEL - 1);
         harness.apply_next(vec![month(1, ZERO_BANNER)]);
+
         let player = harness.player;
         let mut activities = harness.world.get_mut::<Activities>(player).unwrap();
         let record = activities
@@ -714,8 +741,10 @@ mod tests {
             .unwrap();
         record.finished_watchers.clear();
         record.taken_watchers.clear();
+
         let gems = harness.count(GEM);
         let envelope = harness.extract();
+
         harness.sent();
 
         harness.rejoin(&envelope);
@@ -759,9 +788,7 @@ mod tests {
     fn an_accumulable_watcher_added_late_starts_from_the_value_already_held() {
         let mut harness = Harness::new();
         write(&mut harness, NURSERY_LEVEL, ExhibitionField::Accumulable, 3);
-
         harness.apply_next(vec![month(1, SUMMER)]);
-
         assert_eq!(harness.watcher_cur(SUMMER_NURSERY), 3);
     }
 }

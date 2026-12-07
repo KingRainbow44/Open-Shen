@@ -1,4 +1,4 @@
-//! Official `WaterSpiritActivity`'s region search and scene plays; coins and phase not built.
+//! Water spirit region search and scene plays; coins and phase not built.
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::NewActivityType;
@@ -15,7 +15,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::WaterSpiritChallenge)
 };
 
-/// Official `execAction(OPEN_REGION_SEARCH)`: the play held before, which the open replaces.
+/// The play held before, which the open replaces.
 pub(crate) fn opened(
     world: &mut World,
     player: Entity,
@@ -25,16 +25,17 @@ pub(crate) fn opened(
     hold(world, player, activity, play_id, region_search_play)
 }
 
-/// Official `execAction(CLOSE_REGION_SEARCH)` forgets the held play when it is the one closed.
+/// `CLOSE_REGION_SEARCH` forgets the held play when it is the one closed.
 pub(crate) fn closed(world: &mut World, player: Entity, activity: ActivityId, play_id: u32) {
     forget(world, player, activity, play_id, region_search_play);
 }
 
-/// Official `execAction(OPEN_SCENE_MP_PLAY)` once the open went through: the held play closes.
+/// `OPEN_SCENE_MP_PLAY` once the open went through: the held play closes.
 pub(crate) fn on_scene_play_opened(world: &mut World, event: &ScenePlayOpened) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let activity = ActivityId(event.activity_id);
 
     if let Some(replaced) = hold(world, player, activity, event.play_id, scene_play) {
@@ -42,7 +43,7 @@ pub(crate) fn on_scene_play_opened(world: &mut World, event: &ScenePlayOpened) {
     }
 }
 
-/// Official `execAction(CLOSE_SCENE_MP_PLAY)` forgets the held play when it is the one closed.
+/// `CLOSE_SCENE_MP_PLAY` forgets the held play when it is the one closed.
 pub(crate) fn scene_play_closed(
     world: &mut World,
     player: Entity,
@@ -52,11 +53,12 @@ pub(crate) fn scene_play_closed(
     forget(world, player, activity, play_id, scene_play);
 }
 
-/// Official `onClear`'s `delRegionSearchPlay` and `closeScenePlay`, run at settle and drop.
+/// Clears the region search play and closes the scene play, at settle and drop.
 fn close_held_play(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<WaterSpiritDetailBin>(world, player, activity) else {
         return;
     };
+
     let region_search = std::mem::take(&mut detail.region_search_play_id);
     let scene = std::mem::take(&mut detail.scene_play_id);
     if region_search == 0 && scene == 0 {
@@ -67,6 +69,7 @@ fn close_held_play(world: &mut World, player: Entity, activity: ActivityId) {
     if region_search != 0 {
         region_search::ask_close(world, player, region_search);
     }
+
     if scene != 0 {
         ask_close_scene_play(world, player, activity, scene);
     }
@@ -93,7 +96,9 @@ fn scene_play(detail: &mut WaterSpiritDetailBin) -> &mut u32 {
     &mut detail.scene_play_id
 }
 
-/// Records `play_id` in the slot; the play held before, unless the same.
+/// Records `play_id` in the slot.
+///
+/// The play held before, unless the same.
 fn hold(
     world: &mut World,
     player: Entity,
@@ -104,6 +109,7 @@ fn hold(
     if !is_water_spirit(world, activity) {
         return None;
     }
+
     let mut detail = read_detail::<WaterSpiritDetailBin>(world, player, activity)?;
 
     let held = std::mem::replace(slot(&mut detail), play_id);
@@ -122,9 +128,11 @@ fn forget(
     if !is_water_spirit(world, activity) {
         return;
     }
+
     let Some(mut detail) = read_detail::<WaterSpiritDetailBin>(world, player, activity) else {
         return;
     };
+
     if *slot(&mut detail) == play_id {
         *slot(&mut detail) = 0;
         write_detail(world, player, activity, &detail);
@@ -134,6 +142,7 @@ fn forget(
 fn is_water_spirit(world: &World, activity: ActivityId) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().activities.get(activity.0);
+
     row.is_some_and(|row| row.activity_type.known() == Some(NewActivityType::WaterSpiritChallenge))
 }
 
@@ -195,6 +204,7 @@ mod tests {
     fn a_closed_play_is_not_closed_again_at_settle() {
         let mut harness = Harness::open(WATER_SPIRIT);
         open(&mut harness, WATER_SPIRIT, REGION_PLAY);
+
         let player = harness.player;
         let activity = ActivityId(WATER_SPIRIT);
         region_search::close(&mut harness.world, player, activity, REGION_PLAY);
@@ -229,6 +239,7 @@ mod tests {
     fn held_scene_play(harness: &Harness) -> u32 {
         let activity = ActivityId(WATER_SPIRIT);
         let detail = read_detail::<WaterSpiritDetailBin>(&harness.world, harness.player, activity);
+
         detail.unwrap().scene_play_id
     }
 

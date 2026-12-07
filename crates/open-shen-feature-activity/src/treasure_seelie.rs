@@ -1,4 +1,4 @@
-//! Official `TreasureSeelieActivity`'s region groups and chests; its coins and orbs are not built.
+//! Treasure seelie region groups and chests; its coins and orbs are not built.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::intent::GroupUnload;
@@ -26,11 +26,12 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::TreasureSeelie)
 };
 
-/// Official opens regions and loads their groups by server-only execs; `openDay` stands in.
+/// Regions open and their groups load by server-only execs, so `openDay` stands in.
 fn register_open_regions(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(schedule) = schedule_of(world, player, activity) else {
         return;
     };
+
     let day = schedule_day_index(world, schedule).unwrap_or(0);
     let data = world.resource::<GameData>().0.clone();
 
@@ -44,12 +45,13 @@ fn unregister_regions(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(schedule) = schedule_of(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let groups = region_groups(data.activity(), schedule, u32::MAX);
     unregister(world, player, groups, GroupUnload::Now);
 }
 
-/// Official `findRegionConfigByScheduleIdAndOpenDay` for each day up to `day`.
+/// The region config for each day up to `day`.
 fn region_groups(tables: &ActivityTables, schedule: ActivityScheduleId, day: u32) -> Vec<GroupId> {
     let mut groups = Vec::new();
     for region in tables.treasure_seelie_regions.iter() {
@@ -61,12 +63,15 @@ fn region_groups(tables: &ActivityTables, schedule: ActivityScheduleId, day: u32
     groups
 }
 
-/// Official `onChestOpenEvent`: the active region's listed chests; all opened finish it.
+/// The active region's listed chests.
+///
+/// All opened finish it.
 pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, config_id: ConfigId) {
     let opening = opening_of_type(world, player, NewActivityType::TreasureSeelie);
     let Some((activity, schedule)) = opening else {
         return;
     };
+
     let day = schedule_day_index(world, schedule).unwrap_or(0);
     let data = world.resource::<GameData>().0.clone();
     let mut detail =
@@ -76,6 +81,7 @@ pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, con
             "chest {config_id} of group {group_id}: no treasure seelie region is active"
         );
     };
+
     let listed = &region.chest_config_id_list;
     if region.chest_group_id != group_id || !listed.contains(&config_id) {
         return;
@@ -85,6 +91,7 @@ pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, con
     if let Err(at) = saved.opened_chests.binary_search(&config_id.0) {
         saved.opened_chests.insert(at, config_id.0);
     }
+
     saved.is_done = listed
         .iter()
         .all(|chest| saved.opened_chests.contains(&chest.0));
@@ -99,7 +106,7 @@ pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, con
     }
 }
 
-/// Official `getActiveRegion`: the earliest open region not yet done.
+/// The earliest open region not yet done.
 fn active_region<'a>(
     tables: &'a ActivityTables,
     schedule: ActivityScheduleId,
@@ -119,7 +126,7 @@ fn active_region<'a>(
         .min_by_key(|region| region.open_day)
 }
 
-/// Official `TreasureSeelieDoneRegionWatcher`: p0 the activity, p1 the schedule, p2 the region.
+/// `param[0]` the activity, `param[1]` the schedule, `param[2]` the region.
 fn done_region(
     config: &WatcherConfig,
     &(activity, schedule, region): &(ActivityId, ActivityScheduleId, u32),
@@ -191,6 +198,7 @@ mod tests {
         for chest in SEELIE_CHESTS[1] {
             open_chest(&mut harness, SEELIE_GROUPS[1], chest);
         }
+
         open_chest(&mut harness, SEELIE_GROUPS[0], ConfigId(72_034));
         open_chest(&mut harness, SEELIE_GROUPS[1], first);
         open_chest(&mut harness, GroupId(133_303_053), second);
@@ -235,6 +243,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.apply_next(vec![month(SEELIE_SCHEDULE, SEELIE)]);
         harness.sent();
+
         harness
     }
 
@@ -260,6 +269,7 @@ mod tests {
             revise_level: 0,
             suite: InitSuite::Keep,
         };
+
         assert_eq!(harness.caught().registered, [register]);
 
         harness.advance_to(UnixMillis(BEGIN.0 + DAY_MS + 3_600_000));

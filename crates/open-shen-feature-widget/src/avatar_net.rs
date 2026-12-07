@@ -15,12 +15,14 @@ pub const CAPTURE_PARAM: &str = "CONST_VALUE_AVATAR_LINNEA_SKILL_CAPTURE_PARAM";
 /// The 7.2 client's `RET_SKILL_CAPTURE_OVER_LIMIT`, which base `retcode.proto` lacks.
 pub const SKILL_CAPTURE_OVER_LIMIT: Retcode = Retcode(14780);
 
-/// Slots 0, 1 and 4 of `CAPTURE_PARAM`; what slots 2 (200003) and 3 (1004270000) mean is unknown.
+/// Slots 0, 1 and 4 of `CAPTURE_PARAM`.
+///
+/// What slots 2 (200003) and 3 (1004270000) mean is unknown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NetParam {
     pub avatar: AvatarId,
     pub per_week: u32,
-    /// Quest animals of 76189 to 76191; agent: they cost no net, so those quests always finish.
+    /// Quest animals of 76189 to 76191 cost no net, so those quests always finish.
     pub free: Vec<MonsterId>,
 }
 
@@ -105,6 +107,7 @@ impl AvatarNets {
         if !shot.in_view {
             return Err(NetRefusal::OutOfView);
         }
+
         let monster = shot.monster.ok_or(NetRefusal::NoMonster)?;
         if shot.avatar != param.avatar {
             return Err(NetRefusal::NotTheAvatar(shot.avatar));
@@ -141,10 +144,11 @@ pub fn spend(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `getWeekTime + 604800`: the next Monday at the reset hour, local time.
+/// The next Monday at the reset hour, local time.
 fn next_week_start(now: UnixMillis, rules: DailyRules) -> UnixMillis {
     let reset = i64::from(rules.reset_hour) * 3_600_000;
     let monday = rules.timezone.monday(now, reset);
+
     rules.timezone.day_start(monday + 7, reset)
 }
 
@@ -202,11 +206,12 @@ mod tests {
         }
     }
 
-    /// Checks then spends as the seam does; true when the shot catches.
+    /// Checks then spends as the seam does, true when the shot catches.
     fn shoot(nets: &mut AvatarNets, monster: MonsterId, now: UnixMillis) -> bool {
         let Ok(catch) = nets.check(&param(), shot(monster), now, rules()) else {
             return false;
         };
+
         if catch.costs_net {
             nets.spend(now, rules());
         }
@@ -230,6 +235,7 @@ mod tests {
             NetParam::from_consts(&consts(&["10000130", "5", "", "", "1,x"])),
             None
         );
+
         let empty = ConstValues::from_rows("consts", Vec::new()).unwrap();
         assert_eq!(NetParam::from_consts(&empty), None);
     }
@@ -263,7 +269,6 @@ mod tests {
     #[test]
     fn a_rewound_clock_keeps_the_later_week_s_count() {
         let mut nets = AvatarNets { used: 5, last_use: Some(at(8)) };
-
         assert!(!shoot(&mut nets, CRAB, at(3)));
     }
 
@@ -298,6 +303,7 @@ mod tests {
             in_view: false,
             ..shot(CRAB)
         };
+
         let gadget = Shot {
             avatar: AvatarId(10000015),
             monster: None,
@@ -317,9 +323,7 @@ mod tests {
             NetRefusal::NoMonster,
             NetRefusal::NotTheAvatar(AvatarId(10000015)),
         ];
-
         let spent = NetRefusal::Spent.notify().map(|notify| notify.retcode);
-
         assert_eq!(spent, Some(14780));
         assert!(quiet.into_iter().all(|refusal| refusal.notify().is_none()));
     }

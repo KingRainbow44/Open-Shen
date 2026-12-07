@@ -18,7 +18,7 @@ use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::spawn::{SpawnSource, spawn_member_with_values};
 use tracing::{debug, warn};
 
-/// Official `CreateMonstersFromMonsterPool` answers this for every failure before the pick.
+/// Every failure before the pick answers this.
 const POOL_FAILED: i64 = -5;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
@@ -34,6 +34,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "CreateTreasureMapSpotRewardGadget",
         create_spot_reward_gadget,
     )?;
+
     bind(
         lua,
         lib,
@@ -42,7 +43,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// `{}` for a group no solution was drawn for, as official.
+/// `{}` for a group no solution was drawn for.
 fn bonus_treasure_solution(cx: &mut ScriptCx, group_id: u32) -> Result<Vec<u32>, ScriptError> {
     cx.group()?;
     let (owner, activity) = opening(cx)?;
@@ -54,7 +55,7 @@ fn bonus_treasure_solution(cx: &mut ScriptCx, group_id: u32) -> Result<Vec<u32>,
     Ok(bonus_solution(cx.world, owner, activity, group).unwrap_or_default())
 }
 
-/// A group holding no tokens still gets the gadget with none, as official.
+/// A group holding no tokens still gets the gadget with none.
 fn create_spot_reward_gadget(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let (owner, activity) = opening(cx)?;
@@ -67,6 +68,7 @@ fn create_spot_reward_gadget(cx: &mut ScriptCx, config_id: u32) -> Result<i64, S
         debug!("treasure spot group {} holds no tokens", group_id.0);
         SpotReward { tokens: 0, misc_drop: None }
     });
+
     let drop = RewardDrop {
         drop_id: row.unit_token_drop_id,
         drop_num: reward.tokens,
@@ -82,6 +84,7 @@ fn create_spot_reward_gadget(cx: &mut ScriptCx, config_id: u32) -> Result<i64, S
         item_limit: ItemLimitType::ACTIVITY_TREASURE_MAP_REWARD,
         ..GeneralReward::for_drop(drop, players)
     };
+
     let config = ConfigId(config_id);
     spawn_by_config_with(cx.world, group, MemberKind::Gadget, config, reward)?;
 
@@ -118,12 +121,14 @@ fn spawn_pool_monsters(cx: &mut ScriptCx, drop_tag: &str) -> Result<(), ScriptEr
         );
         return Ok(());
     };
+
     let held = cx.world.get_resource::<MonsterPools>();
     let held = held.map(|pools| pools.0.clone()).unwrap_or_default();
     let Some(pool) = held.get(&pool_id) else {
         debug!("monster pool {pool_id} is missing");
         return Ok(());
     };
+
     let world_level = cx.world.get::<WorldLevel>(owner).map_or(0, |level| level.0);
     let bonus = revise_level(data.exploration(), row.spot_revise_level_id, world_level);
 
@@ -131,11 +136,13 @@ fn spawn_pool_monsters(cx: &mut ScriptCx, drop_tag: &str) -> Result<(), ScriptEr
         if is_held(cx.world, group, monster.config_id) {
             continue;
         }
+
         let monster = MonsterScript {
             level: monster.level + bonus,
             drop_tag: Some(drop_tag.to_owned()),
             ..monster
         };
+
         let source = SpawnSource::PoolMonster(&monster);
         match spawn_member_with_values(cx.world, group, monster.level, source, &BTreeMap::new()) {
             Ok(spawned) => {
@@ -144,10 +151,13 @@ fn spawn_pool_monsters(cx: &mut ScriptCx, drop_tag: &str) -> Result<(), ScriptEr
             Err(error) => warn!("treasure pool monster {}: {error}", monster.config_id),
         }
     }
+
     Ok(())
 }
 
-/// Official `weightSelectOne` over the pools by id; `None` when the weights sum to 0.
+/// A weighted pick over the pools by id.
+///
+/// `None` when the weights sum to 0.
 fn pick_pool(world: &mut World, pools: &[GroupMonsterPool]) -> Option<u32> {
     let mut pools = pools.to_vec();
     pools.sort_by_key(|pool| pool.pool_id);
@@ -163,10 +173,11 @@ fn pick_pool(world: &mut World, pools: &[GroupMonsterPool]) -> Option<u32> {
         }
         roll -= pool.rand_weight;
     }
+
     None
 }
 
-/// Official `GroupScriptConfig`'s pool binding: by config id, the first free point of the tag.
+/// The pool binding: by config id, the first free point of the tag.
 fn on_points(monsters: &[MonsterScript], points: &[PointScript]) -> Vec<MonsterScript> {
     let mut monsters = monsters.to_vec();
     monsters.sort_by_key(|monster| monster.config_id);
@@ -178,6 +189,7 @@ fn on_points(monsters: &[MonsterScript], points: &[PointScript]) -> Vec<MonsterS
         let Some(at) = free.iter().position(|point| point.tag == monster.tag) else {
             continue;
         };
+
         let point = free.remove(at);
         bound.push(MonsterScript {
             config_id: point.config_id,
@@ -186,10 +198,11 @@ fn on_points(monsters: &[MonsterScript], points: &[PointScript]) -> Vec<MonsterS
             ..monster
         });
     }
+
     bound
 }
 
-/// A live monster of the config id, or a dead one-off (official `isOneoffMonsterDead`).
+/// A live monster of the config id, or a dead one-off.
 fn is_held(world: &World, group: Entity, config_id: ConfigId) -> bool {
     let live = member(world, group, MemberKind::Monster, config_id).is_some();
     let records = world.get::<GroupRecords>(group);
@@ -202,7 +215,7 @@ fn is_held(world: &World, group: Entity, config_id: ConfigId) -> bool {
     live || dead
 }
 
-/// Official `Group::getOwnerPlayer`, then its opening treasure map.
+/// The group owner, then its opening treasure map.
 fn opening(cx: &ScriptCx) -> Result<(Entity, ActivityId), ScriptError> {
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);
@@ -259,6 +272,7 @@ mod tests {
         harness.open(TREASURE_MAP);
 
         assert_eq!(harness.call(), ["0"]);
+
         let gadget = harness.member_gadget(TREASURE_SPOT_GADGET).unwrap();
         let reward = harness.world.get::<GeneralReward>(gadget).unwrap();
         let drop = reward.drop.as_ref().unwrap();
@@ -279,7 +293,6 @@ mod tests {
             "Record(context, ScriptLib.CreateTreasureMapSpotRewardGadget(context, {TREASURE_SPOT_GADGET}))"
         );
         let mut harness = Harness::new(&call);
-
         assert_eq!(harness.call(), ["-1"]);
         assert!(harness.member_gadget(TREASURE_SPOT_GADGET).is_none());
     }
@@ -293,12 +306,14 @@ mod tests {
         harness.open(TREASURE_MAP);
 
         assert_eq!(harness.call(), ["0"]);
+
         let spawned: Vec<ConfigId> = harness
             .pool_monsters()
             .into_iter()
             .map(|(config, _)| config)
             .collect();
         assert_eq!(spawned, TREASURE_POINTS.map(ConfigId));
+
         let first = member(
             &harness.world,
             harness.group,

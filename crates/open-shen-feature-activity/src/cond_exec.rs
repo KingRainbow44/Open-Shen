@@ -1,4 +1,4 @@
-//! Cond meet and expire execs: official `BaseActivity::execAction` and `refreshAction`.
+//! Cond meet and expire execs, and the refresh actions.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
@@ -87,7 +87,7 @@ pub(crate) enum CondAction {
     SendMail(u32),
     /// A `NewActivityScoreLimitExcelConfigData` id.
     SetScoreLimit(u32),
-    /// Run by the activity's kind, official's per-kind `execAction` override.
+    /// Run by the activity's kind, which overrides the exec per kind.
     Kind(NewActivityActionType),
     OpenVintageBooth,
     /// A `FungusCultivateExcelConfigData` id.
@@ -120,7 +120,7 @@ pub(crate) enum CondAction {
     PhotoPositions(Vec<u32>, PhotoChange),
     /// A `MusicInfoConfigData` id.
     UnlockMusic(u32),
-    /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
+    /// The common content close, and the fleur fair's without its terrain reload.
     CloseContent,
     Aster(AsterExec),
     Bartender(BartenderExec),
@@ -151,17 +151,17 @@ pub(crate) enum CondAction {
     },
     /// `WhenOutOfRange` is `UNREGISTER_GROUP_BUNDLE`, `Now` is `UNLOAD_GROUP_BUNDLE`.
     UnregisterBundles(Vec<u32>, GroupUnload),
-    /// The record's activity and schedule; `Now` for a non-zero param.
+    /// The record's activity and schedule, `Now` for a non-zero param.
     UnregisterActivityBundles(GroupUnload),
     /// `GivingExcelConfigData` ids.
     ActivateGivings(Vec<u32>),
     DeactivateGivings(Vec<u32>),
-    /// Official `setCondDefaultState` on a cond of this activity.
+    /// Sets the default state of a cond of this activity.
     CondDefault {
         cond: ActivityCondId,
         state: CondActive,
     },
-    /// `OPERATE_SCENE_TAG_VEC`'s tags in param order; each tag's row names its scene.
+    /// `OPERATE_SCENE_TAG_VEC`'s tags in param order, each tag's row naming its scene.
     SceneTags(Vec<(TagOp, u32)>),
     NotifyBanner,
     /// The main world without a scene param.
@@ -170,7 +170,7 @@ pub(crate) enum CondAction {
         point: PointId,
         interaction: Interaction,
     },
-    /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
+    /// `FORBID_GROUP` and `ACTIVE_GROUP` are only logged.
     Nothing,
 }
 
@@ -186,7 +186,7 @@ pub(crate) enum ExecError {
     BadParams,
 }
 
-/// `Refresh` is official `onRefresh`: only the dynamic group execs run again.
+/// `Refresh` runs only the dynamic group execs again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Pass {
     Change,
@@ -199,6 +199,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
     let Some(action) = exec.exec_type.known() else {
         return Err(ExecError::Unsupported);
     };
+
     let params = &exec.param;
     let parsed = match action {
         Action::AcceptQuest => {
@@ -359,16 +360,18 @@ pub(crate) fn met_actions(world: &World, player: Entity, activity: ActivityId) -
     else {
         return Vec::new();
     };
+
     let conds = &world.resource::<GameData>().0.activity().conds;
     let rows = record.conds_in(CondState::Met).into_iter();
     let rows = rows.filter_map(|cond| conds.get(cond));
 
     let execs = rows.flat_map(|row| &row.meet_exec);
+
     execs.filter_map(|exec| parse(exec).ok()).collect()
 }
 
 impl CondAction {
-    /// Official `refreshAction`'s types.
+    /// The refresh action types.
     fn replays(&self) -> bool {
         matches!(self, Self::LoadGroups(_) | Self::UnloadGroups(..))
     }
@@ -379,7 +382,7 @@ fn ids(params: &[String]) -> Result<Vec<u32>, ExecError> {
     params.iter().map(parse).collect()
 }
 
-/// `ids`, refusing an empty list as official does.
+/// `ids`, refusing an empty list.
 fn listed(params: &[String]) -> Result<Vec<u32>, ExecError> {
     let ids = ids(params)?;
     if ids.is_empty() {
@@ -389,7 +392,9 @@ fn listed(params: &[String]) -> Result<Vec<u32>, ExecError> {
     Ok(ids)
 }
 
-/// Official's `strToNum` loops skip a param that does not read; no param at all is refused.
+/// A param that does not read is skipped.
+///
+/// No param at all is refused.
 fn readable(params: &[String]) -> Result<Vec<u32>, ExecError> {
     if params.is_empty() {
         return Err(ExecError::BadParams);
@@ -424,6 +429,7 @@ fn point(params: &[String], lock: PointLock) -> Result<CondAction, ExecError> {
 fn scene_tag(params: &[String], op: TagOp) -> Result<CondAction, ExecError> {
     let scene = SceneId(nth(params, 0)?);
     let tag = nth(params, 1)?;
+
     Ok(CondAction::SceneTag { scene, tag, op })
 }
 
@@ -432,7 +438,9 @@ fn weather_area(params: &[String], state: AreaState) -> Result<CondAction, ExecE
     Ok(CondAction::WeatherArea { area, state })
 }
 
-/// `[group, suite]` or `[group, suite, scene]`; official refuses fewer than two.
+/// `[group, suite]` or `[group, suite, scene]`.
+///
+/// Fewer than two is refused.
 fn refresh_suite(params: &[String]) -> Result<CondAction, ExecError> {
     let group = GroupId(nth(params, 0)?);
     let suite = nth(params, 1)?;
@@ -450,6 +458,7 @@ fn points_hidden(params: &[String], visibility: PointVisibility) -> Result<CondA
     let [scene, points @ ..] = ids.as_slice() else {
         return Err(ExecError::BadParams);
     };
+
     if points.is_empty() {
         return Err(ExecError::BadParams);
     }
@@ -489,7 +498,9 @@ fn cond_default(params: &[String]) -> Result<CondAction, ExecError> {
     Ok(CondAction::CondDefault { cond, state })
 }
 
-/// Each param `op:tag[:tag...]`, op 1 adding and 2 deleting; official skips any other op.
+/// Each param `op:tag[:tag...]`, op 1 adding and 2 deleting.
+///
+/// Any other op is skipped.
 fn tag_ops(params: &[String]) -> Result<Vec<(TagOp, u32)>, ExecError> {
     let mut ops = Vec::new();
     for param in params {
@@ -500,6 +511,7 @@ fn tag_ops(params: &[String]) -> Result<Vec<(TagOp, u32)>, ExecError> {
         let [op, tags @ ..] = numbers.as_slice() else {
             return Err(ExecError::BadParams);
         };
+
         if tags.is_empty() {
             return Err(ExecError::BadParams);
         }
@@ -509,13 +521,16 @@ fn tag_ops(params: &[String]) -> Result<Vec<(TagOp, u32)>, ExecError> {
             2 => TagOp::Del,
             _ => continue,
         };
+
         ops.extend(tags.iter().map(|&tag| (op, tag)));
     }
 
     Ok(ops)
 }
 
-/// Official `execOperateSceneTagVec`: per scene, adds then deletes; one rowless tag refuses all.
+/// Per scene, adds then deletes.
+///
+/// One rowless tag refuses all.
 pub(crate) fn scene_tag_changes(
     ops: &[(TagOp, u32)],
     scene_of: impl Fn(u32) -> Option<SceneId>,
@@ -566,7 +581,7 @@ pub(crate) fn planned(row: &ActivityCondRow, state: CondState, pass: Pass) -> Ve
     actions
 }
 
-/// Official `updateCond`'s execs for each change, in row order.
+/// The execs for each change, in row order.
 pub(crate) fn run_changed(
     world: &mut World,
     player: Entity,
@@ -578,7 +593,7 @@ pub(crate) fn run_changed(
     }
 }
 
-/// Official `onRefresh`: the dynamic group execs of every met cond, then every expired one.
+/// The dynamic group execs of every met cond, then every expired one.
 pub(crate) fn replay(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(record) = world
         .get::<Activities>(player)
@@ -586,6 +601,7 @@ pub(crate) fn replay(world: &mut World, player: Entity, activity: ActivityId) {
     else {
         return;
     };
+
     let met = record.conds_in(CondState::Met);
     let expired = record.conds_in(CondState::Expired);
 
@@ -766,7 +782,7 @@ fn set_world_scene(world: &mut World, player: Entity, scene: SceneId, lock: Poin
     }
 }
 
-/// Official checks `isGroupBundleRegistered` before each unregister.
+/// Each unregister is checked against the registered group bundles first.
 pub(crate) fn unregister_bundles(
     world: &mut World,
     uid: Uid,
@@ -808,7 +824,7 @@ pub(crate) fn unregister_activity_bundles(
     request(world, unregister);
 }
 
-/// Official `setCondDefaultState`: a cond of this activity, re-read only when the state changes.
+/// A cond of this activity, re-read only when the state changes.
 pub(crate) fn set_cond_default(
     world: &mut World,
     player: Entity,
@@ -820,6 +836,7 @@ pub(crate) fn set_cond_default(
     let Some(row) = data.activity().conds.get(cond.0) else {
         return;
     };
+
     let listed = world
         .resource::<ActivityIndex>()
         .cond(cond)
@@ -827,6 +844,7 @@ pub(crate) fn set_cond_default(
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return;
     };
+
     let Some(record) = activities.records.get_mut(&activity).filter(|_| listed) else {
         debug!("activity {activity:?}: cond {cond:?} is not its own, default not changed");
         return;
@@ -843,11 +861,13 @@ pub(crate) fn set_cond_default(
             None if row.cond_comb == LogicType::Or => CondActive::Inactive,
             None => CondActive::Active,
         });
+
     if current == state {
         return;
     }
+
     record.cond_overrides.insert(cond, state);
-    // Official `updateCond` sends nothing; the pass running this exec notifies once.
+    // Sends nothing; the pass running this exec notifies once.
     update_record_conds(world, player, activity, Notify::Silent);
 }
 
@@ -866,7 +886,7 @@ fn set_scene_tags(world: &mut World, uid: Uid, activity: ActivityId, ops: &[(Tag
     }
 }
 
-/// Official `tryNotifyBanner`: nothing once the player cleared the banner.
+/// Nothing once the player cleared the banner.
 fn notify_banner(world: &mut World, player: Entity, activity: ActivityId) {
     let record = world
         .get::<Activities>(player)
@@ -874,6 +894,7 @@ fn notify_banner(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(record) = record.filter(|record| record.banner != BannerState::Cleared) else {
         return;
     };
+
     // The burst resends it, after the player data.
     if world.get::<BannersAtBurst>(player).is_some() {
         return;
@@ -884,10 +905,11 @@ fn notify_banner(world: &mut World, player: Entity, activity: ActivityId) {
         schedule_id: record.schedule_id.0,
         ..ActivityBannerNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
-/// Official `checkAndTryNotifyBanner`: resent for a met or expired cond whose list carries it.
+/// Resent for a met or expired cond whose list carries it.
 pub(crate) fn resend_banner(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(record) = world
         .get::<Activities>(player)
@@ -895,6 +917,7 @@ pub(crate) fn resend_banner(world: &mut World, player: Entity, activity: Activit
     else {
         return;
     };
+
     let conds = &world.resource::<GameData>().0.activity().conds;
     let banner = TypeName::Known(NewActivityActionType::ActivityBannerNotify);
     let sends_banner =
@@ -913,7 +936,7 @@ pub(crate) fn resend_banner(world: &mut World, player: Entity, activity: Activit
     }
 }
 
-/// Official `commonCloseContent`: once per schedule, the kind's hook, then the info.
+/// Once per schedule, the kind's hook, then the info.
 pub(crate) fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     if !mark_content_closed(world, player, activity) {
         return;
@@ -923,6 +946,7 @@ pub(crate) fn close_content(world: &mut World, player: Entity, activity: Activit
     if let Some(row) = data.activity().activities.get(activity.0) {
         (kind_of(world, &row.activity_type).on_content_closed)(world, player, activity);
     }
+
     send_info(world, player, activity);
 }
 
@@ -931,15 +955,18 @@ pub(crate) fn mark_content_closed(world: &mut World, player: Entity, activity: A
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return false;
     };
+
     let Some(record) = activities.records.get_mut(&activity) else {
         return false;
     };
+
     if record.content_closed {
         debug!("activity {activity:?}: content already closed this schedule");
         return false;
     }
 
     record.content_closed = true;
+
     true
 }
 
@@ -953,12 +980,13 @@ fn run_kind(
     let Some(row) = data.activity().activities.get(activity.0) else {
         return;
     };
+
     if !(kind_of(world, &row.activity_type).on_exec)(world, player, activity, action) {
         debug!("activity {activity:?}: its kind does not run {action:?}");
     }
 }
 
-/// Official `acceptQuest(id, false, true)`: the accept conds hold or it is refused.
+/// The accept conds hold or it is refused.
 fn accept_quests(world: &mut World, player: Entity, activity: ActivityId, quests: Vec<QuestId>) {
     for quest in quests {
         if let Err(error) = api::accept(world, player, quest, AcceptSource::Exec) {
@@ -985,7 +1013,7 @@ fn set_point(world: &mut World, player: Entity, scene: SceneId, point: PointId, 
     }
 }
 
-/// Official `SEND_MAIL`: once per record unless its reward is refused; the end per `getStrByTime`.
+/// `SEND_MAIL`: once per record unless its reward is refused, its end time parsed from a string.
 fn send_notify_mail(
     world: &mut World,
     uid: Uid,
@@ -998,10 +1026,12 @@ fn send_notify_mail(
     let Some(record) = activities.and_then(|activities| activities.records.get(&activity)) else {
         return;
     };
+
     if record.notify_mail_sent {
         debug!("activity {activity:?}: notify mail {config_id} already sent this schedule");
         return;
     }
+
     let end = timezone.wall_clock_text(record.end);
 
     let limit = ItemLimitType::ACTIVITY_CONDITION_MAIL_REWARD;
@@ -1025,6 +1055,7 @@ fn send_notify_mail(
         reason: ActionReasonType::ACTIVITY_COND,
         item_limit: limit,
     };
+
     request(world, SendMail { to: uid, mail });
 }
 
@@ -1035,6 +1066,7 @@ fn unsupported(exec: &ActivityCondExec) {
         TypeName::Known(action) => format!("{action:?}"),
         TypeName::Unknown(name) => name.to_string(),
     };
+
     let mut seen = SEEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if seen.insert(name.clone()) {
         debug!("activity cond exec {name} is not run by the base");
@@ -1611,6 +1643,7 @@ mod tests {
             met,
             [accept, load, CondAction::Sale(8, SaleChange::Activate)]
         );
+
         let cancel = CondAction::CancelQuests(vec![MainQuestId(73_682)]);
         let unload = CondAction::UnloadGroups(vec![group], GroupUnload::Now);
         let close = CondAction::Sale(8, SaleChange::Deactivate);
@@ -1649,6 +1682,7 @@ mod tests {
             let action = CondAction::ScenePlay(2, change);
             run(&mut harness.world, player, ActivityId(OTHER), action);
         }
+
         harness.settle();
 
         let toggle = |change| ToggleScenePlay { uid: UID, play_id: 2, change, activity_id: OTHER };
@@ -1674,6 +1708,7 @@ mod tests {
 
         set_global_var(&mut harness.world, player, VAR_KEY, 2);
         harness.settle();
+
         harness
     }
 
@@ -1765,7 +1800,8 @@ mod tests {
             let info = notify.activity_info.as_ref();
             info.is_some_and(|info| info.is_common_content_closed)
         });
-        // Fungus fighter's own hook sends one more, as official's `clearBinData` does.
+
+        // Fungus fighter's own hook sends one more.
         assert_eq!(closed.collect::<Vec<_>>(), [true, true]);
     }
 
@@ -1775,6 +1811,7 @@ mod tests {
             MailContent::Template { config_id, .. } => *config_id,
             MailContent::Text { .. } => 0,
         };
+
         mails.map(config).collect()
     }
 
@@ -1789,15 +1826,17 @@ mod tests {
             config_id: VAR_MAIL,
             arguments: vec!["2026-12-18 04:00:00".to_owned()],
         };
+
         assert_eq!(mails[0].mail.content, content);
         assert_eq!(mails[0].mail.expire_days, None);
         assert!(mails[0].mail.items.is_empty());
+
         let reason = (mails[0].mail.reason, mails[0].mail.item_limit);
-        let official = (
+        let expected = (
             ActionReasonType::ACTIVITY_COND,
             ItemLimitType::ACTIVITY_CONDITION_MAIL_REWARD,
         );
-        assert_eq!(reason, official);
+        assert_eq!(reason, expected);
         assert!(harness.record(OTHER).notify_mail_sent);
     }
 
@@ -1809,6 +1848,7 @@ mod tests {
             reward_id: reward_without_a_row,
             ..MailRow::default()
         };
+
         let mut pack = test_pack();
         pack.set_drops(DropTables {
             mails: Table::from_rows("mails", vec![mail]).unwrap(),
@@ -1845,9 +1885,7 @@ mod tests {
             UnixMillis(NOW.0 - DAY_MS),
             UnixMillis(NOW.0 + 10 * DAY_MS),
         );
-
         harness.apply_next(vec![next]);
-
         assert_eq!(mail_configs(&harness), [VAR_MAIL, VAR_MAIL]);
     }
 
@@ -1861,6 +1899,7 @@ mod tests {
             group: VAR_GROUP,
             suite: 2,
         };
+
         run(&mut harness.world, player, ActivityId(OTHER), refresh);
         harness.settle();
 
@@ -1870,6 +1909,7 @@ mod tests {
             group_id: VAR_GROUP,
             suite: 2,
         };
+
         assert_eq!(harness.caught().suite_refreshes, [expected]);
     }
 
@@ -1907,6 +1947,7 @@ mod tests {
             schedule_id: 1,
             force: true,
         };
+
         assert_eq!(harness.caught().activity_bundle_drops, [expected]);
     }
 
@@ -1919,6 +1960,7 @@ mod tests {
             cond: ActivityCondId(COND_VAR),
             state: CondActive::Inactive,
         };
+
         run(&mut harness.world, player, ActivityId(OTHER), off);
         harness.settle();
 
@@ -1942,15 +1984,19 @@ mod tests {
             meet_exec,
             ..ActivityCondRow::default()
         };
+
         let mut tables = activity_tables();
         add_cond(&mut tables, OTHER, var_cond(TARGET, Vec::new()));
+
         let off = exec(
             Action::ModifyActivityCondDefault,
             &[&TARGET.to_string(), "否"],
         );
         add_cond(&mut tables, OTHER, var_cond(SOURCE, vec![off]));
+
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         let mut harness = Harness::open_in(OTHER, pack);
         let player = harness.player;
         harness
@@ -1976,6 +2022,7 @@ mod tests {
             cond: ActivityCondId(COND_VAR),
             state: CondActive::Inactive,
         };
+
         run(&mut harness.world, player, ActivityId(FUNGUS), off);
         harness.settle();
 
@@ -1991,6 +2038,7 @@ mod tests {
             9 => Some(SceneId(1)),
             _ => None,
         };
+
         let ops = [(TagOp::Del, 155), (TagOp::Add, 156), (TagOp::Add, 9)];
 
         let changes = scene_tag_changes(&ops, scene_of);
@@ -2017,7 +2065,9 @@ mod tests {
             CondAction::NotifyBanner,
         );
         harness.settle();
+
         let first = harness.sent_of::<ActivityBannerNotify>();
+
         harness
             .world
             .get_mut::<Activities>(player)
@@ -2039,13 +2089,16 @@ mod tests {
             schedule_id: 1,
             ..ActivityBannerNotify::default()
         };
+
         assert_eq!(first, [expected]);
         assert!(harness.sent_of::<ActivityBannerNotify>().is_empty());
     }
 
     /// Meets on day one and sends the banner.
     const BANNER_MEET: u32 = 5_073_021;
-    /// Meets on day one; its expire list sends the banner.
+    /// Meets on day one.
+    ///
+    /// Its expire list sends the banner.
     const BANNER_EXPIRE: u32 = 5_073_022;
 
     fn banner_pack() -> ResourcePack {
@@ -2056,6 +2109,7 @@ mod tests {
             expire_exec,
             ..ActivityCondRow::default()
         };
+
         let banner = || vec![exec(Action::ActivityBannerNotify, &[])];
         let mut tables = activity_tables();
         add_cond(
@@ -2068,6 +2122,7 @@ mod tests {
             OTHER,
             day_one(BANNER_EXPIRE, Vec::new(), banner()),
         );
+
         let mut pack = test_pack();
         pack.set_activity(tables);
 
@@ -2102,6 +2157,7 @@ mod tests {
             schedule_id: 1,
             ..ActivityBannerNotify::default()
         };
+
         assert_eq!(
             harness.record(OTHER).conds_in(CondState::Met),
             [BANNER_MEET, BANNER_EXPIRE]

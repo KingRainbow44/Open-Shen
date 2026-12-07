@@ -62,7 +62,9 @@ pub(crate) const FINCH_DROP: DropId = DropId(21330001);
 pub(crate) const FINCH_TRIFLE: ItemId = ItemId(2800);
 pub(crate) const COLLECTOR: ItemId = ItemId(220004);
 pub(crate) const LIGHT_STONE: ItemId = ItemId(220006);
-/// Levels 0 to 2: groups 25, 25, 27, energy caps 1, 3, 4; quick use from 1, the search from 2.
+/// Levels 0 to 2: groups 25, 25, 27, energy caps 1, 3, 4.
+///
+/// Quick use from 1, the search from 2.
 pub(crate) const LIGHT_STONE_CHAIN: u32 = 100003;
 pub(crate) const LIGHT_STONE_ABILITY: &str = "Light_Stone_Play_TeamBuff_Widget";
 pub(crate) const SEELIE: ItemId = ItemId(220014);
@@ -130,6 +132,7 @@ fn widget_tables() -> WidgetTables {
             &[ActionPanel],
         )
     };
+
     let detector = WidgetRow {
         hint_radius: 160,
         hint_group: DETECTOR_HINT_GROUP,
@@ -144,16 +147,19 @@ fn widget_tables() -> WidgetTables {
             &[ActionPanel],
         )
     };
+
     let detector_pair = WidgetRow {
         material: DETECTOR_PAIR,
         gather_point_type: 4002,
         ..detector.clone()
     };
+
     let collector = WidgetRow {
         max_points: 5,
         recharge_points: 1,
         ..row(COLLECTOR, "ConfigWidgetClientCollector", 9, &[ActionPanel])
     };
+
     let light_stone = WidgetRow {
         gadget_chain_id: LIGHT_STONE_CHAIN,
         level_cd_group_id_array: vec![25, 25, 27],
@@ -165,11 +171,13 @@ fn widget_tables() -> WidgetTables {
         is_team: true,
         ..row(LIGHT_STONE, "ConfigWidgetLightStone", 1, &[ActionPanel])
     };
+
     let seelie = WidgetRow {
         ability_group_name: SEELIE_ABILITY.to_owned(),
         is_team: true,
         ..row(SEELIE, "ConfigWidgetAttachAvatar", 3, &[FlyAttach])
     };
+
     let both = WidgetRow {
         ability_group_name: BOTH_SLOTS_ABILITY.to_owned(),
         is_team: true,
@@ -180,6 +188,7 @@ fn widget_tables() -> WidgetTables {
             &[ActionPanel, FlyAttach],
         )
     };
+
     let client_detector = row(
         CLIENT_DETECTOR,
         "ConfigWidgetClientDetector",
@@ -196,6 +205,7 @@ fn widget_tables() -> WidgetTables {
         shared_cd_group: CAPTURE_SHARED_GROUP,
         ..row(CAPTURE_NET, "", 22, &[ActionPanel])
     };
+
     let toggle = WidgetRow {
         ability_group_name_second: TOGGLE_ABILITY.to_owned(),
         shared_cd_group: TOGGLE_SHARED_GROUP,
@@ -206,6 +216,7 @@ fn widget_tables() -> WidgetTables {
             &[ActionPanel],
         )
     };
+
     let bomb = WidgetRow {
         ability_group_name_second: "Bomb_Test".to_owned(),
         is_update_cd_after_ability_trigger: true,
@@ -216,6 +227,7 @@ fn widget_tables() -> WidgetTables {
             &[ActionPanel],
         )
     };
+
     let feather = WidgetRow {
         ability_group_name: FEATHER_ABILITY.to_owned(),
         is_team: true,
@@ -226,6 +238,7 @@ fn widget_tables() -> WidgetTables {
             &[ActionPanel],
         )
     };
+
     let trigger = WidgetRow {
         ability_group_name: TRIGGER_ABILITY.to_owned(),
         ..row(
@@ -235,6 +248,7 @@ fn widget_tables() -> WidgetTables {
             &[ActionPanel],
         )
     };
+
     let hit_tree = WidgetRow {
         ability_group_name: HIT_TREE_ABILITY.to_owned(),
         hit_radius: 8.0,
@@ -247,6 +261,7 @@ fn widget_tables() -> WidgetTables {
             &[ActionPanel],
         )
     };
+
     let ring = row(RING, "ConfigWidgetMiracleRing", 20, &[ActionPanel]);
     let scan_camera = row(SCAN_CAMERA, "ConfigWidgetScanCamera", 6, &[ActionPanel]);
     let crystal = WidgetRow {
@@ -257,6 +272,7 @@ fn widget_tables() -> WidgetTables {
         is_team: true,
         ..row(CRYSTAL, "ConfigWidgetToyCrystal", 24, &[ActionPanel])
     };
+
     let both_slots_crystal = WidgetRow {
         business_type: WidgetBusinessType::Activity,
         ..row(
@@ -266,10 +282,12 @@ fn widget_tables() -> WidgetTables {
             &[ActionPanel, FlyAttach],
         )
     };
+
     let unresolved = WidgetRow {
         legacy_type: None,
         ..row(UNRESOLVED, "", 12, &[ActionPanel])
     };
+
     let waypoint = WidgetRow {
         type_name: "ConfigWidgetToyAnchorPoint".to_owned(),
         legacy_type: None,
@@ -281,24 +299,29 @@ fn widget_tables() -> WidgetTables {
         max_count_in_scene: 1,
         ..row(WAYPOINT, "", 10, &[])
     };
+
     let buff_toy = WidgetRow {
         buff_id: BUFF,
         ..row(BUFF_TOY, "ConfigWidgetAddBuffToy", 17, &[ActionPanel])
     };
+
     let unknown_buff_toy = WidgetRow {
         buff_id: 600299,
         ..row(UNKNOWN_BUFF_TOY, "ConfigWidgetAddBuffToy", 17, &[])
     };
+
     let abode = WidgetRow {
         type_name: "ConfigWidgetToyAdeptiAbode".to_owned(),
         legacy_type: None,
         gadget_id: ABODE_GADGET,
         ..row(ABODE, "", ABODE_GROUP, &[])
     };
+
     let background = WidgetRow {
         ability_group_name: BACKGROUND_ABILITY.to_owned(),
         ..row(BACKGROUND, "ConfigWidgetBackground", 21, &[])
     };
+
     let weather_wizard = WidgetRow {
         shield_max: 3,
         ability_group_name: WEATHER_WIZARD_ABILITY.to_owned(),
@@ -312,6 +335,7 @@ fn widget_tables() -> WidgetTables {
             &[FlyAttach],
         )
     };
+
     let lunch_box = WidgetRow {
         revive_materials: vec![REVIVE_FOOD],
         heal_materials: HealMaterials {
@@ -354,8 +378,10 @@ fn widget_tables() -> WidgetTables {
         scenes: [CRYSTAL_SCENE].into(),
         ..WidgetActive::default()
     };
+
     tables.actives.insert(CRYSTAL, crystal_active.clone());
     tables.actives.insert(BOTH_SLOTS_CRYSTAL, crystal_active);
+
     let group = |success_s, fail_s| CdGroupRow { success_s, fail_s, is_under_time_scale: false };
     tables.cd_groups.extend([
         (1, group(300.0, 5.0)),
@@ -386,6 +412,7 @@ fn widget_tables() -> WidgetTables {
     ]);
     tables.fireworks.insert(FIREWORKS, fireworks_row());
     tables.fireworks_launch = fireworks_launch_rows();
+
     tables
 }
 
@@ -409,11 +436,11 @@ fn fireworks_row() -> FireworksRow {
 
 fn fireworks_launch_rows() -> Vec<FireworksLaunchRow> {
     use FireworksLaunchParam::{Delay, Interval, Repeat, RoundInterval};
-
     let row = |launch_param_type, min, max| FireworksLaunchRow {
         launch_param_type,
         adjust_range: vec![min, max],
     };
+
     vec![
         row(Repeat, 1, 3),
         row(Interval, 20, 50),
@@ -435,6 +462,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(AvatarTables::default());
     pack.set_weapon(WeaponTables::default());
+
     let widgets = widget_tables();
     let ids = widgets.widgets.keys().copied();
     let materials = ids
@@ -444,20 +472,24 @@ pub(crate) fn test_pack() -> ResourcePack {
         name: "CONST_VALUE_FIREWORKS_LAUNCH_PARAM".to_owned(),
         value: vec![LAUNCH_MAX.to_string()],
     };
+
     let buff = BuffRow {
         server_buff_id: BUFF,
         server_buff_type: ServerBuffType::Team,
         time_s: 3.0,
         ..BuffRow::default()
     };
+
     pack.set_item(ItemTables {
         materials: Table::from_rows("materials", materials.collect()).unwrap(),
         buffs: Table::from_rows("buffs", vec![buff]).unwrap(),
         const_values: ConstValues::from_rows("constants", vec![launch_max]).unwrap(),
         ..ItemTables::default()
     });
+
     pack.set_widget(widgets);
     pack.set_monster(monster_tables(capture_tag_configs()));
+
     pack
 }
 
@@ -525,6 +557,7 @@ const SEAM: Plugin = Plugin {
             world.insert_resource(ExpiredAnchors::default());
             world.insert_resource(LightStoneSlots::default());
         });
+
         r.on_intent(record_effect);
         r.on_event(record_expired);
         r.on_event(record_light_stone);
@@ -552,6 +585,7 @@ impl Harness {
             data: Arc::new(test_pack()),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -559,6 +593,7 @@ impl Harness {
             react: parts.react,
             player: Entity::PLACEHOLDER,
         };
+
         harness.player = harness
             .registry
             .restore_player(
@@ -570,6 +605,7 @@ impl Harness {
             .unwrap();
         harness.login();
         harness.sent();
+
         harness
     }
 
@@ -669,11 +705,14 @@ impl Harness {
             client_seq: Default::default(),
             sent_ms: None,
         };
+
         let Some(Handler::Request(handler)) = self.registry.handler(Q::KIND) else {
             panic!("no request handler for {:?}", Q::KIND);
         };
+
         let rsp = handler(&mut self.world, &ctx, req.into());
         self.settle();
+
         P::try_from(rsp).unwrap_or_else(|packet| panic!("unexpected response {packet:?}"))
     }
 

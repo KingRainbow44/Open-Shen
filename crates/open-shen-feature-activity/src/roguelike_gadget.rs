@@ -1,4 +1,4 @@
-//! Official `buildCellEntities`' doors and operators of the running roguelike level.
+//! Doors and operators of the running roguelike level.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::RogueCellState;
@@ -31,17 +31,17 @@ impl Event for RoguelikeRoomsChanged {}
 pub struct RoomGadget {
     pub cell_id: u32,
     pub kind: RogueGadgetType,
-    /// A door's side of its room; `None` for an operator.
+    /// A door's side of its room, `None` for an operator.
     pub dir: Option<RogueGadgetDir>,
     pub gadget_id: u32,
     pub pos: Vec3,
     pub rot: Vec3,
     pub state: u32,
-    /// Official `RoguelikeOperatorComp`; `None` for a door.
+    /// `None` for a door.
     pub operator: Option<RoomOperator>,
 }
 
-/// Official `RoguelikeOperatorComp::toClient`'s room.
+/// The operator's room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RoomOperator {
     pub cell_config_id: u32,
@@ -50,27 +50,30 @@ pub struct RoomOperator {
     pub cell_state: u32,
 }
 
-/// Every door and operator of the player's running level; empty outside one.
+/// Every door and operator of the player's running level, empty outside one.
 pub fn room_gadgets(world: &World, player: Entity) -> Vec<RoomGadget> {
     let Some((_, detail)) = roguelike_detail(world, player) else {
         return Vec::new();
     };
+
     let Some(stage) = running_level(&detail.stages) else {
         return Vec::new();
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().roguelike;
 
     layout(tables, stage, is_spring_banned(tables, stage))
 }
 
-/// Init, boss and chest rooms build nothing, as official skips them.
+/// Init, boss and chest rooms build nothing.
 fn layout(tables: &RoguelikeTables, stage: &RoguelikeStageBin, banned: bool) -> Vec<RoomGadget> {
     let mut gadgets = Vec::new();
     for cell in &stage.cells {
         let Some(row) = tables.cell(stage.dungeon_id, cell.cell_id) else {
             continue;
         };
+
         let kind = RogueCellType::from_code(cell.cell_type).unwrap_or_default();
         if matches!(
             kind,
@@ -78,13 +81,17 @@ fn layout(tables: &RoguelikeTables, stage: &RoguelikeStageBin, banned: bool) -> 
         ) {
             continue;
         }
+
         gadgets.extend(doors(tables, stage, row, cell, kind));
         gadgets.extend(operators(tables, row, cell, kind, banned));
     }
+
     gadgets
 }
 
-/// A side with no room gets a door turned around and shut; a side whose room is not built, none.
+/// A side with no room gets a door turned around and shut.
+///
+/// A side whose room is not built, none.
 fn doors(
     tables: &RoguelikeTables,
     stage: &RoguelikeStageBin,
@@ -95,6 +102,7 @@ fn doors(
     let Some(door) = tables.gadget(RogueGadgetType::Door) else {
         return Vec::new();
     };
+
     let mut doors = Vec::new();
     for dir in RogueGadgetDir::ALL {
         let mut rot = Vec3::new(0.0, tables.gadget_rot(dir), 0.0);
@@ -110,6 +118,7 @@ fn doors(
                 door_state(cell, kind, adj)
             }
         };
+
         doors.push(RoomGadget {
             cell_id: cell.cell_id,
             kind: RogueGadgetType::Door,
@@ -121,10 +130,11 @@ fn doors(
             operator: None,
         });
     }
+
     doors
 }
 
-/// Official `buildCellEntities`' open or shut door between two built rooms.
+/// An open or shut door between two built rooms.
 fn door_state(
     cell: &RoguelikeCellBin,
     kind: RogueCellType,
@@ -152,7 +162,7 @@ fn door_state(
     }
 }
 
-/// Official `getCellDoorPosition`: the door's side of the room's centre, raised by `doorDeltaY`.
+/// The door's side of the room's centre, raised by `doorDeltaY`.
 fn door_pos(row: &RogueDungeonCellRow, dir: RogueGadgetDir) -> Vec3 {
     let mut pos = centre(row);
     let offset = row.door_offset;
@@ -162,7 +172,9 @@ fn door_pos(row: &RogueDungeonCellRow, dir: RogueGadgetDir) -> Vec3 {
         RogueGadgetDir::Up => pos.x -= offset,
         RogueGadgetDir::Down => pos.x += offset,
     }
+
     pos.y += row.door_delta_y;
+
     pos
 }
 
@@ -192,6 +204,7 @@ fn operators(
         RogueCellType::Store => &[(RogueGadgetType::SpringStore, state)],
         _ => &[],
     };
+
     let operator = RoomOperator {
         cell_config_id: row.id,
         cell_id: cell.cell_id,
@@ -212,10 +225,13 @@ fn operators(
             operator: Some(operator),
         })
     };
+
     kinds.iter().filter_map(gadget).collect()
 }
 
-/// Official `getCellGadgetStateByCellState`; an unlisted pair reads `DOOR_OPEN`, as official's.
+/// The gadget state of a cell state.
+///
+/// An unlisted pair reads `DOOR_OPEN`.
 fn cell_gadget_state(kind: RogueCellType, state: u32) -> RogueGadgetState {
     match kind {
         RogueCellType::Spring | RogueCellType::Store => match state {
@@ -234,7 +250,7 @@ fn cell_gadget_state(kind: RogueCellType, state: u32) -> RogueGadgetState {
     }
 }
 
-/// Official `RogueCell::isCellFinish`: a combat room once `FINISH`, any other once won.
+/// A combat room once `FINISH`, any other once won.
 fn is_finished(cell: &RoguelikeCellBin) -> bool {
     let kind = RogueCellType::from_code(cell.cell_type).unwrap_or_default();
     match kind {
@@ -273,6 +289,7 @@ mod tests {
             map_coordinate: map.to_vec(),
             ..RogueDungeonCellRow::default()
         };
+
         let cells = vec![
             cell(INIT, &[SPRING], [1, 1], 80.0),
             cell(SPRING, &[INIT, NORMAL], [2, 1], 160.0),
@@ -285,6 +302,7 @@ mod tests {
             gadget_type,
             states,
         };
+
         let operator = vec![
             state(RogueGadgetState::OperatorDefault, 0),
             state(RogueGadgetState::OperatorInChallenge, 201),
@@ -293,6 +311,7 @@ mod tests {
         ];
         let mut reveal = operator.clone();
         reveal.push(state(RogueGadgetState::OperatorForbid, 202));
+
         let gadgets = vec![
             gadget(
                 1,
@@ -356,27 +375,33 @@ mod tests {
         let gadgets = layout(&tables(), &stage(NONE, NONE), false);
 
         assert!(gadgets.iter().all(|gadget| gadget.cell_id != INIT));
+
         let spring: Vec<&RoomGadget> = gadgets
             .iter()
             .filter(|gadget| gadget.cell_id == SPRING)
             .collect();
         assert_eq!(spring.len(), 6);
+
         let left = door(&gadgets, SPRING, RogueGadgetDir::Left);
         assert_eq!((left.gadget_id, left.state), (70_310_001, OPEN));
         assert_eq!(left.pos, Vec3::new(0.0, 0.5, 140.0));
         assert_eq!(left.rot, Vec3::new(0.0, 0.0, 0.0));
+
         let up = door(&gadgets, SPRING, RogueGadgetDir::Up);
         assert_eq!((up.state, up.rot.y), (SHUT, 270.0));
         assert_eq!(up.pos, Vec3::new(-20.0, 0.5, 160.0));
         assert_eq!(door(&gadgets, SPRING, RogueGadgetDir::Down).state, SHUT);
+
         let reveal = operator(&gadgets, RogueGadgetType::SpringOperatorReveal);
         assert_eq!((reveal.state, reveal.pos), (0, Vec3::new(0.0, 0.0, 160.0)));
+
         let room = RoomOperator {
             cell_config_id: 102,
             cell_id: SPRING,
             cell_type: RogueCellType::Spring.code(),
             cell_state: NONE,
         };
+
         assert_eq!(reveal.operator, Some(room));
         let switch = operator(&gadgets, RogueGadgetType::SpringOperatorSwitch);
         assert_eq!((switch.gadget_id, switch.state), (70_310_005, 0));
@@ -393,6 +418,7 @@ mod tests {
         let banned = layout(&tables(), &stage(NONE, NONE), true);
         let reveal = operator(&banned, RogueGadgetType::SpringOperatorReveal);
         assert_eq!(reveal.state, 202);
+
         let used_banned = layout(&tables(), &stage(FINISH, NONE), true);
         let reveal = operator(&used_banned, RogueGadgetType::SpringOperatorReveal);
         assert_eq!(reveal.state, 204);
@@ -402,8 +428,10 @@ mod tests {
     fn a_fought_room_shuts_its_doors_until_it_finishes() {
         let fighting = layout(&tables(), &stage(FINISH, BATTLE), false);
         assert_eq!(door(&fighting, NORMAL, RogueGadgetDir::Up).state, SHUT);
+
         let challenge = operator(&fighting, RogueGadgetType::NormalOperator);
         assert_eq!(challenge.state, 201);
+
         let won = layout(&tables(), &stage(FINISH, SUCCESS), false);
         assert_eq!(door(&won, NORMAL, RogueGadgetDir::Up).state, SHUT);
 

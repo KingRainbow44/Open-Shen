@@ -12,9 +12,12 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "FinishFindHilichurlLevel", finish_hilichurl_level)
 }
 
-/// Official `tryFinishLevel` for the frame's group; the finish tip goes to the scene's players.
+/// Finishes the level for the frame's group.
+///
+/// The finish tip goes to the scene's players.
 fn finish_hilichurl_level(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     cx.group()?;
+
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);
     let owner = owner.ok_or(ScriptError::NoPlayer(uid))?;
@@ -28,6 +31,7 @@ fn finish_hilichurl_level(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError>
         notify_type: 0,
         ..CommonPlayerTipsNotify::default()
     };
+
     let uids: Vec<Uid> = players_in_scene(cx.world, cx.frame.scene);
     send(cx.world, Recipient::Players(uids), notify);
 
@@ -53,6 +57,7 @@ mod tests {
         harness.enter_scene();
 
         assert_eq!(harness.call(), ["0"]);
+
         let tips = harness.sent_of::<CommonPlayerTipsNotify>();
         assert_eq!(tips.len(), 1);
         assert_eq!(
@@ -67,7 +72,6 @@ mod tests {
     fn a_level_is_minus_one_without_the_activity_or_the_frames_group() {
         let mut harness = Harness::new(FINISH);
         assert_eq!(harness.call(), ["-1"]);
-
         harness.open(HILICHURL);
         assert_eq!(harness.call_without_group(), ["-1"]);
     }

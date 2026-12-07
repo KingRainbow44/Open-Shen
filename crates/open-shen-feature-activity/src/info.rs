@@ -1,4 +1,4 @@
-//! `ActivityInfo` and `ActivityScheduleInfo`, official `BaseActivity::toClient`.
+//! `ActivityInfo` and `ActivityScheduleInfo`, as sent to the client.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, last_boundary};
@@ -16,7 +16,9 @@ use crate::kind::{CLIENT_VERSION, client_code, kind_of};
 use crate::record::{Activities, ActivityPhase, BannerState, CondState, OpenAnim};
 use crate::watcher::{record_watchers, watcher_info};
 
-/// `None` for an activity the player holds no record of; `is_starting` is the start notify's.
+/// `None` for an activity the player holds no record of.
+///
+/// `is_starting` is the start notify's.
 pub(crate) fn activity_info(
     world: &World,
     player: Entity,
@@ -29,12 +31,13 @@ pub(crate) fn activity_info(
     let rules = *world.resource::<DailyRules>();
     let kind = kind_of(world, &row.activity_type);
     let finished = record.phase == ActivityPhase::Settled;
-    // Official `isFinished` is `isScheduleEnd`, so a finished info never ends after now.
+    // A finished info never ends after now: finished means the schedule ended.
     let end = if finished {
         record.end.min(world.resource::<WallClock>().now())
     } else {
         record.end
     };
+
     let watcher_info_list = if finished {
         Vec::new()
     } else {
@@ -45,6 +48,7 @@ pub(crate) fn activity_info(
             .iter()
             .chain(&own)
             .filter(|&&id| watchers.get(id).is_some_and(|w| !w.is_disuse));
+
         live.filter_map(|&id| watcher_info(world, player, activity, id))
             .collect()
     };
@@ -77,7 +81,7 @@ pub(crate) fn activity_info(
     })
 }
 
-/// Official `notifyClientData`: the record's `ActivityInfoNotify`.
+/// The record's `ActivityInfoNotify`.
 pub(crate) fn send_info(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(info) = activity_info(world, player, activity) else {
         return;
@@ -89,7 +93,7 @@ pub(crate) fn send_info(world: &mut World, player: Entity, activity: ActivityId)
     crate::send_to(world, player, notify);
 }
 
-/// Official `notifyActivityCoinInfo`.
+/// Sends an activity's coin info to the player.
 pub(crate) fn send_coin_info(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(info) = activity_info(world, player, activity) else {
         return;
@@ -146,7 +150,6 @@ mod tests {
     fn the_first_day_starts_at_the_reset_before_the_begin() {
         let rules = DailyRules::default();
         let at_reset = UnixMillis(1_794_974_400_000);
-
         assert_eq!(first_day_start(at_reset, rules), at_reset);
         assert_eq!(
             first_day_start(UnixMillis(at_reset.0 + 3_600_000), rules),

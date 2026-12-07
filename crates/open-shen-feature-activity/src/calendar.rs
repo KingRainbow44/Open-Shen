@@ -34,7 +34,7 @@ pub struct ActivityEntry {
     pub schedule_id: ActivityScheduleId,
     pub begin: UnixMillis,
     pub end: UnixMillis,
-    /// Operator-set; empty opens the entry for everyone, else every item must hold.
+    /// Operator-set: empty opens the entry for everyone, else every item must hold.
     pub open_conds: Vec<ActivityCondItem>,
 }
 
@@ -110,7 +110,9 @@ impl ActivityCalendar {
             .find(|entry| entry.schedule_id == schedule)
     }
 
-    /// Past its end; a schedule the calendar lacks has ended too, once a calendar has arrived.
+    /// Past its end.
+    ///
+    /// A schedule the calendar lacks has ended too, once a calendar has arrived.
     pub fn schedule_ended(&self, schedule: ActivityScheduleId, now: UnixMillis) -> bool {
         match self.schedule(schedule) {
             Some(entry) => now >= entry.end,
@@ -128,10 +130,11 @@ impl ActivityCalendar {
     }
 }
 
-/// Official `GetActivityDayIndexByScheduleId`: reset days since the begin, from 1; 0 before it.
+/// Reset days since the begin, from 1, and 0 before it.
 pub fn schedule_day_index(world: &World, schedule: ActivityScheduleId) -> Option<u32> {
     let entry = world.resource::<ActivityCalendar>().schedule(schedule)?;
     let now = world.resource::<WallClock>().now();
+
     Some(day_index(entry.begin, now, *world.resource::<DailyRules>()))
 }
 
@@ -159,6 +162,7 @@ pub fn apply_calendar(
     for reject in rejects {
         warn!("activity calendar entry dropped: {reject:?}");
     }
+
     let begins = begin_times(&entries, data.activity());
     let mut calendar = world.resource_mut::<ActivityCalendar>();
     calendar.revision = Some(revision);
@@ -176,6 +180,7 @@ fn begin_times(entries: &[ActivityEntry], tables: &ActivityTables) -> ActivityBe
         let Some(row) = tables.activities.get(entry.activity_id.0) else {
             continue;
         };
+
         let kind = begins.0.entry(row.activity_type.clone()).or_default();
         kind.insert(entry.begin);
     }
@@ -183,7 +188,9 @@ fn begin_times(entries: &[ActivityEntry], tables: &ActivityTables) -> ActivityBe
     begins
 }
 
-/// Sorted by activity and begin; of two overlapping entries of one activity, the later begin wins.
+/// Sorted by activity and begin.
+///
+/// Of two overlapping entries of one activity, the later begin wins.
 pub(crate) fn normalise(
     raw: Vec<RawActivityEntry>,
     tables: &ActivityTables,
@@ -197,6 +204,7 @@ pub(crate) fn normalise(
             Err(reject) => rejects.push(reject),
         }
     }
+
     read.sort_by_key(|entry| (entry.activity_id, entry.begin, entry.schedule_id));
 
     let mut kept: Vec<ActivityEntry> = Vec::with_capacity(read.len());
@@ -211,6 +219,7 @@ pub(crate) fn normalise(
                 dropped: dropped.schedule_id,
             });
         }
+
         kept.push(entry);
     }
 
@@ -229,9 +238,11 @@ fn read_entry(
     if client_code(&row.activity_type, codes).is_none() {
         return Err(CalendarReject::NoClientCode(activity_id));
     }
+
     if raw.end <= raw.begin {
         return Err(CalendarReject::EmptyWindow(schedule_id));
     }
+
     if !raw.payload.is_empty() {
         return Err(CalendarReject::BadCondition(schedule_id));
     }
@@ -251,7 +262,9 @@ fn read_entry(
     })
 }
 
-/// A 3.4 code first, then one recovered from the 7.2 client; `None` for code 0 or an unknown one.
+/// A 3.4 code first, then one recovered from the 7.2 client.
+///
+/// `None` for code 0 or an unknown one.
 pub(crate) fn cond_item(
     kind: u32,
     params: &[u32],
@@ -303,6 +316,7 @@ fn reschedule(world: &mut World) {
         };
         schedule(world, spec).ok()
     });
+
     world.resource_mut::<ActivityCalendar>().timer = timer;
 }
 
@@ -317,6 +331,7 @@ mod tests {
     use open_shen_resources::{NewActivityRow, NewActivityType, Table};
 
     use super::*;
+    use crate::testing::{BANNER, Harness};
 
     const SEA_LAMP: u32 = 1001;
     const NATLAN: u32 = 5343;
@@ -364,7 +379,6 @@ mod tests {
                 .current(ActivityId(SEA_LAMP), UnixMillis(at))
                 .is_some()
         };
-
         assert_eq!(
             [open(99), open(100), open(199), open(200)],
             [false, true, true, false]
@@ -383,6 +397,7 @@ mod tests {
             kept: ActivityScheduleId(2),
             dropped: ActivityScheduleId(1),
         };
+
         assert_eq!(rejects, [overlap]);
     }
 
@@ -399,6 +414,7 @@ mod tests {
             name: "NEW_ACTIVITY_NATLAN_TOUR",
             code: 5400,
         };
+
         let (entries, _) = normalise(vec![natlan], &tables(), &[recovered]);
         assert_eq!(entries.len(), 1);
     }
@@ -421,7 +437,6 @@ mod tests {
     fn next_change_is_the_earliest_begin_or_end_after_now() {
         let calendar = calendar(vec![raw(1, SEA_LAMP, 100, 200), raw(2, NATLAN, 50, 150)]);
         let next = |at| calendar.next_change(UnixMillis(at)).map(|at| at.0);
-
         assert_eq!(
             [next(0), next(100), next(150), next(200)],
             [Some(100), Some(200), Some(200), None]
@@ -431,7 +446,6 @@ mod tests {
     #[test]
     fn an_entry_condition_maps_onto_a_cond_item_by_its_3_4_code() {
         let item = cond_item(14, &[30], &[]).unwrap();
-
         let level = TypeName::Known(NewActivityCondType::PlayerLevelGreatEqual);
         assert_eq!(item.cond_type, level);
         assert_eq!(item.param(0), Some(30));
@@ -475,7 +489,6 @@ mod tests {
                 .schedule(ActivityScheduleId(id))
                 .map(|entry| entry.end.0)
         };
-
         assert_eq!([find(1), find(2), find(3)], [Some(200), Some(400), None]);
     }
 
@@ -483,7 +496,6 @@ mod tests {
     fn a_schedule_has_ended_from_its_end_on() {
         let calendar = calendar(vec![raw(1, SEA_LAMP, 100, 200)]);
         let ended = |at| calendar.schedule_ended(ActivityScheduleId(1), UnixMillis(at));
-
         assert_eq!([ended(99), ended(199), ended(200)], [false, false, true]);
     }
 
@@ -520,6 +532,7 @@ mod tests {
             end: UnixMillis(begin + 100),
             open_conds: Vec::new(),
         };
+
         let entries = [
             entry(1, SEA_LAMP, 100),
             entry(2, SEA_LAMP, 300),
@@ -539,8 +552,8 @@ mod tests {
 
     #[test]
     fn an_older_revision_does_not_replace_the_calendar() {
-        let mut harness = crate::testing::Harness::new();
-        harness.apply(5, vec![raw(1, crate::testing::BANNER, 0, u64::MAX)]);
+        let mut harness = Harness::new();
+        harness.apply(5, vec![raw(1, BANNER, 0, u64::MAX)]);
 
         harness.apply(5, Vec::new());
         harness.apply(4, Vec::new());

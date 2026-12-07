@@ -83,7 +83,7 @@ pub(crate) fn on_set_quick_slot_list(
     }
 }
 
-/// Official `checkSetUpLunchBox`: slot 1 takes revive food, slot 2 heal food, no other slot.
+/// Slot 1 takes revive food, slot 2 heal food, no other slot.
 pub fn check_lunch_box(tables: &WidgetTables, slots: &BTreeMap<u32, u32>) -> Result<(), Retcode> {
     let revive = tables.lunch_box_revive();
     let heal = tables.lunch_box_heal();
@@ -121,6 +121,7 @@ pub(crate) fn on_set_up_lunch_box(
         .iter()
         .map(|(&slot, &material)| (slot, ItemId(material)))
         .collect();
+
     SetUpLunchBoxWidgetRsp {
         lunch_box_data: Some(lunch_box_to_client(&state)),
         ..SetUpLunchBoxWidgetRsp::default()
@@ -150,7 +151,9 @@ pub(crate) fn on_report(
     }
 }
 
-/// Toggles a background widget; its ability group follows through `ApplyWidgetEffect`.
+/// Toggles a background widget.
+///
+/// Its ability group follows through `ApplyWidgetEffect`.
 pub fn change_background(
     world: &mut World,
     player: Entity,
@@ -170,6 +173,7 @@ pub fn change_background(
         true => state.backgrounds.insert(material),
         false => state.backgrounds.remove(&material),
     };
+
     let listed = state
         .backgrounds
         .iter()
@@ -189,7 +193,9 @@ pub fn change_background(
         background_active_widget_list: listed,
         ..AllWidgetBackgroundActiveStateNotify::default()
     };
+
     send_to(world, player, notify);
+
     Ok(())
 }
 
@@ -207,7 +213,7 @@ pub(crate) fn on_change_background(
     }
 }
 
-/// Official `notifyAllData` at rank `RANK_WIDGET`.
+/// Sends all data at rank `RANK_WIDGET`.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.widget();
@@ -219,15 +225,17 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         .get::<WidgetState>(player)
         .cloned()
         .unwrap_or_default();
-    let cd = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
+    let cooldowns = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
     let collectors = state.collectors.keys().filter_map(|&material| {
         let config = WidgetConfig::find(&data, material)?;
         Some(report::collector_to_client(&state, &config))
     });
+
     let anchor_config = anchor::anchor_config(&data);
     let next_anchor_point_usable_time = anchor_config.as_ref().map_or(0, |config| {
         anchor::seconds(anchor::next_usable(&state, config))
     });
+
     let anchor_cooldowns = anchor_config
         .map(|config| anchor::usable_time_list(&state, &config))
         .unwrap_or_default();
@@ -240,7 +248,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         material_id_list: slots.quick_list.iter().map(|material| material.0).collect(),
         ehhhnebojil: slots.quick_list_extra,
         slot_list: slot::slot_list(world, player, &data),
-        cool_down_group_data_list: cooldown::all_to_client(&cd, tables),
+        cool_down_group_data_list: cooldown::all_to_client(&cooldowns, tables),
         client_collector_data_list: collectors.collect(),
         background_active_widget_list: state
             .backgrounds
@@ -257,6 +265,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         anchor_point_material_next_usable_time_list: anchor_cooldowns,
         ..AllWidgetDataNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -266,7 +275,7 @@ mod tests {
     use open_shen_proto::game::{FireworksLaunchDataNotify, FireworksReformDataNotify};
 
     use super::*;
-    use crate::config::AbilityScope;
+    use crate::config::{AbilityScope, CdGroupId};
     use crate::cooldown::UseOutcome;
     use crate::testing::*;
 
@@ -342,8 +351,10 @@ mod tests {
 
         assert_eq!(on, Ok(()));
         assert_eq!(not_background, Err(Retcode::FAIL));
+
         let notify = harness.sent_of::<AllWidgetBackgroundActiveStateNotify>();
         assert_eq!(notify[0].background_active_widget_list, [BACKGROUND.0]);
+
         let effects = harness.effects();
         assert_eq!(
             effects,
@@ -361,13 +372,9 @@ mod tests {
         let mut harness = Harness::new();
         harness.give(BUILDER, 1);
         harness.slot(BUILDER);
+
         let (world, player) = (&mut harness.world, harness.player);
-        cooldown::start_and_notify(
-            world,
-            player,
-            crate::config::CdGroupId(BUILDER_GROUP),
-            UseOutcome::Success,
-        );
+        cooldown::start_and_notify(world, player, CdGroupId(BUILDER_GROUP), UseOutcome::Success);
         harness.sent();
 
         notify_all(&mut harness.world, harness.player);
@@ -376,9 +383,11 @@ mod tests {
         registry.run_login_burst(&mut harness.world, harness.player);
 
         assert_eq!(alone.len(), 1);
+
         let all = AllWidgetDataNotify::try_from(alone[0].clone()).unwrap();
         assert_eq!(all.slot_list[0].material_id, BUILDER.0);
         assert_eq!(all.cool_down_group_data_list[0].id, BUILDER_GROUP);
+
         let sent = harness.sent();
         let at = |found: fn(&Packet) -> bool| sent.iter().position(found).unwrap();
         let widget = at(|packet| AllWidgetDataNotify::try_from(packet.clone()).is_ok());

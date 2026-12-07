@@ -1,4 +1,4 @@
-//! Official `ChannellerSlabActivity`'s camp groups, camp rotation and detail.
+//! Channeller slab camp groups, camp rotation and detail.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -40,7 +40,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::ChannelerSlab)
 };
 
-/// The schedule's begin and today's day index, for official `getBeginTimeByOpenDay`.
+/// The schedule's begin and today's day index, for the begin time by open day.
 struct ScheduleDays {
     begin: UnixMillis,
     day: u32,
@@ -52,7 +52,7 @@ impl ScheduleDays {
         begin_secs_by_open_day(open_day, self.begin, self.rules)
     }
 
-    /// Official opens by server-only execs; the row's `openDay` stands in.
+    /// Stages open by server-only execs, the row's `openDay` standing in.
     fn is_open(&self, open_day: u32) -> bool {
         open_day <= self.day
     }
@@ -62,7 +62,7 @@ impl ScheduleDays {
 #[derive(Component, Clone, Debug, Default)]
 struct SlabDays(BTreeMap<ActivityId, u32>);
 
-/// Official's opening execs resend the info, so a refresh past a stage's open day does too.
+/// The opening execs resend the info, so a refresh past a stage's open day does too.
 fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) {
     let day = day_index(world, player, activity);
     let last = world
@@ -89,6 +89,7 @@ fn opens_between(slab: &SlabTables, activity: ActivityId, after: u32, day: u32) 
     let Some(loop_preview) = slab.loop_previews.get(activity.0) else {
         return stage;
     };
+
     let loop_dungeon = loop_dungeon_rows(slab)
         .iter()
         .any(|dungeon| opens(dungeon.open_day));
@@ -96,7 +97,7 @@ fn opens_between(slab: &SlabTables, activity: ActivityId, after: u32, day: u32) 
     stage || opens(loop_preview.open_day) || loop_dungeon
 }
 
-/// Official opens stages by server-only execs; the stage's chapter `openDay` stands in.
+/// Stages open by server-only execs, the stage's chapter `openDay` standing in.
 fn register_open_camps(world: &mut World, player: Entity, activity: ActivityId) {
     let day = day_index(world, player, activity);
     let detail =
@@ -120,7 +121,7 @@ fn unregister_camps(world: &mut World, player: Entity, activity: ActivityId) {
     unregister(world, player, groups, GroupUnload::Now);
 }
 
-/// Official `onTakeGeneralRewardEvent`: the round's next camp replaces the taken one.
+/// The round's next camp replaces the taken one.
 fn take_camp_reward(
     world: &mut World,
     player: Entity,
@@ -133,21 +134,26 @@ fn take_camp_reward(
     let Some(camp) = slab.camp_of_group(group_id) else {
         return;
     };
+
     let reward_gadget = slab.previews.get(activity.0);
     let reward_gadget = reward_gadget.map(|preview| preview.level_reward_gadget_id);
     if camp.stage_id == 0 || camp.wave_id == 0 || reward_gadget != Some(gadget_id) {
         return;
     }
+
     let Some(mut detail) = read_detail::<ChannellerSlabDetailBin>(world, player, activity) else {
         return;
     };
 
-    // Official passes no force, so the taken camp stays loaded until the player walks off.
+    // No force is passed, so the taken camp stays loaded until the player walks off.
     unregister(world, player, vec![group_id], GroupUnload::WhenOutOfRange);
+
     let next = take_camp(slab, &mut detail, camp);
+
     write_detail(world, player, activity, &detail);
     update_record_conds(world, player, activity, Notify::Send);
     report_finish_all_camp(world, player, activity);
+
     match next {
         Some(next) => register(world, player, next),
         None => debug!(
@@ -156,18 +162,18 @@ fn take_camp_reward(
         ),
     }
 
-    // Official's active camp index notify has no 7.2 command.
+    // The active camp index notify has no 7.2 command.
     send_info(world, player, activity);
 }
 
-/// Official `ActivityChannellerSlabFinishAllCampWatcher`'s params, then its verdict.
+/// The finish-all-camps watcher's params, then its verdict.
 struct FinishAllCamp {
     activity: u32,
     schedule: u32,
     finished: bool,
 }
 
-/// Official `triggerChannellerSlabFinishAllCamp`, judged on the opening slab as its watcher is.
+/// Judged on the opening slab, as its watcher is.
 fn report_finish_all_camp(world: &mut World, player: Entity, activity: ActivityId) {
     let record = world
         .get::<Activities>(player)
@@ -175,6 +181,7 @@ fn report_finish_all_camp(world: &mut World, player: Entity, activity: ActivityI
     let Some(schedule) = record.map(|record| record.schedule_id) else {
         return;
     };
+
     let Some((opening, _)) = opening_of_type(world, player, NewActivityType::ChannelerSlab) else {
         return;
     };
@@ -191,7 +198,7 @@ fn report_finish_all_camp(world: &mut World, player: Entity, activity: ActivityI
     watcher::report_with(world, player, kind, &done, finish_all_camp_step);
 }
 
-/// Official `tryCorrectProgress` to the verdict, once p0 is the activity and p1 its schedule.
+/// Corrects the progress to the verdict, `param[0]` the activity and `param[1]` its schedule.
 fn finish_all_camp_step(config: &WatcherConfig, done: &FinishAllCamp) -> Option<Step> {
     let params = [config.param(0), config.param(1)];
     let wanted = [Some(done.activity), Some(done.schedule)];
@@ -199,7 +206,7 @@ fn finish_all_camp_step(config: &WatcherConfig, done: &FinishAllCamp) -> Option<
     (params == wanted).then_some(Step::Set(u32::from(done.finished)))
 }
 
-/// Official `isFinishAllCamp`: every round but round 0 of every stage but stage 0 past its camps.
+/// Every round but round 0 of every stage but stage 0 past its camps.
 fn is_finish_all_camp(slab: &SlabTables, detail: &ChannellerSlabDetailBin) -> bool {
     for (stage_id, rounds) in stage_rounds(slab) {
         for (round_id, camps) in rounds {
@@ -214,7 +221,7 @@ fn is_finish_all_camp(slab: &SlabTables, detail: &ChannellerSlabDetailBin) -> bo
     true
 }
 
-/// Official `toClient`; no detail without the activity's preview row, as official fails it.
+/// No detail without the activity's preview row.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let days = ScheduleDays {
@@ -222,6 +229,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         day: day_index(world, player, activity),
         rules: *world.resource::<DailyRules>(),
     };
+
     let saved = read_detail::<ChannellerSlabDetailBin>(world, player, activity)?;
 
     let data = world.resource::<GameData>().0.clone();
@@ -294,7 +302,7 @@ fn stage_list(
     stages
 }
 
-/// Official `stage_rounds_level_config_map`: camps by stage, then by round.
+/// Camps by stage, then by round.
 fn stage_rounds(slab: &SlabTables) -> BTreeMap<u32, BTreeMap<u32, Vec<&SlabCampRow>>> {
     let mut stages: BTreeMap<u32, BTreeMap<u32, Vec<&SlabCampRow>>> = BTreeMap::new();
     for camp in slab.camps.iter() {
@@ -305,7 +313,7 @@ fn stage_rounds(slab: &SlabTables) -> BTreeMap<u32, BTreeMap<u32, Vec<&SlabCampR
     stages
 }
 
-/// Official leaves out the position of a group no scene block lists.
+/// The position of a group no scene block lists is left out.
 fn camp_info(
     camp: &SlabCampRow,
     group_pos: &impl Fn(GroupId) -> Option<Vec3>,
@@ -318,7 +326,9 @@ fn camp_info(
     }
 }
 
-/// Official `onPreStart` seeds each loop dungeon a difficulty row names; a settle keeps its best.
+/// Seeds each loop dungeon a difficulty row names.
+///
+/// A settle keeps its best.
 fn loop_stage(
     slab: &SlabTables,
     saved: &ChannellerSlabDetailBin,
@@ -341,6 +351,7 @@ fn loop_stage(
             ..ChannelerSlabLoopDungeonInfo::default()
         });
     }
+
     ChannelerSlabLoopDungeonStageInfo {
         dungeon_info_list,
         last_difficulty_id: saved.last_difficulty,
@@ -364,7 +375,7 @@ fn loop_dungeon_rows(slab: &SlabTables) -> Vec<&SlabLoopDungeonRow> {
         .collect()
 }
 
-/// Official `getStageActiveCampGroups` of each open stage: a round past its camps gives none.
+/// The active camp groups of each open stage: a round past its camps gives none.
 fn active_camp_groups(
     slab: &SlabTables,
     detail: &ChannellerSlabDetailBin,
@@ -383,6 +394,7 @@ fn active_camp_groups(
         if !chapter.is_some_and(|chapter| chapter.open_day <= day) {
             continue;
         }
+
         let index = active_index(detail, stage_id, round_id);
         if let Some(camp) = camp_at(slab, stage_id, round_id, index) {
             groups.push(camp.group_id);
@@ -392,7 +404,7 @@ fn active_camp_groups(
     groups
 }
 
-/// Official moves the round's index one on, whichever of its camps was taken.
+/// The round's index moves one on, whichever of its camps was taken.
 fn take_camp(
     slab: &SlabTables,
     detail: &mut ChannellerSlabDetailBin,
@@ -416,6 +428,7 @@ fn take_camp(
                 ..SlabRoundBin::default()
             };
             detail.rounds.push(round);
+
             1
         }
     };
@@ -426,14 +439,16 @@ fn take_camp(
 fn active_index(detail: &ChannellerSlabDetailBin, stage_id: u32, round_id: u32) -> u32 {
     let mut rounds = detail.rounds.iter();
     let round = rounds.find(|round| round.stage_id == stage_id && round.round_id == round_id);
+
     round.map_or(0, |round| round.active_camp_index)
 }
 
-/// Official `findLevelConfigByStageRoundCampIndex`: the round's camps in id order.
+/// The round's camps in id order.
 fn camp_at(slab: &SlabTables, stage_id: u32, round_id: u32, index: u32) -> Option<&SlabCampRow> {
     let index = usize::try_from(index).ok()?;
     let camps = slab.camps.iter();
     let mut round = camps.filter(|camp| camp.stage_id == stage_id && camp.wave_id == round_id);
+
     round.nth(index)
 }
 
@@ -487,6 +502,7 @@ mod tests {
     fn slab_detail(saved: &ChannellerSlabDetailBin, day: u32) -> ChannelerSlabActivityDetailInfo {
         let tables = activity_tables();
         let detail = detail_info(&tables.slab, saved, ActivityId(SLAB), &days(day), |_| None);
+
         detail.unwrap()
     }
 
@@ -506,6 +522,7 @@ mod tests {
             }],
             ..ChannellerSlabDetailBin::default()
         };
+
         let at = Vec3::new(1.0, 2.0, 3.0);
         let group_pos = |group: GroupId| (group == FIRST_CAMP_GROUP).then_some(at);
 
@@ -518,6 +535,7 @@ mod tests {
             .map(|stage| stage.stage_id)
             .collect();
         assert_eq!(stages, [1, 2]);
+
         let round = &detail.stage_list[0].challenge_list[0];
         let groups: Vec<u32> = round.camp_list.iter().map(|camp| camp.group_id).collect();
         assert_eq!(groups, [FIRST_CAMP_GROUP.0, SECOND_CAMP_GROUP.0]);
@@ -525,6 +543,7 @@ mod tests {
         assert_eq!(round.camp_list[0].reward_id, 3_031_003);
         assert_eq!(round.camp_list[0].pos, Some(to_vector(at)));
         assert_eq!(round.camp_list[1].pos, None);
+
         let late_round = &detail.stage_list[1].challenge_list[0];
         assert_eq!(late_round.active_camp_index, 0);
     }
@@ -542,6 +561,7 @@ mod tests {
             let loop_stage = detail.loop_dungeon_stage_info.unwrap();
             let dungeons = loop_stage.dungeon_info_list.iter();
             let dungeons: Vec<bool> = dungeons.map(|dungeon| dungeon.is_open).collect();
+
             (stages, loop_stage.is_open, dungeons)
         };
 
@@ -566,8 +586,10 @@ mod tests {
         let detail = slab_detail(&saved, 3);
 
         assert_eq!(detail.buff_info.unwrap().buff_id_list, [SLAB_BUFF]);
+
         let loop_stage = detail.loop_dungeon_stage_info.unwrap();
         assert_eq!(loop_stage.last_difficulty_id, NORMAL);
+
         let dungeons = loop_stage.dungeon_info_list.iter();
         let shown: Vec<(u32, Vec<u32>, bool)> = dungeons
             .map(|dungeon| {
@@ -592,8 +614,10 @@ mod tests {
 
         assert_eq!(detail.stage_list[1].open_time, open_time(3));
         assert_eq!(detail.play_end_time, open_time(SLAB_STAY_DAYS + 1));
+
         let loop_stage = detail.loop_dungeon_stage_info.unwrap();
         assert_eq!(loop_stage.open_time, open_time(LOOP_STAGE_OPEN_DAY));
+
         let dungeons = loop_stage.dungeon_info_list.iter();
         let indices: Vec<u32> = dungeons.map(|dungeon| dungeon.dungeon_index).collect();
         assert_eq!(indices, [LOOP_INDEX, LATE_LOOP_INDEX]);
@@ -610,6 +634,7 @@ mod tests {
             Some(Detail::ChannelerSlabInfo(detail)) => Some(detail),
             _ => None,
         });
+
         details.collect()
     }
 
@@ -665,9 +690,7 @@ mod tests {
     fn an_activity_without_a_slab_preview_row_has_no_detail() {
         let tables = activity_tables();
         let fresh = ChannellerSlabDetailBin::default();
-
         let detail = detail_info(&tables.slab, &fresh, ActivityId(OTHER), &days(1), |_| None);
-
         assert!(detail.is_none());
     }
 
@@ -685,6 +708,7 @@ mod tests {
         let Some(Detail::ChannelerSlabInfo(detail)) = info.detail else {
             panic!("the slab info carries no slab detail");
         };
+
         assert_eq!(detail.stage_list[0].challenge_list[0].active_camp_index, 1);
     }
 

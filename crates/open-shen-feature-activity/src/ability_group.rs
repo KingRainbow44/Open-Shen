@@ -1,4 +1,4 @@
-//! Official `AsterActivity::initAbilityGroup` and `clearAbilityGroup`, run for every kind.
+//! Ability group init and clear, run for every kind.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{AvatarId, Uid};
@@ -11,7 +11,7 @@ pub enum AbilityGroupChange {
     Detach,
 }
 
-/// The seam runs it through world-ability's avatar filter (official `addAvatarFilterAbilityGroup`).
+/// The seam runs it through world-ability's avatar filter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangeActivityAbilityGroups {
     pub uid: Uid,
@@ -34,6 +34,7 @@ fn change(world: &mut World, player: Entity, activity: ActivityId, change: Abili
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let groups = avatar_groups(world, activity);
     if groups.is_empty() {
         return;
@@ -50,6 +51,7 @@ fn avatar_groups(world: &World, activity: ActivityId) -> Vec<(AvatarId, String)>
     let named = rows.filter(|row| {
         row.activity_id == activity.0 && row.avatar_id.0 != 0 && !row.ability_group.is_empty()
     });
+
     named
         .map(|row| (row.avatar_id, row.ability_group.clone()))
         .collect()
@@ -71,6 +73,7 @@ mod tests {
             assert_eq!(intent.uid, UID);
             (intent.change, intent.groups.clone())
         });
+
         pairs.collect()
     }
 

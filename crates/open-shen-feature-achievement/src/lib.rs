@@ -28,7 +28,7 @@ pub use save::{ACHIEVEMENTS, CODEX};
 
 pub const PLUGIN: Plugin = Plugin { name: "feature-achievement", api: 1, build };
 
-/// The game's burst ranks; a test pins them to its table.
+/// Login burst ranks, pinned to the rank table by a test.
 const RANK_ACHIEVEMENT: LoginRank = LoginRank(3400);
 const RANK_CODEX: LoginRank = LoginRank(3500);
 
@@ -69,7 +69,6 @@ mod tests {
     #[test]
     fn the_burst_ranks_match_the_game_table() {
         let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
-
         for (name, rank) in [
             ("RANK_ACHIEVEMENT", RANK_ACHIEVEMENT),
             ("RANK_CODEX", RANK_CODEX),

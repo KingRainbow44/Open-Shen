@@ -1,4 +1,4 @@
-//! The treasure hunt V4 regions, on official 3.4's `TreasureSeelieActivity` twin (062).
+//! The treasure hunt V4 regions, on the 3.4 treasure seelie twin.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::intent::GroupUnload;
@@ -23,11 +23,12 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::TreasureHuntV4)
 };
 
-/// The twin's open exec is server-only; `openDay` stands in (079 "Activity group loading execs").
+/// The open exec is server-only, so `openDay` stands in.
 fn register_open_regions(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(day) = record_day(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
 
     for group in region_groups(data.activity(), day) {
@@ -44,15 +45,17 @@ fn unregister_regions(world: &mut World, player: Entity, _: ActivityId) {
 fn region_groups(tables: &ActivityTables, day: u32) -> Vec<GroupId> {
     let regions = tables.treasure_hunt_v4_regions.iter();
     let open = regions.filter(|region| region.open_day <= day);
+
     open.map(|region| region.chest_group_id).collect()
 }
 
-/// The twin's `onChestOpenEvent`: the active region's listed chests; all opened finish it.
+/// Records an opened chest, finishing the active region once all its chests are open.
 pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, config_id: ConfigId) {
     let opening = opening_of_type(world, player, NewActivityType::TreasureHuntV4);
     let Some((activity, schedule)) = opening else {
         return;
     };
+
     let day = schedule_day_index(world, schedule).unwrap_or(0);
     let data = world.resource::<GameData>().0.clone();
     let mut detail =
@@ -60,6 +63,7 @@ pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, con
     let Some(region) = active_region(data.activity(), day, &detail) else {
         return debug!("chest {config_id} of group {group_id}: no treasure hunt region is active");
     };
+
     let listed = &region.chest_config_id_list;
     if region.chest_group_id != group_id || !listed.contains(&config_id) {
         return;
@@ -69,6 +73,7 @@ pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, con
     if let Err(at) = saved.opened_chests.binary_search(&config_id.0) {
         saved.opened_chests.insert(at, config_id.0);
     }
+
     saved.is_done = listed
         .iter()
         .all(|chest| saved.opened_chests.contains(&chest.0));
@@ -80,7 +85,7 @@ pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, con
     }
 }
 
-/// The twin's `getActiveRegion`: the earliest open region not yet done.
+/// The earliest open region not yet done.
 fn active_region<'a>(
     tables: &'a ActivityTables,
     day: u32,
@@ -98,12 +103,13 @@ fn active_region<'a>(
         .min_by_key(|region| region.open_day)
 }
 
-/// `CondKind::TreasureHuntV4RegionDone`: the twin's `isRegionDoneByOpenDay` on region `params[0]`.
+/// `CondKind::TreasureHuntV4RegionDone`: whether region `params[0]` is done.
 pub(crate) fn region_done(world: &World, player: Entity, [region, _]: [u32; 2]) -> bool {
     let opening = opening_of_type(world, player, NewActivityType::TreasureHuntV4);
     let Some((activity, _)) = opening else {
         return false;
     };
+
     let detail = read_detail::<TreasureSeelieDetailBin>(world, player, activity);
     let saved = detail
         .as_ref()
@@ -130,6 +136,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.apply_next(vec![month(HUNT_V4_SCHEDULE, HUNT_V4)]);
         harness.sent();
+
         harness
     }
 
@@ -166,6 +173,7 @@ mod tests {
 
         assert!(done(&harness, 1));
         harness.relog();
+
         let region = &saved(&harness).regions[&1];
         assert_eq!(region.opened_chests, [second.0, first.0]);
         assert!(region.is_done);
@@ -180,6 +188,7 @@ mod tests {
         for chest in HUNT_V4_CHESTS[1] {
             open_chest(&mut harness, HUNT_V4_GROUPS[1], chest);
         }
+
         open_chest(&mut harness, HUNT_V4_GROUPS[0], ConfigId(713_017));
         open_chest(&mut harness, HUNT_V4_GROUPS[1], first);
         open_chest(&mut harness, GroupId(133_303_053), second);
@@ -216,13 +225,13 @@ mod tests {
         for chest in HUNT_V4_CHESTS[1] {
             open_chest(&mut harness, HUNT_V4_GROUPS[1], chest);
         }
+
         assert!(!saved(&harness).regions.contains_key(&2));
     }
 
     #[test]
     fn region_groups_follow_the_open_day() {
         let tables = activity_tables();
-
         assert_eq!(region_groups(&tables, 0), []);
         assert_eq!(region_groups(&tables, 1), [HUNT_V4_GROUPS[0]]);
         assert_eq!(region_groups(&tables, 2), HUNT_V4_GROUPS);
@@ -239,6 +248,7 @@ mod tests {
             revise_level: 0,
             suite: InitSuite::Keep,
         };
+
         assert_eq!(harness.caught().registered, [register]);
 
         harness.apply_next(Vec::new());

@@ -1,14 +1,16 @@
-//! Official `MechanicusDungeonSettleEvent`'s watchers, which the mechanicus play's settle raises.
+//! Mechanicus dungeon settle watchers, which the mechanicus play's settle raises.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_resources::{ActivityTables, WatcherTriggerType};
 use open_shen_types::DungeonId;
 
-/// Official `checkMechanicusConfig` refuses a teach level below this; the rule without a row.
+/// A teach level below this is refused, as when the rule has no row.
 const TEACH_DIFFICULT_LEVEL_MIN: u32 = 1000;
 
-/// The mechanicus play's settle for one of its players; a teach level moves neither watcher.
+/// The mechanicus play's settle for one of its players.
+///
+/// A teach level moves neither watcher.
 pub fn dungeon_settled(
     world: &mut World,
     player: Entity,
@@ -30,22 +32,22 @@ pub fn dungeon_settled(
     }
 }
 
-/// Official `isTeachDifficultLevel`: a `MechanicusExcelConfigData` row's `teachDifficultLevel`.
+/// Whether a level is a teach level: a `MechanicusExcelConfigData` row's `teachDifficultLevel`.
 fn is_teach_level(activity: &ActivityTables, level: u32) -> bool {
     if activity.mechanicus.is_empty() {
         return level >= TEACH_DIFFICULT_LEVEL_MIN;
     }
-
     let mut rows = activity.mechanicus.iter();
+
     level != 0 && rows.any(|row| row.teach_difficult_level == level)
 }
 
-/// Official `MechanicusKillMonsterWatcher`: every kill of the play counts.
+/// Every kill of the play counts.
 fn kill_monster_step(_: &WatcherConfig, &kill_monsters: &u32) -> Option<Step> {
     (kill_monsters > 0).then_some(Step::Add(kill_monsters))
 }
 
-/// Official `MechanicusDifficultEqWatcher`: a won dungeon of difficulty level p0.
+/// A won dungeon of difficulty level `param[0]`.
 fn difficult_eq_step(config: &WatcherConfig, &level: &u32) -> Option<Step> {
     (config.param(0)? == level).then_some(Step::Add(1))
 }
@@ -63,6 +65,7 @@ mod tests {
         harness.add_mission(1, T::MechanicusKillMonster, ["", ""]);
         harness.add_mission(2, T::MechanicusDifficultEq, ["3", ""]);
         harness.add_mission(3, T::MechanicusDifficultEq, ["4", ""]);
+
         let player = harness.player;
         let world = &mut harness.world;
 
@@ -81,11 +84,13 @@ mod tests {
             mechanicus_id,
             teach_difficult_level,
         };
+
         let rows = vec![row(1, 9999), row(2, 0)];
         let with_rows = ActivityTables {
             mechanicus: Table::from_rows("mechanicus", rows).unwrap(),
             ..ActivityTables::default()
         };
+
         let without_rows = ActivityTables::default();
 
         let levels = [0, 3, 1000, 9999];

@@ -1,4 +1,4 @@
-//! 7.2-client stand-in, looser than official: the `FINISH_PLOT` of talks opening a retired page.
+//! 7.2-client stand-in, looser than the data: the `FINISH_PLOT` of talks opening a retired page.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::event::TalkFinished;
@@ -9,7 +9,9 @@ use tracing::debug;
 use crate::ActivityRules;
 use crate::delivery;
 
-/// The page delivery's take-order talks open; the delivery daily table lists those talks.
+/// The page delivery's take-order talks open.
+///
+/// The delivery daily table lists those talks.
 const DELIVERY_PAGE: &str = "ActivityFoodDeliveryDialog";
 
 /// UI contexts the 7.2 client's dispatcher has no case for, with the talks whose plot step waits.
@@ -29,6 +31,7 @@ pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let talk = event.talk_id;
     if let Some(page) = retired_page(world, player, talk) {
         debug!("talk {talk} opens retired page {page}, stand-in reports its plot");
@@ -45,9 +48,11 @@ fn retired_page(world: &World, player: Entity, talk: TalkId) -> Option<&'static 
     if !rules.retired_page_stand_in {
         return None;
     }
+
     if delivery::lists_talk(world, player, talk) {
         return Some(DELIVERY_PAGE);
     }
+
     let listed = RETIRED_PAGES
         .iter()
         .find(|(_, talks)| talks.contains(&talk.0));
@@ -64,6 +69,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.apply_next(vec![month(DELIVERY_SCHEDULE, DELIVERY)]);
         harness.sent();
+
         harness
     }
 
@@ -99,6 +105,7 @@ mod tests {
             retired_page_stand_in: false,
             ..ActivityRules::default()
         });
+
         let page = |talk: u32| retired_page(&harness.world, harness.player, TalkId(talk));
 
         assert_eq!(page(7_268_501), None);

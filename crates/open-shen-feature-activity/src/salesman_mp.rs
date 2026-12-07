@@ -1,4 +1,4 @@
-//! Official `SalesmanMpActivity`: a delivery a day for a drawn reward, and its special reward.
+//! A delivery a day for a drawn reward, and its special reward.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic;
@@ -36,15 +36,16 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::SalesmanMp)
 };
 
-/// Official `recordSalesmanTalkOnTalkFinish`'s cap.
+/// The cap on recording a salesman talk on talk finish.
 const MAX_FINISHED_TALKS: usize = 100;
 
-/// Official `getDayIndexByCurrentTime`: 0 before the begin and past the row's last day.
+/// 0 before the begin and past the row's last day.
 fn day_index_now(world: &World, schedule: ActivityScheduleId) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().salesman.salesmen.get(schedule.0) else {
         return 0;
     };
+
     let day = schedule_day_index(world, schedule).unwrap_or(0);
     let days = u32::try_from(row.daily_config_id_list.len()).unwrap_or(u32::MAX);
 
@@ -55,18 +56,19 @@ fn refresh_day(world: &mut World, player: Entity, activity: ActivityId) {
     advance_day(world, player, activity);
 }
 
-/// Official `onRefresh`: the day moves, then the conds and the info.
+/// The day moves, then the conds and the info.
 fn refresh_day_and_send(world: &mut World, player: Entity, activity: ActivityId) {
     advance_day(world, player, activity);
     update_record_conds(world, player, activity, Notify::Send);
     send_info(world, player, activity);
 }
 
-/// Official `refreshDayIndexByCurrentTime`; true when a later day began.
+/// True when a later day began.
 fn advance_day(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(schedule) = schedule_of(world, player, activity) else {
         return false;
     };
+
     let day = day_index_now(world, schedule);
     let mut detail =
         read_detail::<SalesmanMpDetailBin>(world, player, activity).unwrap_or_default();
@@ -81,6 +83,7 @@ fn advance_day(world: &mut World, player: Entity, activity: ActivityId) -> bool 
     {
         record.open_anim = OpenAnim::Pending;
     }
+
     draw_normal_reward(world, schedule, &mut detail);
     write_detail(world, player, activity, &detail);
 
@@ -92,7 +95,7 @@ fn schedule_of(world: &World, player: Entity, activity: ActivityId) -> Option<Ac
     Some(record.schedule_id)
 }
 
-/// Official `updateNormalReward`; a row with every reward drawn draws nothing.
+/// A row with every reward drawn draws nothing.
 fn draw_normal_reward(
     world: &mut World,
     schedule: ActivityScheduleId,
@@ -102,6 +105,7 @@ fn draw_normal_reward(
     let Some(row) = data.activity().salesman.salesmen.get(schedule.0) else {
         return;
     };
+
     let mut rng = world.resource_mut::<WorldRng>();
     let picked = pick_normal_reward(
         &row.normal_reward_id_list,
@@ -115,7 +119,7 @@ fn draw_normal_reward(
     detail.normal_rewards.push(reward);
 }
 
-/// Official `randNewNormalReward`: one of `listed` not in `drawn`, at random.
+/// One of `listed` not in `drawn`, at random.
 fn pick_normal_reward(
     listed: &[u32],
     drawn: &[u32],
@@ -129,12 +133,12 @@ fn pick_normal_reward(
     if candidates.is_empty() {
         return None;
     }
+
     let bound = u32::try_from(candidates.len()).unwrap_or(u32::MAX);
 
     candidates.get(below(bound) as usize).copied()
 }
 
-/// Official `getActivityIdByScheduleId`, `findActivity<SalesmanMpActivity>` and `isOpening`.
 fn opening_by_schedule(
     world: &World,
     player: Entity,
@@ -152,9 +156,11 @@ fn opening_by_schedule(
             .is_some_and(|row| row.activity_type == salesman);
         of_kind && record.schedule_id.0 == schedule_id
     });
+
     let Some((&activity, record)) = held.next() else {
         return Err(Retcode::NOT_FOUND_CONFIG);
     };
+
     let now = world.resource::<WallClock>().now();
 
     if record.is_opening(now) {
@@ -164,7 +170,9 @@ fn opening_by_schedule(
     }
 }
 
-/// The world's owner when the player is a guest; `FAIL` when the owner is not in the world.
+/// The world's owner when the player is a guest.
+///
+/// `FAIL` when the owner is not in the world.
 fn guest_of(world: &World, player: Entity) -> Result<Option<Entity>, Retcode> {
     let owner_uid = world.resource::<WorldOwner>().uid;
     if world
@@ -173,6 +181,7 @@ fn guest_of(world: &World, player: Entity) -> Result<Option<Entity>, Retcode> {
     {
         return Ok(None);
     }
+
     let owner = world.resource::<PlayerIndex>().get(owner_uid);
     let owner = owner.ok_or_else(|| {
         warn!("salesman: world owner {owner_uid:?} is not in the world");
@@ -187,26 +196,27 @@ fn is_opening(world: &World, player: Entity, activity: ActivityId) -> bool {
     let record = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
+
     record.is_some_and(|record| record.is_opening(now))
 }
 
-/// Official `getOwnerCurRewardId`: the owner's day reward, else the player's own; 0 for none.
+/// The owner's day reward, else the player's own, 0 for none.
 fn owner_reward(world: &mut World, player: Entity, activity: ActivityId) -> Result<u32, Retcode> {
     let owner = guest_of(world, player)?;
     let owner = owner.filter(|&owner| is_opening(world, owner, activity));
     let reward = current_reward(world, owner.unwrap_or(player), activity);
 
     start_day(world, player, activity);
+
     Ok(reward)
 }
 
-/// Official `getCurRewardId`: the last drawn normal reward.
+/// The last drawn normal reward.
 fn current_reward(world: &World, player: Entity, activity: ActivityId) -> u32 {
     let detail = read_detail::<SalesmanMpDetailBin>(world, player, activity).unwrap_or_default();
     detail.normal_rewards.last().copied().unwrap_or(0)
 }
 
-/// Official `tryUpdateStatus`.
 fn start_day(world: &mut World, player: Entity, activity: ActivityId) {
     let mut detail =
         read_detail::<SalesmanMpDetailBin>(world, player, activity).unwrap_or_default();
@@ -220,29 +230,36 @@ fn start_day(world: &mut World, player: Entity, activity: ActivityId) {
     update_record_conds(world, player, activity, Notify::Send);
 }
 
-/// Official `onSalesmanDeliverItemReq` then `deliverItemToSalesman`.
+/// Delivers an item to the salesman.
 pub fn deliver_item(world: &mut World, player: Entity, schedule_id: u32) -> Result<(), Retcode> {
+    // Step 1: Check the delivery is due.
     let activity = opening_by_schedule(world, player, schedule_id)?;
     let detail = read_detail::<SalesmanMpDetailBin>(world, player, activity).unwrap_or_default();
     let day = detail.day_index;
     if day == 0 {
         return Err(Retcode::ACTIVITY_CLOSE);
     }
+
     if detail.last_deliver_day_index >= day {
         return Err(Retcode::SALESMAN_ALREADY_DELIVERED);
     }
+
     if deliver_count(&detail) >= day {
         return Err(Retcode::FAIL);
     }
+
     let reward_id = owner_reward(world, player, activity)?;
     if reward_id == 0 {
         return Err(Retcode::FAIL);
     }
+
+    // Step 2: Check the cost and the reward can be taken.
     let data = world.resource::<GameData>().0.clone();
     let schedule = schedule_of(world, player, activity).ok_or(Retcode::FAIL)?;
     let Some(daily) = data.activity().salesman.daily(schedule.0, day) else {
         return Err(Retcode::NOT_FOUND_CONFIG);
     };
+
     let cost = Cost(daily.cost_item_list.clone());
     let token = item::check_cost(
         world,
@@ -255,13 +272,16 @@ pub fn deliver_item(world: &mut World, player: Entity, schedule_id: u32) -> Resu
         warn!("salesman reward {reward_id} does not resolve: {error}");
         Retcode::FAIL
     })?;
+
     let reason = grant_reason(&data, activity);
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
 
+    // Step 3: Pay, grant and record the delivery.
     item::pay(world, token);
     if item::check_and_record_reward(world, player, RewardId(reward_id), reason.item_limit) {
         item::grant(world, player, &items, reason);
     }
+
     // Reread: the owner's reward lookup may have started the day.
     let mut detail =
         read_detail::<SalesmanMpDetailBin>(world, player, activity).unwrap_or_default();
@@ -283,41 +303,43 @@ pub fn deliver_item(world: &mut World, player: Entity, schedule_id: u32) -> Resu
     Ok(())
 }
 
-/// Official `DeliverItemToSalesmanWatcher`: one per delivery, whatever its params.
+/// One per delivery, whatever its params.
 fn one_step(_: &WatcherConfig, _: &()) -> Option<Step> {
     Some(Step::Add(1))
 }
 
-/// Official `deliver_count_`.
 fn deliver_count(detail: &SalesmanMpDetailBin) -> u32 {
     u32::try_from(detail.deliver_day_indexes.len()).unwrap_or(u32::MAX)
 }
 
-/// Official `ACTION_REASON_SALESMAN_MP_REWARD` under the kind's reward item limit.
+/// `ACTION_REASON_SALESMAN_MP_REWARD` under the kind's reward item limit.
 fn grant_reason(data: &ResourcePack, activity: ActivityId) -> ActionReason {
     let limit = reward_item_limit(data, activity);
     ActionReason::limited(ActionReasonType::SALESMAN_MP_REWARD, limit)
 }
 
-/// Official `onSalesmanTakeSpecialRewardReq` then `takeSpecialReward`.
+/// Takes the special reward.
 pub fn take_special_reward(
     world: &mut World,
     player: Entity,
     schedule_id: u32,
 ) -> Result<(), Retcode> {
+    // Step 1: Check the schedule, the day and the delivery count.
     let activity = opening_by_schedule(world, player, schedule_id)?;
     let data = world.resource::<GameData>().0.clone();
     let schedule = schedule_of(world, player, activity).ok_or(Retcode::FAIL)?;
     let Some(row) = data.activity().salesman.salesmen.get(schedule.0) else {
-        // Official logs it and answers 0.
+        // Logged, then answered with 0.
         debug!("salesman schedule {schedule:?} has no row, its special reward is skipped");
         return Ok(());
     };
+
     let mut detail =
         read_detail::<SalesmanMpDetailBin>(world, player, activity).unwrap_or_default();
     if detail.day_index == 0 {
         return Err(Retcode::ACTIVITY_CLOSE);
     }
+
     let special = &row.special_reward;
     let delivered = deliver_count(&detail);
     if delivered > detail.day_index
@@ -325,34 +347,41 @@ pub fn take_special_reward(
     {
         return Err(Retcode::FAIL);
     }
+
     let needed = special.day_count().ok_or(Retcode::FAIL)?;
     if delivered < needed || detail.is_has_taken_special_reward {
         return Err(Retcode::FAIL);
     }
+
+    // Step 2: Check the world owner's activity.
     let owner = guest_of(world, player)?;
     if owner.is_some_and(|owner| !is_opening(world, owner, activity)) {
         return Err(Retcode::FAIL);
     }
 
+    // Step 3: Pay the reward.
     let reason = grant_reason(&data, activity);
     let obtained = match special.reward_type {
-        // Official swaps the names: `Material` grants a reward, `Reward` adds an item.
+        // The names are swapped: `Material` grants a reward, `Reward` adds an item.
         SalesmanRewardType::Material => {
             let reward_id = RewardId(special.id);
             let items = reward::items(&data, reward_id).map_err(|error| {
                 warn!("salesman special reward {reward_id:?} does not resolve: {error}");
                 Retcode::FAIL
             })?;
+
             item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
             if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
                 item::grant(world, player, &items, reason);
             }
+
             &mut detail.obtained_special_rewards
         }
         SalesmanRewardType::Reward => {
             let items = [ItemCount { item: ItemId(special.id), count: 1 }];
             item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
             item::grant(world, player, &items, reason);
+
             &mut detail.obtained_special_materials
         }
         SalesmanRewardType::Drop => {
@@ -364,10 +393,14 @@ pub fn take_special_reward(
                     warn!("salesman special drop {} not rolled: {error}", special.id);
                     Retcode::FAIL
                 })?;
+
             item::grant(world, player, &rolled, reason);
+
             &mut detail.obtained_special_drops
         }
     };
+
+    // Step 4: Mark it taken and tell the client.
     obtained.push(special.id);
     detail.is_has_taken_special_reward = true;
     write_detail(world, player, activity, &detail);
@@ -419,13 +452,13 @@ pub(crate) fn on_get_auth_info(
     }
 }
 
-/// Official `onGetAuthSalesmanInfoReq`: the world owner's day reward, else the player's own.
+/// The world owner's day reward, else the player's own.
 pub fn auth_reward(world: &mut World, player: Entity, schedule_id: u32) -> Result<u32, Retcode> {
     let activity = opening_by_schedule(world, player, schedule_id)?;
     owner_reward(world, player, activity)
 }
 
-/// Official `onCompleteTalkEvent`'s salesman MP half.
+/// The salesman MP half of the complete talk event.
 pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -439,6 +472,7 @@ fn opening_salesmen(world: &World, player: Entity) -> Vec<ActivityId> {
     let Some(activities) = world.get::<Activities>(player) else {
         return Vec::new();
     };
+
     let data = world.resource::<GameData>().0.clone();
     let rows = &data.activity().activities;
     let salesman = TypeName::Known(NewActivityType::SalesmanMp);
@@ -453,13 +487,13 @@ fn opening_salesmen(world: &World, player: Entity) -> Vec<ActivityId> {
     opening.map(|(&id, _)| id).collect()
 }
 
-/// Official `recordSalesmanTalkOnTalkFinish`.
 fn record_talk(world: &mut World, player: Entity, activity: ActivityId, talk_id: u32) {
     let mut detail =
         read_detail::<SalesmanMpDetailBin>(world, player, activity).unwrap_or_default();
     if detail.finished_talks.len() >= MAX_FINISHED_TALKS {
         return warn!("salesman activity {activity:?}: finished talks full, {talk_id} dropped");
     }
+
     if detail.finished_talks.contains(&talk_id) {
         return;
     }
@@ -469,7 +503,7 @@ fn record_talk(world: &mut World, player: Entity, activity: ActivityId, talk_id:
     update_record_conds(world, player, activity, Notify::Send);
 }
 
-/// Official `checkCondIsMeet`'s salesman MP types.
+/// The salesman MP cond types.
 fn cond(
     world: &World,
     player: Entity,
@@ -479,6 +513,7 @@ fn cond(
     let TypeName::Known(cond_type) = &item.cond_type else {
         return None;
     };
+
     let detail = read_detail::<SalesmanMpDetailBin>(world, player, activity).unwrap_or_default();
     let finished = |talk: Option<i64>| {
         let talk = talk.and_then(|talk| u32::try_from(talk).ok());
@@ -499,7 +534,7 @@ fn cond(
     }
 }
 
-/// Official `toClient`; no row, an unreadable day count or no drawn reward leaves it out.
+/// No row, an unreadable day count or no drawn reward leaves it out.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let schedule = schedule_of(world, player, activity)?;
     let data = world.resource::<GameData>().0.clone();
@@ -579,7 +614,9 @@ mod tests {
         }
     }
 
-    /// Schedule 1's row of three days, each costing two `HERB`, its drop once ever; `None`: no row.
+    /// Schedule 1's row of three days, each costing two `HERB`, its drop once ever.
+    ///
+    /// `None` is no row.
     fn pack(special_reward: Option<SalesmanSpecialReward>) -> ResourcePack {
         let mut tables = activity_tables();
         let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
@@ -590,7 +627,9 @@ mod tests {
             cond_group: vec![CAN_DELIVER, CAN_GET_REWARD, NOT_TALKED],
             ..NewActivityRow::default()
         });
+
         tables.activities = Table::from_rows("activities", activities).unwrap();
+
         let mut conds: Vec<ActivityCondRow> = tables.conds.iter().cloned().collect();
         conds.push(cond_row(
             CAN_DELIVER,
@@ -602,6 +641,7 @@ mod tests {
             NewActivityCondType::SalesmanCanGetReward,
             &[],
         ));
+
         let talk = TALK.to_string();
         conds.push(cond_row(
             NOT_TALKED,
@@ -609,6 +649,7 @@ mod tests {
             &[&talk],
         ));
         tables.conds = Table::from_rows("conds", conds).unwrap();
+
         let mut watchers: Vec<ActivityWatcherRow> = tables.watchers.iter().cloned().collect();
         watchers.push(ActivityWatcherRow {
             id: DELIVER_WATCHER,
@@ -619,6 +660,7 @@ mod tests {
             progress: 10,
             ..ActivityWatcherRow::default()
         });
+
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
         let salesmen = special_reward.map(|special_reward| SalesmanRow {
             schedule_id: SCHEDULE,
@@ -626,10 +668,12 @@ mod tests {
             normal_reward_id_list: NORMAL_REWARDS.iter().map(|reward| reward.0).collect(),
             special_reward,
         });
+
         let daily = |daily_config_id| SalesmanDailyRow {
             daily_config_id,
             cost_item_list: vec![ItemCount { item: HERB, count: 2 }],
         };
+
         tables.salesman = SalesmanTables {
             salesmen: Table::from_rows("salesmen", salesmen.into_iter().collect()).unwrap(),
             dailies: Table::from_rows("dailies", vec![daily(8), daily(9)]).unwrap(),
@@ -640,6 +684,7 @@ mod tests {
             reward_id,
             reward_item_list: vec![ItemCount { item: GEM, count }],
         };
+
         let rewards = vec![
             reward(WATCHER_REWARD, 10),
             reward(FIVE_GEMS, 5),
@@ -660,27 +705,33 @@ mod tests {
             count_limits: DropCountLimits { history: Some(1), ..DropCountLimits::default() },
             ..DropRow::default()
         };
+
         pack.set_drops(DropTables {
             rewards: Table::from_rows("rewards", rewards).unwrap(),
             drops: Table::from_rows("drops", vec![drop]).unwrap(),
             ..DropTables::default()
         });
+
         let material = |id| MaterialRow {
             id,
             item_type: ItemType::Material,
             stack_limit: 9999,
             ..MaterialRow::default()
         };
+
         let output_control = ConstValueRow {
             name: "CONST_VALUE_OUTPUT_CONTROL_SWITCH".into(),
             value: vec!["1".into()],
         };
+
         pack.set_item(ItemTables {
             materials: Table::from_rows("materials", vec![material(GEM), material(HERB)]).unwrap(),
             const_values: ConstValues::from_rows("const", vec![output_control]).unwrap(),
             ..item_tables()
         });
+
         pack.set_activity(tables);
+
         pack
     }
 
@@ -709,6 +760,7 @@ mod tests {
         };
         let rsp: SalesmanDeliverItemRsp = harness.request(req.into());
         assert_eq!(rsp.schedule_id, SCHEDULE);
+
         rsp.retcode
     }
 
@@ -719,6 +771,7 @@ mod tests {
         };
         let rsp: SalesmanTakeSpecialRewardRsp = harness.request(req.into());
         assert_eq!(rsp.schedule_id, SCHEDULE);
+
         rsp.retcode
     }
 
@@ -761,6 +814,7 @@ mod tests {
             bounds.push(bound);
             0
         };
+
         let first = pick_normal_reward(&[1, 2, 3], &[1], &mut first);
         let last = pick_normal_reward(&[1, 2, 3], &[1], &mut |bound| bound - 1);
         let none_left = pick_normal_reward(&[1, 2], &[2, 1], &mut |_| 0);
@@ -794,11 +848,16 @@ mod tests {
         );
 
         on_day(&mut harness, 2);
+
         let second = stored(&harness, harness.player);
         let sent = harness.sent_of::<ActivityInfoNotify>();
+
         on_day(&mut harness, 3);
+
         let last_day = stored(&harness, harness.player);
+
         on_day(&mut harness, 5);
+
         let past_the_rows = stored(&harness, harness.player);
 
         assert_eq!(first.day_index, 1);
@@ -818,7 +877,7 @@ mod tests {
     #[test]
     fn a_delivery_pays_the_day_grants_its_reward_and_moves_the_watcher() {
         let mut harness = opened(drop_special());
-        // Official checks the conds before `onStart` draws the day; they hold from the next check.
+        // The conds are checked before the start draws the day; they hold from the next check.
         harness.relog();
         give_herbs(&mut harness, 3);
         let reward = day_reward(&harness);
@@ -828,6 +887,7 @@ mod tests {
 
         let stored = stored(&harness, harness.player);
         let detail = current_detail(&harness).unwrap();
+
         assert_eq!(delivered, 0);
         assert_eq!(harness.count(HERB), 1);
         assert_eq!(harness.count(GEM), gems_of(reward));
@@ -880,13 +940,14 @@ mod tests {
     }
 
     #[test]
-    fn a_delivery_refuses_in_officials_order_and_pays_nothing() {
+    fn a_delivery_refuses_in_a_fixed_order_and_pays_nothing() {
         let mut harness = opened(drop_special());
         let player = harness.player;
         let fresh = stored(&harness, player);
         let mut refused = |detail: SalesmanMpDetailBin, herbs: u32| {
             give_herbs(&mut harness, herbs);
             store(&mut harness, player, &detail);
+
             deliver(&mut harness)
         };
 
@@ -947,14 +1008,18 @@ mod tests {
         give_herbs(&mut harness, 4);
 
         deliver(&mut harness);
+
         let one_day = take_special(&mut harness);
+
         on_day(&mut harness, 2);
         deliver(&mut harness);
+
         let gems_before = harness.count(GEM);
         let taken = take_special(&mut harness);
         let again = take_special(&mut harness);
 
         let stored = stored(&harness, harness.player);
+
         assert_eq!(one_day, Retcode::FAIL.0);
         assert_eq!((taken, again), (0, Retcode::FAIL.0));
         assert_eq!(harness.count(GEM), gems_before + SPECIAL_DROP_GEMS);
@@ -975,6 +1040,7 @@ mod tests {
         detail.deliver_day_indexes = vec![1, 1];
         detail.day_index = 2;
         store(&mut harness, player, &detail);
+
         let stack = Cost(vec![ItemCount { item: GEM, count: 9999 }]);
         let reason = ActionReason::new(ActionReasonType::GM);
         item::grant(&mut harness.world, player, &stack.0, reason);
@@ -993,7 +1059,7 @@ mod tests {
     }
 
     #[test]
-    fn official_material_grants_the_id_as_a_reward_and_reward_adds_one_item_of_it() {
+    fn material_grants_the_id_as_a_reward_and_reward_adds_one_item_of_it() {
         let mut material = opened(special(SalesmanRewardType::Material, FIVE_GEMS.0));
         let mut item = opened(special(SalesmanRewardType::Reward, GEM.0));
         let enough = |harness: &mut Harness| {
@@ -1002,6 +1068,7 @@ mod tests {
             detail.day_index = 2;
             store(harness, harness.player, &detail);
         };
+
         enough(&mut material);
         enough(&mut item);
 
@@ -1010,27 +1077,32 @@ mod tests {
 
         assert_eq!((material_taken, item_taken), (0, 0));
         assert_eq!((material.count(GEM), item.count(GEM)), (5, 1));
+
         let material = stored(&material, material.player);
         let item = stored(&item, item.player);
+
         assert_eq!(material.obtained_special_rewards, [FIVE_GEMS.0]);
         assert_eq!(item.obtained_special_materials, [GEM.0]);
     }
 
     #[test]
-    fn the_special_reward_refusals_follow_official() {
+    fn the_special_reward_refusals_run_in_a_fixed_order() {
         let mut rowless = Harness::open_in(SALESMAN, pack(None));
         let mut harness = opened(drop_special());
         let mut probability = opened(SalesmanSpecialReward {
             obtain_method: SalesmanObtainMethod::DayProbability,
             ..drop_special()
         });
+
         let player = harness.player;
         let fresh = stored(&harness, player);
         let refused = |harness: &mut Harness, detail: SalesmanMpDetailBin| {
             let player = harness.player;
             store(harness, player, &detail);
+
             take_special(harness)
         };
+
         let enough = SalesmanMpDetailBin {
             day_index: 2,
             deliver_day_indexes: vec![1, 2],
@@ -1077,20 +1149,25 @@ mod tests {
             normal_rewards: vec![reward.0],
             ..SalesmanMpDetailBin::default()
         };
+
         store(&mut harness, owner, &unstarted(FIVE_GEMS));
         store(&mut harness, guest, &unstarted(WATCHER_REWARD));
 
         let owners = auth_reward(&mut harness.world, guest, SCHEDULE);
         let guest_status = stored(&harness, guest).status;
         let own = auth_reward(&mut harness.world, owner, SCHEDULE);
+
         harness
             .world
             .get_mut::<Activities>(owner)
             .unwrap()
             .records
             .remove(&ActivityId(SALESMAN));
+
         let without_the_owners = auth_reward(&mut harness.world, guest, SCHEDULE);
+
         harness.world.despawn(owner);
+
         let owner_gone = auth_reward(&mut harness.world, guest, SCHEDULE);
 
         assert_eq!(owners, Ok(FIVE_GEMS.0));
@@ -1164,10 +1241,12 @@ mod tests {
             cond_type: TypeName::Known(NewActivityCondType::FinishTalk),
             params: vec![TALK.to_string().into()],
         };
+
         let empty = ActivityCondItem {
             cond_type: TypeName::Known(NewActivityCondType::FinishTalk),
             params: Vec::new(),
         };
+
         let activity = ActivityId(SALESMAN);
         assert_eq!(
             cond(&harness.world, harness.player, activity, &talked),

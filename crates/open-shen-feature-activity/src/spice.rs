@@ -1,4 +1,4 @@
-//! Official `SpiceActivity`: its stages, opened by exec, and the spice a stage makes.
+//! Spice activity: stages opened by exec, and the spice a stage makes.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason, Cost};
@@ -34,7 +34,9 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Spice)
 };
 
-/// Official `openStage` for each id of an `OPEN_SPICE_STAGE` exec; a rowless id stops the rest.
+/// Opens each id of an `OPEN_SPICE_STAGE` exec.
+///
+/// A rowless id stops the rest.
 pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityId, stages: &[u32]) {
     let data = world.resource::<GameData>().0.clone();
     let rows = &data.activity().spice.stages;
@@ -44,6 +46,7 @@ pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityI
             write_detail(world, player, activity, &detail);
             return debug!("spice stage {stage_id} has no row, the exec stops there");
         };
+
         open(&mut detail, row);
     }
 
@@ -74,6 +77,7 @@ fn open_due(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     if has_open_exec(world, activity) {
         return false;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let day = day_index(world, player, activity);
     let mut detail = read_detail::<SpiceDetailBin>(world, player, activity).unwrap_or_default();
@@ -83,11 +87,13 @@ fn open_due(world: &mut World, player: Entity, activity: ActivityId) -> bool {
             open(&mut detail, row);
         }
     }
+
     if detail.open_stages.len() == opened_before {
         return false;
     }
 
     write_detail(world, player, activity, &detail);
+
     true
 }
 
@@ -103,7 +109,7 @@ fn has_open_exec(world: &World, activity: ActivityId) -> bool {
     })
 }
 
-/// Official `onSpiceActivityFinishMakeSpiceReq`: a success pays the stage's materials for a spice.
+/// A success pays the stage's materials for a spice.
 pub fn finish_make_spice(
     world: &mut World,
     player: Entity,
@@ -119,9 +125,12 @@ pub fn finish_make_spice(
         debug!("spice stage {stage_id} has no row");
         return Err(Retcode::FAIL);
     };
+
     if !detail.open_stages.contains(&stage_id) {
         return Err(Retcode::FAIL);
     }
+
+    // Step 1: Handle a failed make.
     if !is_success {
         report(
             world,
@@ -135,6 +144,8 @@ pub fn finish_make_spice(
     if row.material_id_list.len() != row.material_num_list.len() {
         return Err(Retcode::FAIL);
     }
+
+    // Step 2: Check the materials and the spice reward.
     let materials = row.material_id_list.iter().zip(&row.material_num_list);
     let cost = materials
         .map(|(&item, &count)| ItemCount { item: ItemId(item), count })
@@ -146,10 +157,12 @@ pub fn finish_make_spice(
         debug!("spice activity {activity:?} has no spice row");
         return Err(Retcode::FAIL);
     };
+
     let made = [ItemCount { item: ItemId(spice.spice_id), count: 1 }];
     let grant_reason = ActionReason::limited(reason, SPICE_LIMIT);
     item::check_grant(world, player, &made, grant_reason).map_err(|code| Retcode(code.0))?;
 
+    // Step 3: Pay, grant, then record and report.
     item::pay(world, token);
     item::grant(world, player, &made, grant_reason);
     *detail.success_times.entry(stage_id).or_default() += 1;
@@ -170,7 +183,7 @@ pub fn finish_make_spice(
     Ok(())
 }
 
-/// Official `SpiceMakeFormula(Successful)TimesWatcher`: `param[0]` the stage.
+/// `param[0]` the stage.
 fn report(world: &mut World, player: Entity, kind: WatcherTriggerType, stage_id: u32) {
     watcher::report_with(world, player, kind, &stage_id, stage_step);
 }
@@ -186,7 +199,7 @@ pub(crate) fn on_finish_make_spice(
 ) -> SpiceActivityFinishMakeSpiceRsp {
     let made = finish_make_spice(world, ctx.player, req.stage_id, req.is_success);
     let retcode = made.err().unwrap_or(Retcode::SUCC);
-    // Official echoes them only once it found an opening spice activity.
+    // Echoed only once an opening spice activity was found.
     let opening = retcode != Retcode::ACTIVITY_CLOSE;
 
     SpiceActivityFinishMakeSpiceRsp {
@@ -197,7 +210,9 @@ pub(crate) fn on_finish_make_spice(
     }
 }
 
-/// Official `toClient`: every stage row, closed until opened; food giving is not built.
+/// Every stage row, closed until opened.
+///
+/// Food giving is not built.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let stored = read_detail::<SpiceDetailBin>(world, player, activity).unwrap_or_default();
     let data = &world.resource::<GameData>().0;
@@ -207,6 +222,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         success_times: stored.success_times.get(&row.id).copied().unwrap_or(0),
         ..SpiceStageData::default()
     };
+
     let stages = data.activity().spice.stages.iter();
 
     Some(Detail::SpiceInfo(SpiceActivityDetailInfo {
@@ -276,6 +292,7 @@ mod tests {
             },
             ..NewActivityRow::default()
         });
+
         tables.activities = Table::from_rows("activities", activities).unwrap();
         let mut conds: Vec<ActivityCondRow> = tables.conds.iter().cloned().collect();
         conds.push(ActivityCondRow {
@@ -290,7 +307,9 @@ mod tests {
             }],
             ..ActivityCondRow::default()
         });
+
         tables.conds = Table::from_rows("conds", conds).unwrap();
+
         let mut watchers: Vec<ActivityWatcherRow> = tables.watchers.iter().cloned().collect();
         watchers.push(watcher(
             MAKE_WATCHER,
@@ -301,6 +320,7 @@ mod tests {
             WatcherTriggerType::SpiceMakeFormulaSuccessfulTimes,
         ));
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
+
         let spice = SpiceRow { id: 2, activity_id: SPICE, spice_id: SPICE_ITEM.0 };
         tables.spice = SpiceTables {
             spices: Table::from_rows("spices", vec![spice]).unwrap(),
@@ -317,6 +337,7 @@ mod tests {
             stack_limit: 999,
             ..MaterialRow::default()
         };
+
         let items = item_tables();
         let materials = vec![material(SPICE_ITEM), material(HERB)];
         let mut pack = test_pack();
@@ -325,6 +346,7 @@ mod tests {
             materials: Table::from_rows("materials", materials).unwrap(),
             ..items
         });
+
         pack
     }
 

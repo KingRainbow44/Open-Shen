@@ -36,13 +36,13 @@ pub enum WidgetKind {
 }
 
 impl WidgetKind {
-    /// Official `ConfigWidgetUseAttachAbilityGroup` and the capture class that extends it.
+    /// The attach ability group config and the capture class that extends it.
     pub const fn toggles_ability_group(self) -> bool {
         matches!(self, Self::AttachAbilityGroup | Self::CaptureAnimal)
     }
 }
 
-/// 7.2 `$type`s named by a legacy row, their own fields, or the client's runtime class of their rows.
+/// 7.2 `$type`s named by a legacy row, their own fields, or the client's runtime class.
 const RECOVERED_TYPES: &[(&str, &str)] = &[
     ("AAOGPILGKKL", "ConfigWidgetScanCamera"),
     ("AGAMNLEIMPF", "ConfigWidgetToyClintCollector"),
@@ -55,7 +55,7 @@ const RECOVERED_TYPES: &[(&str, &str)] = &[
     ("DBDDDDGMNND", "ConfigWidgetToyAbilityGroupGenerator"),
     ("DDECJCBIBNB", "ConfigWidgetToyCamera"),
     ("DIIICBCIHNK", "ConfigWidgetUseAttachAbilityTrigger"),
-    // The teapot's Place sends `widget_creator_info`, which only official creators read.
+    // The teapot's Place sends `widget_creator_info`, which only the creators read.
     ("DIKGGOAFEFN", "ConfigWidgetToyAdeptiAbode"),
     ("DLLBAMHDDOL", "ConfigWidgetCoinCollect"),
     ("FAJAABMDEJF", "ConfigWidgetAranaraController"),
@@ -112,7 +112,7 @@ pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
         "UseAttachAbilityTrigger" => WidgetKind::UseAttachAbilityTrigger,
         "Feather" => WidgetKind::ThunderBirdFeather,
         "WeatherWizard" => WidgetKind::WeatherWizard,
-        // Official `WidgetFishing` is a background widget with its own type index only.
+        // Fishing is a background widget with its own type index only.
         "Background" | "Fishing" => WidgetKind::Background,
         "FireworksLauncher" => WidgetKind::FireworksLauncher,
         "ActivityGacha" | "AranaraController" | "CoinCollect" | "DigScanner"
@@ -129,11 +129,14 @@ pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
 fn class_core(name: &str) -> Option<&str> {
     let recovered = RECOVERED_TYPES.binary_search_by_key(&name, |&(obfuscated, _)| obfuscated);
     let name = recovered.map_or(name, |found| RECOVERED_TYPES[found].1);
+
     name.strip_prefix("ConfigWidgetToy")
         .or_else(|| name.strip_prefix("ConfigWidget"))
 }
 
-/// The recovered `$type` first, else the legacy one; two that disagree leave the row unusable.
+/// The recovered `$type` first, else the legacy one.
+///
+/// Two that disagree leave the row unusable.
 pub fn kind_of(row: &WidgetRow) -> Option<WidgetKind> {
     let recovered = kind_of_type(&row.type_name);
     let legacy = row.legacy_type.as_deref().and_then(kind_of_type);
@@ -144,26 +147,27 @@ pub fn kind_of(row: &WidgetRow) -> Option<WidgetKind> {
     }
 }
 
-/// Official `findWidgetConfig<ConfigWidgetToyBonfire>`: the bonfire row, read for its combat reach.
+/// The bonfire row, read for its combat reach.
 pub fn bonfire(tables: &WidgetTables) -> Option<&WidgetRow> {
     let mut rows = tables.widgets.values();
     rows.find(|row| kind_of(row) == Some(WidgetKind::Bonfire))
 }
 
-/// Official `findWidgetConfig<ConfigWidgetToyHitTree>`: the quick hit tree row.
+/// The quick hit tree row.
 pub fn hit_tree(tables: &WidgetTables) -> Option<&WidgetRow> {
     let mut rows = tables.widgets.values();
     rows.find(|row| kind_of(row) == Some(WidgetKind::QuickHitTree))
 }
 
-/// Official `findWidgetConfig<ConfigWidgetToyMiracleRing>`: its kind is shared, so by class.
+/// Its kind is shared, so by class.
 pub fn miracle_ring(tables: &WidgetTables) -> Option<&WidgetRow> {
     let is_ring = |name: &str| class_core(name) == Some("MiracleRing");
     let mut rows = tables.widgets.values();
+
     rows.find(|row| is_ring(&row.type_name) || row.legacy_type.as_deref().is_some_and(is_ring))
 }
 
-/// Official `findWidgetConfigById<ConfigWidgetToyWaterSprite>`: its kind is shared, so by class.
+/// Its kind is shared, so by class.
 pub fn is_water_sprite(row: &WidgetRow) -> bool {
     let is_sprite = |name: &str| class_core(name) == Some("WaterSprite");
     is_sprite(&row.type_name) || row.legacy_type.as_deref().is_some_and(is_sprite)
@@ -222,7 +226,6 @@ mod tests {
             "LAGGOAJNAML",
             Some("ConfigWidgetUseAttachAbilityGroupToy"),
         );
-
         assert_eq!(kind_of(&photo), Some(WidgetKind::TakePhoto));
         assert_eq!(kind_of(&toy), Some(WidgetKind::AttachAbilityGroup));
     }
@@ -239,7 +242,6 @@ mod tests {
             "ConfigWidgetToyClintCollector",
             Some("ConfigWidgetClientCollector"),
         );
-
         assert_eq!(kind_of(&conflicting), None);
         assert_eq!(kind_of(&agreeing), Some(WidgetKind::ClientCollector));
     }
@@ -252,7 +254,6 @@ mod tests {
             Some("ConfigWidgetAttachAvatar"),
         );
         let legacy_only = row(220015, "DBDDDDGMNND", Some("ConfigWidgetAttachAvatar"));
-
         assert_eq!(kind_of(&seelie), Some(WidgetKind::AbilityGroupGenerator));
         assert_eq!(
             kind_of(&legacy_only),
@@ -263,21 +264,18 @@ mod tests {
     #[test]
     fn the_adepti_abode_is_a_gadget_creator() {
         let abode = row(220040, "ConfigWidgetToyAdeptiAbode", None);
-
         assert_eq!(kind_of(&abode), Some(WidgetKind::GadgetCreator));
     }
 
     #[test]
     fn the_7_2_teapot_type_is_a_gadget_creator() {
         let teapot = row(220026, "DIKGGOAFEFN", None);
-
         assert_eq!(kind_of(&teapot), Some(WidgetKind::GadgetCreator));
     }
 
     #[test]
     fn recovered_types_are_sorted_and_read_as_their_class() {
         let names: Vec<&str> = RECOVERED_TYPES.iter().map(|(name, _)| *name).collect();
-
         assert!(names.is_sorted());
         for (name, class) in RECOVERED_TYPES {
             assert_eq!(kind_of_type(name), kind_of_type(class), "{name}");
@@ -285,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn the_runtime_read_types_take_their_official_class_kind() {
+    fn the_runtime_read_types_take_their_class_kind() {
         let trigger = row(220035, "DIIICBCIHNK", None);
         let page = row(220033, "PMAMJFPOLLE", None);
         let lyre = row(220025, "BPNGHEGFPJL", None);
@@ -302,7 +300,7 @@ mod tests {
     }
 
     #[test]
-    fn a_class_official_builds_no_widget_for_has_no_kind() {
+    fn a_class_that_builds_no_widget_has_no_kind() {
         let blessing = row(220019, "JPOOPJPKPOC", None);
         let sorush = row(220076, "MGNMPOBMBOD", None);
         let gadget_base = row(220106, "HFCFOMFPEFM", None);

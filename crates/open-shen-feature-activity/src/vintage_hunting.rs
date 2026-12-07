@@ -1,4 +1,4 @@
-//! Official `VintageActivity`'s hunting stages: their opening, start checks, quest count, settle.
+//! Vintage hunting stages: their opening, start checks, quest count, settle.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,23 +26,26 @@ use crate::record::{Activities, read_detail, write_detail};
 pub struct HuntingStart {
     pub stage_id: u32,
     pub gallery_id: u32,
-    /// Official `getVintageHuntingTransferPosAndRot`: point `point_id` of this group's script.
+    /// Point `point_id` of this group's script.
     pub group_id: GroupId,
     pub point_id: PointId,
 }
 
-/// Official `execAction`'s `OPEN_VINTAGE_HUNTING_STAGE`: each `openHuntingStage`, then the info.
+/// `OPEN_VINTAGE_HUNTING_STAGE`: each hunting stage opens, then the info.
 pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityId, stages: &[u32]) {
     let data = world.resource::<GameData>().0.clone();
     let Some(mut detail) = read_detail::<VintageDetailBin>(world, player, activity) else {
         return;
     };
+
     for &stage_id in stages {
         if !data.activity().vintage_hunts.contains(stage_id) {
             debug!("vintage {activity:?}: no hunting stage {stage_id}, the open exec stops");
             write_detail(world, player, activity, &detail);
+
             return;
         }
+
         let open = &mut detail.open_hunting_stages;
         if let Err(at) = open.binary_search(&stage_id) {
             open.insert(at, stage_id);
@@ -53,7 +56,9 @@ pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityI
     send_info(world, player, activity);
 }
 
-/// Official `onVintageHuntingStartGalleryReq`'s activity checks; the scene ones are the caller's.
+/// The activity checks of starting a hunting gallery.
+///
+/// The scene ones are the caller's.
 pub fn start_hunting(
     world: &World,
     player: Entity,
@@ -78,11 +83,12 @@ pub fn start_hunting(
     })
 }
 
-/// Official `onPostEnterSceneEvent` once its gallery started: the stage's quest trigger counts.
+/// Entering the scene once the gallery started: the stage's quest trigger counts.
 pub fn hunting_gallery_started(world: &mut World, player: Entity, stage_id: u32) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Vintage) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().vintage_hunts.get(stage_id) else {
         debug!("vintage {activity:?}: no hunting stage {stage_id}, nothing counted");
@@ -92,7 +98,7 @@ pub fn hunting_gallery_started(world: &mut World, player: Entity, stage_id: u32)
     update_quest_content(world, player, activity, row.quest_trigger_id);
 }
 
-/// Official `tryUnregisterHuntingGroupBundle`, in place so the login burst never lists them.
+/// Unregisters the hunting group bundle in place so the login burst never lists them.
 pub(crate) fn unregister_held_bundles(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let reads = group_bundle::reads(world);
@@ -106,7 +112,7 @@ pub(crate) fn unregister_held_bundles(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `GalleryVintageHuntingStage*SettleEvent`: the notify's oneof and what it leaves out.
+/// The notify's oneof and what it leaves out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HuntingSettled {
     pub stage_id: u32,
@@ -118,20 +124,23 @@ pub struct HuntingSettled {
     pub boss_weak_times: u32,
 }
 
-/// Official `onGalleryVintageHuntingStage*SettleEvent`: watchers, the notify, then the record.
+/// Watchers, the notify, then the record.
 pub fn hunting_settled(world: &mut World, player: Entity, settled: &HuntingSettled) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Vintage) else {
         return;
     };
+
     let stage_id = settled.stage_id;
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().vintage_hunts.get(stage_id) else {
         return debug!("vintage {activity:?}: no hunting stage {stage_id}, settle dropped");
     };
+
     let mut detail = read_detail::<VintageDetailBin>(world, player, activity).unwrap_or_default();
     if detail.open_hunting_stages.binary_search(&stage_id).is_err() {
         return debug!("vintage {activity:?}: hunting stage {stage_id} not open, settle dropped");
     }
+
     if matches!(settled.info, Info::ThirdStageInfo(_)) {
         detail.boss_weak_times = detail
             .boss_weak_times
@@ -139,10 +148,12 @@ pub fn hunting_settled(world: &mut World, player: Entity, settled: &HuntingSettl
         write_detail(world, player, activity, &detail);
     }
 
+    // Step 1: Report the settle to the watchers.
     let before = finished_of(world, player, activity, &row.watcher_ids);
     report_settle(world, player, settled, detail.boss_weak_times);
     let after = finished_of(world, player, activity, &row.watcher_ids);
 
+    // Step 2: Record the result and tell the client.
     // Re-read: a watcher's cond exec may have written the detail.
     let mut detail = read_detail::<VintageDetailBin>(world, player, activity).unwrap_or_default();
     let value = match &settled.info {
@@ -150,6 +161,7 @@ pub fn hunting_settled(world: &mut World, player: Entity, settled: &HuntingSettl
         Info::SecondStageInfo(info) => info.capture_animal_num,
         Info::ThirdStageInfo(info) => info.left_time,
     };
+
     let record = detail.hunting_records.entry(stage_id).or_default();
     let mut notify = SceneGalleryVintageHuntingSettleNotify {
         stage_id,
@@ -157,11 +169,13 @@ pub fn hunting_settled(world: &mut World, player: Entity, settled: &HuntingSettl
         info: Some(settled.info.clone()),
         ..SceneGalleryVintageHuntingSettleNotify::default()
     };
+
     if !after.is_subset(&before) {
         notify.has_new_watcher = true;
         notify.finished_watcher_num = u32::try_from(after.len()).unwrap_or(u32::MAX);
         notify.total_watcher_num = u32::try_from(row.watcher_ids.len()).unwrap_or(u32::MAX);
     }
+
     record.record_value = record.record_value.max(value);
     record.is_finish = true;
     if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
@@ -172,7 +186,7 @@ pub fn hunting_settled(world: &mut World, player: Entity, settled: &HuntingSettl
     send_info(world, player, activity);
 }
 
-/// Official `getFinishedWatcherSetWithoutEvent` over the stage row's watchers.
+/// The finished watcher set over the stage row's watchers, without the event.
 fn finished_of(world: &World, player: Entity, activity: ActivityId, ids: &[u32]) -> BTreeSet<u32> {
     let record = world
         .get::<Activities>(player)
@@ -180,13 +194,14 @@ fn finished_of(world: &World, player: Entity, activity: ActivityId, ids: &[u32])
     let finished = |id: u32| {
         let live = watcher::progress(world, player, WatcherId::new(WatcherKind::Activity, id));
         let done = live.is_some_and(|progress| progress.cur >= progress.total);
+
         done || record.is_some_and(|record| record.is_watcher_finished(id))
     };
 
     ids.iter().copied().filter(|id| finished(*id)).collect()
 }
 
-/// Official `PlayerWatcherComp::triggerVintageHunting*Event`s for one settle.
+/// The hunting event triggers for one settle.
 fn report_settle(world: &mut World, player: Entity, settled: &HuntingSettled, weak_total: u32) {
     use WatcherTriggerType as T;
 
@@ -214,19 +229,20 @@ fn report_settle(world: &mut World, player: Entity, settled: &HuntingSettled, we
                 let left = T::VintageHuntingFinishBossInTime;
                 watcher::report_with(world, player, left, &info.left_time, at_least);
             }
+
             let weak = T::VintageHuntingBossGoWeak;
             watcher::report_with(world, player, weak, &weak_total, at_least);
         }
     }
 }
 
-/// Official hunting score, capture, type, in-time and weak watchers: at least `param[0]`.
+/// The hunting score, capture, type, in-time and weak watchers: at least `param[0]`.
 fn at_least(config: &WatcherConfig, value: &u32) -> Option<Step> {
     let least = config.param(0)?;
     (*value >= least).then_some(Step::Add(1))
 }
 
-/// Official `toClient`'s hunting map: every stage row, open from the exec, by stage id.
+/// The hunting map: every stage row, open from the exec, by stage id.
 pub(crate) fn stage_map(
     data: &ResourcePack,
     detail: &VintageDetailBin,
@@ -289,9 +305,7 @@ mod tests {
     #[test]
     fn the_open_exec_stops_at_a_stage_without_a_row_and_sends_nothing() {
         let mut harness = Harness::open(VINTAGE);
-
         open(&mut harness, &[HUNTING_STAGE, 404, HUNTING_LATE_STAGE]);
-
         assert_eq!(opened(&harness), [HUNTING_STAGE]);
         assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 0);
     }
@@ -309,6 +323,7 @@ mod tests {
             group_id: HUNTING_GROUP,
             point_id: HUNTING_POINT,
         };
+
         assert_eq!(start, Ok(expected));
     }
 
@@ -368,6 +383,7 @@ mod tests {
         let counts = harness.record(VINTAGE).quest_contents;
         assert_eq!(counts, BTreeMap::from([(HUNTING_TRIGGER, 2)]));
         assert_eq!(harness.caught().trigger_updates.len(), 2);
+
         let mut closed = Harness::new();
         let player = closed.player;
         hunting_gallery_started(&mut closed.world, player, HUNTING_STAGE);
@@ -385,6 +401,7 @@ mod tests {
         let Some(Detail::VintageInfo(detail)) = info.unwrap().detail else {
             panic!("no vintage detail");
         };
+
         let stages: Vec<_> = detail
             .hunting_stage_map
             .values()
@@ -444,6 +461,7 @@ mod tests {
         let player = harness.player;
         hunting_settled(&mut harness.world, player, settled);
         harness.settle();
+
         harness.sent_of::<SceneGalleryVintageHuntingSettleNotify>()
     }
 
@@ -474,6 +492,7 @@ mod tests {
         let player = harness.player;
         hunting_settled(&mut harness.world, player, &first(HUNTING_STAGE, 200));
         harness.settle();
+
         let packets = harness.sent();
         let worse: Vec<SceneGalleryVintageHuntingSettleNotify> = of(&packets);
         let infos: Vec<ActivityInfoNotify> = of(&packets);
@@ -484,12 +503,14 @@ mod tests {
         let Some(Info::FirstStageInfo(info)) = &worse[0].info else {
             panic!("no first stage info");
         };
+
         assert_eq!((info.score, info.timid_cnt), (200, 2));
         let expected = VintageHuntingRecordBin {
             record_value: 300,
             is_finish: true,
             ..VintageHuntingRecordBin::default()
         };
+
         assert_eq!(record(&harness, HUNTING_STAGE), Some(expected));
         assert_eq!(infos.len(), 1);
     }
@@ -509,6 +530,7 @@ mod tests {
             let num = (notify.finished_watcher_num, notify.total_watcher_num);
             (notify.has_new_watcher, num)
         };
+
         assert_eq!(counts(&reached[0]), (true, (1, 2)));
         assert_eq!(counts(&again[0]), (false, (0, 0)));
         assert_eq!(harness.watcher_cur(HUNTING_SCORE_WATCHER), 1);
@@ -526,6 +548,7 @@ mod tests {
         assert_eq!(lost, 0);
         assert_eq!(harness.watcher_cur(HUNTING_BOSS_WATCHER), 1);
         assert_eq!(harness.watcher_cur(HUNTING_WEAK_WATCHER), 1);
+
         let detail =
             read_detail::<VintageDetailBin>(&harness.world, harness.player, ActivityId(VINTAGE));
         assert_eq!(detail.unwrap().boss_weak_times, 3);
@@ -563,6 +586,7 @@ mod tests {
             animal_count_map: [(28_020_310, 4)].into(),
             ..VintageHuntingSecondStageSettleInfo::default()
         };
+
         let settled = HuntingSettled {
             stage_id: HUNTING_LATE_STAGE,
             info: Info::SecondStageInfo(info),
@@ -591,6 +615,7 @@ mod tests {
         let Some(Detail::VintageInfo(detail)) = info.unwrap().detail else {
             panic!("no vintage detail");
         };
+
         let shown = &detail.hunting_stage_map[&HUNTING_STAGE];
         assert_eq!((shown.record_value, shown.is_finish), (350, true));
         assert!(!detail.hunting_stage_map[&HUNTING_LATE_STAGE].is_finish);

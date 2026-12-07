@@ -1,4 +1,4 @@
-//! Official `LuminanceStoneChallengeActivity`'s stage track, moved on by each stage's bundle.
+//! Luminance stone challenge stage track, moved on by each stage's bundle.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
@@ -29,14 +29,12 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::LuminanceStoneChallenge)
 };
 
-/// A luminance stone gallery's settle, as official's settle event and the player's world give it.
+/// A luminance stone gallery's settle, as the settle event and the player's world give it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FinalGallerySettle {
     pub gallery_id: u32,
     pub final_score: u32,
-    /// Official `GALLERY_STOP_CLIENT_INTERRUPT`.
     pub interrupted: bool,
-    /// Official `isInMyPlayerWorld`.
     pub in_own_world: bool,
 }
 
@@ -48,13 +46,13 @@ pub enum StageRefusal {
     NotCurrent { current: u32, stage: Option<u32> },
 }
 
-/// Official `findOpenningActivity<LuminanceStoneChallengeActivity>`.
+/// The player's opening luminance stone challenge activity, if any.
 pub fn opening_luminance(world: &World, player: Entity) -> Option<ActivityId> {
     let opening = opening_of_type(world, player, NewActivityType::LuminanceStoneChallenge);
     opening.map(|(activity, _)| activity)
 }
 
-/// Official `finishStage`, the bundle already found from the group.
+/// Finishes the stage, the bundle already found from the group.
 pub fn finish_stage(
     world: &mut World,
     player: Entity,
@@ -79,7 +77,7 @@ pub fn finish_stage(
         return Err(StageRefusal::NotCurrent { current, stage });
     }
 
-    // Official reads the final stage from the overall row's scrambled 7.2 field; equal on 7.2.
+    // The final stage is read from the overall row's scrambled 7.2 field; equal on 7.2.
     let last = stages
         .iter()
         .map(|row| row.stage_id)
@@ -97,10 +95,12 @@ pub fn finish_stage(
     } else {
         false
     };
+
     if !changed {
         debug!("luminance {activity:?}: stage {current} finished again, nothing moves");
         return Ok(());
     }
+
     write_detail(world, player, activity, &detail);
     update_record_conds(world, player, activity, Notify::Send);
     send_info(world, player, activity);
@@ -109,14 +109,16 @@ pub fn finish_stage(
     Ok(())
 }
 
-/// Official `onLuminanceStoneChallengeGallerySettleEvent`: a valid final settle keeps the best.
+/// A valid final settle keeps the best.
 pub fn final_gallery_settled(world: &mut World, player: Entity, settle: &FinalGallerySettle) {
     let Some(activity) = opening_luminance(world, player) else {
         return;
     };
+
     let Some(mut detail) = read_detail::<LuminanceDetailBin>(world, player, activity) else {
         return;
     };
+
     if !is_final_settle_valid(world, activity, &detail, settle) {
         debug!("luminance {activity:?}: settle {settle:?} is not the final gallery's");
         return;
@@ -128,10 +130,11 @@ pub fn final_gallery_settled(world: &mut World, player: Entity, settle: &FinalGa
         let kind = WatcherTriggerType::LuminanceStoneChallengeScoreReach;
         watcher::report_with(world, player, kind, &detail.best_score, score_step);
     }
+
     send_info(world, player, activity);
 }
 
-/// Official `isFinalGalleryStartOrSettleValid`, the final stage being the highest stage id.
+/// Whether the final gallery start or settle is valid, the final stage being the highest stage id.
 fn is_final_settle_valid(
     world: &World,
     activity: ActivityId,
@@ -144,6 +147,7 @@ fn is_final_settle_valid(
     let Some(overall) = overalls.find(|row| row.activity_id == activity.0) else {
         return false;
     };
+
     let last = tables.luminance_stages.iter().map(|row| row.stage_id).max();
     let at_final = !detail.is_content_closed && last == Some(detail.current_stage_id);
     let early_quit = settle.interrupted && !detail.is_final_gallery_complete;
@@ -151,12 +155,11 @@ fn is_final_settle_valid(
     at_final && overall.final_gallery_id == settle.gallery_id && settle.in_own_world && !early_quit
 }
 
-/// Official `LuminanceStoneChallengeReachScoreWatcher`: the new best against `param[0]`.
+/// The new best against `param[0]`.
 fn score_step(config: &WatcherConfig, best_score: &u32) -> Option<Step> {
     (*best_score >= config.param(0)?).then_some(Step::Add(1))
 }
 
-/// Official `onPreStart`.
 fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     let detail = LuminanceDetailBin {
         current_stage_id: lowest_stage(world),
@@ -171,6 +174,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<LuminanceDetailBin>(world, player, activity) else {
         return;
     };
+
     if detail.current_stage_id == 0 && !detail.is_content_closed {
         detail.current_stage_id = lowest_stage(world);
         write_detail(world, player, activity, &detail);
@@ -179,16 +183,18 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     register_stage_bundle(world, player, activity);
 }
 
-/// Official registers each stage's bundle by server-only execs (079); here from its `dayIndex`.
+/// Each stage's bundle is registered by server-only execs, here from its `dayIndex`.
 fn register_stage_bundle(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(detail) = read_detail::<LuminanceDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let stages = &data.activity().luminance_stages;
     let Some(stage) = stages.get(detail.current_stage_id) else {
         return;
     };
+
     if detail.is_content_closed || day_index(world, player, activity) < stage.day_index {
         return;
     }
@@ -201,10 +207,11 @@ fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
     send_info(world, player, activity);
 }
 
-/// Official `getInitialStageConfig`, 1 without rows.
+/// The initial stage config, 1 without rows.
 fn lowest_stage(world: &World) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     let first = data.activity().luminance_stages.iter().next();
+
     first.map_or(1, |row| row.stage_id)
 }
 
@@ -227,6 +234,7 @@ fn cond(
     let TypeName::Known(cond_type) = item.cond_type else {
         return None;
     };
+
     let detail = read_detail::<LuminanceDetailBin>(world, player, activity)?;
     let current = i64::from(detail.current_stage_id);
     let held = match cond_type {
@@ -275,6 +283,7 @@ mod tests {
         let player = harness.player;
         let finished = finish_stage(&mut harness.world, player, ActivityId(LUMINANCE), bundle_id);
         harness.settle();
+
         finished
     }
 
@@ -307,13 +316,13 @@ mod tests {
                 _ => None,
             }
         });
+
         assert_eq!(detail, Some(2));
     }
 
     #[test]
     fn a_bundle_of_another_stage_or_no_stage_is_refused() {
         let mut harness = Harness::open(LUMINANCE);
-
         assert_eq!(
             finish(&mut harness, STAGE_BUNDLES[1]),
             Err(StageRefusal::NotCurrent { current: 1, stage: Some(2) })
@@ -346,7 +355,6 @@ mod tests {
     fn a_settled_record_refuses_the_finish() {
         let mut harness = Harness::open(LUMINANCE);
         harness.apply_next(Vec::new());
-
         assert!(state(&harness).is_content_closed);
         assert_eq!(
             finish(&mut harness, STAGE_BUNDLES[0]),
@@ -384,6 +392,7 @@ mod tests {
                 _ => None,
             }
         });
+
         assert_eq!(sent, Some(1));
     }
 
@@ -403,6 +412,7 @@ mod tests {
             activity_id: LUMINANCE,
             told: BundleTold::Nobody,
         };
+
         assert_eq!(harness.caught().bundles[1], registered);
     }
 
@@ -421,6 +431,7 @@ mod tests {
         let Some(Detail::LuminanceStoneChallengeInfo(detail)) = info.unwrap().detail else {
             panic!("no luminance detail");
         };
+
         assert_eq!(
             (detail.current_stage_id, detail.is_final_gallery_complete),
             (3, true)
@@ -447,6 +458,7 @@ mod tests {
         let player = harness.player;
         final_gallery_settled(&mut harness.world, player, &settle);
         harness.settle();
+
         harness.sent_of::<ActivityInfoNotify>().len()
     }
 
@@ -464,6 +476,7 @@ mod tests {
         let Some(Detail::LuminanceStoneChallengeInfo(detail)) = info.detail else {
             panic!("no luminance detail");
         };
+
         assert_eq!(detail.best_score, 2500);
     }
 

@@ -12,15 +12,16 @@ use crate::state::WidgetState;
 use crate::use_plan::WidgetEffect;
 use crate::{ApplyWidgetEffect, send_to};
 
-/// Official `isSlotOccupied(FlyAttach)`, which is when the wizard listens at all.
+/// Whether the fly-attach slot is occupied, which is when the wizard listens at all.
 fn slotted(world: &World, player: Entity) -> Option<WidgetConfig> {
     let data = world.resource::<GameData>().0.clone();
     let material = world.get::<WidgetSlots>(player)?.attach_avatar?;
     let config = WidgetConfig::find(&data, material)?;
+
     (config.kind == Some(WidgetKind::WeatherWizard)).then_some(config)
 }
 
-/// Official `updateRelatedTeamEntitySgv`: nothing while the chain has no record.
+/// Nothing while the chain has no record.
 fn level_value(world: &World, player: Entity, config: &WidgetConfig) -> Option<WidgetEffect> {
     let level = chain_level(world, player, config.gadget_chain?)?;
     Some(WidgetEffect::SetTeamGlobalValue {
@@ -29,7 +30,7 @@ fn level_value(world: &World, player: Entity, config: &WidgetConfig) -> Option<W
     })
 }
 
-/// Official `onAttachAvatar` and `onPostEnterSceneEvent`: the chain level, then the shield.
+/// The chain level, then the shield.
 pub fn refresh(world: &mut World, player: Entity) -> Option<WidgetEffect> {
     let config = slotted(world, player)?;
     let effect = level_value(world, player, &config);
@@ -40,18 +41,22 @@ pub fn refresh(world: &mut World, player: Entity) -> Option<WidgetEffect> {
         shield_value: shield,
         ..WidgetWeatherWizardDataNotify::default()
     };
+
     send_to(world, player, notify);
+
     effect
 }
 
-/// Official `onGadgetChainSetLevelEvent`, for the wizard's own chain only.
+/// The gadget chain set level event, for the wizard's own chain only.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::GadgetChainLevelChanged { chain_id, .. } = event.kind else {
         return;
     };
+
     let Some(config) = slotted(world, event.player) else {
         return;
     };
+
     if config.gadget_chain != Some(chain_id) {
         return;
     }
@@ -111,6 +116,7 @@ mod tests {
             group: WEATHER_WIZARD_ABILITY.to_owned(),
             scope: AbilityScope::Team,
         };
+
         assert_eq!(harness.effects(), [ability, level(2.0)]);
         let shield = harness.sent_of::<WidgetWeatherWizardDataNotify>();
         assert_eq!(shield[0].shield_value, 3);
@@ -121,7 +127,9 @@ mod tests {
         let mut harness = Harness::new();
         harness.give(WEATHER_WIZARD, 1);
         changed(&mut harness, WEATHER_CHAIN);
+
         let unslotted = harness.effects();
+
         attach_wizard(&mut harness);
         harness.effects();
         chain_at(&mut harness, WEATHER_CHAIN, 4);

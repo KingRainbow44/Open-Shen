@@ -1,7 +1,7 @@
 syntax = "proto3";
 package open_shen.feature_reunion;
 
-// The `feature-reunion/reunion` part: official `PlayerReunionCompBin`.
+// The `feature-reunion/reunion` part.
 message ReunionCompBin {
   uint64 last_activate_ms = 1;
   // Absent while no reunion is activated.

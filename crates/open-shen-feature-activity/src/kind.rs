@@ -17,43 +17,49 @@ use crate::play::PlaySettle;
 pub(crate) const CLIENT_VERSION: &str = "v72";
 const TYPE_FAMILY: &str = "activity_type";
 
-/// A plain value of hooks, like `Plugin`; part of the plugin interface and versioned with it.
+/// A plain value of hooks, like `Plugin`.
+///
+/// Part of the plugin interface and versioned with it.
 #[derive(Clone, Copy, Debug)]
 pub struct ActivityKind {
     pub activity_type: NewActivityType,
-    /// Official `onPreStart`: before the new record's conds run their execs.
+    /// Before the new record's conds run their execs.
     pub on_pre_start: fn(&mut World, Entity, ActivityId),
     pub on_start: fn(&mut World, Entity, ActivityId),
     pub on_settle: fn(&mut World, Entity, ActivityId),
-    /// Official `onLogin` of an opening record, after the login's refresh.
+    /// Login of an opening record, after the login's refresh.
     pub on_login: fn(&mut World, Entity, ActivityId),
-    /// Official `is_content_closed_` of the kind's detail; a login then adds no groups or watchers.
+    /// Whether the kind's detail has its content closed.
+    ///
+    /// A login then adds no groups or watchers.
     pub content_closed: fn(&World, Entity, ActivityId) -> bool,
-    /// Official `onContentClosed`: `commonCloseContent` closed the record, before its info goes out.
+    /// Content closed: the common close closed the record, before its info goes out.
     pub on_content_closed: fn(&mut World, Entity, ActivityId),
-    /// Official `onDailyRefresh` of an opening record, after the day's refresh.
+    /// The daily refresh of an opening record, after the day's refresh.
     pub on_daily_refresh: fn(&mut World, Entity, ActivityId),
-    /// Official `updateAllConds` after a quest, quest var, bundle or reward change, conds first.
+    /// Updates all conds after a quest, quest var, bundle or reward change, conds first.
     pub on_conds_rechecked: fn(&mut World, Entity, ActivityId),
-    /// Official `GroupBundleFinishEvent` of an opening record, before the refresh.
+    /// The group bundle finish event of an opening record, before the refresh.
     pub on_group_bundle_finished: fn(&mut World, Entity, ActivityId, u32),
-    /// Official `TakeGeneralRewardEvent` of an opening record: the reward gadget's group and id.
+    /// The take general reward event of an opening record: the reward gadget's group and id.
     pub on_general_reward_taken: fn(&mut World, Entity, ActivityId, GroupId, GadgetId),
     /// Asked for a cond type the base does not know.
     pub cond: fn(&World, Entity, ActivityId, &ActivityCondItem) -> Option<bool>,
-    /// Official `execAction` override: a cond exec only the kind runs; false when it has none.
+    /// A cond exec only the kind runs, false when it has none.
     pub on_exec: fn(&mut World, Entity, ActivityId, NewActivityActionType) -> bool,
     pub on_play: fn(&mut World, Entity, ActivityId, &PlaySettle),
-    /// Official `onWatcherFinish`: after the finished set takes the watcher, before the conds.
+    /// After the finished set takes the watcher, before the conds.
     pub on_watcher_finished: fn(&mut World, Entity, ActivityId, u32),
-    /// Official `afterTakenWatcherReward`: the reward paid and the watcher marked taken.
+    /// The reward paid and the watcher marked taken.
     pub on_watcher_reward_taken: fn(&mut World, Entity, ActivityId, u32),
     pub detail: fn(&World, Entity, ActivityId) -> Option<Detail>,
-    /// Official `fillWatcherProtoList` override: watchers the info lists before the row's.
+    /// Watchers the info lists before the row's.
     pub listed_watchers: fn(&World, Entity, ActivityId) -> Vec<u32>,
-    /// Official `fillActivityCoinInfo`: the record's activity coins by virtual item id.
+    /// The record's activity coins by virtual item id.
     pub coins: fn(&World, Entity, ActivityId) -> BTreeMap<u32, u32>,
-    /// The snapshot kind of the avatars it lends; the base removes them at settle and drop.
+    /// The snapshot kind of the avatars it lends.
+    ///
+    /// The base removes them at settle and drop.
     pub lends: Option<SnapshotKind>,
 }
 
@@ -85,7 +91,9 @@ impl ActivityKind {
     }
 }
 
-/// Designed kinds of this crate; a plan that designs one adds its module and its entry here.
+/// Designed kinds of this crate.
+///
+/// A kind with its own module adds its module and its entry here.
 pub(crate) const KINDS: &[ActivityKind] = &[
     crate::arena_challenge::KIND,
     crate::aster::KIND,
@@ -164,15 +172,19 @@ impl ActivityKinds {
     }
 }
 
-/// A registered kind first, then `KINDS`, else the base; a type with no 3.4 code runs as the base.
+/// A registered kind first, then `KINDS`, else the base.
+///
+/// A type with no 3.4 code runs as the base.
 pub(crate) fn kind_of(world: &World, activity_type: &TypeName<NewActivityType>) -> ActivityKind {
     let Some(activity_type) = activity_type.known() else {
         return ActivityKind::base(NewActivityType::General);
     };
+
     let registered = world.get_resource::<ActivityKinds>();
     if let Some(kind) = registered.and_then(|kinds| kinds.get(activity_type)) {
         return *kind;
     }
+
     let own = KINDS
         .iter()
         .find(|kind| kind.activity_type == activity_type);
@@ -223,7 +235,6 @@ mod tests {
     #[test]
     fn registering_a_type_twice_is_refused() {
         let twice = vec![marked(NewActivityType::Dig), marked(NewActivityType::Dig)];
-
         assert_eq!(ActivityKinds::new(twice).unwrap_err(), NewActivityType::Dig);
     }
 
@@ -241,7 +252,6 @@ mod tests {
         ];
         for later in later_types {
             let name = TypeName::Unknown(later.excel_name().into());
-
             assert_eq!(client_code(&name, codes), Some(later.code()), "{later:?}");
         }
     }

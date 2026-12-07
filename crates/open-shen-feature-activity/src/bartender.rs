@@ -1,4 +1,4 @@
-//! Official `BartenderActivity`: its unlocks, the drink formulas, the orders and the levels.
+//! Bartender activity: unlocks, drink formulas, orders and levels.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -43,7 +43,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Bartender)
 };
 
-/// Official's running level, in memory only as official keeps it: a login drops it.
+/// The running level, in memory only: a login drops it.
 #[derive(Component)]
 struct BartenderLevel {
     activity: ActivityId,
@@ -54,7 +54,9 @@ struct BartenderLevel {
     timer: TimerId,
 }
 
-/// Official `execAction`'s bartender unlocks; its content close is the kind's own `on_exec`.
+/// The bartender unlock execs.
+///
+/// Its content close is the kind's own `on_exec`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum BartenderExec {
     Materials(Vec<u32>),
@@ -78,7 +80,7 @@ pub(crate) fn run_exec(
     send_info(world, player, activity);
 }
 
-/// Official keeps an unlocked task's or level's progress when it is unlocked again.
+/// An unlocked task's or level's progress is kept when it is unlocked again.
 fn apply(detail: &mut BartenderDetailBin, exec: &BartenderExec) {
     match exec {
         BartenderExec::Materials(items) => {
@@ -106,10 +108,13 @@ fn insert_sorted(ids: &mut Vec<u32>, id: u32) -> bool {
     };
 
     ids.insert(at, id);
+
     true
 }
 
-/// Official `onLogin` drops the running level; skipped unlock execs are caught up.
+/// A login drops the running level.
+///
+/// Skipped unlock execs are caught up.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     clear_level(world, player);
     let Some(mut detail) = read_detail::<BartenderDetailBin>(world, player, activity) else {
@@ -126,10 +131,11 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     if detail != before {
         write_detail(world, player, activity, &detail);
     }
+
     unlock_default_formulas(world, player, activity);
 }
 
-/// Official `lockPlayerRoomScene` or `unlockPlayerRoomScene` of the bar's room; the seam runs it.
+/// Locks or unlocks the bar's room scene, run by the seam.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LockRoomScene {
     pub uid: Uid,
@@ -144,12 +150,13 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     lock_room(world, player, activity, false);
 }
 
-/// Official `unlockRoomSceneOnStart` and `lockRoomSceneWhenContentClosed`: the basic row's room.
+/// The basic row's room.
 fn lock_room(world: &mut World, player: Entity, activity: ActivityId, locked: bool) {
     let data = world.resource::<GameData>().0.clone();
     let Some(basic) = data.activity().bartender.basics.get(activity.0) else {
         return debug!("bartender {activity:?}: no basic row, its room keeps its lock");
     };
+
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
@@ -158,27 +165,29 @@ fn lock_room(world: &mut World, player: Entity, activity: ActivityId, locked: bo
     request(world, lock);
 }
 
-/// Official `updateDefaultUnlockFormula`, at the start and at every login.
+/// The default unlock formula, at the start and at every login.
 fn unlock_default_formulas(world: &mut World, player: Entity, activity: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let formulas = data.activity().bartender.default_unlocks();
-
     unlock_formulas(world, player, activity, &formulas);
 }
 
-/// Official `onQuestStateChangeEvent`: a quest's start, not its finish, unlocks its formulas.
+/// A quest's start, not its finish, unlocks its formulas.
 pub(crate) fn on_quest_state_changed(world: &mut World, event: &QuestStateChanged) {
     if event.state != QuestState::Unfinished {
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let formulas = data.activity().bartender.quest_unlocks(event.quest_id.0);
     if formulas.is_empty() {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Bartender) else {
         return;
     };
@@ -187,7 +196,9 @@ pub(crate) fn on_quest_state_changed(world: &mut World, event: &QuestStateChange
     send_info(world, player, activity);
 }
 
-/// Unlocks the formulas not yet unlocked; each but the default fail one moves the watcher.
+/// Unlocks the formulas not yet unlocked.
+///
+/// Each but the default fail one moves the watcher.
 fn unlock_formulas(
     world: &mut World,
     player: Entity,
@@ -197,12 +208,14 @@ fn unlock_formulas(
     let Some(mut detail) = read_detail::<BartenderDetailBin>(world, player, activity) else {
         return false;
     };
+
     let mut unlocked = Vec::new();
     for &formula in formulas {
         if insert_sorted(&mut detail.unlocked_formulas, formula) {
             unlocked.push(formula);
         }
     }
+
     if unlocked.is_empty() {
         return false;
     }
@@ -221,7 +234,7 @@ fn unlock_formulas(
     true
 }
 
-/// Official `checkCondIsMeet`: every listed level unlocked and finished.
+/// Every listed level unlocked and finished.
 fn cond(
     world: &World,
     player: Entity,
@@ -231,20 +244,22 @@ fn cond(
     if item.cond_type != TypeName::Known(NewActivityCondType::FinishBartenderLevel) {
         return None;
     }
+
     let detail = read_detail::<BartenderDetailBin>(world, player, activity)?;
     if item.params.is_empty() {
         return Some(false);
     }
+
     let finished = |slot| {
         let level = item.param(slot).and_then(|level| u32::try_from(level).ok());
         let record = level.and_then(|level| detail.levels.get(&level));
+
         record.is_some_and(|record| record.is_finish)
     };
 
     Some((0..item.params.len()).all(finished))
 }
 
-/// Official `toClient`.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<BartenderDetailBin>(world, player, activity)?;
     let closed = world
@@ -259,6 +274,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             is_finish,
             ..BartenderTaskInfo::default()
         });
+
     let levels = saved.levels.iter().map(|(&id, level)| BartenderLevelInfo {
         id,
         is_finish: level.is_finish,
@@ -277,17 +293,20 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Official `onParentQuestFinish`: each unlocked task of the quest finishes once, then the conds.
+/// Each unlocked task of the quest finishes once, then the conds.
 pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged) {
     if event.state != ParentQuestState::Finished {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Bartender) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tasks = data.activity().bartender.tasks.iter();
     let tasks = tasks.filter(|task| task.parent_quest_id == event.main_id.0);
@@ -295,6 +314,7 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
     if tasks.is_empty() {
         return;
     }
+
     let Some(mut detail) = read_detail::<BartenderDetailBin>(world, player, activity) else {
         return;
     };
@@ -310,6 +330,7 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
             None => debug!("bartender task {task} is locked"),
         }
     }
+
     if !finished.is_empty() {
         write_detail(world, player, activity, &detail);
     }
@@ -318,21 +339,22 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
         let kind = WatcherTriggerType::BartenderFinishStoryModule;
         watcher::report_with(world, player, kind, &task, task_step);
     }
+
     send_info(world, player, activity);
     world.entity_mut(player).insert(QuestRecheck);
 }
 
-/// Official `BartenderFinishStoryModuleWatcher`: `param[0]` lists the tasks.
+/// `param[0]` lists the tasks.
 fn task_step(config: &WatcherConfig, task: &u32) -> Option<Step> {
     id_set(config, 0).contains(task).then_some(Step::Add(1))
 }
 
-/// Official `BartenderUnlockFormulaWatcher`: one per newly unlocked formula.
+/// One per newly unlocked formula.
 fn formula_step(_: &WatcherConfig, _: &()) -> Option<Step> {
     Some(Step::Add(1))
 }
 
-/// Official `onBartenderGetFormulaReq`: the formula the materials make, nothing unlocked.
+/// The formula the materials make, nothing unlocked.
 pub(crate) fn on_get_formula(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -356,7 +378,7 @@ pub(crate) fn on_get_formula(
     }
 }
 
-/// Official `completeOrder` outside a level: a quest's order is matched, the formula unlocked.
+/// Completes an order outside a level: a quest's order is matched, the formula unlocked.
 pub(crate) fn on_complete_order(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -366,6 +388,7 @@ pub(crate) fn on_complete_order(
         quest_id: req.quest_id,
         ..BartenderCompleteOrderRsp::default()
     };
+
     let retcode = complete_order(world, ctx.player, &req, &mut rsp);
     rsp.retcode = retcode.0;
     if retcode == Retcode::ACTIVITY_CLOSE {
@@ -385,12 +408,14 @@ fn complete_order(
         Ok(open) => open,
         Err(retcode) => return retcode,
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().bartender;
     let formula = match mix(tables, &detail, &req.item_list) {
         Ok(formula) => formula,
         Err(retcode) => return retcode,
     };
+
     rsp.formula_id = formula[0];
     rsp.affix_list = formula[1..].to_vec();
 
@@ -408,6 +433,7 @@ fn complete_order(
             debug!("bartender quest {}: no task order row", req.quest_id);
             return Retcode::FAIL;
         };
+
         order_id = tables.meet_order(&task.order_id, &formula, req.cup_type);
     }
 
@@ -415,9 +441,11 @@ fn complete_order(
         rsp.is_new = true;
         send_info(world, player, activity);
     }
+
     if level_orders.is_some() || req.quest_id != 0 {
         rsp.finish_order_id = order_id;
     }
+
     if level_orders.is_some() {
         complete_level_order(world, player, order_id);
     }
@@ -425,7 +453,7 @@ fn complete_order(
     Retcode::SUCC
 }
 
-/// Official `completeOrder` in a level: the offered orders, each once and all of the level's.
+/// Completes an order in a level: the offered orders, each once and all of the level's.
 fn level_order(
     tables: &BartenderTables,
     level_orders: &BTreeSet<u32>,
@@ -438,24 +466,28 @@ fn level_order(
         debug!("bartender level offered {:?}", req.optional_order_list);
         return Err(Retcode::FAIL);
     }
+
     let offered: Vec<u32> = offered.into_iter().collect();
 
     Ok(tables.meet_order(&offered, formula, req.cup_type))
 }
 
-/// Official `onCompleteLevelOrder`: an order's first delivery scores; the last one settles.
+/// An order's first delivery scores and the last one settles.
 fn complete_level_order(world: &mut World, player: Entity, order_id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().bartender;
     let Some(mut level) = world.get_mut::<BartenderLevel>(player) else {
         return;
     };
+
     if order_id == 0 || !tables.levels.contains(level.level_id) {
         return;
     }
+
     let Some(order) = tables.orders.get(order_id) else {
         return debug!("bartender order {order_id} has no row");
     };
+
     if !level.finished.insert(order_id) {
         return debug!("bartender order {order_id} delivered twice");
     }
@@ -468,7 +500,7 @@ fn complete_level_order(world: &mut World, player: Entity, order_id: u32) {
     }
 }
 
-/// Official `startLevel`; no command id names its request, so no handler calls it yet.
+/// Starts a bartender level, returning its duration and its shuffled orders.
 pub fn start_level(
     world: &mut World,
     player: Entity,
@@ -478,6 +510,7 @@ pub fn start_level(
     if world.get::<BartenderLevel>(player).is_some() {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().bartender.levels.get(level_id);
     let Some(row) = row.filter(|_| detail.levels.contains_key(&level_id)) else {
@@ -497,10 +530,12 @@ pub fn start_level(
         callback: on_level_timer,
         payload: 0,
     };
+
     let timer = schedule(world, spec).map_err(|error| {
         warn!("bartender level {level_id} timer of {player} not started: {error}");
         Retcode::FAIL
     })?;
+
     world.entity_mut(player).insert(BartenderLevel {
         activity,
         level_id,
@@ -509,22 +544,25 @@ pub fn start_level(
         score: 0,
         timer,
     });
+
     Ok((row.level_duration, orders))
 }
 
-/// Official `cancelLevel`: the running level ends unsettled; no handler calls it yet.
+/// The running level ends unsettled.
 pub fn cancel_level(world: &mut World, player: Entity, level_id: u32) -> Result<(), Retcode> {
     open_record(world, player)?;
     running(world, player, level_id)?;
     clear_level(world, player);
+
     Ok(())
 }
 
-/// Official `finishLevel`: the running level settles early; no handler calls it yet.
+/// The running level settles early.
 pub fn finish_level(world: &mut World, player: Entity, level_id: u32) -> Result<(), Retcode> {
     open_record(world, player)?;
     running(world, player, level_id)?;
     settle_level(world, player);
+
     Ok(())
 }
 
@@ -543,18 +581,18 @@ fn on_level_timer(world: &mut World, fired: Fired) {
     settle_level(world, fired.owner);
 }
 
-/// Official `clearLevel`.
 fn clear_level(world: &mut World, player: Entity) {
     if let Some(level) = world.entity_mut(player).take::<BartenderLevel>() {
         cancel(world, level.timer);
     }
 }
 
-/// Official `settleLevel`: the best score kept and reported, the conds rechecked, the level gone.
+/// The best score kept and reported, the conds rechecked, the level gone.
 fn settle_level(world: &mut World, player: Entity) {
     let Some(level) = world.get::<BartenderLevel>(player) else {
         return;
     };
+
     let (activity, level_id, score) = (level.activity, level.level_id, level.score);
     let mut detail = read_detail::<BartenderDetailBin>(world, player, activity).unwrap_or_default();
     let Some(record) = detail.levels.get_mut(&level_id) else {
@@ -563,18 +601,19 @@ fn settle_level(world: &mut World, player: Entity) {
     };
 
     let best = record.max_score;
+
     record.is_finish = true;
     record.max_score = best.max(score);
     write_detail(world, player, activity, &detail);
     send_level_progress(world, player, true, best < score);
     send_info(world, player, activity);
+
     let kind = WatcherTriggerType::BartenderChallengeModuleLevelScore;
     watcher::report_with(world, player, kind, &(level_id, score), level_score_step);
     update_conds(world, player);
     clear_level(world, player);
 }
 
-/// Official `notifyLevel`.
 fn send_level_progress(world: &mut World, player: Entity, is_finish: bool, is_new_record: bool) {
     let Some(level) = world.get::<BartenderLevel>(player) else {
         return;
@@ -590,13 +629,13 @@ fn send_level_progress(world: &mut World, player: Entity, is_finish: bool, is_ne
     send_to(world, player, notify);
 }
 
-/// Official `BartenderChallengeModuleLevelScoreWatcher`: `param[0]`'s level at `param[1]` or more.
+/// `param[0]`'s level at `param[1]` or more.
 fn level_score_step(config: &WatcherConfig, &(level_id, score): &(u32, u32)) -> Option<Step> {
     let reached = config.param(0) == Some(level_id) && config.param(1).unwrap_or(0) <= score;
     reached.then_some(Step::Add(1))
 }
 
-/// Official `execAction`'s `CLOSE_BARTENDER_CONTENT`: closed, the level settled, then the info.
+/// `CLOSE_BARTENDER_CONTENT`: closed, the level settled, then the info.
 fn on_exec(
     world: &mut World,
     player: Entity,
@@ -615,7 +654,7 @@ fn on_exec(
     true
 }
 
-/// Official's handler checks: the opening bartender, then its content still open.
+/// The handler checks: the opening bartender, then its content still open.
 fn open_record(world: &World, player: Entity) -> Result<(ActivityId, BartenderDetailBin), Retcode> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::Bartender)
         .ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -625,12 +664,13 @@ fn open_record(world: &World, player: Entity) -> Result<(ActivityId, BartenderDe
     if record.is_none_or(|record| record.content_closed) {
         return Err(Retcode::FAIL);
     }
+
     let detail = read_detail::<BartenderDetailBin>(world, player, activity).unwrap_or_default();
 
     Ok((activity, detail))
 }
 
-/// Official `internalGetFormulaAndAffix`: the formula id, then its affixes.
+/// The formula id, then its affixes.
 fn mix(
     tables: &BartenderTables,
     detail: &BartenderDetailBin,
@@ -651,15 +691,18 @@ fn mix(
             );
             return Err(Retcode::FAIL);
         }
+
         if mix.insert(item.item_id, item.count).is_some() {
             debug!("bartender material {} given twice", item.item_id);
             return Err(Retcode::FAIL);
         }
+
         total = total.saturating_add(item.count);
         if total > max_count {
             return Err(Retcode::FAIL);
         }
     }
+
     if total < min_count {
         return Err(Retcode::FAIL);
     }
@@ -673,7 +716,7 @@ fn mix(
     Ok(formula)
 }
 
-/// Official `onBartenderCancelOrderReq`: nothing to undo, so an open content answers 0.
+/// Nothing to undo, so an open content answers 0.
 pub(crate) fn on_cancel_order(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -725,7 +768,9 @@ mod tests {
     const LOCKED: u32 = 410_009;
     /// Three coffees.
     const PLAIN: u32 = 1001;
-    /// A coffee, a milk and a sugar; milk and sugar each add an affix past it.
+    /// A coffee, a milk and a sugar.
+    ///
+    /// Milk and sugar each add an affix past it.
     const HEAVY: u32 = 1004;
     const FAIL_FORMULA: u32 = 1022;
     /// Two milks and a sugar, unlocked from the start.
@@ -767,12 +812,14 @@ mod tests {
                 available_affix_list: affixes,
                 ..BartenderFormulaRow::default()
             };
+
         let affix = |id, material_id| BartenderAffixRow {
             id,
             material_id,
             material_count: 1,
             order_type: "GreaterOrEqual".into(),
         };
+
         let order = |id, formula_id, affix_id: Vec<u32>| BartenderOrderRow {
             id,
             formula_id,
@@ -780,6 +827,7 @@ mod tests {
             cup_type: String::new(),
             score: ORDER_SCORE,
         };
+
         let heavy = vec![material(COFFEE, 1), material(MILK, 1), material(SUGAR, 1)];
         let materials = [COFFEE, MILK, SUGAR, LOCKED].map(|id| BartenderMaterialRow { id });
 
@@ -839,6 +887,7 @@ mod tests {
             }],
         )
         .unwrap();
+
         tables
     }
 
@@ -851,12 +900,16 @@ mod tests {
             watchers: vec![STORY_WATCHER, FORMULA_WATCHER, LEVEL_WATCHER],
             ..NewActivityRow::default()
         });
+
         tables.activities = Table::from_rows("activities", activities).unwrap();
+
         let mut watchers: Vec<ActivityWatcherRow> = tables.watchers.iter().cloned().collect();
         let story = WatcherTriggerType::BartenderFinishStoryModule;
         watchers.push(watcher(STORY_WATCHER, story, "1,2,3"));
+
         let formula = WatcherTriggerType::BartenderUnlockFormula;
         watchers.push(watcher(FORMULA_WATCHER, formula, ""));
+
         let mut level = watcher(
             LEVEL_WATCHER,
             WatcherTriggerType::BartenderChallengeModuleLevelScore,
@@ -867,10 +920,11 @@ mod tests {
         watchers.push(level);
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
         tables.bartender = bartender_tables();
+
         tables
     }
 
-    /// `tables`, with official's default fail and default unlocks and a quest's unlock.
+    /// `tables`, with the default fail and default unlocks and a quest's unlock.
     fn unlocking_tables() -> ActivityTables {
         let mut tables = tables();
         let material = |id, count| BartenderMaterial { id, count };
@@ -879,25 +933,30 @@ mod tests {
         for formula in &mut formulas {
             formula.is_default_unlock = formula.id == FAIL_FORMULA;
         }
+
         formulas.push(BartenderFormulaRow {
             id: DEFAULT_FORMULA,
             base_material: vec![material(MILK, 2), material(SUGAR, 1)],
             is_default_unlock: true,
             ..BartenderFormulaRow::default()
         });
+
         formulas.push(BartenderFormulaRow {
             id: QUEST_FORMULA,
             base_material: vec![material(SUGAR, 3)],
             unlock_quest: UNLOCK_QUEST,
             ..BartenderFormulaRow::default()
         });
+
         tables.bartender.formulas = Table::from_rows("formulas", formulas).unwrap();
+
         tables
     }
 
     fn pack_of(tables: ActivityTables) -> ResourcePack {
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         pack
     }
 
@@ -910,6 +969,7 @@ mod tests {
         );
         exec(&mut harness, BartenderExec::Tasks(vec![1, 2]));
         harness.sent();
+
         harness
     }
 
@@ -986,9 +1046,11 @@ mod tests {
         exec(&mut harness, BartenderExec::Materials(vec![MILK]));
 
         let info = current(&harness);
+
         assert_eq!(infos(&mut harness), 3);
         assert_eq!(info.unlock_item_list, [COFFEE, MILK, SUGAR]);
         assert_eq!(tasks(&info), [(1, false), (2, false)]);
+
         let level = &info.unlock_level_list[0];
         assert_eq!((level.id, level.is_finish, level.max_score), (2, false, 0));
         assert!(info.is_develop_module_open);
@@ -1129,6 +1191,7 @@ mod tests {
     fn finish_bartender_level_holds_only_when_every_listed_level_finished() {
         let mut harness = open_bar();
         exec(&mut harness, BartenderExec::Levels(vec![1, 2]));
+
         let player = harness.player;
         let activity = ActivityId(BARTENDER);
         let mut saved =
@@ -1138,6 +1201,7 @@ mod tests {
             max_score: 300,
             ..BartenderLevelBin::default()
         };
+
         saved.levels.insert(1, finished);
         write_detail(&mut harness.world, player, activity, &saved);
         let held = |params: &[&str]| {
@@ -1161,6 +1225,7 @@ mod tests {
             exec_type: TypeName::Known(NewActivityActionType::UnlockBartenderMaterial),
             param: vec![COFFEE.to_string(), MILK.to_string()],
         };
+
         add_day_one_cond(&mut tables, BARTENDER, 5_062_011, vec![unlock]);
         let mut harness = Harness::open_in(BARTENDER, pack_of(tables));
         let live = current(&harness).unlock_item_list;
@@ -1212,10 +1277,14 @@ mod tests {
         };
 
         quest(&mut harness, QuestState::Finished);
+
         let finished = current(&harness).unlock_formula_list;
+
         harness.sent();
         quest(&mut harness, QuestState::Unfinished);
+
         let sent = infos(&mut harness);
+
         quest(&mut harness, QuestState::Unfinished);
 
         assert_eq!(finished, [DEFAULT_FORMULA, FAIL_FORMULA]);
@@ -1232,11 +1301,14 @@ mod tests {
             exec_type: TypeName::Known(NewActivityActionType::UnlockBartenderMaterial),
             param: vec![LOCKED.to_string()],
         };
+
         add_day_one_cond(&mut tables, BARTENDER, DAY_TWO_COND, vec![unlock]);
+
         let mut conds: Vec<ActivityCondRow> = tables.conds.iter().cloned().collect();
         let day_two = conds.iter_mut().find(|row| row.cond_id == DAY_TWO_COND);
         day_two.unwrap().items[0].params = vec!["2".into()];
         tables.conds = Table::from_rows("conds", conds).unwrap();
+
         let mut harness = Harness::open_in(BARTENDER, pack_of(tables));
         let next_day = UnixMillis(NOW.0 + DAY_MS);
         harness.world.resource_mut::<WallClock>().set(next_day);
@@ -1246,6 +1318,7 @@ mod tests {
             main_id: MainQuestId(PARENT),
             state: ParentQuestState::Finished,
         };
+
         emit(&mut harness.world, event);
         harness.settle();
 
@@ -1267,9 +1340,7 @@ mod tests {
     #[test]
     fn a_cancel_without_the_opening_activity_answers_activity_close() {
         let mut harness = Harness::open_in(BANNER, pack_of(tables()));
-
         let closed = cancel(&mut harness);
-
         assert_eq!(
             (closed.retcode, closed.quest_id),
             (Retcode::ACTIVITY_CLOSE.0, 0)
@@ -1309,6 +1380,7 @@ mod tests {
         let player = harness.player;
         start_level(&mut harness.world, player, LEVEL).unwrap();
         harness.sent();
+
         harness
     }
 
@@ -1333,6 +1405,7 @@ mod tests {
             assert_eq!(notify.level_id, LEVEL);
             (notify.is_finish, notify.is_new_record, notify.score)
         };
+
         notifies.map(shown).collect()
     }
 
@@ -1342,6 +1415,7 @@ mod tests {
             .unlock_level_list
             .iter()
             .find(|level| level.id == LEVEL);
+
         level
             .map(|level| (level.is_finish, level.max_score))
             .unwrap()
@@ -1364,6 +1438,7 @@ mod tests {
             Err(Retcode::FAIL)
         );
         exec(&mut harness, BartenderExec::Levels(vec![LEVEL]));
+
         let (seconds, mut orders) = start_level(&mut harness.world, player, LEVEL).unwrap();
         orders.sort_unstable();
         assert_eq!(
@@ -1392,9 +1467,11 @@ mod tests {
         let plain = deliver(&mut harness, &[PLAIN_ORDER], &[(COFFEE, 3)]);
         assert_eq!((plain.retcode, plain.finish_order_id), (0, PLAIN_ORDER));
         assert_eq!(progress(&mut harness), [(false, false, ORDER_SCORE)]);
+
         let again = deliver(&mut harness, &[PLAIN_ORDER], &[(COFFEE, 3)]);
         assert_eq!(again.finish_order_id, PLAIN_ORDER);
         assert!(progress(&mut harness).is_empty());
+
         let heavy = deliver(
             &mut harness,
             &[HEAVY_ORDER],
@@ -1431,6 +1508,7 @@ mod tests {
                 (Retcode::FAIL.0, PLAIN)
             );
         }
+
         assert!(progress(&mut harness).is_empty());
     }
 
@@ -1470,6 +1548,7 @@ mod tests {
         let (player, activity) = (harness.player, ActivityId(BARTENDER));
 
         on_login(&mut harness.world, player, activity);
+
         let end = u64::from(LEVEL_SECONDS + 1) * 1000;
         harness.advance_to(UnixMillis(
             harness.world.resource::<WallClock>().now().0 + end,
@@ -1477,6 +1556,7 @@ mod tests {
         assert!(!is_running(&harness));
         assert!(progress(&mut harness).is_empty());
         start_level(&mut harness.world, player, LEVEL).unwrap();
+
         let close = NewActivityActionType::CloseBartenderContent;
         assert!(on_exec(&mut harness.world, player, activity, close));
 

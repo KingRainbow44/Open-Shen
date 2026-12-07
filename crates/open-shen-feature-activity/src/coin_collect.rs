@@ -1,4 +1,4 @@
-//! Official `CoinCollectActivity`'s levels: their open state and each one's skill choice.
+//! Coin collect levels: their open state and each one's skill choice.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::activity_info::Detail;
@@ -36,7 +36,7 @@ pub struct SkillChoice {
     pub skill_no: u32,
 }
 
-/// Official `getChooseSkillNoByLevelId`: `onPreStart` seeds each level's first skill, 0 for none.
+/// The chosen skill number by level id: the pre-start seeds each level's first skill, 0 for none.
 pub fn chosen_skill(world: &World, player: Entity, level_id: u32) -> Option<u32> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::CoinCollect)?;
     let detail = read_detail::<CoinCollectDetailBin>(world, player, activity)?;
@@ -46,7 +46,7 @@ pub fn chosen_skill(world: &World, player: Entity, level_id: u32) -> Option<u32>
     Some(level_state(&detail, level_id, row).last_choose_skill_no)
 }
 
-/// Official `chooseCoinCollectSkill`'s checks before the reply echoes the request.
+/// The checks of choosing a coin collect skill, before the reply echoes the request.
 pub fn check_choose(world: &World, player: Entity, place: CoinCollectPlace) -> Result<(), Retcode> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::CoinCollect)
         .ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -60,7 +60,7 @@ pub fn check_choose(world: &World, player: Entity, place: CoinCollectPlace) -> R
     Ok(())
 }
 
-/// The rest of official `chooseCoinCollectSkill`: an open level's listed skill, sent on a change.
+/// The rest of choosing a skill: an open level's listed skill, sent on a change.
 pub fn choose_skill(world: &mut World, player: Entity, choice: SkillChoice) -> Result<(), Retcode> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::CoinCollect)
         .ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -71,6 +71,7 @@ pub fn choose_skill(world: &mut World, player: Entity, choice: SkillChoice) -> R
     if !level_state(&detail, choice.level_id, row).is_level_open {
         return Err(Retcode::FAIL);
     }
+
     let row = row.ok_or(Retcode::NOT_FOUND_CONFIG)?;
     if !row.skill_no_list.contains(&choice.skill_no) {
         return Err(Retcode::FAIL);
@@ -80,6 +81,7 @@ pub fn choose_skill(world: &mut World, player: Entity, choice: SkillChoice) -> R
     if level.last_choose_skill_no == choice.skill_no {
         return Ok(());
     }
+
     level.last_choose_skill_no = choice.skill_no;
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
@@ -87,11 +89,12 @@ pub fn choose_skill(world: &mut World, player: Entity, choice: SkillChoice) -> R
     Ok(())
 }
 
-/// Official `execAction`'s `OPEN_COIN_COLLECT_LEVEL`: a level with a row opens, then the info.
+/// `OPEN_COIN_COLLECT_LEVEL`: a level with a row opens, then the info.
 pub(crate) fn open_level(world: &mut World, player: Entity, activity: ActivityId, level_id: u32) {
     let Some(mut detail) = read_detail::<CoinCollectDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().coin_collect_levels.get(level_id) else {
         return debug!("coin collect {activity:?}: no level {level_id} to open");
@@ -107,6 +110,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<CoinCollectDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let rows = &data.activity().coin_collect_levels;
 
@@ -115,9 +119,11 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
         let CondAction::OpenCoinCollectLevel(level_id) = action else {
             continue;
         };
+
         let Some(row) = rows.get(level_id) else {
             continue;
         };
+
         let level = level_mut(&mut detail, row);
         changed |= !level.is_level_open;
         level.is_level_open = true;
@@ -128,7 +134,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// A level the record never touched reads as `onPreStart` seeded it.
+/// A level the record never touched reads as the activity start seeded it.
 fn level_state(
     detail: &CoinCollectDetailBin,
     level_id: u32,
@@ -169,7 +175,9 @@ fn seeded(level_id: u32, row: Option<&CoinCollectLevelRow>) -> CoinCollectLevelB
     }
 }
 
-/// Official `toClient`: every level row with its open state and choice; the bests are not kept.
+/// Every level row with its open state and choice.
+///
+/// The bests are not kept.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<CoinCollectDetailBin>(world, player, activity)?;
     let data = world.resource::<GameData>().0.clone();
@@ -211,6 +219,7 @@ mod tests {
     fn choose(harness: &mut Harness, level_id: u32, skill_no: u32) -> Result<(), Retcode> {
         let player = harness.player;
         let choice = SkillChoice { level_id, skill_no };
+
         choose_skill(&mut harness.world, player, choice)
     }
 
@@ -224,7 +233,9 @@ mod tests {
         let Some(Detail::CoinCollectInfo(detail)) = info.and_then(|info| info.detail) else {
             panic!("no coin collect detail");
         };
+
         let levels = detail.level_data_list.iter();
+
         levels
             .map(|level| {
                 (
@@ -249,7 +260,6 @@ mod tests {
     #[test]
     fn a_player_without_the_opening_activity_chooses_nothing() {
         let harness = Harness::new();
-
         assert_eq!(chosen_skill(&harness.world, harness.player, 1), None);
     }
 
@@ -301,6 +311,7 @@ mod tests {
         let mut harness = Harness::open(COIN_COLLECT);
         let (world, player) = (&harness.world, harness.player);
         assert_eq!(check_choose(world, player, CoinCollectPlace::Free), Ok(()));
+
         let playing = check_choose(world, player, CoinCollectPlace::Playing);
         let away = check_choose(world, player, CoinCollectPlace::NotInScene);
         assert_eq!((playing, away), (Err(Retcode::FAIL), Err(Retcode::FAIL)));
@@ -320,8 +331,10 @@ mod tests {
         let mut tables = activity_tables();
         let open_first = cond_exec(NewActivityActionType::OpenCoinCollectLevel, 1, None);
         add_day_one_cond(&mut tables, COIN_COLLECT, 5_112_003, vec![open_first]);
+
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         let mut harness = Harness::open_in(COIN_COLLECT, pack);
         let live = listed(&harness);
         let as_skipped_exec = |world: &mut World, player: Entity| {

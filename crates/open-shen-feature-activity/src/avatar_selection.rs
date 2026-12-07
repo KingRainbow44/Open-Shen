@@ -1,4 +1,4 @@
-//! Official `BaseActivity::selectAvatarCard`: the character an activity lets a player pick.
+//! The character an activity lets a player pick.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason, Cost};
@@ -9,7 +9,7 @@ use open_shen_types::{ItemCount, ItemLimitType, Retcode, RewardId};
 use crate::ids::{ActivityCondId, ActivityId};
 use crate::record::{Activities, CondState};
 
-/// Official checks in its order, then the cost, the pick and the reward.
+/// Picks an avatar card for an activity, returning the retcode.
 pub(crate) fn select_avatar_card(
     world: &mut World,
     player: Entity,
@@ -28,6 +28,7 @@ fn pick(
     activity: ActivityId,
     reward_id: RewardId,
 ) -> Result<(), Retcode> {
+    // Step 1: Check the record and the row allow a pick.
     let now = world.resource::<WallClock>().now();
     let record = world
         .get::<Activities>(player)
@@ -47,9 +48,11 @@ fn pick(
     if !met || !watched {
         return Err(Retcode::ACTIVITY_AVATAR_REWARD_NOT_OPEN);
     }
+
     if record.selected_avatar_reward.is_some() {
         return Err(Retcode::ACTIVITY_AVATAR_REWARD_HAS_TAKEN);
     }
+
     if !row.avatar_reward_list.contains(&reward_id) {
         return Err(Retcode::FAIL);
     }
@@ -62,9 +65,11 @@ fn pick(
         .map_or(ItemLimitType::NONE, |activity_row| {
             tables.item_limits.avatar(&activity_row.activity_type)
         });
+
     let reason = ActionReason::limited(ActionReasonType::ACTIVITY_AVATAR_SELECTION_REWARD, limit);
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
 
+    // Step 2: Pay, then record the pick.
     if !row.is_free() {
         let cost = cost(row).ok_or(Retcode::FAIL)?;
         let reason = ActionReasonType::ACTIVITY_AVATAR_SELECTION_REWARD;
@@ -78,6 +83,7 @@ fn pick(
     {
         record.selected_avatar_reward = Some(reward_id.0);
     }
+
     if item::check_and_record_reward(world, player, reward_id, limit) {
         item::grant(world, player, &items, reason);
     }
@@ -85,12 +91,13 @@ fn pick(
     Ok(())
 }
 
-/// Official's priced pick: both lists of one length, no zero count.
+/// A priced pick: both lists of one length, no zero count.
 fn cost(row: &AvatarSelectionRow) -> Option<Vec<ItemCount>> {
     let (ids, counts) = (&row.cost_item_id_list, &row.cost_item_num_list);
     if ids.is_empty() || ids.len() != counts.len() || counts.contains(&0) {
         return None;
     }
+
     let lines = ids.iter().zip(counts);
 
     Some(
@@ -136,6 +143,7 @@ mod tests {
         activity.avatar_selections = Table::from_rows("selections", vec![row]).unwrap();
         let mut pack = test_pack();
         pack.set_activity(activity);
+
         Harness::open_in(BANNER, pack)
     }
 
@@ -143,6 +151,7 @@ mod tests {
         let player = harness.player;
         let picked = select_avatar_card(&mut harness.world, player, ActivityId(BANNER), reward.0);
         harness.settle();
+
         picked
     }
 

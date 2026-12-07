@@ -1,4 +1,4 @@
-//! Official `MusicGameActivity` without its plays and UGC: unlocked songs and the all-levels cond.
+//! Music game without its plays and UGC: unlocked songs and the all-levels cond.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher as watcher;
@@ -25,12 +25,13 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::MusicGame)
 };
 
-/// Official `UNLOCK_MUSIC_BY_MUSIC_GAME_ACTIVITY`: every level of the song unlocked, then the info.
+/// Every level of the song unlocked, then the info.
 pub(crate) fn unlock_music(world: &mut World, player: Entity, activity: ActivityId, music: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(song) = data.activity().music_infos.get(music) else {
         return debug!("music {music} has no row, nothing unlocked");
     };
+
     let Some(mut saved) = read_detail::<MusicGameDetailBin>(world, player, activity) else {
         return;
     };
@@ -39,11 +40,12 @@ pub(crate) fn unlock_music(world: &mut World, player: Entity, activity: Activity
     for &level in song.level_id.iter().filter(|&&level| level != 0) {
         saved.records.entry(level).or_default().is_unlock = true;
     }
+
     write_detail(world, player, activity, &saved);
     send_info(world, player, activity);
 }
 
-/// Not official: a record opened before its songs were saved unlocks those its met conds name.
+/// A record opened before its songs were saved unlocks those its met conds name.
 fn unlock_held(world: &mut World, player: Entity, activity: ActivityId) {
     let held = read_detail::<MusicGameDetailBin>(world, player, activity);
     if held.is_none_or(|saved| !saved.records.is_empty()) {
@@ -57,7 +59,7 @@ fn unlock_held(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official `checkCondIsMeet`'s `FINISH_MUSIC_GAME_ALL_LEVEL`.
+/// The `FINISH_MUSIC_GAME_ALL_LEVEL` cond.
 fn all_levels_cond(
     world: &World,
     player: Entity,
@@ -67,12 +69,11 @@ fn all_levels_cond(
     if item.cond_type != TypeName::Known(NewActivityCondType::FinishMusicGameAllLevel) {
         return None;
     }
-
     let saved = read_detail::<MusicGameDetailBin>(world, player, activity).unwrap_or_default();
+
     Some(saved.all_cond_levels_finished)
 }
 
-/// Official `onWatcherFinish`.
 fn on_watcher_finished(world: &mut World, player: Entity, activity: ActivityId, watcher: u32) {
     let data = world.resource::<GameData>().0.clone();
     let finished = |world: &World, id: u32| {
@@ -92,37 +93,41 @@ fn on_watcher_finished(world: &mut World, player: Entity, activity: ActivityId, 
     let Some(mut saved) = read_detail::<MusicGameDetailBin>(world, player, activity) else {
         return;
     };
+
     if saved.all_cond_levels_finished {
         return;
     }
+
     let cond_watchers = cond_watchers(&data, activity);
-    // Official's set never holds a watcher of 5050's, so its flag never sets.
+    // The set never holds a watcher of 5050's, so its flag never sets.
     if !cond_watchers.is_empty() && cond_watchers.iter().all(|&id| finished(world, id)) {
         saved.all_cond_levels_finished = true;
         write_detail(world, player, activity, &saved);
     }
 }
 
-/// Official `findPreWatcherIdByWatcherId`: the watcher before it in its song's list.
+/// The watcher before it in its song's list.
 fn easier_watcher(data: &ResourcePack, watcher: u32) -> Option<u32> {
     let mut songs = data.activity().music_infos.iter();
     songs.find_map(|song| {
-        let at = song.watcher_list.iter().position(|&id| id == watcher)?;
-        at.checked_sub(1).map(|before| song.watcher_list[before])
+        let index = song.watcher_list.iter().position(|&id| id == watcher)?;
+        index.checked_sub(1).map(|before| song.watcher_list[before])
     })
 }
 
 fn reaches_score(data: &ResourcePack, watcher: u32) -> bool {
     let reach = TypeName::Known(WatcherTriggerType::FleurFairMusicGameReachScore);
     let row = data.activity().watchers.get(watcher);
+
     row.is_some_and(|row| row.trigger_config.trigger == reach)
 }
 
-/// Official's every song's first watcher, cut to the activity's songs: 3.4 held only 5072's.
+/// Every song's first watcher, cut to the activity's songs: 3.4 held only 5072's.
 fn cond_watchers(data: &ResourcePack, activity: ActivityId) -> Vec<u32> {
     let Some(row) = data.activity().activities.get(activity.0) else {
         return Vec::new();
     };
+
     let songs = data.activity().music_infos.iter();
     let firsts = songs.filter_map(|song| song.watcher_list.first().copied());
 
@@ -131,7 +136,7 @@ fn cond_watchers(data: &ResourcePack, activity: ActivityId) -> Vec<u32> {
         .collect()
 }
 
-/// Official `toClient`: every record, by music basic id.
+/// Every record, by music basic id.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<MusicGameDetailBin>(world, player, activity)?;
     let record = |saved: &MusicGameRecordBin| MusicGameRecord {
@@ -169,10 +174,14 @@ mod tests {
     use crate::testing::*;
 
     const MUSIC_GAME: u32 = 5050;
-    /// Song 1's watchers, easy to hard; easy is its cond watcher.
+    /// Song 1's watchers, easy to hard.
+    ///
+    /// Easy is its cond watcher.
     const SONG_ONE: [u32; 3] = [15_050_001, 15_050_002, 15_050_003];
     const SONG_TWO: [u32; 3] = [15_050_004, 15_050_005, 15_050_006];
-    /// Another activity's song; its first watcher is no cond watcher of this one.
+    /// Another activity's song.
+    ///
+    /// Its first watcher is no cond watcher of this one.
     const OTHER_SONG: u32 = 12_020_101;
     const ALL_LEVELS_COND: u32 = 5_050_011;
     /// Its watcher is in no song's list, as 5050's are in 7.2.
@@ -220,10 +229,12 @@ mod tests {
         ));
         activities.push(music_row(UNLISTED, vec![UNLISTED_WATCHER]));
         tables.activities = Table::from_rows("activities", activities).unwrap();
+
         let mut watchers: Vec<ActivityWatcherRow> = tables.watchers.iter().cloned().collect();
         let listed = SONG_ONE.into_iter().chain(SONG_TWO);
         watchers.extend(listed.chain([UNLISTED_WATCHER]).map(reach_score));
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
+
         let songs = vec![
             song(1, vec![1, 2, 3, 0], SONG_ONE.to_vec()),
             song(2, vec![4, 5, 6, 0], SONG_TWO.to_vec()),
@@ -239,6 +250,7 @@ mod tests {
                 ..ActivityCondRow::default()
             },
         );
+
         let unlock = ActivityCondRow {
             cond_id: 5_050_001,
             items: vec![cond_item(NewActivityCondType::DaysGreatEqual, &[day])],
@@ -248,9 +260,11 @@ mod tests {
             }],
             ..ActivityCondRow::default()
         };
+
         add_cond(&mut tables, MUSIC_GAME, unlock);
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         pack
     }
 

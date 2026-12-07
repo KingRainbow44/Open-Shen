@@ -1,8 +1,8 @@
-//! The crystal toy (official `WidgetToyCrystal`): its quick use spends energy from its meter.
+//! The crystal toy: its quick use spends energy from its meter.
 
 use open_shen_types::Retcode;
 
-/// Official `onQuickUse` through `strictSubVarValue`: the meter's energy left after the cost.
+/// The quick use through the strict meter sub: the meter's energy left after the cost.
 pub fn check_energy(cost: f32, energy: f32) -> Result<f32, Retcode> {
     let enough = cost > 0.0 && cost <= energy;
     if !enough {
@@ -24,13 +24,13 @@ mod tests {
     fn crystal() -> WidgetConfig {
         let harness = Harness::new();
         let data = harness.world.resource::<GameData>().0.clone();
+
         WidgetConfig::find(&data, CRYSTAL).unwrap()
     }
 
     #[test]
     fn a_crystal_toy_spends_its_cost_from_the_meter() {
         let config = crystal();
-
         assert_eq!(
             config.meter,
             Some(RegionalPlayVarType::MichiaeMatsuriCrystalEnergy)
@@ -42,7 +42,6 @@ mod tests {
     #[test]
     fn a_crystal_toy_short_of_energy_or_free_is_refused() {
         let short = Err(Retcode::WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH);
-
         assert_eq!(check_energy(6.0, 5.9), short);
         assert_eq!(check_energy(0.0, 300.0), short);
     }

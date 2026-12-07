@@ -34,7 +34,7 @@ pub enum PlayOutcome {
     Abort,
 }
 
-/// Starts a world-side gallery for a kind; the seam executes it.
+/// Starts a world-side gallery for a kind, executed by the seam.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StartGallery {
     pub uid: Uid,
@@ -51,6 +51,7 @@ pub fn on_play_settled(world: &mut World, player: Entity, settle: &PlaySettle) {
             settle.source
         );
     };
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -59,12 +60,14 @@ pub fn on_play_settled(world: &mut World, player: Entity, settle: &PlaySettle) {
     if let Some(row) = data.activity().activities.get(activity.0) {
         (kind_of(world, &row.activity_type).on_play)(world, player, activity, settle);
     }
+
     let settled = ActivityPlaySettled {
         uid,
         activity_id: activity,
         outcome: settle.outcome,
         score: settle.score,
     };
+
     emit(world, settled);
 }
 
@@ -73,6 +76,7 @@ fn owner(world: &World, player: Entity, source: PlaySource) -> Option<ActivityId
     let PlaySource::Dungeon(dungeon) = source else {
         return None;
     };
+
     let activities = world.get::<Activities>(player)?;
     let index = world.resource::<ActivityIndex>();
     let listed = index.dungeon(dungeon).iter();
@@ -81,6 +85,7 @@ fn owner(world: &World, player: Entity, source: PlaySource) -> Option<ActivityId
             .get(**activity)
             .is_some_and(|record| record.is_open())
     });
+
     open.next().copied()
 }
 
@@ -115,6 +120,7 @@ mod tests {
             outcome: PlayOutcome::Success,
             score: 120,
         };
+
         assert_eq!(harness.plays(), [expected]);
     }
 

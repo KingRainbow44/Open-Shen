@@ -20,6 +20,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "WinterCampGetExploreGroupBundleId",
         explore_bundle_id,
     )?;
+
     bind(lua, lib, "WinterCampSnowDriftInteract", snow_drift_interact)
 }
 
@@ -33,7 +34,7 @@ fn battle_bundle_id(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(battle_bundle(cx.world, owner, activity).into())
 }
 
-/// 1 when the drift drops nothing, so its script makes a monster instead; 0 when it drops.
+/// 1 when the drift drops nothing, so its script makes a monster instead, 0 when it drops.
 fn snow_drift_interact(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let (owner, activity) = opening(cx)?;
@@ -52,7 +53,7 @@ fn snow_drift_interact(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptE
     Ok(if dropped.is_some() { 0 } else { 1 })
 }
 
-/// Official `Scene::getOwnPlayer` (`Group::getOwnerPlayer` for the drift), then its winter camp.
+/// The scene owner (the group owner for the drift), then its winter camp.
 fn opening(cx: &ScriptCx) -> Result<(Entity, ActivityId), ScriptError> {
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);
@@ -89,7 +90,6 @@ mod tests {
     #[test]
     fn the_bundle_ids_are_minus_one_without_the_activity() {
         let mut harness = Harness::new(BUNDLES);
-
         assert_eq!(harness.call(), ["-1", "-1"]);
     }
 

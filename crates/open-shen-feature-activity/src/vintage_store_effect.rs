@@ -1,15 +1,15 @@
-//! Official's `doEffectOn*` steps of a store settle: actual attrs, aims, returned coin B, income.
+//! The steps of a store settle: actual attrs, aims, returned coin B, income.
 
 use std::collections::BTreeMap;
 
 use open_shen_proto::game::Retcode;
 use open_shen_resources::{VintageMarketEffect, VintageMarketEffectType as Effect};
 
-/// Official's attr params run 1 to 3.
+/// Attr params run 1 to 3.
 const ATTR_PARAM_MAX: u32 = 3;
 const PERCENT: u32 = 100;
 
-/// Official's `pair<uint32, int32>`: an attr or aim and what the effects added to it.
+/// An attr or aim and what the effects added to it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Buffed {
     pub base: u32,
@@ -28,7 +28,9 @@ pub(crate) struct Income {
     pub factor: f32,
 }
 
-/// `envs` the open env events; an attr param of 0 or past the list fails the settle.
+/// `envs` the open env events.
+///
+/// An attr param of 0 or past the list fails the settle.
 pub(crate) fn on_attrs(
     effects: &[&VintageMarketEffect],
     envs: &BTreeMap<u32, u32>,
@@ -45,10 +47,12 @@ pub(crate) fn on_attrs(
                 if !envs.contains_key(&env) {
                     continue;
                 }
+
                 (attr, value)
             }
             _ => continue,
         };
+
         let slot = slot(attrs, attr)?;
 
         let delta = match effect.effect_type.known() {
@@ -58,6 +62,7 @@ pub(crate) fn on_attrs(
             }
             _ => signed(value)?,
         };
+
         slot.buff = slot.buff.saturating_add(delta);
     }
 
@@ -76,6 +81,7 @@ pub(crate) fn on_aims(
             Some(Effect::AimAttrSubFixed) => -1,
             _ => continue,
         };
+
         let [store, attr, value] = params(effect)?;
         if store != store_id {
             continue;
@@ -88,7 +94,9 @@ pub(crate) fn on_aims(
     Ok(())
 }
 
-/// `finished` the attr indexes at their aim; `roll(percent)` is official's probability test.
+/// `finished` the attr indexes at their aim.
+///
+/// `roll(percent)` is the probability test.
 pub(crate) fn on_return_coin_b(
     effects: &[&VintageMarketEffect],
     finished: &[usize],
@@ -100,10 +108,12 @@ pub(crate) fn on_return_coin_b(
         if effect.effect_type.known() != Some(Effect::ProbReturnCostWhenAttrGeAim) {
             continue;
         }
+
         let [attr, share, chance] = params(effect)?;
         if !(1..=ATTR_PARAM_MAX).contains(&attr) || share > PERCENT || chance > PERCENT {
             return Err(Retcode::FAIL);
         }
+
         let index = (attr - 1) as usize;
         if !finished.contains(&index) {
             continue;
@@ -137,6 +147,7 @@ pub(crate) fn on_income(
                 if !(1..=ATTR_PARAM_MAX).contains(&attr) {
                     return Err(Retcode::FAIL);
                 }
+
                 if finished.contains(&((attr - 1) as usize)) {
                     out.factor += percent as f32 / 100.0;
                 }
@@ -158,6 +169,7 @@ pub(crate) fn on_income(
                 if !envs.contains_key(&env) {
                     continue;
                 }
+
                 if kind == Effect::FixedIncomeWithEnv {
                     out.fixed = out.fixed.saturating_add(value);
                 } else {
@@ -177,7 +189,7 @@ pub(crate) fn on_income(
     Ok(())
 }
 
-/// Official reads at least `N` params, the rest ignored.
+/// At least `N` params are read, the rest ignored.
 fn params<const N: usize>(effect: &VintageMarketEffect) -> Result<[u32; N], Retcode> {
     let first = effect.params.get(..N).ok_or(Retcode::FAIL)?;
 
@@ -195,7 +207,7 @@ fn signed(value: u32) -> Result<i32, Retcode> {
     i32::try_from(value).map_err(|_| Retcode::FAIL)
 }
 
-/// Official `floor(base * (percent / 100.0))` in `float`.
+/// `floor(base * (percent / 100.0))` in `float`.
 fn percent_of(base: u32, percent: u32) -> i32 {
     (base as f32 * (percent as f32 / 100.0)).floor() as i32
 }
@@ -283,6 +295,7 @@ mod tests {
             rolled.push(percent);
             true
         };
+
         let mut out = ReturnCoinB::default();
 
         on_return_coin_b(&[&effect], &[1], &[400, 900, 0], &mut roll, &mut out).unwrap();

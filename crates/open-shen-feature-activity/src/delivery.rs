@@ -1,4 +1,4 @@
-//! Official `DeliveryActivity`'s failed watchers, finished quests and day; no daily reward.
+//! Delivery failed watchers, finished quests and day; no daily reward.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::api::state;
@@ -30,7 +30,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Delivery)
 };
 
-/// Official `addDeliveryWatchers`: every row of the delivery watcher table.
+/// Every row of the delivery watcher table.
 fn add_watchers(world: &mut World, player: Entity, _: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     for row in data.activity().delivery.watchers.iter() {
@@ -49,7 +49,6 @@ fn login(world: &mut World, player: Entity, activity: ActivityId) {
     finish_start_steps(world, player);
 }
 
-/// Official `delDeliveryWatchers`.
 fn remove_watchers(world: &mut World, player: Entity, _: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     for row in data.activity().delivery.watchers.iter() {
@@ -61,9 +60,11 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::Activity {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     raise_failed(world, player, event.watcher_id.id, running);
 }
 
@@ -76,9 +77,11 @@ pub(crate) fn on_quest_state_changed(world: &mut World, event: &QuestStateChange
     if event.state != QuestState::Unfinished {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     finish_start_steps(world, player);
 }
 
@@ -94,6 +97,7 @@ pub(crate) fn lists_talk(world: &World, player: Entity, talk: TalkId) -> bool {
     let Some((_, schedule)) = opening_of_type(world, player, NewActivityType::Delivery) else {
         return false;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let mut listed = data.activity().delivery.days_of(schedule.0);
 
@@ -103,7 +107,7 @@ pub(crate) fn lists_talk(world: &World, player: Entity, talk: TalkId) -> bool {
     })
 }
 
-/// Today's running `startQuestId` steps while the stand-in is on; today's row stands for their cond.
+/// Today's running `startQuestId` steps while the stand-in is on, today's row standing in.
 fn start_steps(
     world: &World,
     player: Entity,
@@ -112,12 +116,14 @@ fn start_steps(
     let Some(schedule) = stand_in_schedule(world, player) else {
         return Vec::new();
     };
+
     let day = schedule_day_index(world, schedule).unwrap_or(0);
 
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().delivery.day(schedule.0, day) else {
         return Vec::new();
     };
+
     let starts = row
         .delivery_quest_config
         .iter()
@@ -137,12 +143,13 @@ fn stand_in_schedule(world: &World, player: Entity) -> Option<ActivityScheduleId
     if !rules.retired_page_stand_in {
         return None;
     }
+
     let (_, schedule) = opening_of_type(world, player, NewActivityType::Delivery)?;
 
     Some(schedule)
 }
 
-/// Official `onWatcherProgressUpdate`: one event per unfinished quest of the day listing it.
+/// One event per unfinished quest of the day listing it.
 fn raise_failed(
     world: &mut World,
     player: Entity,
@@ -154,15 +161,18 @@ fn raise_failed(
     if delivery.watchers.get(watcher).is_none() {
         return;
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let Some((activity_id, schedule)) = opening_of_type(world, player, NewActivityType::Delivery)
     else {
         return;
     };
 
     let day = schedule_day_index(world, schedule).unwrap_or(0);
+
     for quest in delivery.quests_failed_by(schedule.0, day, watcher) {
         if unfinished(world, player, quest) {
             emit(world, ActivityTriggerFailed { uid, activity_id });
@@ -170,18 +180,21 @@ fn raise_failed(
     }
 }
 
-/// Official `onFinishParentQuestEvent`; `FinishDeliveryNotify` has no 7.2 command id.
+/// `FinishDeliveryNotify` has no 7.2 command id.
 pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged) {
     if event.state != ParentQuestState::Finished {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some((activity, schedule)) = opening_of_type(world, player, NewActivityType::Delivery)
     else {
         return;
     };
+
     let day = schedule_day_index(world, schedule).unwrap_or(0);
     let Some(index) = parent_index(world, schedule, day, event.main_id) else {
         return;
@@ -191,16 +204,18 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
     if detail.day_index != day {
         detail = DeliveryDetailBin { day_index: day, ..DeliveryDetailBin::default() };
     }
+
     if !detail.finished_quest_indexes.contains(&index) {
         detail.finished_quest_indexes.push(index);
     }
+
     write_detail(world, player, activity, &detail);
 
     let kind = WatcherTriggerType::FinishDailyDeliveryNum;
     watcher::report_with(world, player, kind, &(), finish_step);
 }
 
-/// Official `findDeliveryParentQuestIdVecByDayIndex`: the parent's position in the day's row.
+/// The parent's position in the day's row.
 fn parent_index(
     world: &World,
     schedule: ActivityScheduleId,
@@ -215,12 +230,12 @@ fn parent_index(
     u32::try_from(position).ok()
 }
 
-/// Official `DeliveryFinishWatcher`: one per finish, whatever its params.
+/// One per finish, whatever its params.
 fn finish_step(_: &WatcherConfig, _: &()) -> Option<Step> {
     Some(Step::Add(1))
 }
 
-/// Official `toClient`; the stored indexes count only on their own day, and no reward is kept.
+/// The stored indexes count only on their own day, and no reward is kept.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let schedule = record.schedule_id;
@@ -260,6 +275,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.apply_next(vec![month(DELIVERY_SCHEDULE, DELIVERY)]);
         harness.sent();
+
         harness
     }
 
@@ -391,6 +407,7 @@ mod tests {
             retired_page_stand_in: false,
             ..ActivityRules::default()
         });
+
         assert!(start_steps(&harness.world, player, every).is_empty());
 
         harness.world.insert_resource(ActivityRules::default());
@@ -417,7 +434,6 @@ mod tests {
 
     fn end_parent(harness: &mut Harness, main_id: MainQuestId, state: ParentQuestState) {
         let event = ParentQuestStateChanged { uid: UID, main_id, state };
-
         emit(&mut harness.world, event);
         harness.settle();
     }
@@ -442,6 +458,7 @@ mod tests {
     fn finish_watcher(harness: &Harness) -> u32 {
         let id = WatcherId::new(WatcherKind::Activity, DELIVERY_FINISH_WATCHER);
         let progress = watcher::progress(&harness.world, harness.player, id);
+
         progress.map_or(0, |progress| progress.cur)
     }
 

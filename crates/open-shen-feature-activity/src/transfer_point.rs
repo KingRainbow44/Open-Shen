@@ -1,4 +1,4 @@
-//! Official `disable_transfer_point_interaction_set_`: waypoints an activity keeps unusable.
+//! Waypoints an activity keeps unusable.
 
 use std::collections::BTreeSet;
 
@@ -16,7 +16,7 @@ pub(crate) enum Interaction {
     Enabled,
 }
 
-/// Official `DISABLE_`/`ENABLE_TRANSFER_POINT_INTERACTION`: the notify goes even when unchanged.
+/// `DISABLE_`/`ENABLE_TRANSFER_POINT_INTERACTION`: the notify goes even when unchanged.
 pub(crate) fn change(
     world: &mut World,
     player: Entity,
@@ -27,6 +27,7 @@ pub(crate) fn change(
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return;
     };
+
     let Some(record) = activities.records.get_mut(&activity) else {
         return;
     };
@@ -46,6 +47,7 @@ pub(crate) fn change(
         is_disable: interaction == Interaction::Disabled,
         ..ActivityDisableTransferPointInteractionNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -58,6 +60,7 @@ pub(crate) fn disabled_in(
     let Some(records) = world.get::<Activities>(player) else {
         return Vec::new();
     };
+
     let listed = activities
         .iter()
         .filter_map(|activity| records.get(*activity));
@@ -95,6 +98,7 @@ mod tests {
     fn notified(harness: &mut Harness) -> Vec<(Option<Uint32Pair>, bool)> {
         let notifies = harness.sent_of::<ActivityDisableTransferPointInteractionNotify>();
         let notifies = notifies.into_iter();
+
         notifies
             .map(|notify| (notify.scene_point_pair, notify.is_disable))
             .collect()
@@ -113,9 +117,11 @@ mod tests {
             Interaction::Disabled,
         );
         harness.settle();
+
         let disabled = notified(&mut harness);
         let kept = harness.record(OTHER).disabled_transfer_points;
         let listed = disabled_in(&harness.world, player, &[activity]);
+
         change(
             &mut harness.world,
             player,
@@ -135,6 +141,7 @@ mod tests {
         assert_eq!(disabled, [(Some(pair(3, 357)), true)]);
         assert_eq!(kept, BTreeSet::from([POINT]));
         assert_eq!(listed, [pair(3, 357)]);
+
         let enabled = (Some(pair(3, 357)), false);
         assert_eq!(notified(&mut harness), [enabled.clone(), enabled]);
         assert!(harness.record(OTHER).disabled_transfer_points.is_empty());
@@ -185,6 +192,7 @@ mod tests {
             activity_id_list: ids,
             ..GetActivityInfoReq::default()
         };
+
         let rsp: GetActivityInfoRsp = harness.request(asked(vec![OTHER]).into());
         let other: GetActivityInfoRsp = harness.request(asked(vec![FUNGUS]).into());
 

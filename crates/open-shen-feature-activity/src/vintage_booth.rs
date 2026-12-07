@@ -1,4 +1,4 @@
-//! Official `VintageActivity`'s booth: its opening, the collected decorations and their watcher.
+//! Vintage booth: its opening, the collected decorations and their watcher.
 
 use std::collections::BTreeMap;
 
@@ -17,31 +17,30 @@ use crate::info::send_info;
 use crate::proto::VintageDetailBin;
 use crate::record::{read_detail, write_detail};
 
-/// Official `execAction`'s `OPEN_VINTAGE_OPEN_BOOTH`: the booth opens, the info goes out.
+/// `OPEN_VINTAGE_OPEN_BOOTH`: the booth opens, the info goes out.
 pub(crate) fn open_booth(world: &mut World, player: Entity, activity: ActivityId) {
     let mut detail = read_detail::<VintageDetailBin>(world, player, activity).unwrap_or_default();
     detail.booth_open = true;
     write_detail(world, player, activity, &detail);
-
     send_info(world, player, activity);
 }
 
-/// What official's request has checked and counted before the activity's own checks.
+/// What the request has checked and counted before the activity's own checks.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BoothDecoration {
     pub group_id: GroupId,
     pub gadget_config_id: u32,
-    /// Official `checkCustomTreeInfo`'s used item counts.
+    /// The used item counts of the custom tree.
     pub used_items: BTreeMap<ItemId, u32>,
     pub node_count: u32,
 }
 
-/// Official `onVintageDecorateBoothReq`'s first checks: the activity opening, content open.
+/// The first checks of decorating the booth: the activity opening, content open.
 pub fn check_content_open(world: &World, player: Entity) -> Result<(), Retcode> {
     opened_content(world, player).map(|_| ())
 }
 
-/// Official's schedule deco row, with the gadget's group in its `editGroupIdList`.
+/// The schedule deco row, with the gadget's group in its `editGroupIdList`.
 pub fn check_edit_group(world: &World, player: Entity, group_id: GroupId) -> Result<(), Retcode> {
     let (_, schedule) = opened_content(world, player)?;
     let data = &world.resource::<GameData>().0;
@@ -65,7 +64,7 @@ fn opened_content(
     Ok((activity, schedule))
 }
 
-/// Official `onVintageDecorateBoothReq` after its scene, entity and tree checks.
+/// Decorating the booth after its scene, entity and tree checks.
 pub fn decorate_booth(
     world: &mut World,
     player: Entity,
@@ -79,6 +78,7 @@ pub fn decorate_booth(
     if !decoration.used_items.iter().all(held) {
         return Err(Retcode::ITEM_COUNT_NOT_ENOUGH);
     }
+
     if !detail.booth_open {
         return Err(Retcode::FAIL);
     }
@@ -89,10 +89,11 @@ pub fn decorate_booth(
 
     let kind = WatcherTriggerType::VintageDecorationComplete;
     watcher::report_with(world, player, kind, &decoration.node_count, decoration_step);
+
     Ok(())
 }
 
-/// Official `VintageBoothUsedItemData::toClient`.
+/// The booth's used item data for the client.
 pub(crate) fn booth_data(detail: &VintageDetailBin) -> VintageBoothUsedItemData {
     VintageBoothUsedItemData {
         is_open: detail.booth_open,
@@ -101,16 +102,18 @@ pub(crate) fn booth_data(detail: &VintageDetailBin) -> VintageBoothUsedItemData 
     }
 }
 
-/// Official `VintageActivity::onObtainItemEvent`: booth furniture got while open adds up.
+/// Booth furniture got while open adds up.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsObtained { items, .. } = &event.kind else {
         return;
     };
+
     let player = event.player;
     let Some((activity, schedule)) = opening_of_type(world, player, NewActivityType::Vintage)
     else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(booth) = data.activity().vintage_decos.get(schedule.0) else {
         debug!("vintage schedule {schedule:?} has no booth row, nothing collected");
@@ -126,25 +129,26 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
         detail.collected_item_num = detail.collected_item_num.saturating_add(item.count);
         totals.push(detail.collected_item_num);
     }
+
     if totals.is_empty() {
         return;
     }
 
     write_detail(world, player, activity, &detail);
-    // One report per item, as official raises one event per obtained item.
+    // One report per item: an event is raised per obtained item.
     let kind = WatcherTriggerType::VintageCollectDecorationNum;
     for total in totals {
         watcher::report_with(world, player, kind, &total, collect_step);
     }
 }
 
-/// Official `VintageDecorationCompleteWatcher`: `param[0]` the least node count.
+/// `param[0]` the least node count.
 fn decoration_step(config: &WatcherConfig, node_count: &u32) -> Option<Step> {
     let least = config.param(0)?;
     (*node_count >= least).then_some(Step::Add(1))
 }
 
-/// Official `VintageCollectDecorationNumWatcher`: `param[0]` the least collected count.
+/// `param[0]` the least collected count.
 fn collect_step(config: &WatcherConfig, collected: &u32) -> Option<Step> {
     let least = config.param(0)?;
     (*collected >= least).then_some(Step::Add(1))
@@ -238,6 +242,7 @@ mod tests {
             is_open: true,
             ..VintageBoothUsedItemData::default()
         };
+
         assert_eq!(sent, [Some(open.clone())]);
         let info = activity_info(&harness.world, harness.player, ActivityId(VINTAGE));
         assert_eq!(booth(info), Some(open));
@@ -256,6 +261,7 @@ mod tests {
         let player = harness.player;
         let decorated = decorate_booth(&mut harness.world, player, decoration);
         harness.settle();
+
         decorated
     }
 
@@ -271,6 +277,7 @@ mod tests {
         open_booth(&mut harness.world, harness.player, ActivityId(VINTAGE));
         grant_used_items(&mut harness);
         harness.sent();
+
         harness
     }
 
@@ -284,6 +291,7 @@ mod tests {
         assert_eq!(decorate(&mut harness, &decoration(5)), Ok(()));
 
         assert_eq!(cur(&harness), 1);
+
         let infos = harness.sent_of::<ActivityInfoNotify>();
         let sent: Vec<_> = infos
             .into_iter()
@@ -291,12 +299,13 @@ mod tests {
             .collect();
         assert_eq!(sent, [Some(149_001), Some(149_001)]);
         harness.relog();
+
         let info = activity_info(&harness.world, harness.player, ActivityId(VINTAGE));
         assert_eq!(booth(info).map(|booth| booth.gadget_id), Some(149_001));
     }
 
     #[test]
-    fn a_decoration_is_refused_by_officials_checks_in_order() {
+    fn a_decoration_is_refused_by_its_checks_in_order() {
         let mut closed = Harness::new();
         let refused = decorate(&mut closed, &decoration(5));
         assert_eq!(refused, Err(Retcode::ACTIVITY_CLOSE));
@@ -314,6 +323,7 @@ mod tests {
             used_items: BTreeMap::from([(MARKET_QUEST_ITEM, 3)]),
             ..decoration(5)
         };
+
         assert_eq!(decorate(&mut harness, &too_many), short);
         assert_eq!(harness.watcher_cur(VINTAGE_DECORATION_WATCHER), 0);
         assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 0);
@@ -337,9 +347,7 @@ mod tests {
     #[test]
     fn a_booth_never_opened_shows_closed_in_the_detail() {
         let harness = Harness::open(VINTAGE);
-
         let info = activity_info(&harness.world, harness.player, ActivityId(VINTAGE));
-
         assert_eq!(booth(info), Some(VintageBoothUsedItemData::default()));
     }
 }

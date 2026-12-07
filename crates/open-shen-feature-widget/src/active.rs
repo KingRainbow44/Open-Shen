@@ -1,4 +1,4 @@
-//! Official `WidgetBase::checkIsWidgetActive`: where an activity widget may be used.
+//! Where an activity widget may be used.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -13,23 +13,25 @@ use crate::config::WidgetConfig;
 use crate::send_to;
 use crate::slot::{WidgetSlots, tag_to_client};
 
-/// Official `startS(1)`: how often a slotted activity widget is checked.
+/// How often a slotted activity widget is checked.
 pub const CHECK_PERIOD: Duration = Duration::from_secs(1);
 
-/// The player's place as `checkIsWidgetActive` reads it.
+/// The player's place, which decides where an activity widget may be used.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WidgetPlace {
     /// The scene's owner is the player.
     pub own_scene: bool,
     pub scene: SceneId,
-    /// Official `getCurCityId`: 0 outside any city.
+    /// 0 outside any city.
     pub city: u32,
     pub started_galleries: BTreeSet<u32>,
     /// The regions holding the current avatar, as group and config.
     pub regions: BTreeSet<(GroupId, ConfigId)>,
 }
 
-/// The seam installs the world's read; until then no player has a place.
+/// The seam installs the world's read.
+///
+/// Until then no player has a place.
 #[derive(Resource, Clone, Copy)]
 pub struct WidgetPlaceRead(pub fn(&World, Entity) -> Option<WidgetPlace>);
 
@@ -39,11 +41,14 @@ impl Default for WidgetPlaceRead {
     }
 }
 
-/// A resident widget always is; an activity one needs its active row and a matching place.
+/// A resident widget always is.
+///
+/// An activity one needs its active row and a matching place.
 pub fn is_active(world: &World, player: Entity, data: &ResourcePack, material: ItemId) -> bool {
     let Some(row) = data.widget().widget(material) else {
         return false;
     };
+
     if row.business_type == WidgetBusinessType::Resident {
         return true;
     }
@@ -54,19 +59,20 @@ pub fn is_active(world: &World, player: Entity, data: &ResourcePack, material: I
         .unwrap_or_default();
     let place = (read.0)(world, player);
     let active = data.widget().active(material);
+
     active
         .zip(place.as_ref())
         .is_some_and(|(active, place)| place_matches(active, place))
 }
 
-/// Runtime only, official `is_check_active_`: the slotted activity widgets last found active.
+/// Runtime only: the slotted activity widgets last found active.
 #[derive(Component, Clone, Debug, Default)]
 pub(crate) struct ActiveChecks {
     timer: Option<TimerId>,
     active: BTreeSet<ItemId>,
 }
 
-/// Official `isActive`: a resident widget always is, an activity one as its last check found.
+/// A resident widget always is, an activity one as its last check found.
 pub fn shown_active(world: &World, player: Entity, data: &ResourcePack, material: ItemId) -> bool {
     let Some(row) = data.widget().widget(material) else {
         return false;
@@ -78,7 +84,7 @@ pub fn shown_active(world: &World, player: Entity, data: &ResourcePack, material
             .is_some_and(|checks| checks.active.contains(&material))
 }
 
-/// Official `setCheckActive`: keeps the check's answer, true when it flipped.
+/// Keeps the check's answer, true when it flipped.
 pub fn record(active: &mut BTreeSet<ItemId>, material: ItemId, is_active: bool) -> bool {
     if is_active {
         active.insert(material)
@@ -87,7 +93,7 @@ pub fn record(active: &mut BTreeSet<ItemId>, material: ItemId, is_active: bool) 
     }
 }
 
-/// Official `setOccupied` and `onLogin`: slotted activity widgets are checked now and each second.
+/// Slotted activity widgets are checked now and each second.
 pub(crate) fn arm(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let checked = checked_widgets(world, player, &data);
@@ -99,6 +105,7 @@ pub(crate) fn arm(world: &mut World, player: Entity) {
     if let Some(old) = old {
         cancel(world, old);
     }
+
     if checked.is_empty() {
         return;
     }
@@ -111,6 +118,7 @@ pub(crate) fn arm(world: &mut World, player: Entity) {
         callback: check_fired,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(id) => {
             if let Some(mut checks) = world.get_mut::<ActiveChecks>(player) {
@@ -127,7 +135,7 @@ fn check_fired(world: &mut World, fired: Fired) {
     check(world, fired.owner);
 }
 
-/// Official `onCheckActiveTimer` over every slotted activity widget.
+/// The active check timer over every slotted activity widget.
 fn check(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     for material in checked_widgets(world, player, &data) {
@@ -142,6 +150,7 @@ fn check(world: &mut World, player: Entity) {
         let Some(config) = WidgetConfig::find(&data, material) else {
             continue;
         };
+
         let widget_data_list = config
             .slots
             .iter()
@@ -156,21 +165,24 @@ fn check(world: &mut World, player: Entity) {
             widget_data_list,
             ..WidgetActiveChangeNotify::default()
         };
+
         send_to(world, player, notify);
     }
 }
 
-/// Official `isAllSlotsOccupied && isActivityType`: the widgets the timer checks.
+/// The widgets the timer checks.
 fn checked_widgets(world: &World, player: Entity, data: &ResourcePack) -> BTreeSet<ItemId> {
     let Some(slots) = world.get::<WidgetSlots>(player) else {
         return BTreeSet::new();
     };
+
     let slotted = [slots.quick_use, slots.attach_avatar].into_iter().flatten();
     let is_activity = |material| {
         data.widget()
             .widget(material)
             .is_some_and(|row| row.business_type == WidgetBusinessType::Activity)
     };
+
     let fills_its_slots = |material| {
         WidgetConfig::find(data, material).is_some_and(|config| {
             config
@@ -239,6 +251,7 @@ mod tests {
             started_galleries: BTreeSet::from([1, GALLERY]),
             ..elsewhere()
         };
+
         let in_region = WidgetPlace { regions: BTreeSet::from([REGION]), ..elsewhere() };
         let in_scene = WidgetPlace { scene: SCENE, ..elsewhere() };
         let in_city = WidgetPlace { city: CITY, ..elsewhere() };
@@ -246,6 +259,7 @@ mod tests {
         for place in [started, in_region, in_scene, in_city] {
             assert!(place_matches(&active, &place), "{place:?}");
         }
+
         assert!(!place_matches(&active, &elsewhere()));
     }
 
@@ -253,7 +267,6 @@ mod tests {
     fn a_guest_matches_only_when_the_row_lets_guests_activate() {
         let guest = WidgetPlace { own_scene: false, scene: SCENE, ..elsewhere() };
         let open = WidgetActive { guest_can_activate: true, ..active() };
-
         assert!(!place_matches(&active(), &guest));
         assert!(place_matches(&open, &guest));
     }
@@ -261,7 +274,6 @@ mod tests {
     #[test]
     fn an_empty_row_matches_nowhere() {
         let anywhere = WidgetPlace { scene: SCENE, city: CITY, ..elsewhere() };
-
         assert!(!place_matches(&WidgetActive::default(), &anywhere));
     }
 
@@ -345,11 +357,16 @@ mod tests {
 
         move_to(&mut harness, CRYSTAL_SCENE);
         harness.advance_secs(1);
+
         let entered = flips(harness.sent());
+
         harness.advance_secs(1);
+
         let stayed = flips(harness.sent());
+
         move_to(&mut harness, SceneId(3));
         harness.advance_secs(1);
+
         let left = flips(harness.sent());
 
         let crystal = |is_active| (WidgetSlotTag::QUICK_USE, CRYSTAL.0, is_active);
@@ -397,6 +414,7 @@ mod tests {
         move_to(&mut harness, CRYSTAL_SCENE);
         harness.advance_secs(1);
         harness.sent();
+
         let old = harness
             .world
             .entity_mut(harness.player)
