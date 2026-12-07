@@ -974,7 +974,9 @@ impl AdminRouter {
         Ok(rsp.server_ids)
     }
 
-    /// Names only: another game's alias may be this name, and that game would not run it.
+    /// Fails unless `game` runs the command `name`.
+    ///
+    /// Matches names only: another game's alias may be this name, and that game would not run it.
     async fn require_registered(
         &self,
         scope: &Scope,
