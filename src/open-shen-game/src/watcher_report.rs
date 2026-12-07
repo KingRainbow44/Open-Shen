@@ -42,6 +42,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+
     let config = ResourcesConfig { path: args.pack };
     let data = match ResourcePack::load(&config, &[Area::Watcher]) {
         Ok(data) => data,
@@ -59,6 +60,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
         render_text(data.client_version(), &lines, &mut text);
         text
     };
+
     println!("{}", text.trim_end());
     ExitCode::SUCCESS
 }

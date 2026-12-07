@@ -19,6 +19,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::Registry;
+#[cfg(feature = "feature-activity")]
+use open_shen_feature_activity::ActivityKinds;
 use open_shen_lua::ScriptCache;
 use open_shen_resources::{
     LoadError, PackDir, PackError, ResourcePack, ResourcesConfig, VISION_OVERLAY,
@@ -54,7 +56,7 @@ pub struct GameServer {
     commands: Arc<CommandRegistry>,
     offline_ops: Arc<OfflineOpTable>,
     #[cfg(feature = "feature-activity")]
-    activity_kinds: open_shen_feature_activity::ActivityKinds,
+    activity_kinds: ActivityKinds,
     console: ConsoleHandle,
 }
 
@@ -91,8 +93,7 @@ impl GameServer {
         registry: Arc<Registry>,
         commands: Arc<CommandRegistry>,
         offline_ops: Arc<OfflineOpTable>,
-        #[cfg(feature = "feature-activity")]
-        activity_kinds: open_shen_feature_activity::ActivityKinds,
+        #[cfg(feature = "feature-activity")] activity_kinds: ActivityKinds,
     ) -> Self {
         Self {
             registry,
@@ -124,9 +125,11 @@ impl GameServer {
         login::describe_metrics();
         seam::audit::describe_metrics();
         save::offline::describe_metrics();
+
         let stop = shutdown.child_token();
         let served = self.serve(config, &broker, stop.clone()).await;
         stop.cancel();
+
         served
     }
 
@@ -136,6 +139,7 @@ impl GameServer {
         broker: &Broker,
         stop: CancellationToken,
     ) -> Result<(), GameError> {
+        // Step 1: Load the pack and log the quest gate.
         #[cfg(feature = "feature-gacha")]
         let gacha = seam::gacha::GachaReload::new(config.resources.path.clone());
         let (data, layouts, vision, scripts) = load_pack(config.resources, &config.game).await?;
@@ -146,16 +150,20 @@ impl GameServer {
             recovered = quests.recovered.len(),
             "quest gate"
         );
+
+        // Step 2: Build the world preset and the shutdown tokens.
         // Not children of `stop`: the listener drains first, then logins, worlds, saves, readers.
         let (worlds, readers_stop) = (CancellationToken::new(), CancellationToken::new());
         let saver_stop = CancellationToken::new();
         let _worlds_guard = worlds.clone().drop_guard();
         let _saver_guard = saver_stop.clone().drop_guard();
+
         let login_save = config.game.login_save;
         let cache = scripts.inputs.cache.clone();
         let groups = &config.game.groups;
         let (idle, every) = (groups.script_idle(), groups.script_evict_every());
         let evictor = tokio::spawn(evict_idle_groups(cache, idle, every, stop.clone()));
+
         let preset = WorldPreset::new(&config.game, layouts, vision, scripts);
         #[cfg(feature = "feature-activity")]
         let preset = preset.with_activity_kinds(self.activity_kinds.clone());
@@ -163,6 +171,8 @@ impl GameServer {
         let preset = preset.with_death_zones(&data);
         let preset = preset.with_segment_trees(load_segment_trees(&config.game).await?);
         let preset = Arc::new(preset);
+
+        // Step 3: Build the runtime environment.
         let (saves, save_events, saver) =
             SaveQueue::start(broker.clone(), login_save.backoff(), saver_stop.clone());
         let console_config = config.game.console.clone();
@@ -194,7 +204,10 @@ impl GameServer {
             #[cfg(feature = "feature-gacha")]
             gacha,
         };
+
+        // Step 4: Start the background services and the tunnel listener.
         let save_events = tokio::spawn(login::run_save_events(env.clone(), save_events));
+
         let setting_changes = broker.topic(&sdk::SETTING_CHANGED);
         let setting_changes = broker.subscribe(&setting_changes, Delivery::Fanout).await?;
         let clock = follow_clock(
@@ -204,6 +217,7 @@ impl GameServer {
             stop.clone(),
         );
         let clock = tokio::spawn(clock);
+
         let lang = console_config
             .lang()
             .expect("console language validated at config load");
@@ -216,12 +230,15 @@ impl GameServer {
         let _console_guard = console_stop.clone().drop_guard();
         let console_serve = console::serve::start(console.clone(), console_stop.clone()).await?;
         self.console.attach(&console);
+
         let coop = coop::start(&env).await?;
+
         let push_stop = CancellationToken::new();
         let _push_guard = push_stop.clone().drop_guard();
         let pushes = multi::push::start(env.clone(), push_stop.clone()).await?;
         #[cfg(feature = "feature-gcg")]
         let duel_pushes = multi::gcg::start(env.clone(), push_stop.clone()).await?;
+
         let identity = TunnelIdentity::generate()?;
         let tunnel = &config.game.tunnel;
         let mut listener = TunnelListener::start(broker, tunnel, identity, stop.clone()).await?;
@@ -229,9 +246,12 @@ impl GameServer {
         let endpoint = listener.endpoint().to_string();
         let presence =
             login::start_presence(&env, endpoint, config.heartbeat_interval, stop.clone()).await?;
+
         // Last, so a ping means the pack is loaded; the all-in-one waits only 5 s for it.
         let ping_stop = stop.child_token();
         let ping = broker.serve_ping(ping_stop.clone()).await?;
+
+        // Step 5: Accept tunnels until shutdown.
         let mut readers = JoinSet::new();
         loop {
             tokio::select! {
@@ -247,17 +267,23 @@ impl GameServer {
                 Some(finished) = readers.join_next() => log_reader_exit(finished),
             }
         }
+
+        // Step 6: Shut down in dependency order, listener first.
         ping_stop.cancel();
         if let Err(error) = ping.await {
             error!("game ping task failed: {error}");
         }
+
         listener.drain();
         presence.drain();
+
         console_stop.cancel();
         if let Err(error) = console_serve.await {
             error!("console task failed: {error}");
         }
+
         coop.stop().await;
+
         push_stop.cancel();
         if let Err(error) = pushes.await {
             error!("multi push task failed: {error}");
@@ -266,11 +292,13 @@ impl GameServer {
         if let Err(error) = duel_pushes.await {
             error!("card game push task failed: {error}");
         }
+
         env.login.stop().await;
         worlds.cancel();
         if let Err(left) = save::shutdown::drain(&env).await {
             error!("{} saves were still unacknowledged at shutdown", left.len());
         }
+
         saver_stop.cancel();
         if let Err(error) = saver.await {
             error!("saver task failed: {error}");
@@ -284,12 +312,14 @@ impl GameServer {
         if let Err(error) = clock.await {
             error!("region clock task failed: {error}");
         }
+
         env.login.settle().await;
         presence.stop().await;
         readers_stop.cancel();
         while let Some(finished) = readers.join_next().await {
             log_reader_exit(finished);
         }
+
         Ok(())
     }
 }
@@ -316,6 +346,7 @@ async fn evict_idle_groups(
     stop: CancellationToken,
 ) {
     let mut every = tokio::time::interval(period);
+
     loop {
         tokio::select! {
             () = stop.cancelled() => return,
@@ -362,23 +393,28 @@ async fn load_pack(
         let pack = PackDir::open(&resources)?;
         let data = ResourcePack::load_from(&pack, &areas)?;
         EnvAnimalRules::from_const_values(&data.item().const_values)?;
+
         let overlay = pack.exists(VISION_OVERLAY).then_some(&data.scene().vision);
         let vision = preset::vision_table(overlay)?;
+
         let metas = pack.read_scene_meta_scripts()?;
         let scenes: Vec<SceneId> = metas.iter().map(|meta| meta.scene).collect();
         let layouts = preset::scene_layouts(metas, limits)?;
         preset::require_main_scene(&layouts)?;
+
         let levels =
             preset::member_levels(data.monster().monsters.iter(), data.gadget().gadgets.iter());
         let scripts = pack.read_scripts()?;
         let mut scripts =
             preset::group_scripts(scripts, &scenes, &levels, &vision, &groups, limits)?;
+
         if world_spawns {
             let rows = &data.world_spawns().spawns;
             let overlays = overlay_groups(&scripts.scenes, rows, &levels, &vision, &groups);
             info!("world spawns overlay on: {} scenes", overlays.0.len());
             scripts.overlays = Some(overlays);
         }
+
         Ok((Arc::new(data), layouts, vision, scripts))
     })
     .await?
@@ -396,7 +432,9 @@ mod tests {
         let audits = TaskTracker::new();
         audits.spawn(std::future::pending::<()>());
         let started = tokio::time::Instant::now();
+
         drain_audits(&audits, started + Duration::from_secs(60)).await;
+
         assert_eq!(started.elapsed(), Duration::from_secs(60));
     }
 

@@ -3,6 +3,8 @@
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::{Plugin, Registrar, Registry, RegistryError};
+#[cfg(feature = "feature-activity")]
+use open_shen_feature_activity::{ActivityKind, ActivityKinds};
 
 use crate::GameServer;
 use crate::console::{CommandError, CommandRegistry, CommandSpec};
@@ -88,7 +90,7 @@ pub struct GameBuilder {
     commands: Vec<CommandSpec>,
     offline_ops: Vec<(OfflineOpKind, OfflineOpHandler)>,
     #[cfg(feature = "feature-activity")]
-    activity_kinds: Vec<open_shen_feature_activity::ActivityKind>,
+    activity_kinds: Vec<ActivityKind>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -130,11 +132,13 @@ impl GameBuilder {
                 OfflineOpKind::ResetAvatarRename,
                 crate::seam::rename_audit::on_reset_avatar_rename,
             );
+
         #[cfg(all(feature = "world-home", feature = "feature-home"))]
         let builder = builder.offline_op(
             OfflineOpKind::FurnitureMakeHelp,
             crate::seam::home::on_furniture_help,
         );
+
         #[cfg(feature = "feature-gcg")]
         let builder = builder.offline_op(OfflineOpKind::GcgSettle, crate::multi::gcg::apply_settle);
         #[cfg(feature = "feature-activity")]
@@ -147,6 +151,7 @@ impl GameBuilder {
                 OfflineOpKind::VintageDividend,
                 crate::seam::activity::on_vintage_dividend,
             );
+
         stock_plugins()
             .into_iter()
             .fold(builder, |builder, plugin| builder.add(plugin))
@@ -175,7 +180,7 @@ impl GameBuilder {
     }
 
     #[cfg(feature = "feature-activity")]
-    pub fn activity_kind(mut self, kind: open_shen_feature_activity::ActivityKind) -> Self {
+    pub fn activity_kind(mut self, kind: ActivityKind) -> Self {
         self.activity_kinds.push(kind);
         self
     }
@@ -203,6 +208,7 @@ impl GameBuilder {
                 registrar.add(*plugin);
             }
         }
+
         registrar.add(crate::login::plugin());
         registrar.add(crate::coop::plugin());
         registrar.add(crate::seam::PLUGIN);
@@ -219,15 +225,17 @@ impl GameBuilder {
         let mut commands = crate::console::commands::stock();
         commands.extend(self.commands);
         let commands = CommandRegistry::new(commands)?;
+
         let mut offline_ops = OfflineOpTable::new();
         for (kind, handler) in self.offline_ops {
             if offline_ops.insert(kind, handler).is_some() {
                 return Err(BuildError::DuplicateOfflineOp(kind));
             }
         }
+
         #[cfg(feature = "feature-activity")]
-        let activity_kinds = open_shen_feature_activity::ActivityKinds::new(self.activity_kinds)
-            .map_err(BuildError::DuplicateActivityKind)?;
+        let activity_kinds =
+            ActivityKinds::new(self.activity_kinds).map_err(BuildError::DuplicateActivityKind)?;
 
         Ok(Built {
             registry,
@@ -244,7 +252,7 @@ pub(crate) struct Built {
     pub commands: CommandRegistry,
     pub offline_ops: OfflineOpTable,
     #[cfg(feature = "feature-activity")]
-    pub activity_kinds: open_shen_feature_activity::ActivityKinds,
+    pub activity_kinds: ActivityKinds,
 }
 
 #[cfg(test)]
@@ -366,7 +374,6 @@ mod tests {
     #[cfg(feature = "feature-activity")]
     #[test]
     fn an_activity_kind_registered_twice_is_a_build_error() {
-        use open_shen_feature_activity::ActivityKind;
         use open_shen_resources::NewActivityType;
 
         let dig = ActivityKind::base(NewActivityType::Dig);
