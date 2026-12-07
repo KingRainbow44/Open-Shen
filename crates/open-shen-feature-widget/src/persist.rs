@@ -466,9 +466,7 @@ mod tests {
             }),
             last_use_s: 1_795_003_100,
         };
-
         let loaded = miracle_ring_from_bin(miracle_ring_to_bin(&ring));
-
         let expected = MiracleRing { placed: None, last_use_s: 0, ..ring };
         assert_eq!(loaded, expected);
     }

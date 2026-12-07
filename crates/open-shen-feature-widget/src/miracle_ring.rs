@@ -573,7 +573,6 @@ mod tests {
 
     fn materials() -> Vec<MaterialRow> {
         let material = |id, item_type| MaterialRow { id, item_type, ..MaterialRow::default() };
-
         vec![
             material(ORE, ItemType::Material),
             material(BOOK, ItemType::Material),
@@ -584,7 +583,6 @@ mod tests {
 
     fn weapons() -> Vec<WeaponRow> {
         let weapon = |id, enhance_rule| WeaponRow { id, enhance_rule, ..WeaponRow::default() };
-
         vec![weapon(SWORD, 0), weapon(FEEDLESS_SWORD, 1)]
     }
 
