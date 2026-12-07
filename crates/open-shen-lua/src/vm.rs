@@ -1089,6 +1089,7 @@ function action_bump(context, evt) count = count + 1 return count end";
                         .map_err(mlua::Error::external)?;
                     total += env.get::<mlua::Function>("Bump")?.call::<i64>(())?;
                 }
+
                 assert!(registered_env(lua, &key)?.is_none());
 
                 Ok(total)
