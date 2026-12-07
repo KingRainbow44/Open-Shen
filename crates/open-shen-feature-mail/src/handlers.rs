@@ -191,7 +191,7 @@ fn answer_or_wait(world: &mut World, player: Entity, request: Waiting) {
     fetch(world, player);
 }
 
-/// Updates the mails the cache holds; ids it lacks are dropped.
+/// Updates the mails the cache holds, and ids it lacks are dropped.
 fn update_known(world: &mut World, ctx: &HandlerCtx, op: MailOp, ids: &[u32]) {
     let cache = cache_mut(world, ctx.player);
     let known: Vec<u32> = ids
