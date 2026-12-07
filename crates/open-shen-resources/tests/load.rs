@@ -2354,7 +2354,7 @@ fn the_real_pack_dungeon_level_entity_configs_load_by_id() {
 }
 
 #[test]
-fn the_real_pack_carries_official_3_4_strengthen_points() {
+fn the_real_pack_carries_3_4_strengthen_points() {
     let Some(config) = real_pack() else {
         return;
     };
@@ -5660,7 +5660,7 @@ fn the_real_pack_hide_and_seek_rows_match_the_7_2_data_and_the_seeded_3_4_indexe
 }
 
 #[test]
-fn the_real_pack_exhibition_rows_are_official_3_4s() {
+fn the_real_pack_exhibition_rows_are_3_4s() {
     let Some(config) = real_pack() else {
         return;
     };

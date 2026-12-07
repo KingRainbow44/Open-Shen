@@ -802,7 +802,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_quality_codes_as_official() {
+    fn a_quality_reads_its_code() {
         let qualities = [
             QualityType::None,
             QualityType::White,
@@ -909,7 +909,7 @@ mod tests {
     }
 
     #[test]
-    fn depot_skill_slots_follow_the_official_init_order() {
+    fn depot_skill_slots_follow_the_init_order() {
         let row: AvatarSkillDepotRow = serde_json::from_str(
             r#"{"id": 10501, "skills": [30501, 30502, 0, 30506], "energySkill": 30505,
                 "subSkills": [30503, 0, 30504]}"#,

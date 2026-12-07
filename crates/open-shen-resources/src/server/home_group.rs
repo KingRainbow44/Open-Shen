@@ -209,7 +209,7 @@ mod tests {
     }
 
     #[test]
-    fn the_official_shape_with_unit_poses_reads_radius_and_height() {
+    fn the_3_4_shape_with_unit_poses_reads_radius_and_height() {
         let json = r#"{"radius": 12.5, "height": 4, "sceneGroupMap": {"2001": 420010001,
             "2201": 422010001}, "groupUnits": [{"groupConfigID": 1001, "furnitureID": 376102,
             "position": {"x": 1, "y": 0, "z": 2}, "rotation": {"y": 90}, "parentIndex": -1}]}"#;

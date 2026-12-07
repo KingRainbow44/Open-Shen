@@ -436,7 +436,7 @@ mod tests {
     }
 
     #[test]
-    fn a_round_room_and_a_card_weight_read_their_7_2_keys_as_official_3_4_names_them() {
+    fn a_round_room_and_a_card_weight_read_their_7_2_keys_as_3_4_names_them() {
         let round_rooms: Table<RogueDiaryRoundRoomRow> = rows(
             r#"[{"CECKCOGFKKI": [{"FLKNKLONLNO": [33002, 33003], "FNMJEGAOOBA": [33001]},
                 {"FLKNKLONLNO": [33012], "FNMJEGAOOBA": []}], "MGAPGMFEDEO": 1, "id": 1001}]"#,

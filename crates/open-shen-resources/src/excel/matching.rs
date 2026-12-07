@@ -398,7 +398,7 @@ mod tests {
     }
 
     #[test]
-    fn an_mp_play_match_row_reads_its_play_type_as_the_official_code() {
+    fn an_mp_play_match_row_reads_its_play_type_as_the_code() {
         let aster = r#"{"id": 2, "playType": "MP_PLAY_ASTER"}"#;
         let unknown = r#"{"id": 9, "playType": "MP_PLAY_FOO"}"#;
 

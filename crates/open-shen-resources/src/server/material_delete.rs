@@ -213,7 +213,7 @@ mod tests {
     }
 
     #[test]
-    fn rows_official_refuses_fail_the_load() {
+    fn rows_the_game_refuses_fail_the_load() {
         let refused = [
             r#"{"id": 202, "expireType": "CountDown", "expireTimeParam": ["60"]}"#,
             r#"{"id": 101001, "expireType": "CountDown", "expireTimeParam": ["0"]}"#,

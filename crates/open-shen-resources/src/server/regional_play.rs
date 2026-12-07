@@ -254,7 +254,7 @@ mod tests {
     }
 
     #[test]
-    fn a_var_is_found_by_its_official_name_and_an_unknown_name_is_none() {
+    fn a_var_is_found_by_its_name_and_an_unknown_name_is_none() {
         let energy = RegionalPlayVarType::from_name("LightStoneEnergy");
         let crystal = RegionalPlayVarType::from_name("MichiaeMatsuriCrystalEnergy");
         let moon_fatigue = RegionalPlayVarType::from_name("MoonFatigueValue");
@@ -272,7 +272,7 @@ mod tests {
     }
 
     #[test]
-    fn the_official_plays_read_their_sgv_names() {
+    fn the_plays_read_their_sgv_names() {
         let plays = plays(OFFICIAL).unwrap();
 
         let michiae = &plays.get("MichiaeMatsuri").unwrap().sgvs;
@@ -290,7 +290,7 @@ mod tests {
     }
 
     #[test]
-    fn the_official_plays_read_their_scene_vars_and_ability_groups() {
+    fn the_plays_read_their_scene_vars_and_ability_groups() {
         let plays = plays(OFFICIAL).unwrap();
 
         let michiae = plays.of_scene(SceneId(7)).unwrap();

@@ -475,7 +475,7 @@ mod tests {
     }
 
     #[test]
-    fn every_file_reads_its_official_row() {
+    fn every_file_reads_its_row() {
         let exhibition = r#"{"id": 10701001, "seriesId": 10701, "keyType": "EXHIBITION_KEY_SERVER",
             "triggerKey": "shortest", "replaceable": 0, "accumulable": 0, "isDisuse": false,
             "param": ["", "7106"]}"#;

@@ -104,7 +104,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn climate_areas_read_each_type_name_as_its_official_code() {
+    fn climate_areas_read_each_type_name_as_its_code() {
         let json = r#"[
             {"area_id": 1, "climateType": "ColdMonster", "points": [], "top": 50.0},
             {"area_id": 7, "climateType": "Normal"},

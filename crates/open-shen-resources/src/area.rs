@@ -2326,40 +2326,7 @@ impl SceneTables {
                 TeamAbilityZones::default()
             });
 
-        let files = read_dir::<ScenePointFile>(pack, SCENE_POINT_DIR).unwrap_or_else(|errors| {
-            load.errors.extend(errors);
-            Vec::new()
-        });
-
-        let mut points = HashMap::with_capacity(files.len());
-        let mut fishpond_points = HashMap::new();
-        let mut other = 0;
-        let mut skipped = 0;
-        for (name, file) in files {
-            let Some(scene) = scene_of_file(&name, SCENE_POINT_SUFFIX) else {
-                debug!("{SCENE_POINT_DIR}/{name}: not scene<N>_point.json, skipped");
-                skipped += 1;
-                continue;
-            };
-
-            let (file, ponds) = file.split();
-            for (local_id, pond) in ponds {
-                fishpond_points.insert((scene, local_id), pond);
-            }
-
-            other += file
-                .points
-                .values()
-                .filter(|point| point.kind == ScenePointKind::Other)
-                .count();
-            points.insert(scene, file);
-        }
-
-        if skipped > 0 {
-            warn!("{SCENE_POINT_DIR}: {skipped} files not named scene<N>_point.json, skipped");
-        }
-
-        debug!("{SCENE_POINT_DIR}: {other} points of a type the server does not implement");
+        let (points, fishpond_points) = scene_points(&mut load);
 
         let world_area_shapes = world_area_shapes(&mut load);
         let level_layouts = level_layouts(&mut load);
@@ -2627,6 +2594,51 @@ fn level_layouts(load: &mut AreaLoad) -> HashMap<SceneId, LevelLayout> {
 /// Every `Scripts/Scene/**/scene<N><suffix>` file by scene.
 ///
 /// None without `Scripts/Scene`.
+type ScenePointFiles = (
+    HashMap<SceneId, ScenePoints>,
+    HashMap<(SceneId, u32), FishpondPoint>,
+);
+
+/// Every scene point file by scene, and the fishpond local entities split off them.
+fn scene_points(load: &mut AreaLoad) -> ScenePointFiles {
+    let files = read_dir::<ScenePointFile>(load.pack, SCENE_POINT_DIR).unwrap_or_else(|errors| {
+        load.errors.extend(errors);
+        Vec::new()
+    });
+
+    let mut points = HashMap::with_capacity(files.len());
+    let mut fishpond_points = HashMap::new();
+    let mut other = 0;
+    let mut skipped = 0;
+    for (name, file) in files {
+        let Some(scene) = scene_of_file(&name, SCENE_POINT_SUFFIX) else {
+            debug!("{SCENE_POINT_DIR}/{name}: not scene<N>_point.json, skipped");
+            skipped += 1;
+            continue;
+        };
+
+        let (file, ponds) = file.split();
+        for (local_id, pond) in ponds {
+            fishpond_points.insert((scene, local_id), pond);
+        }
+
+        other += file
+            .points
+            .values()
+            .filter(|point| point.kind == ScenePointKind::Other)
+            .count();
+        points.insert(scene, file);
+    }
+
+    if skipped > 0 {
+        warn!("{SCENE_POINT_DIR}: {skipped} files not named scene<N>_point.json, skipped");
+    }
+
+    debug!("{SCENE_POINT_DIR}: {other} points of a type the server does not implement");
+
+    (points, fishpond_points)
+}
+
 fn scene_files<T: DeserializeOwned>(load: &mut AreaLoad, suffix: &str) -> HashMap<SceneId, T> {
     let mut files = HashMap::new();
     if !load.pack.exists(SCENE_SCRIPTS_DIR) {

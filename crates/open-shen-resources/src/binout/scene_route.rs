@@ -165,7 +165,7 @@ mod tests {
     }
 
     #[test]
-    fn a_route_reads_the_waypoint_fields_official_platform_routes_use() {
+    fn a_route_reads_the_waypoint_fields_platform_routes_use() {
         let routes =
             SceneRoutes::from_files("BinOutput/LevelDesign/Routes", vec![file(BLOCK)]).unwrap();
 

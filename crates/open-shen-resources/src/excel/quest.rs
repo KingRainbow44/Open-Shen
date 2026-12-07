@@ -350,7 +350,7 @@ mod tests {
     }
 
     #[test]
-    fn every_logic_type_matches_the_official_truth_table() {
+    fn every_logic_type_matches_the_truth_table() {
         let cases: &[(LogicType, &[bool], bool)] = &[
             (LogicType::Or, &[F, F], false),
             (LogicType::Or, &[F, T], true),

@@ -1,5 +1,7 @@
 //! Web event rows, their watchers and schedules, checked as 3.4 loads them.
 
+use std::collections::BTreeSet;
+
 use open_shen_types::UnixMillis;
 use serde::{Deserialize, Deserializer};
 
@@ -323,7 +325,7 @@ fn first_overlap(rows: &[H5ActivityScheduleRow]) -> Option<usize> {
 
     edges.sort();
 
-    let mut open = std::collections::BTreeSet::new();
+    let mut open = BTreeSet::new();
     for (_, is_begin, row) in edges {
         let activity = rows[row].activity_id;
         if !is_begin {

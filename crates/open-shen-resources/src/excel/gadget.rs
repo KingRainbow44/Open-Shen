@@ -502,7 +502,7 @@ mod tests {
     }
 
     #[test]
-    fn save_types_round_trip_through_their_official_values() {
+    fn save_types_round_trip_through_their_values() {
         let all = [
             GatherSaveType::None,
             GatherSaveType::Low,

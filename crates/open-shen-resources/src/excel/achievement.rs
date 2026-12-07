@@ -258,7 +258,7 @@ mod tests {
     }
 
     #[test]
-    fn count_types_read_their_official_codes() {
+    fn count_types_read_their_codes() {
         let json = r#"["CODEX_COUNT_TYPE_KILL", "CODEX_COUNT_TYPE_FISH",
             "CODEX_COUNT_TYPE_CAPTURE", "CODEX_COUNT_TYPE_FROM_8_0"]"#;
 

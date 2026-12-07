@@ -357,7 +357,7 @@ mod tests {
     }
 
     #[test]
-    fn a_named_bullet_wane_steps_as_official() {
+    fn a_named_bullet_wane_steps_by_its_name() {
         let wane: BulletWane = serde_json::from_value(object(
             r#"{ "waneDelay": 0.5, "damageWaneInterval": 0.1, "damageWaneRatio": 0.1,
                  "damageWaneMinRatio": 0.3, "hitLevelWaneMin": "Mute" }"#,

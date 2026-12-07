@@ -122,6 +122,7 @@ mod tests {
     use crate::excel::avatar::{
         AvatarCurveRow, AvatarPromoteRow, AvatarRow, CurveInfo, PropGrowCurve,
     };
+    use crate::excel::monster::MonsterRow;
     use crate::excel::weapon::{WeaponPromoteRow, WeaponProp, WeaponRow};
     use crate::table::{MultiTable, Table};
 
@@ -202,7 +203,7 @@ mod tests {
 
     /// Hilichurl 21010101's 7.2 bases and the level 90 monster curve.
     fn hilichurl() -> MonsterTables {
-        let monster = crate::excel::monster::MonsterRow {
+        let monster = MonsterRow {
             id: MonsterId(21010101),
             hp_base: 13.584,
             attack_base: 22.608,
@@ -249,7 +250,7 @@ mod tests {
 
     #[test]
     fn monster_base_props_keep_a_base_without_a_grow_curve_flat() {
-        let dvalin = crate::excel::monster::MonsterRow {
+        let dvalin = MonsterRow {
             id: MonsterId(29010103),
             hp_base: 200.0,
             attack_base: 100.0,

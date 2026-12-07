@@ -309,7 +309,7 @@ mod tests {
     }
 
     #[test]
-    fn a_talent_arg_resolves_like_official_evaluate_param() {
+    fn a_talent_arg_resolves_to_its_param_value() {
         let params = [0.25, 1.5];
 
         let cases = [

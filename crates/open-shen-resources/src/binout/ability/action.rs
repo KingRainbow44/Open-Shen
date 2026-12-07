@@ -3029,7 +3029,7 @@ mod tests {
     }
 
     #[test]
-    fn the_resist_climate_mixin_reads_its_filters_with_official_defaults() {
+    fn the_resist_climate_mixin_reads_its_filters_with_the_data_defaults() {
         let parse = |json: &str| {
             let object = object(json);
             let kind = MixinKind::from_type(object["$type"].as_str().unwrap());

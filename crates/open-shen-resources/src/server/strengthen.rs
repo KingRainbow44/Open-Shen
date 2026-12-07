@@ -109,7 +109,7 @@ mod tests {
     }
 
     #[test]
-    fn every_type_codes_as_official() {
+    fn every_type_reads_its_code() {
         let types = [
             StrengthenPointType::None,
             StrengthenPointType::Avatar,

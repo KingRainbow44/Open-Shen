@@ -1373,7 +1373,7 @@ mod tests {
     }
 
     #[test]
-    fn play_type_codes_follow_official_and_the_discount_types_have_none() {
+    fn play_type_codes_follow_3_4_and_the_discount_types_have_none() {
         assert_eq!(
             ProductPlayType::from_code(1),
             Some(ProductPlayType::BattlePassNormal)

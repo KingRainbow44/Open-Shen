@@ -30,6 +30,7 @@ pub(crate) fn scene_of_file(name: &str, suffix: &str) -> Option<SceneId> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::area::WORLD_AREA_SUFFIX;
 
     #[test]
     fn the_scene_comes_from_the_file_name() {
@@ -45,7 +46,7 @@ mod tests {
 
     #[test]
     fn the_scene_of_a_world_area_file_comes_from_its_name() {
-        let area = |name| scene_of_file(name, crate::area::WORLD_AREA_SUFFIX);
+        let area = |name| scene_of_file(name, WORLD_AREA_SUFFIX);
         assert_eq!(area("scene3_worldArea.json"), Some(SceneId(3)));
         assert_eq!(area("scene03_worldArea.json"), None);
         assert_eq!(area("scene3_WorldArea.json"), None);

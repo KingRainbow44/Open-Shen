@@ -156,7 +156,7 @@ mod tests {
     }
 
     #[test]
-    fn inspiration_reads_its_columns_else_official_3_4s_four_and_index_count() {
+    fn inspiration_reads_its_columns_else_3_4s_four_and_index_count() {
         let mut row: IrodoriPoetryRow = serde_json::from_str(THEME).unwrap();
 
         assert_eq!(row.inspiration(), (4, 3));

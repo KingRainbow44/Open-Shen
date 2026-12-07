@@ -72,6 +72,8 @@ impl ResourcePack {
         let started = Instant::now();
         let wants = |area| areas.contains(&area);
         let needs_path_hashes = areas.iter().any(|area| area.reads_path_hashes());
+
+        // Step 1: Load each wanted area on its own thread.
         let (
             path_hashes,
             avatar,
@@ -163,6 +165,7 @@ impl ResourcePack {
             )
         });
 
+        // Step 2: Collect the tables and the errors they hit.
         let mut errors = Vec::new();
         let resources = Self {
             client_version: pack.manifest().client_version.clone(),
@@ -198,6 +201,7 @@ impl ResourcePack {
             return Err(LoadError(errors));
         }
 
+        // Step 3: Check references across the tables.
         let fish_drop_areas = [Area::Gadget, Area::Drop, Area::Item, Area::Weapon];
         if fish_drop_areas.into_iter().all(wants) {
             check_fish_drop_items(&resources).map_err(|error| LoadError(vec![error]))?;
@@ -219,6 +223,7 @@ impl ResourcePack {
             );
         }
 
+        // Step 4: Report what loaded.
         let counts = resources.row_counts();
         info!(
             "resources {} loaded in {:?}: {} tables, {} rows",

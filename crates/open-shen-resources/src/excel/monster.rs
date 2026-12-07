@@ -703,7 +703,7 @@ mod tests {
     }
 
     #[test]
-    fn a_monster_row_reads_its_mp_prop_and_flat_props_in_official_order() {
+    fn a_monster_row_reads_its_mp_prop_and_flat_props_in_data_order() {
         let rows: Vec<MonsterRow> = serde_json::from_str(
             r#"[{"id": 21010101, "mpPropID": 1, "critical": 0.05, "elecSubHurt": 0.1,
                  "fireSubHurt": 0.1, "grassSubHurt": 0.1, "iceSubHurt": 0.1,

@@ -129,7 +129,7 @@ mod tests {
     }
 
     #[test]
-    fn a_point_reads_every_field_official_routes_use() {
+    fn a_point_reads_every_field_routes_use() {
         let arrays = arrays();
         let array = arrays.get(SceneId(3), 322000031).unwrap();
 

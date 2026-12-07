@@ -176,7 +176,7 @@ mod tests {
     }
 
     #[test]
-    fn a_numeric_string_is_a_constant_as_official() {
+    fn a_numeric_string_is_a_constant() {
         assert_eq!(parse(r#""12""#).unwrap(), DynamicFloat::Const(12.0));
         let expr = parse(r#"["1.5", 2, "MUL"]"#).unwrap();
         assert_eq!(expr.eval(|_| 0.0), Some(3.0));

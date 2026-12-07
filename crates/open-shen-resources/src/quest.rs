@@ -461,6 +461,7 @@ impl QuestTables {
     }
 
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        // Step 1: Read the quest line, talk and giving tables.
         let mut errors = Vec::new();
         let mains = read_mains(pack, &mut errors);
         let chapters = read_table(pack, CHAPTER_EXCEL, &mut errors);
@@ -477,6 +478,7 @@ impl QuestTables {
             groups: read_table(pack, GIVING_GROUP_EXCEL, &mut errors),
         };
 
+        // Step 2: Read the daily task and rand task tables.
         let bargains = read_table(pack, BARGAIN_EXCEL, &mut errors);
         let daily = DailyTaskTables {
             tasks: read_table(pack, DAILY_TASK_EXCEL, &mut errors),
@@ -507,6 +509,7 @@ impl QuestTables {
             levels: rand_task_levels,
         };
 
+        // Step 3: Read the coop tables.
         let coop_mains: Table<MainCoopRow> = read_table(pack, MAIN_COOP_EXCEL, &mut errors);
         let configs = read_configs(pack, coop_mains.iter().map(|main| main.id), &mut errors);
         let coop_points = read_points(pack, &mut errors);
@@ -520,6 +523,7 @@ impl QuestTables {
             configs,
         };
 
+        // Step 4: Read the personal line, random quest and remaining tables.
         let personal_lines = read_table(pack, PERSONAL_LINE_EXCEL, &mut errors);
         let random_entrances = MultiTable::from_rows(
             RANDOM_ENTRANCE_EXCEL,
@@ -556,6 +560,7 @@ impl QuestTables {
                 MultiTable::default()
             });
 
+        // Step 5: Read the sub quests and attach their accept rows.
         let mut subs = Vec::new();
         match read_dir::<QuestFile>(pack, QUEST_DIR) {
             Ok(files) => subs.extend(files.into_iter().flat_map(|(_, file)| file.sub_quests)),
@@ -579,6 +584,7 @@ impl QuestTables {
         let hangouts = hangout_mains(&mains, &coop.mains);
         keep_whole_hangouts(&mut coop.quest_points, &subs, &hangouts);
 
+        // Step 6: Build the tables, or return every error.
         if errors.is_empty() {
             Ok(Self {
                 inference,

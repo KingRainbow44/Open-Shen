@@ -795,10 +795,12 @@ impl WatcherTriggerType {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
 
     #[test]
-    fn official_codes_match_the_3_4_enum() {
+    fn codes_match_the_3_4_enum() {
         assert_eq!(WatcherTriggerType::FinishQuestAnd.code(), Some(700));
         assert_eq!(WatcherTriggerType::CombatConfigCommon.code(), Some(1));
         assert_eq!(
@@ -809,7 +811,7 @@ mod tests {
 
     #[test]
     fn every_name_round_trips_and_codes_are_unique() {
-        let mut codes = std::collections::BTreeSet::new();
+        let mut codes = BTreeSet::new();
         for &kind in WatcherTriggerType::ALL {
             assert_eq!(
                 WatcherTriggerType::from_excel_name(kind.excel_name()),
