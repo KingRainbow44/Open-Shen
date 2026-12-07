@@ -9,8 +9,9 @@ use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_resources::formula::accept_cycle::{StepEvent, cycles};
 use open_shen_resources::{
-    CoopTables, OverlaySource, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
-    QuestExecType, QuestTables, ResourcePack, TalkCond, TalkExec, TalkExecType, TalkRow, TypeName,
+    CoopTables, LogicType, OverlaySource, QuestCond, QuestCondType, QuestContent, QuestContentType,
+    QuestExec, QuestExecType, QuestTables, ResourcePack, TalkCond, TalkExec, TalkExecType, TalkRow,
+    TypeName,
 };
 use open_shen_types::{EntityId, MainQuestId, QuestId, TalkId, Uid, UnixMillis};
 
@@ -567,6 +568,24 @@ fn cond_key(cond: &QuestCond) -> CondKey {
     (type_name(&cond.kind), cond.params.clone())
 }
 
+/// Marks assumable conds true in order until the comb holds, returning the marked indexes.
+fn assume_until_met(comb: LogicType, holds: &mut [bool], assumable: &[bool]) -> Vec<usize> {
+    let mut used = Vec::new();
+    let open: Vec<usize> = (0..assumable.len())
+        .filter(|&index| assumable[index] && !holds[index])
+        .collect();
+    for index in open {
+        holds[index] = true;
+        used.push(index);
+
+        if comb.eval(holds) {
+            break;
+        }
+    }
+
+    used
+}
+
 /// How each cond of an accept row stands.
 struct CondProbe {
     holds: Vec<bool>,
@@ -1047,19 +1066,7 @@ impl<'a> Walk<'a> {
             return accept(&mut self.world, self.player, step, AcceptSource::Cond).is_ok();
         }
 
-        let mut used = Vec::new();
-        let open: Vec<usize> = (0..assumable.len())
-            .filter(|&index| assumable[index] && !holds[index])
-            .collect();
-        for index in open {
-            holds[index] = true;
-            used.push(index);
-
-            if row.cond_comb.eval(&holds) {
-                break;
-            }
-        }
-
+        let used = assume_until_met(row.cond_comb, &mut holds, &assumable);
         if !row.cond_comb.eval(&holds) {
             return false;
         }
