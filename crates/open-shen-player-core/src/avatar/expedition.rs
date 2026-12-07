@@ -310,7 +310,7 @@ fn away(world: &World, player: Entity) -> impl Iterator<Item = (Entity, AvatarEx
     })
 }
 
-/// Whether an avatar is away on the opening expedition.
+/// Whether the opening expedition lists an avatar on any path.
 ///
 /// Installed by feature-activity.
 #[derive(Resource, Clone, Copy)]
@@ -879,6 +879,7 @@ pub(crate) fn on_get_reward(
     }
 }
 
+/// The guid and expedition of every formal avatar that is away.
 fn away_formal(world: &World, player: Entity) -> Vec<(Guid, AvatarExpedition)> {
     away(world, player)
         .filter(|(avatar, _)| is_formal(world, *avatar))
@@ -886,6 +887,7 @@ fn away_formal(world: &World, player: Entity) -> Vec<(Guid, AvatarExpedition)> {
         .collect()
 }
 
+/// One avatar's entry of the reward answer.
 fn reward_entry(
     guid: Guid,
     expedition: Option<AvatarExpedition>,
