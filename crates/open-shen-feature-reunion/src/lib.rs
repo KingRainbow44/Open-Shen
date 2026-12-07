@@ -13,7 +13,9 @@ use open_shen_player_watcher::WatcherProgressed;
 pub use config::PrivilegeKind;
 pub use record::Reunion;
 
-/// The component's index; a test pins it to the game's table.
+/// The component's index.
+///
+/// A test pins it to the game's table.
 const RANK_REUNION: LoginRank = LoginRank(4500);
 
 /// The world's answers; until the seam installs them every login is a fresh one.
@@ -69,7 +71,9 @@ pub fn privilege_valid(world: &World, player: Entity, kind: PrivilegeKind, sub_t
         && active.privilege_matches(tables, kind, sub_type)
 }
 
-/// Adds privilege count after a doubled claim; false while no reunion runs.
+/// Adds privilege count after a doubled claim.
+///
+/// False while no reunion runs.
 pub fn use_privilege(world: &mut World, player: Entity) -> bool {
     handlers::use_privilege(world, player)
 }

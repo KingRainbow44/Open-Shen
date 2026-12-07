@@ -19,7 +19,9 @@ use crate::config::{
     gift_watcher_set,
 };
 
-/// The client expects its own version string; the one 7.2 expects is unrecovered.
+/// The client expects its own version string.
+///
+/// The one 7.2 expects is unrecovered.
 pub(crate) const GAME_VERSION: &str = "7.2";
 
 const DAY: Duration = Duration::from_secs(86_400);
@@ -34,7 +36,9 @@ pub struct Reunion {
     pub active: Option<Active>,
 }
 
-/// The reunion while activated; it stays until a login, reset or timer settles it.
+/// The reunion while activated.
+///
+/// It stays until a login, reset or timer settles it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Active {
     pub schedule_id: u32,
@@ -152,7 +156,9 @@ pub(crate) fn gifts_eligible(
     boundaries_crossed(record.last_gift_activate, absence.now, daily) >= rules.cd_days
 }
 
-/// A task row of the schedule's gift group; a row of another group is not offered.
+/// A task row of the schedule's gift group.
+///
+/// A row of another group is not offered.
 fn gift_task(tables: &ReunionTables, id: u32) -> Option<&ReunionV2GiftWatcherRow> {
     if !gift_watcher_set(tables).contains(&id) {
         return None;
@@ -291,7 +297,9 @@ impl Active {
         Ok(row.reward_id.clone())
     }
 
-    /// Every day's rewards at once; one refused day refuses them all.
+    /// Every day's rewards at once.
+    ///
+    /// One refused day refuses them all.
     pub(crate) fn sign_in_rewards_all(
         &self,
         tables: &ReunionTables,
@@ -537,7 +545,9 @@ mod tests {
 
     use super::*;
 
-    /// 2026-11-18 12:00 UTC; the reset is 04:00 UTC.
+    /// 2026-11-18 12:00 UTC.
+    ///
+    /// The reset is 04:00 UTC.
     const NOW: UnixMillis = UnixMillis(1_795_521_600_000);
     const HOUR: Duration = Duration::from_secs(3600);
 

@@ -193,7 +193,9 @@ fn update(world: &mut World, player: Entity, step: impl FnOnce(&mut Active)) {
     }
 }
 
-/// Refreshes the reunion after its settle; true when it activated one.
+/// Refreshes the reunion after its settle.
+///
+/// True when it activated one.
 fn try_activate(world: &mut World, player: Entity, new_player: bool) -> bool {
     if world
         .get::<Reunion>(player)
@@ -309,7 +311,9 @@ pub(crate) fn notify_login(world: &mut World, player: Entity) {
     start_gifts_heard(world, player);
 }
 
-/// From here on a gift task's next completion sends 7964; the login's own steps send none.
+/// From here on a gift task's next completion sends 7964.
+///
+/// The login's own steps send none.
 fn start_gifts_heard(world: &mut World, player: Entity) {
     if !running(world, player).is_some_and(|active| active.gifts) {
         return;
@@ -362,7 +366,9 @@ fn add_watchers(world: &mut World, player: Entity, active: &Active) {
     watcher::add_all(world, player, all.collect::<Vec<_>>());
 }
 
-/// Deactivates a reunion past its finish time; true if it settled.
+/// Deactivates a reunion past its finish time.
+///
+/// True if it settled.
 fn settle_if_finished(world: &mut World, player: Entity) -> bool {
     let now = now(world);
     let mut record = record(world, player);
@@ -438,7 +444,9 @@ pub(crate) fn on_watcher_progressed(world: &mut World, event: &WatcherProgressed
     send_to(world, player, notify);
 }
 
-/// A V2 watcher's first finish steps the gift tasks of its type; the V2 one sends nothing.
+/// A V2 watcher's first finish steps the gift tasks of its type.
+///
+/// The V2 one sends nothing.
 pub(crate) fn on_v2_watcher_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::ReunionV2 {
         return;
@@ -548,7 +556,9 @@ fn brief_info(world: &World, player: Entity) -> ReunionBriefInfo {
     }
 }
 
-/// The brief's 955, the claims' reply and 7964; none while the gifts are off.
+/// The brief's 955, the claims' reply and 7964.
+///
+/// None while the gifts are off.
 fn gifts_info(world: &World, player: Entity, active: &Active) -> Option<ReunionGiftsInfo> {
     if !active.gifts {
         return None;
@@ -573,7 +583,9 @@ fn gifts_info(world: &World, player: Entity, active: &Active) -> Option<ReunionG
     })
 }
 
-/// A task's whole run as its progress; taken once every completion is claimed.
+/// A task's whole run as its progress.
+///
+/// Taken once every completion is claimed.
 fn gift_task_info(
     world: &World,
     player: Entity,
@@ -973,7 +985,9 @@ fn gifts_rsp(world: &World, player: Entity, taken: Result<Active, Retcode>) -> T
     }
 }
 
-/// Adds privilege count with its `ReunionPrivilegeChangeNotify`; false while none runs.
+/// Adds privilege count with its `ReunionPrivilegeChangeNotify`.
+///
+/// False while none runs.
 pub(crate) fn use_privilege(world: &mut World, player: Entity) -> bool {
     let Some(mut active) = running(world, player) else {
         return false;

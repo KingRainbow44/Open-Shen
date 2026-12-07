@@ -27,7 +27,9 @@ pub(crate) struct Rules {
 }
 
 impl Rules {
-    /// `45, 14, 14` in 7.2; the order of the two 14s is assumed.
+    /// `45, 14, 14` in 7.2.
+    ///
+    /// The order of the two 14s is assumed.
     pub fn from_consts(values: &ConstValues) -> Option<Self> {
         Some(Self {
             cd_days: values.u32_at(REUNION_PARAM, 0)?,
@@ -161,7 +163,9 @@ pub(crate) fn gift_target(row: &ReunionV2GiftWatcherRow) -> u32 {
     row.progress.saturating_mul(row.max_count)
 }
 
-/// The completions a task's watcher at `cur` holds; none for a row without a step.
+/// The completions a task's watcher at `cur` holds.
+///
+/// None for a row without a step.
 pub(crate) fn gift_completions(row: &ReunionV2GiftWatcherRow, cur: u32) -> u32 {
     cur.checked_div(row.progress)
         .unwrap_or(0)
@@ -173,7 +177,9 @@ pub(crate) fn v2_watcher_type_code(name: &str) -> Option<u32> {
     known.map(|(_, code)| *code)
 }
 
-/// A V2 watcher's `REUNION_FINISH_WATCHER` param; an area one only in the schedule's locales.
+/// A V2 watcher's `REUNION_FINISH_WATCHER` param.
+///
+/// An area one only in the schedule's locales.
 pub(crate) fn gift_finish_code(tables: &ReunionTables, id: u32) -> Option<u32> {
     let row = tables.v2_watchers.get(id)?;
     let code = v2_watcher_type_code(&row.watcher_type)?;
@@ -488,7 +494,9 @@ mod tests {
         assert!(!watchers.contains(&53002));
     }
 
-    /// 3.4 gives schedule 1005 mission 5; the 7.2 row's swapped ids give mission 3.
+    /// 3.4 gives schedule 1005 mission 5.
+    ///
+    /// The 7.2 row's swapped ids give mission 3.
     #[test]
     fn the_real_packs_schedule_mission_can_reach_its_last_breakpoint() {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
