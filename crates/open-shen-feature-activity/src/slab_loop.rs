@@ -8,7 +8,7 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{self, ActionReason, AppliedVirtual};
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::{
-    ActionReasonType, ChannelerSlabLoopDungeonResultInfo, ChannelerSlabLoopDungeonStageInfo,
+    ActionReasonType, ChannelerSlabLoopDungeonResultInfo,
     ChannellerSlabLoopDungeonChallengeInfoNotify, ChannellerSlabLoopDungeonSelectConditionReq,
     ChannellerSlabLoopDungeonSelectConditionRsp, ChannellerSlabLoopDungeonTakeFirstPassRewardReq,
     ChannellerSlabLoopDungeonTakeFirstPassRewardRsp, ChannellerSlabLoopDungeonTakeScoreRewardReq,
@@ -512,8 +512,8 @@ pub(crate) fn settle_dungeon(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_proto::game::activity_info::Detail;
+    use open_shen_proto::game::{ActivityInfoNotify, ChannelerSlabLoopDungeonStageInfo};
     use open_shen_resources::{SlabLoopDifficultyRow, Table};
     use open_shen_types::{ItemCount, Uid};
 

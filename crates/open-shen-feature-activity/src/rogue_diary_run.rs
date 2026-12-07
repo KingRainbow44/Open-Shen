@@ -25,7 +25,7 @@ use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::proto::{
     RogueDiaryAvatarBin, RogueDiaryAvatarKeyBin, RogueDiaryDetailBin, RogueDiaryProgressBin,
-    RogueDiaryRoomPairBin, RogueDiaryStageBin,
+    RogueDiaryRoomPairBin,
 };
 use crate::record::{read_detail, write_detail};
 
@@ -1731,6 +1731,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::proto::RogueDiaryStageBin;
     use crate::rogue_diary::{open_stage, start_play};
     use crate::testing::*;
 
