@@ -15,7 +15,7 @@ pub struct MailboxCache {
     /// Mail ids with a claim in flight.
     pub(crate) claiming: BTreeSet<u32>,
     pub(crate) next_transaction: u32,
-    /// The latest fetch asked; a reply to an older one is dropped.
+    /// The latest fetch asked, so a reply to an older one is dropped.
     pub(crate) fetch_gen: u32,
     /// A fetch landed since spawn, so a later one reports the mails it adds and drops.
     fetched: bool,
@@ -159,7 +159,7 @@ fn is_collected(mail: &MailData) -> bool {
     mail.collect_state == MailCollectState::COLLECTIBLE_COLLECTED
 }
 
-/// Chunks of `size`; an empty list is one empty page.
+/// Chunks of `size`, where an empty list is one empty page.
 pub(crate) fn pages<T>(items: &[T], size: usize) -> impl Iterator<Item = &[T]> {
     let empty = items.is_empty().then_some(items);
     empty.into_iter().chain(items.chunks(size))
