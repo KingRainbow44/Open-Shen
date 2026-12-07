@@ -51,6 +51,7 @@ export function extract(tables: GcgTables, text: TextMap): TextEntry[] {
     const written = entries.filter(
         (entry) => entry.name ?? entry.description ?? entry.onTable
     );
+
     return written.sort(byKindThenId);
 }
 
