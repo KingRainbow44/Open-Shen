@@ -67,12 +67,8 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
         return LineResult::Reply(vec!["type help for the commands".to_owned()]);
     };
 
-    let found = match registry.get(&line.name) {
-        Some(spec) => Found::Local(spec),
-        None => match input.remote.get(&line.name) {
-            Some((info, target, _)) => Found::Remote(info, target),
-            None => return LineResult::Unknown(line.name),
-        },
+    let Some(found) = find(registry, input.remote, &line.name) else {
+        return LineResult::Unknown(line.name);
     };
 
     if let Found::Local(spec) = found
@@ -102,26 +98,9 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
         return LineResult::Denied { command: command.to_owned(), target, node };
     }
 
-    let op = match found {
-        Found::Local(CommandSpec { kind: SpecKind::Op(parser), .. }) => {
-            match parse(*parser, &line.args, &input.names) {
-                Ok(op) => op,
-                Err(error) => return invalid(error, usage),
-            }
-        }
-        Found::Local(CommandSpec { name, kind: SpecKind::Local { check, exec }, .. }) => {
-            return match read_all(&line.args, *check) {
-                Ok(()) => LineResult::Local { command: name, exec: *exec, args: line.args },
-                Err(error) => invalid(error, usage),
-            };
-        }
-        Found::Local(CommandSpec { kind: SpecKind::Account(parser), .. }) => {
-            return match read_all(&line.args, *parser) {
-                Ok(call) => LineResult::Account(call),
-                Err(error) => invalid(error, usage),
-            };
-        }
-        _ => custom(command, line.args),
+    let op = match parse_op(found, line.args, &input.names, usage) {
+        Ok(op) => op,
+        Err(result) => return result,
     };
 
     if let Some(node) = refused_flag(&op, input.permissions) {
@@ -135,6 +114,46 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
         server: None,
         op,
     })
+}
+
+fn find<'a>(
+    registry: &'a CommandRegistry,
+    remote: &'a RemoteCommands,
+    name: &str,
+) -> Option<Found<'a>> {
+    match registry.get(name) {
+        Some(spec) => Some(Found::Local(spec)),
+        None => remote
+            .get(name)
+            .map(|(info, target, _)| Found::Remote(info, target)),
+    }
+}
+
+/// The op to route, or the result that ends the line: a local command or an account call.
+fn parse_op(
+    found: Found<'_>,
+    args: Vec<String>,
+    names: &Names<'_>,
+    usage: Option<&'static str>,
+) -> Result<AdminOp, LineResult> {
+    match found {
+        Found::Local(CommandSpec { kind: SpecKind::Op(parser), .. }) => {
+            parse(*parser, &args, names).map_err(|error| invalid(error, usage))
+        }
+        Found::Local(CommandSpec { name, kind: SpecKind::Local { check, exec }, .. }) => {
+            Err(match read_all(&args, *check) {
+                Ok(()) => LineResult::Local { command: name, exec: *exec, args },
+                Err(error) => invalid(error, usage),
+            })
+        }
+        Found::Local(CommandSpec { kind: SpecKind::Account(parser), .. }) => {
+            Err(match read_all(&args, *parser) {
+                Ok(call) => LineResult::Account(call),
+                Err(error) => invalid(error, usage),
+            })
+        }
+        _ => Ok(custom(found.guard().0, args)),
+    }
 }
 
 /// What the caller must hold for a command guarded by `node` aimed at `target`.

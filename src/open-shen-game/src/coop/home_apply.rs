@@ -544,6 +544,11 @@ fn visitor_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
 
     cx.world.entity_mut(player).remove::<ApplyingHome>();
 
+    answer_visitor(cx, player, result);
+}
+
+fn answer_visitor(cx: &mut WorldCx<'_>, player: Entity, result: MpApplyResultNotify) {
+    let (uid, owner) = (Uid(result.applicant_uid), Uid(result.target_uid));
     let reason = reason_of(result.reason);
     let notify = PlayerApplyEnterHomeResultNotify {
         target_uid: owner.0,
