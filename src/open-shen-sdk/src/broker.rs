@@ -122,94 +122,7 @@ pub async fn serve(
         permits: Arc::new(Semaphore::new(max_in_flight)),
     };
 
-    listeners
-        .add("token.verify", GATE, &sdk::TOKEN_VERIFY, verify_token)
-        .await?;
-    // The rest share a second bound, so writes queued on a lock cannot starve logins.
-    listeners.permits = Arc::new(Semaphore::new(max_in_flight));
-    listeners
-        .add("account.get", GAME_OR_ADMIN, &sdk::ACCOUNT_GET, get_account)
-        .await?;
-    listeners
-        .add(
-            "account.create",
-            ADMIN,
-            &sdk::ACCOUNT_CREATE,
-            create_account,
-        )
-        .await?;
-    listeners
-        .add(
-            "account.set_permissions",
-            GAME_OR_ADMIN,
-            &sdk::ACCOUNT_SET_PERMISSIONS,
-            set_permissions,
-        )
-        .await?;
-    listeners
-        .add(
-            "account.replace_permissions",
-            GAME_OR_ADMIN,
-            &sdk::ACCOUNT_REPLACE_PERMISSIONS,
-            replace_permissions,
-        )
-        .await?;
-    listeners
-        .add("account.ban", ADMIN, &sdk::ACCOUNT_BAN, ban)
-        .await?;
-    listeners
-        .add("account.unban", ADMIN, &sdk::ACCOUNT_UNBAN, unban)
-        .await?;
-    listeners
-        .add("account.delete", ADMIN, &sdk::ACCOUNT_DELETE, delete)
-        .await?;
-    listeners
-        .add(
-            "account.reactivate",
-            ADMIN,
-            &sdk::ACCOUNT_REACTIVATE,
-            reactivate,
-        )
-        .await?;
-    listeners
-        .add("authkey.issue", GAME, &sdk::AUTHKEY_ISSUE, issue_authkey)
-        .await?;
-    listeners
-        .add(
-            "authkey.verify",
-            GAME_OR_SDK,
-            &sdk::AUTHKEY_VERIFY,
-            verify_authkey,
-        )
-        .await?;
-    listeners
-        .add(
-            "setting.list",
-            DISPATCH_GAME_MULTI_OR_ADMIN,
-            &sdk::SETTING_LIST,
-            list_settings,
-        )
-        .await?;
-    listeners
-        .add_checked(
-            "setting.put",
-            GAME_OR_ADMIN,
-            &sdk::SETTING_PUT,
-            may_put,
-            put_setting,
-        )
-        .await?;
-    listeners
-        .add(
-            "audit.append",
-            GAME_OR_ADMIN,
-            &sdk::AUDIT_APPEND,
-            append_audit,
-        )
-        .await?;
-    listeners
-        .add("audit.list", ADMIN, &sdk::AUDIT_LIST, list_audit)
-        .await?;
+    listeners.subscribe_rpcs(max_in_flight).await?;
 
     Ok(supervise(listeners.tasks, changes, publisher, shutdown))
 }
@@ -223,6 +136,85 @@ struct Listeners {
 }
 
 impl Listeners {
+    /// Subscribes the logins first, then the rest under a second in-flight bound.
+    async fn subscribe_rpcs(&mut self, max_in_flight: usize) -> Result<(), BrokerError> {
+        self.add("token.verify", GATE, &sdk::TOKEN_VERIFY, verify_token)
+            .await?;
+        // The rest share a second bound, so writes queued on a lock cannot starve logins.
+        self.permits = Arc::new(Semaphore::new(max_in_flight));
+        self.add("account.get", GAME_OR_ADMIN, &sdk::ACCOUNT_GET, get_account)
+            .await?;
+        self.add(
+            "account.create",
+            ADMIN,
+            &sdk::ACCOUNT_CREATE,
+            create_account,
+        )
+        .await?;
+        self.add(
+            "account.set_permissions",
+            GAME_OR_ADMIN,
+            &sdk::ACCOUNT_SET_PERMISSIONS,
+            set_permissions,
+        )
+        .await?;
+        self.add(
+            "account.replace_permissions",
+            GAME_OR_ADMIN,
+            &sdk::ACCOUNT_REPLACE_PERMISSIONS,
+            replace_permissions,
+        )
+        .await?;
+        self.add("account.ban", ADMIN, &sdk::ACCOUNT_BAN, ban)
+            .await?;
+        self.add("account.unban", ADMIN, &sdk::ACCOUNT_UNBAN, unban)
+            .await?;
+        self.add("account.delete", ADMIN, &sdk::ACCOUNT_DELETE, delete)
+            .await?;
+        self.add(
+            "account.reactivate",
+            ADMIN,
+            &sdk::ACCOUNT_REACTIVATE,
+            reactivate,
+        )
+        .await?;
+        self.add("authkey.issue", GAME, &sdk::AUTHKEY_ISSUE, issue_authkey)
+            .await?;
+        self.add(
+            "authkey.verify",
+            GAME_OR_SDK,
+            &sdk::AUTHKEY_VERIFY,
+            verify_authkey,
+        )
+        .await?;
+        self.add(
+            "setting.list",
+            DISPATCH_GAME_MULTI_OR_ADMIN,
+            &sdk::SETTING_LIST,
+            list_settings,
+        )
+        .await?;
+        self.add_checked(
+            "setting.put",
+            GAME_OR_ADMIN,
+            &sdk::SETTING_PUT,
+            may_put,
+            put_setting,
+        )
+        .await?;
+        self.add(
+            "audit.append",
+            GAME_OR_ADMIN,
+            &sdk::AUDIT_APPEND,
+            append_audit,
+        )
+        .await?;
+        self.add("audit.list", ADMIN, &sdk::AUDIT_LIST, list_audit)
+            .await?;
+
+        Ok(())
+    }
+
     async fn add<Q, R, F, Fut>(
         &mut self,
         operation: &'static str,

@@ -80,6 +80,35 @@ pub async fn start(
     let accounts = services.accounts.clone();
 
     let pack = load_pack(config.pack_path.clone()).await?;
+    let (history, details) = gacha_pages(&config, &accounts, &broker, pack.clone())?;
+    let tiers = pack
+        .as_deref()
+        .map_or_else(|| Value::Array(Vec::new()), pack_tiers);
+
+    let shared = Arc::new(config.clone());
+    let state = SdkState::load(shared, accounts, key.as_deref(), client, &tiers)?;
+
+    let background = spawn_background(&config, &broker, &services, stopping).await?;
+
+    let register = Register::new(services.accounts, turnstile, config.http.clone());
+    Ok(HttpService {
+        listen: config.http.listen,
+        router: register
+            .router()
+            .merge(http::router(state))
+            .merge(history.router())
+            .merge(details.router()),
+        background,
+    })
+}
+
+/// The wish history and details pages, each with a `static_dir` override if one exists.
+fn gacha_pages(
+    config: &SdkConfig,
+    accounts: &Accounts,
+    broker: &Broker,
+    pack: Option<Arc<ResourcePack>>,
+) -> Result<(HistoryPage, DetailsPage), SdkError> {
     let static_dir = config.static_dir.as_deref();
     let page = page_override(static_dir, gacha::PAGE_FILE).map_err(StateError::from)?;
     let days = config.gacha_history_days;
@@ -92,20 +121,24 @@ pub async fn start(
     );
 
     let page = page_override(static_dir, gacha_details::PAGE_FILE).map_err(StateError::from)?;
-    let details = DetailsPage::new(pack.clone(), page.as_deref());
-    let tiers = pack
-        .as_deref()
-        .map_or_else(|| Value::Array(Vec::new()), pack_tiers);
+    let details = DetailsPage::new(pack, page.as_deref());
 
-    let shared = Arc::new(config.clone());
-    let state = SdkState::load(shared, accounts, key.as_deref(), client, &tiers)?;
+    Ok((history, details))
+}
 
+/// Serves the broker subjects, runs the sweep and registers with node, all under one `join_all`.
+async fn spawn_background(
+    config: &SdkConfig,
+    broker: &Broker,
+    services: &Sdk,
+    stopping: CancellationToken,
+) -> Result<JoinSet<Result<(), SdkError>>, SdkError> {
     let max_in_flight = config.max_requests_in_flight as usize;
-    let served = broker::serve(&broker, services.clone(), max_in_flight, stopping.clone()).await?;
+    let served = broker::serve(broker, services.clone(), max_in_flight, stopping.clone()).await?;
     let mut tasks = JoinSet::new();
     tasks.spawn(async move { Ok(served.await?) });
 
-    let (accounts, audit) = (services.accounts.clone(), services.audit);
+    let (accounts, audit) = (services.accounts.clone(), services.audit.clone());
     let sweeping = stopping.clone();
     tasks.spawn(async move {
         run_sweep(accounts, audit, sweeping).await;
@@ -129,16 +162,7 @@ pub async fn start(
     let mut background = JoinSet::new();
     background.spawn(join_all(tasks, stopping));
 
-    let register = Register::new(services.accounts, turnstile, config.http.clone());
-    Ok(HttpService {
-        listen: config.http.listen,
-        router: register
-            .router()
-            .merge(http::router(state))
-            .merge(history.router())
-            .merge(details.router()),
-        background,
-    })
+    Ok(background)
 }
 
 pub async fn run(
