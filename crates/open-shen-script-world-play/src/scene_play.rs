@@ -221,7 +221,7 @@ fn set_uid_value(
 /// `(group_id, config_id, {uid}, op, param_str, {param}, {target}, param_index, param_duration)`.
 type UidOpArguments = (u32, u32, Value, u32, String, Value, Value, u32, u32);
 
-/// The lists are checked before the battle is looked up, so a bad list fails first.
+/// Runs a uid op on the play's battle, failing on a bad list before the battle is looked up.
 fn uid_op(cx: &mut ScriptCx, arguments: UidOpArguments) -> Result<i64, ScriptError> {
     let (group_id, config_id, uids, op, param_str, params, targets, index, duration) = arguments;
     let uids = whole_list(&uids)
