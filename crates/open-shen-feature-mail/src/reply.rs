@@ -29,7 +29,7 @@ pub struct Claimed {
     pub items: Vec<MailAttachment>,
 }
 
-/// Runtime only, so a co-op transfer starts from an empty cache too.
+/// Gives the player an empty runtime-only mailbox cache and fetches it.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(MailboxCache::default());
     fetch(world, player);
