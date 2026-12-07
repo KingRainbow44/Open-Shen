@@ -202,42 +202,7 @@ fn pay_line(
     data: &ResourcePack,
     line: &ItemCount,
 ) -> Option<ItemCount> {
-    if classify(data, line.item) == Some(ItemClass::Applied(AppliedVirtual::SlabToken)) {
-        let spend = world.get_resource::<SlabTokenSpend>().copied();
-        match spend {
-            Some(spend) => (spend.pay)(world, player, line.count),
-            None => error!("paid {} slab tokens with no spend installed", line.count),
-        }
-        return Some(*line);
-    }
-
-    let class = classify(data, line.item);
-    if matches!(
-        class,
-        Some(ItemClass::Applied(
-            AppliedVirtual::AsterCredit | AppliedVirtual::AsterToken
-        ))
-    ) {
-        let spend = world.get_resource::<AsterCurrencySpend>().copied();
-        match spend {
-            Some(spend) => (spend.pay)(world, player, line.item, line.count),
-            None => error!(
-                "paid {} of item {} with no spend installed",
-                line.count, line.item
-            ),
-        }
-        return Some(*line);
-    }
-
-    if let Some(ItemClass::Applied(AppliedVirtual::RoguelikeCoin(coin))) = class {
-        let spend = world.get_resource::<RoguelikeCoinSpend>().copied();
-        match spend {
-            Some(spend) => (spend.pay)(world, player, coin, line.count),
-            None => error!(
-                "paid {} of roguelike coin {} with no spend installed",
-                line.count, line.item
-            ),
-        }
+    if pay_applied(world, player, classify(data, line.item), line) {
         return Some(*line);
     }
 
@@ -246,6 +211,56 @@ fn pay_line(
         return Some(*line);
     }
 
+    take_from_stack(world, player, data, line)
+}
+
+/// Pays a line a feature spends through its installed hook, false for any other line.
+fn pay_applied(
+    world: &mut World,
+    player: Entity,
+    class: Option<ItemClass>,
+    line: &ItemCount,
+) -> bool {
+    match class {
+        Some(ItemClass::Applied(AppliedVirtual::SlabToken)) => {
+            let spend = world.get_resource::<SlabTokenSpend>().copied();
+            match spend {
+                Some(spend) => (spend.pay)(world, player, line.count),
+                None => error!("paid {} slab tokens with no spend installed", line.count),
+            }
+        }
+        Some(ItemClass::Applied(AppliedVirtual::AsterCredit | AppliedVirtual::AsterToken)) => {
+            let spend = world.get_resource::<AsterCurrencySpend>().copied();
+            match spend {
+                Some(spend) => (spend.pay)(world, player, line.item, line.count),
+                None => error!(
+                    "paid {} of item {} with no spend installed",
+                    line.count, line.item
+                ),
+            }
+        }
+        Some(ItemClass::Applied(AppliedVirtual::RoguelikeCoin(coin))) => {
+            let spend = world.get_resource::<RoguelikeCoinSpend>().copied();
+            match spend {
+                Some(spend) => (spend.pay)(world, player, coin, line.count),
+                None => error!(
+                    "paid {} of roguelike coin {} with no spend installed",
+                    line.count, line.item
+                ),
+            }
+        }
+        _ => return false,
+    }
+
+    true
+}
+
+fn take_from_stack(
+    world: &mut World,
+    player: Entity,
+    data: &ResourcePack,
+    line: &ItemCount,
+) -> Option<ItemCount> {
     let Some(stack) = world
         .get::<ItemStacks>(player)
         .and_then(|stacks| stacks.stack(line.item))

@@ -297,6 +297,25 @@ pub fn check_grant(
         }
     }
 
+    mark_full_stores(world, player, &data, &new_kinds, &equipment, &mut exceeded);
+    if exceeded.is_empty() {
+        return Ok(());
+    }
+
+    send_exceed_limit(world, player, reason, BagCheck::Strict, &exceeded);
+
+    Err(Retcode::ITEM_EXCEED_LIMIT)
+}
+
+/// Marks each store the checked grant overflows past its soft limit or room.
+fn mark_full_stores(
+    world: &World,
+    player: Entity,
+    data: &ResourcePack,
+    new_kinds: &StackKinds,
+    equipment: &EquipmentSums,
+    exceeded: &mut Exceeded,
+) {
     let limits = *world.resource::<BagLimits>();
     for (class, store, new) in [
         (ItemClass::Material, ItemType::Material, new_kinds.materials),
@@ -307,7 +326,7 @@ pub fn check_grant(
         ),
     ] {
         let soft = limits.kinds(class).map_or(0, |limit| limit.soft);
-        if stack_kinds(world, player, &data, class).saturating_add(new) > soft {
+        if stack_kinds(world, player, data, class).saturating_add(new) > soft {
             exceeded.store(store);
         }
     }
@@ -319,14 +338,6 @@ pub fn check_grant(
     if equipment.relics_past_u32 || equipment.relics > relic_room(world, player) {
         exceeded.store(ItemType::Reliquary);
     }
-
-    if exceeded.is_empty() {
-        return Ok(());
-    }
-
-    send_exceed_limit(world, player, reason, BagCheck::Strict, &exceeded);
-
-    Err(Retcode::ITEM_EXCEED_LIMIT)
 }
 
 /// The item 122 check; feature-activity installs it.
