@@ -78,7 +78,6 @@ pub fn energy_element(props: &FightProps) -> Option<ElementType> {
     props.energy().map(|(element, _, _)| element)
 }
 
-// Mirrors the item formula's inputs one for one.
 #[allow(clippy::too_many_arguments)]
 pub fn ball_energy(
     gain_element: ElementType,

@@ -159,7 +159,7 @@ impl<'w> CombatSave<'w> {
     }
 }
 
-/// Ascending, so the same set always encodes to the same bytes.
+/// Ascending, the order the save lists them in.
 fn sorted_guids(guids: &[Guid]) -> Vec<u64> {
     let mut sorted: Vec<u64> = guids.iter().map(|guid| guid.0).collect();
     sorted.sort_unstable();

@@ -452,6 +452,7 @@ pub fn start_die_invincible(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(DieInvincible { until_ms });
 }
 
+/// Whether the player's die invincibility window is still running.
 pub fn is_die_invincible(world: &World, player: Entity) -> bool {
     let (Some(invincible), Some(clock)) = (
         world.get::<DieInvincible>(player),
