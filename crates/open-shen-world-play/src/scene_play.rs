@@ -579,7 +579,7 @@ pub fn uid_op(
     Ok(())
 }
 
-/// Interrupts the battle; the state is read again after the handlers, which may stop it.
+/// Interrupts the battle, and the state is read again after the handlers, which may stop it.
 pub fn interrupt(world: &mut World, scene: Entity, play_id: u32) -> Result<(), PlayError> {
     let Some(state) = battle(world, scene, play_id).map(|held| held.state) else {
         return Err(PlayError::NoScenePlayBattle(play_id));
@@ -783,7 +783,7 @@ pub fn stop(
     Ok(())
 }
 
-/// Grants the reward per world player; a refused roll names nobody.
+/// Grants the reward per world player, and a refused roll names nobody.
 fn grant_rewards(world: &mut World, play: ScenePlayRef) -> Vec<ScenePlayBattleSettleRewardInfo> {
     let Some(row) = entry(world, play.entry_id) else {
         return Vec::new();
@@ -916,7 +916,7 @@ fn clear_now(world: &mut World, scene: Entity, play_id: u32) {
     toggled(world, owner, play_id, false);
 }
 
-/// On a player entering the world; a stopped battle only waits for its clear.
+/// On a player entering the world, and a stopped battle only waits for its clear.
 pub(crate) fn on_player_spawned(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -1312,7 +1312,7 @@ fn in_area(world: &World, scene: Entity, entry_id: u32, uid: Uid) -> bool {
     pos.is_some_and(|pos| pos.pos.distance(center) < row.center_radius as f32)
 }
 
-/// Transfers the players to the born point, skipping the offline; no born point moves nobody.
+/// Transfers the players to the born point, skipping the offline and moving nobody without one.
 fn transfer_to_born(world: &mut World, scene: Entity, play: ScenePlayRef, forced: bool) {
     let Some(born) = born_point(world, play) else {
         debug!("scene play {}: no born point, nobody moves", play.play_id);

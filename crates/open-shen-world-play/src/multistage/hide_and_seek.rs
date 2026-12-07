@@ -25,7 +25,7 @@ use crate::error::PlayError;
 use crate::events::{Disappearance, HideAndSeekDisappeared, HideAndSeekEnded, HideAndSeekEntered};
 use crate::gallery::{self, GalleryId, StopReason};
 
-/// The stage types; a new play sits at `Game` until its first stage.
+/// The stage types, and a new play sits at `Game` until its first stage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HideAndSeekStage {
     Prepare = 0,
@@ -37,7 +37,7 @@ pub enum HideAndSeekStage {
 }
 
 impl HideAndSeekStage {
-    /// The next stage; none past `Settle`.
+    /// The next stage, none past `Settle`.
     const fn next(self) -> Option<Self> {
         match self {
             Self::Game => Some(Self::Prepare),
@@ -147,7 +147,7 @@ impl PickedSkills {
     }
 }
 
-/// What starting a play needs; only a match id records the score.
+/// What starting a play needs, and only a match id records the score.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HideAndSeekStart {
     pub map_id: u32,
@@ -179,7 +179,7 @@ pub struct HideAndSeekPlay {
     pub match_id: u32,
     /// Each banned once per play.
     pub punished: BTreeSet<Uid>,
-    /// Unix seconds the seek started; 0 before the seek.
+    /// Unix seconds the seek started, 0 before the seek.
     seek_start_s: u32,
     /// Unix seconds of each unreturned disconnect.
     disconnected: BTreeMap<Uid, u32>,
@@ -207,7 +207,7 @@ impl HideAndSeekPlay {
             .collect()
     }
 
-    /// The camp of a player; `None` for one outside the play.
+    /// The camp of a player, `None` for one outside the play.
     pub fn camp(&self, uid: Uid) -> Option<HideAndSeekCamp> {
         if uid == self.hunter {
             Some(HideAndSeekCamp::Hunter)
@@ -347,7 +347,7 @@ fn enter_single_avatar(world: &mut World) {
     world.insert_resource(SingleAvatarMode(true));
 }
 
-/// Fields grow back to full teams; no end transfer is built.
+/// Fields grow back to full teams, and no end transfer is built.
 fn leave_single_avatar(world: &mut World) {
     world.insert_resource(SingleAvatarMode(false));
     let players: Vec<Entity> = world
@@ -469,7 +469,7 @@ pub fn select_skills(
     Ok(answer)
 }
 
-/// Sorts the picks into each camp's slots; another camp's skill is skipped.
+/// Sorts the picks into each camp's slots, and another camp's skill is skipped.
 fn sort_picks(tables: &HideAndSeekTables, skill_ids: &[u32]) -> Result<PickedSkills, PlayError> {
     let mut picked = PickedSkills::default();
     for &id in skill_ids {
@@ -608,7 +608,7 @@ fn scene_id_of(world: &World, scene: Entity) -> Option<SceneId> {
     world.get::<SceneRoot>(scene).map(|root| root.id)
 }
 
-/// Ends the stage; only a success moves on.
+/// Ends the stage, and only a success moves on.
 pub(super) fn on_stage_end(world: &mut World, play: Entity, success: bool) {
     let Some(held) = world.get::<HideAndSeekPlay>(play) else {
         return;
@@ -733,7 +733,7 @@ pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo, s
     info.detail = Some(Detail::HideAndSeekV4Info(detail));
 }
 
-/// The hunter's, then each hider's; empty for one off the scene.
+/// The hunter's, then each hider's, empty for one off the scene.
 fn battle_info_map(
     world: &World,
     play: Entity,
@@ -861,7 +861,7 @@ fn now_s(world: &World) -> u32 {
     u32::try_from(now.0 / 1000).unwrap_or(u32::MAX)
 }
 
-/// Picks the players of a matched play; the game seam bans them.
+/// Picks the players of a matched play, and the game seam bans them.
 fn report_disappeared(world: &mut World, play: Entity) {
     let Some(held) = world.get::<HideAndSeekPlay>(play) else {
         return;

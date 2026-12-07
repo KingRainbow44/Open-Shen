@@ -34,7 +34,7 @@ pub struct PickedCard {
     pub effects: BTreeMap<u32, CardEffect>,
 }
 
-/// One effect of a picked card; `started` says it is running.
+/// One effect of a picked card, and `started` says it is running.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CardEffect {
     pub kind: EffectKind,
@@ -257,7 +257,7 @@ fn started_kinds(chess: &ChessPlay) -> impl Iterator<Item = &EffectKind> {
         .map(|effect| &effect.kind)
 }
 
-/// Takes the card's effect; `false` for a card with no row.
+/// Takes the card's effect, `false` for a card with no row.
 pub(super) fn take_card(
     chess: &mut ChessPlay,
     uid: Uid,

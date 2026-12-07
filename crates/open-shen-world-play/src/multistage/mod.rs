@@ -103,7 +103,7 @@ pub struct MultistagePlay {
     timer: Option<TimerId>,
 }
 
-/// On a group a play was keyed under; its despawn is the group's removal.
+/// On a group a play was keyed under, and its despawn is the group's removal.
 #[derive(Component, Clone, Copy)]
 #[component(on_despawn = queue_group_removed)]
 struct PlayGroup {
@@ -274,7 +274,7 @@ pub(crate) fn holds_group(world: &World, group: Entity) -> bool {
     kinds.any(|kind| kind_holds(&data.dungeon().multistages, kind))
 }
 
-/// Whether the kind holds the main group; a type without a row holds.
+/// Whether the kind holds the main group, and a type without a row holds.
 fn kind_holds(rows: &[MultistageRow], kind: MultistageKind) -> bool {
     let row = rows.iter().find(|row| row.play_type == kind.type_name());
     !row.is_some_and(|row| row.is_main_group_can_unload)
@@ -333,7 +333,7 @@ pub(super) fn drop_play(world: &mut World, play: Entity) {
     world.despawn(play);
 }
 
-/// Starts a stage; `params` are the Lua table's whole number values by key.
+/// Starts a stage, and `params` are the Lua table's whole number values by key.
 pub fn start_stage(
     world: &mut World,
     play: Entity,
@@ -475,7 +475,7 @@ pub fn end_stage(world: &mut World, play: Entity, success: bool) {
     };
 
     send(world, Recipient::Scene { scene, except: None }, notify);
-    // A kind's end may move to its next stage or end the play; the event is raised after either.
+    // A kind's end may move to its next stage or end the play, raising the event after either.
     if let Some(stage) = StageEvent::of(world, play).or(before) {
         stage.raise(world, EventType::SceneMultistagePlayStageEnd, Some(success));
     }
@@ -651,7 +651,7 @@ pub fn add_uid_value(
     Ok(())
 }
 
-/// The play as the client's message; only hide and seek reads `shape`.
+/// The play as the client's message, and only hide and seek reads `shape`.
 fn info(world: &World, play: Entity, shape: InfoShape) -> Option<MultistagePlayInfo> {
     let held = world.get::<MultistagePlay>(play)?;
     let mut info = MultistagePlayInfo {

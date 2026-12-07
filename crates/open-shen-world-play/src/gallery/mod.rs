@@ -96,7 +96,7 @@ impl GalleryStage {
         matches!(self, Self::PreStart { .. } | Self::Started { .. })
     }
 
-    /// 0 until the start; the kinds' info oneofs carry it.
+    /// 0 until the start, and the kinds' info oneofs carry it.
     pub const fn end_s(self) -> u32 {
         match self {
             Self::Started { end_s, .. } => end_s,
@@ -149,7 +149,7 @@ impl StopReason {
         }
     }
 
-    /// Lua `StopGalleryByReason`; a code outside the proto enum is refused.
+    /// Lua `StopGalleryByReason`, and a code outside the proto enum is refused.
     pub const fn from_code(code: u32) -> Option<Self> {
         let reason = match code {
             0 => Self::None,
@@ -313,7 +313,7 @@ pub fn discard_prepared(world: &mut World, gallery: Entity) {
     }
 }
 
-/// The checks outside a home; the scene's owner owns the gallery.
+/// The checks outside a home, where the scene's owner owns the gallery.
 fn check_world_init(
     world: &World,
     scene: Entity,
@@ -513,7 +513,7 @@ fn begin(world: &mut World, gallery: Entity, row: &GalleryRow) -> Result<(), Pla
     Ok(())
 }
 
-/// Idempotent; `interrupt` is `EVENT_GALLERY_STOP`'s `param2`, picked per caller.
+/// Idempotent stop, with `interrupt` as `EVENT_GALLERY_STOP`'s `param2` picked per caller.
 pub fn stop(world: &mut World, gallery: Entity, reason: StopReason, interrupt: bool) {
     let Some(mut held) = world.get_mut::<Gallery>(gallery) else {
         return;
@@ -1058,7 +1058,7 @@ fn change_progress(
     Ok(())
 }
 
-/// Settles nothing itself; this is the crossing to the activity side.
+/// Settles nothing itself, being the crossing to the activity side.
 fn emit_settled(world: &mut World, gallery: Entity, was: GalleryStage, reason: StopReason) {
     let Some(held) = world.get::<Gallery>(gallery) else {
         return;
@@ -1229,7 +1229,7 @@ pub fn on_quit_mp_mode(world: &mut World, host: Uid) {
     }
 }
 
-/// A prepare included; the base does nothing with it.
+/// Calls the kind's death hook, a prepare included, and the base does nothing with it.
 pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
     for gallery in running_with(world, event.scene, event.uid) {
         let Some(held) = world.get::<Gallery>(gallery) else {

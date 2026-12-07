@@ -20,7 +20,7 @@ pub struct GalleryStarted {
 
 impl Event for GalleryStarted {}
 
-/// One per gallery player still in the world; `PlaySettle` is built from it.
+/// One per gallery player still in the world, and `PlaySettle` is built from it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GallerySettled {
     pub scene: Entity,
@@ -33,7 +33,7 @@ pub struct GallerySettled {
 
 impl Event for GallerySettled {}
 
-/// Sent to the starter; quests read it as `SEAL_BATTLE_RESULT`.
+/// Sent to the starter, and quests read it as `SEAL_BATTLE_RESULT`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SealBattleEnded {
     pub uid: Uid,
@@ -58,7 +58,7 @@ pub struct ChessDungeonSettled {
 
 impl Event for ChessDungeonSettled {}
 
-/// One per settled play player; a cancel raises none.
+/// One per settled play player, and a cancel raises none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MechanicusDungeonSettled {
     pub uid: Uid,
@@ -110,7 +110,7 @@ pub struct CharAmusementEnded {
     pub uid: Uid,
     pub stage_id: u32,
     pub success: bool,
-    /// The gallery stages' summed cost times; 0 on a failure.
+    /// The gallery stages' summed cost times, and 0 on a failure.
     pub cost_time_s: u32,
 }
 

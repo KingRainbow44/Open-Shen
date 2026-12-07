@@ -161,7 +161,7 @@ pub(super) fn on_end(
     apply_input(world, scene, &input);
 }
 
-/// Sets a script value; an entrance or exit without a map point row only logs.
+/// Sets a script value, and an entrance or exit without a map point row only logs.
 pub(super) fn set_value(
     world: &mut World,
     play: Entity,
@@ -412,7 +412,7 @@ pub fn add_building_points(
     } else {
         points.checked_add(delta.unsigned_abs())
     };
-    // `InBattleMechanicusBuildingPointsNotify` would go here; 7.2 has no command for it.
+    // `InBattleMechanicusBuildingPointsNotify` would go here, but 7.2 has no command for it.
     *points = changed.ok_or(refused("building points out of range"))?;
 
     Ok(())

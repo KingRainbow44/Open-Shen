@@ -156,7 +156,7 @@ fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// Also sets the control group's revise level; its monsters created after take it.
+/// Also sets the control group's revise level, and its monsters created after take it.
 fn on_start(world: &mut World, gallery: Entity) {
     let Some(mut combat) = world.get_mut::<BuoyantCombat>(gallery) else {
         return;

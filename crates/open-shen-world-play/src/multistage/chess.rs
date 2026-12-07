@@ -1,4 +1,4 @@
-//! The chess play and its tower defense points; cards live next door.
+//! The chess play and its tower defense points, with cards next door.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -140,7 +140,7 @@ pub(super) struct Outbox {
     pub kill_gears: u32,
 }
 
-/// Builds the play; the offers are dealt once the play is keyed.
+/// Builds the play, and the offers are dealt once the play is keyed.
 pub(super) fn new(
     world: &World,
     scene: Entity,
@@ -346,7 +346,7 @@ fn send_outbox(world: &mut World, play: Entity, out: Outbox) {
     }
 }
 
-/// Sets a script value; `max_escapable_monsters` only logs.
+/// Sets a script value, and `max_escapable_monsters` only logs.
 pub(super) fn set_value(
     world: &mut World,
     play: Entity,
@@ -491,7 +491,7 @@ pub(super) fn refund_points(
     added.unwrap_or(Err(Retcode::FAIL))
 }
 
-/// A uid out of the scene changes nothing and passes; a short subtraction is 9254.
+/// A uid out of the scene changes nothing and passes, and a short subtraction is 9254.
 pub(super) fn add_points(
     chess: &mut ChessPlay,
     uid: Uid,
@@ -557,7 +557,7 @@ fn mp_factor(world: &World) -> f32 {
         .unwrap_or(1.0)
 }
 
-/// Sets the mystery; false for a play that is not a chess one.
+/// Sets the mystery, false for a play that is not a chess one.
 pub fn set_mystery(world: &mut World, play: Entity, mystery: ChessMystery) -> bool {
     let Some(mut chess) = world.get_mut::<ChessPlay>(play) else {
         return false;
@@ -577,7 +577,7 @@ pub fn monster_pools(world: &World, play: Entity, round: u32) -> Vec<u32> {
         .unwrap_or_default()
 }
 
-/// Settles each settled player in the play; a cancel settles nothing.
+/// Settles each settled player in the play, and a cancel settles nothing.
 pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
     let ended = take_ended::<EndedChess>(world, settled.scene);
     if settled.result.outcome == DungeonOutcome::Cancel {
@@ -691,7 +691,7 @@ pub fn pick_card(
     picked.unwrap_or(Err(Retcode::FAIL))
 }
 
-/// Refreshes the player's offer; its request has no command id in any schema yet.
+/// Refreshes the player's offer, as its request has no command id in any schema yet.
 pub fn manual_refresh_cards(world: &mut World, play: Entity, uid: Uid) -> Result<(), Retcode> {
     let refreshed = with_cards(world, play, |chess, env| {
         chess_card::manual_refresh(chess, uid, env)

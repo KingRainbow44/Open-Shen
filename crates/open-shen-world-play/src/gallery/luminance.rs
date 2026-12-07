@@ -127,7 +127,7 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     ));
 }
 
-/// Only a time up or a client quit settles; a death or a Lua stop gets nothing.
+/// Only a time up or a client quit settles, and a death or a Lua stop gets nothing.
 fn settle_detail(world: &World, gallery: Entity, reason: StopReason) -> SettleDetail {
     if !matches!(reason, StopReason::TimeUp | StopReason::ClientInterrupt) {
         return SettleDetail::None;

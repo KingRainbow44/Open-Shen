@@ -5,14 +5,14 @@ use open_shen_resources::{InstableSprayGachaRow, InstableSprayLevelRow, Table};
 
 use crate::gallery::{Gallery, GalleryStage, scene_s};
 
-/// The 3.4 overall row; the 7.2 excel has no such column.
+/// The 3.4 overall row, as the 7.2 excel has no such column.
 const WEIGHT_DOWN_PERCENT: u32 = 50;
 
 /// The last roll's buffs.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct InstableSprayBuffs(pub Vec<u32>);
 
-/// `None` for a failed roll; the level is the row naming the gallery, not the dungeon's.
+/// `None` for a failed roll, with the level from the row naming the gallery, not the dungeon's.
 pub fn do_buff_gacha(world: &mut World, gallery: Entity) -> Option<Vec<u32>> {
     let held = world.get::<Gallery>(gallery)?;
     let (id, scene) = (held.id, held.scene);

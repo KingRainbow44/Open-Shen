@@ -15,7 +15,7 @@ pub enum GroupChange {
     Detach,
 }
 
-/// Attaches or detaches the groups, avatar or team; empty `uids` is all players.
+/// Attaches or detaches the groups, avatar or team, and empty `uids` is all players.
 pub fn change_selectable_group(
     world: &mut World,
     gallery: Entity,

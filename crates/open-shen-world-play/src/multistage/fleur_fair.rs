@@ -145,7 +145,7 @@ pub(super) fn new(
     })
 }
 
-/// Draws a gallery per room by weight; `None` when a room has no weight.
+/// Draws a gallery per room by weight, `None` when a room has no weight.
 fn draw_galleries(row: &FleurFairDungeonRow, rng: &mut WorldRng) -> Option<Vec<u32>> {
     let mut galleries = Vec::with_capacity(row.gallery_weights.len());
     for room in &row.gallery_weights {
@@ -156,7 +156,7 @@ fn draw_galleries(row: &FleurFairDungeonRow, rng: &mut WorldRng) -> Option<Vec<u
     Some(galleries)
 }
 
-/// Draws one index per grade; the load leaves no pool empty.
+/// Draws one index per grade, as the load leaves no pool empty.
 fn draw_ability_groups(row: &FleurFairDungeonRow, rng: &mut WorldRng) -> BTreeMap<u32, u32> {
     let mut drawn = BTreeMap::new();
     for (grade, pool) in row.energy_grade_list.iter().zip(&row.ability_groups) {
@@ -480,7 +480,7 @@ pub fn gallery_temp_value(world: &World, play: Entity, key: &str) -> i32 {
         .unwrap_or(0)
 }
 
-/// Finishes the uid's gallery stage; its notify has no command to send.
+/// Finishes the uid's gallery stage, as its notify has no command to send.
 pub fn finish_gallery_stage(world: &World, play: Entity, uid: Uid) -> Result<(), PlayError> {
     let refused = |why| Err(PlayError::MultistageRefused(why));
     let Some(stage) = world.get::<MultistagePlay>(play) else {

@@ -76,7 +76,7 @@ fn scene_ms(world: &World, gallery: Entity) -> u64 {
     clock.map_or(0, PausableClock::now_ms)
 }
 
-/// Only a Lua success settles; its finish time is rounded up to the second.
+/// Only a Lua success settles, and its finish time is rounded up to the second.
 fn settle_detail(world: &World, gallery: Entity, reason: StopReason) -> SettleDetail {
     if reason != StopReason::LuaSuccess {
         return SettleDetail::None;

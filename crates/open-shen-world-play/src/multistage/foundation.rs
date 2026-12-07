@@ -71,7 +71,7 @@ struct Op {
     check_only: bool,
 }
 
-/// Attaches a foundation to the gadget; one with a play tells its viewers.
+/// Attaches a foundation to the gadget, and one with a play tells its viewers.
 pub fn attach(world: &mut World, gadget: Entity, point_config_id: u32, play: Option<Entity>) {
     let foundation = Foundation {
         point_config_id,
@@ -340,7 +340,7 @@ fn rotate(world: &mut World, op: &Op, held: &Foundation) -> Result<(), Retcode> 
     Ok(())
 }
 
-/// The mechanicus rotation speed and angle; the const slots are a guess.
+/// The mechanicus rotation speed and angle, with the const slots a guess.
 fn mechanicus_rotation(world: &World) -> (f32, f32) {
     let consts = &world.resource::<GameData>().0.item().const_values;
     let slot = |index: usize| {
@@ -360,7 +360,7 @@ fn scene_time_ms(world: &World, gadget: Entity) -> u64 {
         .map_or(0, PausableClock::now_ms)
 }
 
-/// Creates the gear gadget; the points go only once the gear stands on the point.
+/// Creates the gear gadget, and the points go only once the gear stands on the point.
 fn create_gear(world: &mut World, op: &Op, play: Entity, gear: &Gear) -> Result<(), Retcode> {
     let cost = i32::try_from(gear.cost).map_err(|_| Retcode::FAIL)?;
     let point_config_id = world
@@ -514,7 +514,7 @@ fn reset(foundation: &mut Foundation) {
     foundation.status = FoundationStatus::INIT;
 }
 
-/// The locking uid; one gone from the scene holds no lock.
+/// The locking uid, and one gone from the scene holds no lock.
 fn locker(world: &World, gadget: Entity, held: &Foundation) -> Option<Uid> {
     held.locked_by
         .filter(|uid| scene_uids(world, gadget).contains(uid))
@@ -599,7 +599,7 @@ fn irodori_effects(
         .filter(move |effect| effect.effect_type == kind && effect.effect_param1 > 0)
 }
 
-/// Chess bans a tower off a dungeon too; Irodori bans nothing.
+/// Chess bans a tower off a dungeon too, but Irodori bans nothing.
 fn banned(world: &World, play: Entity, tower_id: u32) -> bool {
     if world.get::<ChessPlay>(play).is_none() {
         return false;
@@ -710,7 +710,7 @@ fn spend(world: &mut World, play: Entity, uid: Uid, delta: i32) -> Result<(), Re
     }
 }
 
-/// Pays the refund points; chess's skips the co-op factor.
+/// Pays the refund points, and chess's skips the co-op factor.
 fn refund(world: &mut World, play: Entity, uid: Uid, refund: u32) -> Result<(), Retcode> {
     if world.get::<ChessPlay>(play).is_some() {
         return chess::refund_points(world, play, uid, refund);
@@ -720,7 +720,7 @@ fn refund(world: &mut World, play: Entity, uid: Uid, refund: u32) -> Result<(), 
     irodori_chess::add_building_points(world, play, delta)
 }
 
-/// The tower values, none below 0; chess adds every tower's (gadget 0).
+/// The tower values, none below 0, and chess adds every tower's (gadget 0).
 fn tower_values(world: &World, play: Entity, gadget_id: u32) -> BTreeMap<String, f32> {
     let mut values: BTreeMap<String, f32> = BTreeMap::new();
     let mut add = |more: Option<&BTreeMap<String, f32>>| {
@@ -761,7 +761,7 @@ fn scene_uids(world: &World, gadget: Entity) -> Vec<Uid> {
         .unwrap_or_default()
 }
 
-/// Nothing once the play is gone; a foundation whose gear left shows init.
+/// Nothing once the play is gone, and a foundation whose gear left shows init.
 fn foundation_info(world: &World, gadget: Entity) -> Option<FoundationInfo> {
     let mut held = world.get::<Foundation>(gadget)?.clone();
     tower_play(world, &held).ok()?;
@@ -783,7 +783,7 @@ fn foundation_info(world: &World, gadget: Entity) -> Option<FoundationInfo> {
     })
 }
 
-/// Sends the info to the gadget's viewers; nothing without a play.
+/// Sends the info to the gadget's viewers, nothing without a play.
 fn broadcast(world: &mut World, gadget: Entity) {
     let Some(info) = foundation_info(world, gadget) else {
         return;

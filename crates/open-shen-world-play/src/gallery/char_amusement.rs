@@ -7,7 +7,7 @@ use open_shen_types::Retcode;
 use crate::gallery::kinds::{GalleryKind, GalleryKindDef, ScoreUpdate};
 use crate::gallery::{Gallery, StopReason, mark_info};
 
-/// The first seven map to the 3.4 types; the last four are 7.2 types on the same kind.
+/// The first seven map to the 3.4 types, and the last four are 7.2 types on the same kind.
 pub(crate) const KINDS: [GalleryKind; 11] = [
     GalleryKind::CharAmuseSpinBall,
     GalleryKind::CharAmusePillar,
@@ -83,7 +83,7 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     info.info = Some(scene_gallery_info::Info::CharAmusementInfo(char_amusement));
 }
 
-/// Each key Lua gave, then the info notify; never refused.
+/// Each key Lua gave, then the info notify, never refused.
 fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {
     let number = |key| {
         update

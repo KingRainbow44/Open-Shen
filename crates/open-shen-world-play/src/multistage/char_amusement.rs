@@ -42,13 +42,13 @@ pub struct CharAmusementContext {
     pub level_index: usize,
     /// One per team uid.
     pub slots: BTreeMap<Uid, TrialSlot>,
-    /// Set by a general match alone; 0 for a draft or GM entry.
+    /// Set by a general match alone, 0 for a draft or GM entry.
     pub match_id: u32,
     assigned: bool,
 }
 
 impl CharAmusementContext {
-    /// Builds the context without a GM list; a random stage's pool is server-only.
+    /// Builds the context without a GM list, as a random stage's pool is server-only.
     pub fn new(tables: &CharAmusementTables, stage_id: u32, team: &BTreeSet<Uid>) -> Option<Self> {
         let stage = tables.stages.get(stage_id)?;
         if stage.level_list.is_empty() {
@@ -68,7 +68,7 @@ impl CharAmusementContext {
         })
     }
 
-    /// Moves to the next level; false when there is none.
+    /// Moves to the next level, false when there is none.
     pub fn next_level(&mut self) -> bool {
         let next = self.level_index + 1;
         if next >= self.level_ids.len() {
@@ -157,7 +157,7 @@ pub struct CharAmusementPlay {
     pub score: u32,
     /// Avatar ids of each uid's trial avatars.
     pub avatars: BTreeMap<Uid, Vec<u32>>,
-    /// The last gallery stop's; read only for logs.
+    /// The last gallery stop's, read only for logs.
     pub stop_reason: StopReason,
     /// The context's match id.
     pub match_id: u32,
@@ -388,7 +388,7 @@ pub(crate) fn on_gallery_stop(world: &mut World, scene: Entity, reason: StopReas
     }
 }
 
-/// Switches the preview team; past its checks the seam lends each team uid's trial avatars.
+/// Switches the preview team, and past its checks the seam lends each team uid's trial avatars.
 pub fn switch_team(world: &mut World, play: Entity, preview_index: u32) -> Result<(), PlayError> {
     let refused = |why| Err(PlayError::MultistageRefused(why));
     let Some(stage) = world.get::<MultistagePlay>(play) else {

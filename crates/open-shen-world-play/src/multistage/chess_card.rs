@@ -436,7 +436,7 @@ pub(super) fn manual_refresh(
     Ok(())
 }
 
-/// The refresh cost; `u32::MAX` without the player's level row.
+/// The refresh cost, `u32::MAX` without the player's level row.
 pub(super) fn refresh_cost(chess: &ChessPlay, uid: Uid, tables: &ChessTables) -> u32 {
     let level = chess.players.get(&uid).map_or(0, |player| player.level);
     let Some(row) = tables.levels.get(level) else {

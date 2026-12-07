@@ -88,7 +88,7 @@ pub enum HuntingSettle {
     },
 }
 
-/// The stage whose row names this gallery; stages past 3 are unsupported.
+/// The stage whose row names this gallery, and stages past 3 are unsupported.
 fn stage_of(data: &ResourcePack, gallery_id: u32) -> Option<(u32, HuntingStage)> {
     let mut rows = data.activity().vintage_hunts.iter();
     let stage_id = rows.find(|row| row.gallery_id == gallery_id)?.id;
@@ -262,7 +262,7 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     info.info = Some(scene_gallery_info::Info::VintageHuntingInfo(hunting_info));
 }
 
-/// The settle events; a third stage succeeds only `FINISHED`.
+/// The settle events, and a third stage succeeds only `FINISHED`.
 fn settle_detail(world: &World, gallery: Entity, reason: StopReason) -> SettleDetail {
     let (Some(held), Some(hunting)) = (
         world.get::<Gallery>(gallery),

@@ -187,7 +187,7 @@ pub(super) fn init_stage(stage_type: u32) -> Result<(), PlayError> {
     }
 }
 
-/// Sets the left monsters; its `IrodoriChessLeftMonsterNotify` has no command to send.
+/// Sets the left monsters, as its `IrodoriChessLeftMonsterNotify` has no command to send.
 pub(super) fn set_value(
     world: &mut World,
     play: Entity,
@@ -235,7 +235,7 @@ pub fn building_points(world: &World, play: Entity) -> u32 {
         .map_or(0, |held| held.building_points)
 }
 
-/// Adds or subtracts building points; the player off the scene passes unchanged.
+/// Adds or subtracts building points, and the player off the scene passes unchanged.
 pub fn add_building_points(world: &mut World, play: Entity, delta: i32) -> Result<(), Retcode> {
     let player = world
         .get::<IrodoriChessPlay>(play)
@@ -309,7 +309,7 @@ pub fn add_tower_values(
         return refused("not an Irodori chess tower");
     };
 
-    // Keys outside the ability strings are refused; lacking that table, only the empty key.
+    // Keys outside the ability strings are refused, and lacking that table only the empty key is.
     if values.keys().any(|key| key_hash(key).0.0 == 0) {
         return refused("a tower value key hashes to 0");
     }

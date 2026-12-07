@@ -286,7 +286,7 @@ pub type UpdateScoreFn = fn(&mut World, Entity, &ScoreUpdate) -> Result<(), Retc
 pub struct GalleryKindDef {
     pub kind: GalleryKind,
     pub init: fn(&mut World, Entity) -> Result<(), Retcode>,
-    /// Runs after `init`; a home kind checks its furniture scene here.
+    /// Runs after `init`, and a home kind checks its furniture scene here.
     pub can_start: Option<fn(&World, Entity) -> bool>,
     pub on_start: Option<fn(&mut World, Entity)>,
     pub on_stop: Option<fn(&mut World, Entity, StopReason)>,

@@ -73,7 +73,7 @@ fn count(update: &ScoreUpdate, key: &str) -> u32 {
     update.floats.get(key).map_or(0, |value| *value as u32)
 }
 
-/// On the gallery entity; a player joins it on its first score.
+/// On the gallery entity, and a player joins it on its first score.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct BounceConjuring(pub BTreeMap<Uid, BounceConjuringPlayer>);
 

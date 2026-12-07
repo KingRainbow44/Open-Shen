@@ -284,7 +284,7 @@ pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
     }
 }
 
-/// The `leaving` hook: ends in viewers' sight; only a direct despawn still has it listed.
+/// The `leaving` hook: ends in viewers' sight, and only a direct despawn still has it listed.
 pub(crate) fn on_leaving(world: &mut World, gadget: Entity) {
     end_raising(world, gadget, false, raise_now);
 }

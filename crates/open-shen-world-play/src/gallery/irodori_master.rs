@@ -126,7 +126,7 @@ fn whole_secs_between(start_ms: u64, end_ms: u64) -> u32 {
     u32::try_from(elapsed.div_ceil(1000)).unwrap_or(u32::MAX)
 }
 
-/// The last entry branch; the owner's own arrival is the game seam's.
+/// The last entry branch, and the owner's own arrival is the game seam's.
 fn on_player_enter(world: &mut World, gallery: Entity, uid: Uid) {
     let owner = world.get::<Gallery>(gallery).map(|held| held.owner);
     if owner != Some(uid) {
