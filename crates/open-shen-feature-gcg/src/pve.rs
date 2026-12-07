@@ -222,7 +222,7 @@ fn affix_challenges(affixes: &[u32], tables: &GcgTables) -> Vec<GcgChallengeRow>
         .collect()
 }
 
-/// Agent pick: every AI character gains each chosen skill affix's HP, as an equal fallback.
+/// Every AI character gains each chosen skill affix's HP, as an equal fallback (a guess).
 fn ai_hp_bonus(affixes: &[u32], tables: &GcgTables) -> u32 {
     let rows = affixes
         .iter()
@@ -295,7 +295,7 @@ pub(crate) fn on_settle(
     })
 }
 
-/// Agent pick: every end of an Endless Swarm duel scores, a loss or a give up included.
+/// Every end of an Endless Swarm duel scores, a loss or a give up included (a guess).
 pub(crate) fn on_infinite_settle(
     world: &mut World,
     player: Entity,

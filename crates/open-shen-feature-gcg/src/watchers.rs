@@ -157,7 +157,7 @@ fn festival_mode(settle: &Settle, tables: &GcgTables) -> Option<GcgFestivalMode>
     (mode != GcgFestivalMode::None).then_some(mode)
 }
 
-/// Activity 5119's "Complete N matches": param 0 a mode's number, 0 for any (agent).
+/// Activity 5119's "Complete N matches": param 0 a mode's number, 0 for any (a guess).
 fn festival_play(config: &WatcherConfig, mode: GcgFestivalMode) -> Option<Step> {
     let wanted = config.param(0).unwrap_or(0);
 
@@ -223,12 +223,12 @@ pub(crate) fn report_pve_puzzle_win(world: &mut World, player: Entity, stage: u3
     report_with(world, player, T::GcgPvePuzzleWin, &stage, puzzle_win);
 }
 
-/// Agent pick: param 0 the puzzle stage, one step per win of it.
+/// Param 0 the puzzle stage, one step per win of it (a guess).
 fn puzzle_win(config: &WatcherConfig, stage: &u32) -> Option<Step> {
     (config.param(0) == Some(*stage)).then_some(Step::Add(1))
 }
 
-/// Agent pick, as `CrystalLinkLevelScoreReach`: param 0 the PvE challenge, param 1 the score.
+/// As `CrystalLinkLevelScoreReach`: param 0 the PvE challenge, param 1 the score (a guess).
 fn pve_score_reach(config: &WatcherConfig, &(challenge, best): &(u32, u32)) -> Option<Step> {
     let reached =
         config.param(0) == Some(challenge) && config.param(1).is_some_and(|target| best >= target);

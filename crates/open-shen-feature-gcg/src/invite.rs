@@ -58,7 +58,7 @@ pub(crate) fn on_invite_guest(
     }
 }
 
-/// Runs the checks in the client's order, then the festival mode (a guess).
+/// Runs the invite checks in a fixed order, then the festival mode (a guess).
 ///
 /// Answers the confirm end the notify carries.
 fn invite(

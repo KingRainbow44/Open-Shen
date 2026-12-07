@@ -1,4 +1,4 @@
-//! The login data burst, in the order the client reads it.
+//! The login data burst, sent in a fixed order.
 
 use std::collections::BTreeSet;
 

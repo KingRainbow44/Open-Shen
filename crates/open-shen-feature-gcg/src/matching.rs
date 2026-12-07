@@ -94,7 +94,7 @@ pub fn check_can_match(world: &World, player: Entity, match_id: u32) -> Result<M
     Ok(MatchSeat { game_id, ..MatchSeat::of(world, player, deck) })
 }
 
-/// Agent pick: the arena value row's `matchId` queues the running run's arena duels.
+/// Whether the arena value row's `matchId` queues the running run's arena duels (a guess).
 pub fn is_arena_match(tables: &GcgTables, match_id: u32) -> bool {
     let value = tables.arena_values.get(arena::VALUE_ROW);
     value.is_some_and(|row| row.match_id == match_id)

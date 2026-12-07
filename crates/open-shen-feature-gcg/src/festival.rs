@@ -84,7 +84,7 @@ pub fn invite_game(world: &World, player: Entity, mode: u32) -> Result<GameId, R
     mode_game(data.gcg(), &open, mode)
 }
 
-/// Agent: only a mode the host has open, and never a pick mode, which needs a draft.
+/// Only a mode the host has open, and never a pick mode, which needs a draft (a guess).
 fn mode_game(
     tables: &GcgTables,
     open: &[ActivityScheduleId],
