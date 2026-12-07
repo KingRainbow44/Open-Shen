@@ -64,7 +64,7 @@ pub(crate) enum ProtoOpError {
     Usage,
 }
 
-/// Applies the command.
+/// Applies one live protocol change.
 ///
 /// `Ok` carries the load report's warnings, empty for the other two.
 pub(crate) fn run_proto_command(command: &ProtoCommand) -> Result<Vec<String>, ProtoOpError> {

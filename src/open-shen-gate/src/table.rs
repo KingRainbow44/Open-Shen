@@ -35,21 +35,15 @@ pub struct SessionHandle {
     pub(crate) inbox: mpsc::Sender<SessionInput>,
     /// Set once by detection.
     pub version: OnceLock<Version>,
-    /// Set once by detection from a verified ticket.
-    ///
-    /// The game gets it with the session open.
+    /// Set once by detection from a verified ticket. The game gets it with the session open.
     pub client_version: OnceLock<String>,
     /// Set once by routing after the token check.
     pub uid: OnceLock<Uid>,
     /// Set once by routing to the claimed account, before sdk verifies the token.
     pub account: OnceLock<AccountId>,
-    /// sdk's `AccountInfo.updated_at_ms` at the token check.
-    ///
-    /// An older ban or delete kicks nothing.
+    /// sdk's `AccountInfo.updated_at_ms` at the token check. An older ban or delete kicks nothing.
     pub account_updated_at: AtomicU64,
-    /// Set once by the udp task at connect.
-    ///
-    /// The game gets it as the login's `client_token`.
+    /// Set once by the udp task at connect. The game gets it as the login's `client_token`.
     pub kcp_token: OnceLock<Token>,
     /// 0 is none, since `ServerId` is never 0.
     game: AtomicU32,

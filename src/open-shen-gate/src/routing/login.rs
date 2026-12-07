@@ -304,7 +304,7 @@ fn count_login(outcome: &'static str) {
     counter!(LOGINS, "outcome" => outcome).increment(1);
 }
 
-/// Node's answer.
+/// Asks node to begin the login.
 ///
 /// A `GRANTED` that `grant` cannot use is aborted at node before it returns.
 pub(super) async fn begin_login(

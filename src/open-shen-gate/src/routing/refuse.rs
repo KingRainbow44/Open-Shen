@@ -46,7 +46,7 @@ impl From<Retcode> for Refusal {
 /// The client field is a `uint32`.
 const PERMANENT_BAN: Duration = Duration::from_secs(50 * 31_557_600);
 
-/// Seconds, rounded down.
+/// The ban end time in seconds, rounded down.
 ///
 /// A permanent ban (`u64::MAX`) ends `PERMANENT_BAN` after `now`.
 fn ban_end_time(banned_until_ms: u64, now: UnixMillis) -> u32 {

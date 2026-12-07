@@ -38,7 +38,7 @@ impl CmdWindows {
         }
     }
 
-    /// Counts one.
+    /// Counts one packet against its limit.
     ///
     /// Inside a window only the discard rate holds, the packet past it judges it.
     pub fn hit(&mut self, kind: MessageKind, now: Instant) -> Verdict {
@@ -78,9 +78,7 @@ impl CmdWindows {
     }
 }
 
-/// Rates are packets a second over a span in ms.
-///
-/// A rate of 0 is off.
+/// Rates are packets a second over a span in ms, a rate of 0 is off.
 fn exceeds(packets: u32, rate: f32, span_ms: f32) -> bool {
     rate != 0.0 && packets as f32 > 0.001 * rate * span_ms
 }

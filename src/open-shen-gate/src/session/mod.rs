@@ -118,9 +118,7 @@ pub(crate) struct SessionCore {
     queued: Vec<DriverCmd>,
     /// The reason of the first `close_after_flush`.
     closing: Option<CloseReason>,
-    /// Head seq of the last frame with no request to echo.
-    ///
-    /// 0 before the first.
+    /// Head seq of the last frame with no request to echo. 0 before the first.
     pushed_seq: u32,
 }
 

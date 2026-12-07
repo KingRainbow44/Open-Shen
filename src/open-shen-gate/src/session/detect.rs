@@ -17,9 +17,7 @@ pub(crate) enum DetectedBy {
 pub(crate) struct Detected {
     pub version: Version,
     pub by: DetectedBy,
-    /// The verified ticket's text, `OSRELWin7.2.0`.
-    ///
-    /// The game picks its hotfix entry by it.
+    /// The verified ticket's text, `OSRELWin7.2.0`. The game picks its hotfix entry by it.
     pub client_version: Option<String>,
     /// The `GetPlayerTokenReq`, decoded under `version`.
     pub packet: Packet,
@@ -81,9 +79,7 @@ fn detect_among(
     Ok(Detected { version, by, client_version, packet })
 }
 
-/// The version a verified ticket for this region names, with its text.
-///
-/// Else no ticket.
+/// The version a verified ticket for this region names, with its text, else `None`.
 fn ticket_version(
     text: &str,
     server_public: &rsa::PublicKey,

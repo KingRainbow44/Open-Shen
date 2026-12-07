@@ -10,9 +10,7 @@ use open_shen_proto::MessageKind;
 use open_shen_transport::BrokerConfig;
 use serde::{Deserialize, Deserializer};
 
-/// `[gate]`.
-///
-/// An empty section is valid and gives every default.
+/// `[gate]`: an empty section is valid and gives every default.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GateConfig {
@@ -69,15 +67,11 @@ pub struct LimitsConfig {
     /// Connect to `GetPlayerTokenReq`, and with `[gate.kcp] idle_timeout_ms` the sdk retry window.
     pub token_deadline_ms: u64,
     pub login_deadline_ms: u64,
-    /// Per-command limits by command name, judged per `window_ms`.
-    ///
-    /// None by default.
+    /// Per-command limits by command name, judged per `window_ms`. None by default.
     pub cmd_frequency: BTreeMap<String, CmdFrequency>,
 }
 
-/// `[gate.limits.cmd_frequency.<Command>]`, in packets a second.
-///
-/// 0 leaves a limit off.
+/// `[gate.limits.cmd_frequency.<Command>]`, in packets a second, 0 leaves a limit off.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CmdFrequency {

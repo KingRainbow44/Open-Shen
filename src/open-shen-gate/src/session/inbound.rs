@@ -21,9 +21,7 @@ pub(crate) struct ClientHead {
     pub seq: ClientSeq,
     /// `None` for a head whose `sent_ms` is 0.
     pub sent_ms: Option<UnixMillis>,
-    /// KCP's round trip, on the packets `rtt_stamp` names.
-    ///
-    /// `None` on the rest.
+    /// KCP's round trip, on the packets `rtt_stamp` names. `None` on the rest.
     pub rtt_ms: Option<u32>,
 }
 
@@ -306,9 +304,7 @@ fn flood_log(core: &SessionCore, judged: Judged) -> Packet {
     notify.into()
 }
 
-/// Judges the frame's own command against its limit.
-///
-/// `false` drops it.
+/// Judges the frame's own command against its limit, `false` drops it.
 fn judge_cmd(core: &mut SessionCore, kind: MessageKind, now: Instant) -> Result<bool, CloseReason> {
     static OVER: Throttle = Throttle::new();
     let verdict = core.cmd_rate.hit(kind, now);

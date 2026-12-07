@@ -45,9 +45,7 @@ pub(crate) struct RoutingDeps {
     pub sdk_retry_window: Duration,
     pub login_deadline: Duration,
     pub zero_fresh_transfer_fields: bool,
-    /// Closed sessions' waits for a grant node may still return.
-    ///
-    /// The drain waits for them last.
+    /// Closed sessions' waits for a grant node may still return. The drain waits for them last.
     pub late_aborts: TaskTracker,
     tunnels: Mutex<HashMap<ServerId, Reached>>,
 }
@@ -128,9 +126,7 @@ impl RoutingDeps {
         Some(lost)
     }
 
-    /// The tunnels to close for node's DOWN, kept until their `Lost`.
-    ///
-    /// None when it is stale.
+    /// The tunnels to close for node's DOWN, kept until their `Lost`, `None` when it is stale.
     pub fn down_tunnels(&self, game: ServerId, incarnation: u64) -> Option<Vec<TunnelTx>> {
         let mut tunnels = self.tunnels();
         let reached = tunnels.entry(game).or_default();
@@ -165,9 +161,7 @@ pub(crate) enum Step {
     Verified(Result<Verified, Refusal>),
     UidFound(Result<FoundUid, Refusal>),
     LoginAnswered(Result<LoginBeginRsp, BrokerError>),
-    /// `None`: refused for good or the broker failed.
-    ///
-    /// Only the session deadline ends retries.
+    /// `None`: refused for good or the broker failed. Only the session deadline ends retries.
     TransferAnswered(Option<Grant>),
     TunnelReady(Result<TunnelTx, TunnelError>),
 }
@@ -203,16 +197,12 @@ enum Phase {
         request: Box<GetPlayerTokenReq>,
         client_seq: ClientSeq,
     },
-    /// A refusal is out.
-    ///
-    /// Closing now would hide the 7.2 client's prompt behind a disconnect.
+    /// A refusal is out. Closing now would hide the 7.2 client's prompt behind a disconnect.
     Rejected,
     AwaitLogin,
     /// Node is being asked for a fresh login.
     LoggingIn,
-    /// Node granted.
-    ///
-    /// The tunnel is being opened.
+    /// Node granted. The tunnel is being opened.
     Opening {
         grant: Grant,
         transfer: Option<TransferTarget>,
@@ -245,9 +235,7 @@ pub(crate) struct Routing {
     issued: Option<Issued>,
     login: Option<CachedLogin>,
     parked: Vec<(Packet, ClientHead)>,
-    /// One trace for every broker message this session's login sends.
-    ///
-    /// The uid joins once found.
+    /// One trace for every broker message this session's login sends. The uid joins once found.
     context: Context,
     /// Cancelled by `on_closed`, so a transfer stops asking node between retries.
     closing: CancellationToken,
@@ -418,9 +406,7 @@ impl Routing {
     }
 }
 
-/// The grant of a `login.begin` still in flight when the session closed.
-///
-/// Node holds it pending.
+/// The grant of a `login.begin` still in flight when the session closed, held pending by node.
 async fn late_grant(pending: Option<StepFuture>) -> Option<Grant> {
     match pending?.await {
         Step::LoginAnswered(Ok(answer)) => login::grant(&answer),

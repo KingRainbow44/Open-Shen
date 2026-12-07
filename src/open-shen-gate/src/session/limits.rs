@@ -21,7 +21,7 @@ impl RateWindow {
         Self { window, max_frames, start: None, frames: 0 }
     }
 
-    /// Counts one frame.
+    /// Counts one frame against the window.
     ///
     /// `Some` when it closes a window, a flood over `max_frames` pro-rated.
     pub fn hit(&mut self, now: Instant) -> Option<Judged> {
