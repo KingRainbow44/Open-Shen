@@ -44,7 +44,6 @@ mod tests {
     fn a_day_starts_at_its_start_time_in_local_time() {
         let reset = (MONDAY_RESET.0 / 1000) as u32;
         let start = 4 * 3600;
-
         assert_eq!(
             day_of(reset, start, rules()),
             day_of(reset - 1, start, rules()) + 1
@@ -59,7 +58,6 @@ mod tests {
     fn the_next_week_starts_on_monday_at_the_reset_hour() {
         let friday = UnixMillis(MONDAY_RESET.0 - 3 * DAY_MS);
         let sunday_night = UnixMillis(MONDAY_RESET.0 - 1);
-
         assert_eq!(next_week_start(friday, rules()), MONDAY_RESET);
         assert_eq!(next_week_start(sunday_night, rules()), MONDAY_RESET);
     }
@@ -67,7 +65,6 @@ mod tests {
     #[test]
     fn monday_at_the_reset_hour_starts_the_week_after() {
         let next = UnixMillis(MONDAY_RESET.0 + 7 * DAY_MS);
-
         assert_eq!(next_week_start(MONDAY_RESET, rules()), next);
     }
 

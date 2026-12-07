@@ -575,7 +575,6 @@ mod tests {
     #[test]
     fn a_blossom_type_watcher_steps_only_on_its_refresh_type() {
         let watcher = config(WatcherTriggerType::FinishSpecifedTypeBlossomNum, ["6", ""]);
-
         assert_eq!(
             finish_blossom_type(&watcher, &blossom(1, 6)),
             Some(Step::Add(1))

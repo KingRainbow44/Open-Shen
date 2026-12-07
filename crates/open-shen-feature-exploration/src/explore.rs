@@ -623,7 +623,6 @@ mod tests {
     fn a_sectional_city_weights_each_area_percent_by_its_ratio() {
         let tables = tables(vec![total(11, 333, 0.23), total(12, 247, 0.17)]);
         let points = explore(&[(11, 333), (12, 100)]);
-
         // 100% of 11 at 0.23 is 23; 40.48% of 12 at 0.17 truncates to 6.
         assert_eq!(percent(&tables, &points, &[11, 12]), 29);
         assert_eq!(percent(&tables, &explore(&[(12, 100)]), &[11, 12]), 6);

@@ -157,7 +157,6 @@ mod tests {
     #[test]
     fn a_default_state_row_reads_open_with_no_stored_value() {
         let harness = Harness::new();
-
         assert!(is_open(
             &harness.world,
             harness.player,

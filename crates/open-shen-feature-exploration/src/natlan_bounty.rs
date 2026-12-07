@@ -560,7 +560,6 @@ mod tests {
             difficulty_level: difficulty,
             ..HuntingV2SelectDifficultyReq::default()
         };
-
         harness.call(on_select_difficulty, req)
     }
 
@@ -611,7 +610,6 @@ mod tests {
             city_id: TRIBE_CITY,
             ..GetHuntingV2OfferReq::default()
         };
-
         harness.call(on_get_offer, req)
     }
 

@@ -274,7 +274,6 @@ mod tests {
             city_id: city,
             ..GetCityReputationDonationInfoReq::default()
         };
-
         harness.call(on_get_info, req)
     }
 

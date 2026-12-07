@@ -1167,9 +1167,7 @@ mod tests {
             (CityId(1), CityRecord { level: 4, crystals: 3 }),
             (CityId(2), CityRecord::default()),
         ]));
-
         let loaded = cities_from_bin(decode(cities_to_bin(&cities)));
-
         assert_eq!(loaded, cities);
     }
 
@@ -1185,9 +1183,7 @@ mod tests {
             pari_got: BTreeSet::from([(GroupId(133101047), ConfigId(47001))]),
         };
         let offerings = Offerings(BTreeMap::from([(2, tree), (5, OfferingRecord::default())]));
-
         let loaded = offerings_from_bin(decode(offerings_to_bin(&offerings)));
-
         assert_eq!(loaded, offerings);
     }
 
@@ -1239,9 +1235,7 @@ mod tests {
                 AreaPoints { points: 1, events: 1, ..AreaPoints::default() },
             ),
         ]));
-
         let loaded = explore_from_bin(decode(explore_to_bin(&explore)));
-
         assert_eq!(loaded, explore);
     }
 
@@ -1278,9 +1272,7 @@ mod tests {
             targets_rewarded: BTreeSet::from([1001, 1002, 1003]),
             daily_notify_read: true,
         };
-
         let loaded = investigation_from_bin(decode(investigation_to_bin(&records)));
-
         assert_eq!(loaded, records);
     }
 
@@ -1361,9 +1353,7 @@ mod tests {
     #[test]
     fn aranara_states_round_trip() {
         let record = AranaraCollections(BTreeMap::from([(1, BTreeMap::from([(1, 1), (15, 3)]))]));
-
         let loaded = aranara_from_bin(decode(aranara_to_bin(&record)));
-
         assert_eq!(loaded, record);
     }
 
@@ -1418,9 +1408,7 @@ mod tests {
     #[test]
     fn death_zones_round_trip() {
         let zones = DeathZones(BTreeMap::from([(330101, true), (330111, false)]));
-
         let loaded = death_zones_from_bin(decode(death_zones_to_bin(&zones)));
-
         assert_eq!(loaded, zones);
     }
 
@@ -1461,16 +1449,13 @@ mod tests {
     #[test]
     fn a_saved_var_this_build_does_not_know_is_written_back() {
         let saved = saved_vars(&[(2500, 40.0), (9999, 7.0)]);
-
         let loaded = regional_plays_from_bin(saved.clone()).unwrap();
-
         assert_eq!(regional_plays_to_bin(&loaded), saved);
     }
 
     #[test]
     fn a_var_saved_twice_fails_the_load() {
         let loaded = regional_plays_from_bin(saved_vars(&[(9999, 1.0), (9999, 2.0)]));
-
         assert!(matches!(loaded, Err(PartError::Invalid(_))));
     }
 

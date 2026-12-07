@@ -816,7 +816,6 @@ mod tests {
     #[test]
     fn login_gives_every_city_with_levels_a_level_1_record() {
         let harness = Harness::new();
-
         let reputation = harness.world.get::<Reputation>(harness.player).unwrap();
         assert_eq!(reputation.0.keys().copied().collect::<Vec<_>>(), [city()]);
         assert_eq!(reputation.0[&city()], CityReputation::default());
@@ -863,9 +862,7 @@ mod tests {
     #[test]
     fn a_closed_city_refuses_its_level_reward() {
         let mut harness = Harness::new();
-
         let rsp = harness.take_level(1);
-
         assert_eq!(rsp.retcode, Retcode::CITY_REPUTATION_NOT_OPEN.0);
     }
 
@@ -1054,7 +1051,6 @@ mod tests {
                 BTreeSet::from([RewardKind::Hunting, RewardKind::Level, RewardKind::Explore]),
             ),
         ]);
-
         let entries: Vec<_> = reward_info_list(&waiting, &BTreeMap::new())
             .into_iter()
             .map(|entry| {
@@ -1065,7 +1061,6 @@ mod tests {
                 )
             })
             .collect();
-
         assert_eq!(
             entries,
             [
@@ -1086,7 +1081,6 @@ mod tests {
             ),
             (TribeId(1), BTreeSet::from([RewardKind::Level])),
         ]);
-
         let entries: Vec<_> = reward_info_list(&cities, &tribes)
             .into_iter()
             .map(|entry| {
@@ -1097,7 +1091,6 @@ mod tests {
                 )
             })
             .collect();
-
         assert_eq!(
             entries,
             [

@@ -217,7 +217,6 @@ mod tests {
     #[test]
     fn the_dark_pressure_sgv_is_a_level_per_started_ten() {
         let levels = [0.0, 0.9, 1.0, 9.9, 10.0, 100.0].map(dark_pressure_sgv);
-
         assert_eq!(levels, [0.0, 0.0, 1.0, 1.0, 2.0, 11.0]);
     }
 

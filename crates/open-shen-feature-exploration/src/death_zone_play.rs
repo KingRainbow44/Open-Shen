@@ -571,9 +571,7 @@ mod tests {
     #[test]
     fn a_closed_zone_starts_nothing() {
         let mut harness = Harness::new();
-
         let closed = check(&mut harness, CLOSED_ZONE);
-
         assert_eq!(closed, (None, Vec::new()));
         assert!(enabled_in_region(&mut harness).is_empty());
     }
@@ -791,9 +789,7 @@ mod tests {
     #[test]
     fn a_team_revive_without_the_play_held_changes_nothing() {
         let mut harness = Harness::new();
-
         let revived = reborn(&mut harness);
-
         assert_eq!(revived, (None, Vec::new()));
         assert!(enabled_in_region(&mut harness).is_empty());
     }

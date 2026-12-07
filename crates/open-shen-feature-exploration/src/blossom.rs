@@ -1401,9 +1401,7 @@ mod tests {
     #[test]
     fn a_level_up_places_a_refresh_it_now_meets() {
         let mut harness = Harness::new();
-
         harness.level_up(BLOSSOM_LOCKED_LEVEL);
-
         let camps = &blossoms(&harness).refreshes[&BLOSSOM_LOCKED].camps;
         assert_eq!(camps.keys().copied().collect::<Vec<_>>(), [CAMP_SECOND]);
     }
@@ -1765,9 +1763,7 @@ mod tests {
             circle_camp_id_list: vec![CAMP_FIRST],
             ..OpenBlossomCircleCampGuideNotify::default()
         };
-
         harness.call(on_open_guide, notify);
-
         assert!(first_camp(&harness).guide_opened);
     }
 }

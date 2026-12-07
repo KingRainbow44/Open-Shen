@@ -260,7 +260,6 @@ mod tests {
     #[test]
     fn the_traveler_already_current_keeps_the_team() {
         let team = guids(&[1, 10, 2]);
-
         assert_eq!(
             fishing_team(&team, TRAVELER, TRAVELER, 4),
             FishingTeam::Keep
@@ -292,7 +291,6 @@ mod tests {
     #[test]
     fn a_held_traveler_keeps_a_team_over_the_allowed_size() {
         let held = fishing_team(&guids(&[1, 10, 2]), Guid(2), TRAVELER, 2);
-
         let kept = FishingTeam::Swap { team: guids(&[1, 10, 2]), lead: TRAVELER };
         assert_eq!(held, kept);
     }
@@ -362,9 +360,7 @@ mod tests {
     fn the_data_notify_carries_rod_0_before_any_cast() {
         let mut harness = Harness::new();
         let player = harness.player;
-
         notify_all(&mut harness.world, player);
-
         assert_eq!(
             harness.sent_of::<PlayerFishingDataNotify>(),
             [notify(ItemId(0))]

@@ -306,9 +306,7 @@ pub(crate) const TRIBE_EXP_ITEM: ItemId = ItemId(319);
 pub(crate) const TRIBE_EXPLORE_20: u32 = 201;
 pub(crate) const TRIBE_PARENT_QUEST: u32 = 15000;
 const TRIBE_EXPLORE_REWARD: RewardId = RewardId(8108);
-/// `TRIBE_CITY`'s rewards for one and two tribes at max level.
-///
-/// Both pay `LEVEL_1_GEMS`.
+/// `TRIBE_CITY`'s rewards for one and two tribes at max level, both paying `LEVEL_1_GEMS`.
 pub(crate) const TOTAL_REWARD_ONE: u32 = 1;
 pub(crate) const TOTAL_REWARD_TWO: u32 = 2;
 /// A total reward of `CITY`, which has no tribes.
