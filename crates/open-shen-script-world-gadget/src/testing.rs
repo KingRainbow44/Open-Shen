@@ -26,6 +26,7 @@ use open_shen_world_combat::{FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::ScriptInputs;
 use open_shen_world_group::VmInstallers;
 use open_shen_world_group::consts::EventType;
+use open_shen_world_group::consts::SANDBOX_TABLES;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, UnloadReason, load_group, unload_group};
@@ -389,11 +390,7 @@ impl Harness {
     pub fn with_controllers(groups: &[(u32, &str)], controllers: &[Controller]) -> Self {
         let cache = ScriptCache::preload(sources(groups, controllers));
         let sandbox = SandboxSpec {
-            constants: [
-                open_shen_world_group::consts::SANDBOX_TABLES,
-                open_shen_world_gadget::SANDBOX_TABLES,
-            ]
-            .concat(),
+            constants: [SANDBOX_TABLES, open_shen_world_gadget::SANDBOX_TABLES].concat(),
         };
 
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
