@@ -90,7 +90,7 @@ pub struct BannerSet {
     /// From `gacha reload`, where `None` reads the pack's own.
     reloaded: Option<Arc<GachaTables>>,
     valid: BTreeSet<u32>,
-    /// Left out for a prefab the 7.2 client lacks, and their calendar entries close quietly.
+    /// Banners left out for a prefab the 7.2 client lacks, with calendar entries closed quietly.
     unshipped: BTreeSet<u32>,
     /// By schedule id, where an operator entry on the same id replaces the default, window and all.
     permanent: BTreeMap<u32, BannerEntry>,

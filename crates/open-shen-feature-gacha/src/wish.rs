@@ -82,14 +82,13 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
     let mut pity = record.pity.clone();
     let pulls = roll_pulls(world, &banner, &tables, &mut pity, times)?;
 
-    // Step 3: Pay and grant.
     let items = pay_and_grant(world, player, token, &pulls)?;
 
-    // Step 4: Count the pulls into the records.
+    // Step 3: Count the pulls into the records.
     record.pity = pity;
     count_into_records(&mut record, &mut own, newbie, times);
 
-    // Step 5: Answer, then store, log and report the pulls.
+    // Step 4: Answer, then store, log and report the pulls.
     let mut rsp = build_response(&banner, &record, own.as_ref(), &pulls, items, times);
     store_record(world, player, &banner, record);
     if let Some(own) = own {
@@ -482,6 +481,7 @@ fn apply_grant(
     }
 }
 
+/// Gives a pulled avatar, logging when it was not created.
 fn obtain_avatar(world: &mut World, player: Entity, avatar_id: AvatarId) {
     let obtained = avatar::obtain(world, player, avatar_id, GACHA, AddNotify::Send);
     if !matches!(obtained, ObtainOutcome::Created { .. }) {
@@ -492,6 +492,7 @@ fn obtain_avatar(world: &mut World, player: Entity, avatar_id: AvatarId) {
     }
 }
 
+/// Grants the pulled items, logging what was lost or unknown.
 fn grant_lines(world: &mut World, player: Entity, lines: &[ItemCount]) -> item::GrantReport {
     let granted = if lines.is_empty() {
         item::GrantReport::default()
