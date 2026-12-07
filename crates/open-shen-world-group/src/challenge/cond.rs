@@ -62,13 +62,13 @@ impl FatherProperty {
 /// What a condition asks of its challenge, in the order they run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// `internalNotifyChallengeData` with this value.
+    /// Notifies the challenge's viewers of this value.
     Notify(u32),
-    /// `relaxChallengeTimeRestriction` on every condition of the challenge.
+    /// Relaxes the time restriction of every condition of the challenge.
     Relax { seconds: u32, kind: RelaxKind },
-    /// `setMeet`: the challenge succeeds once every condition is met.
+    /// The challenge succeeds once every condition is met.
     Met,
-    /// `setNotMeet`: the challenge fails.
+    /// The challenge fails.
     Broken { timeout: bool },
     /// A counted trigger, before the verdict.
     Marked,

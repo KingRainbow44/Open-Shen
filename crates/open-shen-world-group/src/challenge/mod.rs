@@ -131,7 +131,7 @@ pub enum FinishReason {
 pub enum FinishStat {
     Succ,
     Fail,
-    /// `finishChallengeByClient` (`DungeonInterruptChallengeReq`), a fail with its event.
+    /// The client interrupts it (`DungeonInterruptChallengeReq`): a fail with its event.
     ClientInterrupt,
     Timeout,
     ExitSight,
@@ -975,7 +975,7 @@ fn begin_notify(challenge: &Challenge, group_id: GroupId) -> DungeonChallengeBeg
     }
 }
 
-/// Each condition's `notifyChallengeData`; an inherited time sends the father's deadline.
+/// Each condition's opening data notify; an inherited time sends the father's deadline.
 fn initial_data(world: &World, group: Entity, challenge: &Challenge) -> Vec<ChallengeDataNotify> {
     let father = father_window(world, group, challenge);
     challenge
