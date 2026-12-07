@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
 use open_shen_resources::drop;
 use open_shen_resources::{
-    ItemUseOp, MaterialRow, MaterialType, ResourcePack, SpecialFurnitureType,
+    ItemUse, ItemUseOp, MaterialRow, MaterialType, ResourcePack, SpecialFurnitureType,
 };
 use open_shen_types::{AvatarId, DropId, Guid, ItemCount, ItemId, ItemLimitType, ItemType};
 use tracing::{debug, error, warn};
@@ -954,81 +954,7 @@ fn use_on_gain(
     let used = row.map_or(count, |row| use_count(row, count));
     let uses = row.map(|row| &row.item_use);
     for item_use in uses.into_iter().flatten() {
-        let first_param = item_use.use_param.first().and_then(|id| id.parse().ok());
-        match item_use.use_op {
-            ItemUseOp::GainNameCard => profile::unlock_name_card(world, player, item),
-            ItemUseOp::UnlockProfilePicture => {
-                let picture = item_use.use_param.first().and_then(|id| id.parse().ok());
-                match picture {
-                    Some(id) => profile::unlock_picture(world, player, ProfilePictureId(id)),
-                    None => warn!("item {item} names no profile picture; nothing unlocked"),
-                }
-            }
-            ItemUseOp::GainAvatar => {
-                avatar::gain_from_card(world, player, item, &item_use.use_param, reason);
-            }
-            ItemUseOp::AddWeaponSkin => {
-                let skins = weapon_skins(item_use.use_param.first());
-                avatar::unlock_weapon_skins(world, player, &skins);
-            }
-            ItemUseOp::UnlockAvatarTrace => match first_param {
-                Some(trace) => {
-                    avatar::unlock_trace_effect(world, player, avatar::TraceEffectId(trace));
-                }
-                None => warn!("item {item} names no trace effect; nothing unlocked"),
-            },
-            ItemUseOp::UnlockPhotographPose => match first_param {
-                Some(pose) => {
-                    let pose = avatar::PhotographPoseId(pose);
-                    avatar::fetter::unlock_photograph_pose(world, player, pose);
-                }
-                None => warn!("item {item} names no photograph pose; nothing unlocked"),
-            },
-            ItemUseOp::GainCostume => match first_param {
-                Some(costume) => {
-                    avatar::unlock_costume(world, player, avatar::CostumeId(costume));
-                }
-                None => warn!("item {item} names no costume; nothing unlocked"),
-            },
-            ItemUseOp::GainFlycloak => match first_param {
-                Some(flycloak) => {
-                    avatar::unlock_flycloak(world, player, avatar::FlycloakId(flycloak));
-                }
-                None => warn!("item {item} names no flycloak; nothing unlocked"),
-            },
-            ItemUseOp::GainAvatarTalentMaterial => match first_param {
-                Some(avatar_id) => {
-                    let avatar_id = AvatarId(avatar_id);
-                    avatar::add_talent_material(world, player, avatar_id, used, reason);
-                }
-                None => warn!("item {item} names no avatar; no talent material added"),
-            },
-            ItemUseOp::AddAvatarExtraProperty => {
-                let hero = avatar::choose_avatar(world, player)
-                    .and_then(|guid| avatar::by_guid(world, player, guid));
-                match (first_param, hero) {
-                    (Some(id), Some(hero)) => avatar::add_extra_prop(world, hero, id, used),
-                    _ => warn!("item {item}: no extra prop id or chosen avatar; nothing added"),
-                }
-            }
-            ItemUseOp::OpenRandomChest => match first_param {
-                Some(drop) => open_chest(world, player, DropId(drop), used, reason, report),
-                None => warn!("item {item} names no drop; nothing rolled"),
-            },
-            ItemUseOp::AddPhlogiston => match first_param {
-                Some(amount) => add_phlogiston(world, player, amount, used),
-                None => warn!("item {item} names no phlogiston amount; nothing added"),
-            },
-            ItemUseOp::MusicGameBookUnlockTheme
-            | ItemUseOp::UnlockProfileFrame
-            | ItemUseOp::AddAlchemySimItem
-            | ItemUseOp::UnlockIceCreatureGadget => {
-                let mut entity = world.entity_mut(player);
-                let mut unlocks = entity.entry::<UsedUnlocks>().or_default().into_mut();
-                unlocks.0.insert(item);
-            }
-            _ => {}
-        }
+        apply_use_op(world, player, item, item_use, used, reason, report);
     }
 
     if count > used {
@@ -1047,6 +973,93 @@ fn use_on_gain(
         new: false,
         by_overflow_transform: false,
     });
+}
+
+/// Runs one `use_op` of an item with `useOnGain` set, `used` being its share of the grant.
+fn apply_use_op(
+    world: &mut World,
+    player: Entity,
+    item: ItemId,
+    item_use: &ItemUse,
+    used: u32,
+    reason: ActionReasonType,
+    report: &mut GrantReport,
+) {
+    let first_param = item_use.use_param.first().and_then(|id| id.parse().ok());
+    match item_use.use_op {
+        ItemUseOp::GainNameCard => profile::unlock_name_card(world, player, item),
+        ItemUseOp::UnlockProfilePicture => {
+            let picture = item_use.use_param.first().and_then(|id| id.parse().ok());
+            match picture {
+                Some(id) => profile::unlock_picture(world, player, ProfilePictureId(id)),
+                None => warn!("item {item} names no profile picture; nothing unlocked"),
+            }
+        }
+        ItemUseOp::GainAvatar => {
+            avatar::gain_from_card(world, player, item, &item_use.use_param, reason);
+        }
+        ItemUseOp::AddWeaponSkin => {
+            let skins = weapon_skins(item_use.use_param.first());
+            avatar::unlock_weapon_skins(world, player, &skins);
+        }
+        ItemUseOp::UnlockAvatarTrace => match first_param {
+            Some(trace) => {
+                avatar::unlock_trace_effect(world, player, avatar::TraceEffectId(trace));
+            }
+            None => warn!("item {item} names no trace effect; nothing unlocked"),
+        },
+        ItemUseOp::UnlockPhotographPose => match first_param {
+            Some(pose) => {
+                let pose = avatar::PhotographPoseId(pose);
+                avatar::fetter::unlock_photograph_pose(world, player, pose);
+            }
+            None => warn!("item {item} names no photograph pose; nothing unlocked"),
+        },
+        ItemUseOp::GainCostume => match first_param {
+            Some(costume) => {
+                avatar::unlock_costume(world, player, avatar::CostumeId(costume));
+            }
+            None => warn!("item {item} names no costume; nothing unlocked"),
+        },
+        ItemUseOp::GainFlycloak => match first_param {
+            Some(flycloak) => {
+                avatar::unlock_flycloak(world, player, avatar::FlycloakId(flycloak));
+            }
+            None => warn!("item {item} names no flycloak; nothing unlocked"),
+        },
+        ItemUseOp::GainAvatarTalentMaterial => match first_param {
+            Some(avatar_id) => {
+                let avatar_id = AvatarId(avatar_id);
+                avatar::add_talent_material(world, player, avatar_id, used, reason);
+            }
+            None => warn!("item {item} names no avatar; no talent material added"),
+        },
+        ItemUseOp::AddAvatarExtraProperty => {
+            let hero = avatar::choose_avatar(world, player)
+                .and_then(|guid| avatar::by_guid(world, player, guid));
+            match (first_param, hero) {
+                (Some(id), Some(hero)) => avatar::add_extra_prop(world, hero, id, used),
+                _ => warn!("item {item}: no extra prop id or chosen avatar; nothing added"),
+            }
+        }
+        ItemUseOp::OpenRandomChest => match first_param {
+            Some(drop) => open_chest(world, player, DropId(drop), used, reason, report),
+            None => warn!("item {item} names no drop; nothing rolled"),
+        },
+        ItemUseOp::AddPhlogiston => match first_param {
+            Some(amount) => add_phlogiston(world, player, amount, used),
+            None => warn!("item {item} names no phlogiston amount; nothing added"),
+        },
+        ItemUseOp::MusicGameBookUnlockTheme
+        | ItemUseOp::UnlockProfileFrame
+        | ItemUseOp::AddAlchemySimItem
+        | ItemUseOp::UnlockIceCreatureGadget => {
+            let mut entity = world.entity_mut(player);
+            let mut unlocks = entity.entry::<UsedUnlocks>().or_default().into_mut();
+            unlocks.0.insert(item);
+        }
+        _ => {}
+    }
 }
 
 /// The roll counts as a random chest and joins this grant.
