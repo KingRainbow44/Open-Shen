@@ -83,6 +83,7 @@ impl BounceConjuring {
         self.0.values().map(|player| player.score).sum()
     }
 
+    /// Sum of every player's destroyed machine count.
     pub fn total_destroyed_machine_count(&self) -> u32 {
         let counts = self.0.values().map(|player| player.destroyed_machine_count);
         counts.sum()
