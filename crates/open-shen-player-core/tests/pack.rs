@@ -163,6 +163,7 @@ fn every_7_2_trace_effect_item_classifies_and_unlocks_its_own_trace_effect() {
         else {
             continue;
         };
+
         items += 1;
         assert_eq!(
             classify(&data, row.id),
@@ -206,6 +207,7 @@ fn every_7_2_photograph_pose_item_classifies_and_names_its_pose_entry() {
         else {
             continue;
         };
+
         items += 1;
         assert_eq!(
             classify(&data, row.id),

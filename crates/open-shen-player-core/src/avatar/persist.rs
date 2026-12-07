@@ -774,6 +774,7 @@ mod tests {
             }],
             ..Default::default()
         };
+
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }
@@ -890,11 +891,13 @@ mod tests {
                 }],
                 ..Default::default()
             };
+
             let mut envelope = SaveEnvelope::default();
             let blob = StoredBlob {
                 schema: SchemaVersion(1),
                 data: bin.encode_to_vec().into(),
             };
+
             envelope.components.insert(AVATARS.tag.to_owned(), blob);
             let restored = harness.registry.restore_player(
                 &mut harness.world,

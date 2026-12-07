@@ -377,6 +377,7 @@ mod tests {
             reset_hour: 4,
             timezone: "Asia/Shanghai".parse().unwrap(),
         };
+
         let local_monday_reset = UnixMillis(MONDAY_RESET.0 - 8 * 3_600_000);
 
         assert_eq!(week_day(local_monday_reset, rules), 1);

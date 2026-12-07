@@ -818,23 +818,27 @@ mod tests {
             skill_depot_id: SkillDepotId(9003),
             ..Default::default()
         };
+
         let depot = AvatarSkillDepotRow {
             id: SkillDepotId(9003),
             talents: vec![0, 901],
             ..Default::default()
         };
+
         let talent = AvatarTalentRow {
             talent_id: 901,
             main_cost_item_id: CONSTELLATION,
             main_cost_item_count: 1,
             ..Default::default()
         };
+
         let rare_growth = ConstValueRow {
             name: "CONST_VALUE_RARE_GROWTH_PARAM".to_owned(),
             value: ["5", "225", "104300", "7016", "6"]
                 .map(str::to_owned)
                 .to_vec(),
         };
+
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_avatar(AvatarTables {
             avatars: Table::from_rows("avatars", vec![avatar]).unwrap(),
@@ -842,6 +846,7 @@ mod tests {
             talents: Table::from_rows("talents", vec![talent]).unwrap(),
             ..Default::default()
         });
+
         pack.set_item(ItemTables {
             const_values: ConstValues::from_rows("consts", vec![rare_growth]).unwrap(),
             ..Default::default()
@@ -908,17 +913,20 @@ mod tests {
                 skill_depot_id: depot(id),
                 ..Default::default()
             });
+
             let depots = avatars.map(|(id, _, _)| AvatarSkillDepotRow {
                 id: depot(id),
                 talents: vec![id.0 % 1000],
                 ..Default::default()
             });
+
             let talents = avatars.map(|(id, _, item)| AvatarTalentRow {
                 talent_id: id.0 % 1000,
                 main_cost_item_id: item,
                 main_cost_item_count: 1,
                 ..Default::default()
             });
+
             let rare_growth = ConstValueRow {
                 name: "CONST_VALUE_RARE_GROWTH_PARAM".to_owned(),
                 value: ["5", "225", "104300", "7016", "6"]
@@ -934,6 +942,7 @@ mod tests {
                 card_changes: Table::from_rows("card changes", rows).unwrap(),
                 ..Default::default()
             });
+
             pack.set_item(ItemTables {
                 const_values: ConstValues::from_rows("consts", vec![rare_growth]).unwrap(),
                 ..Default::default()

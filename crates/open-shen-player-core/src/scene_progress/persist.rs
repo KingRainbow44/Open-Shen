@@ -225,6 +225,7 @@ mod tests {
             )]),
             ..Default::default()
         };
+
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }

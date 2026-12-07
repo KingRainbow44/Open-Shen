@@ -637,12 +637,14 @@ fn item_limits() -> ItemLimits {
         forbiddable: HashSet::from([material(ORE), rank_1_weapon]),
         ..OutputLimit::default()
     };
+
     let daily = OutputLimit {
         refresh: ItemLimitRefresh::Daily,
         caps: HashMap::from([(material(ORE), 10)]),
         forbiddable: HashSet::from([material(ORE)]),
         ..OutputLimit::default()
     };
+
     let counted = OutputLimit {
         refresh: ItemLimitRefresh::Daily,
         output_counts: DropCountLimits {
@@ -657,6 +659,7 @@ fn item_limits() -> ItemLimits {
         refresh: ItemLimitRefresh::Daily,
         ..OutputLimit::default()
     };
+
     // Made up: ore 1, so a third ore granted under the used item reward limit forbids.
     let use_item_reward = OutputLimit {
         refresh: ItemLimitRefresh::Persistent,
@@ -705,10 +708,12 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         is_dynamic_level,
         ..TrialAvatarRow::default()
     };
+
     let traveler_depot = TrialAvatarRow {
         trial_skill_depot_id: AETHER.0,
         ..trial(TRAVELER_DEPOT_TRIAL, AETHER, 5, false)
     };
+
     let seeded = |id| TrialAvatarRow {
         trial_weapon_param_list: vec![FAVONIUS_SWORD.0, 5],
         trial_reliquary_list: vec![1],
@@ -718,6 +723,7 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         specified_costume_id: OTHER_COSTUME.0,
         ..trial(id, OTHER_AVATAR, 5, false)
     };
+
     let templated = TrialAvatarRow {
         trial_avatar_param_list: vec![OTHER_AVATAR.0, 20],
         trial_reliquary_list: Vec::new(),
@@ -727,6 +733,7 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         is_trial_avatar_skill_level_use_template: true,
         ..seeded(TEMPLATED_TRIAL)
     };
+
     let dynamic = TrialAvatarRow {
         is_dynamic_level: true,
         trial_weapon_param_list: vec![FAVONIUS_SWORD.0, 10],
@@ -752,6 +759,7 @@ fn trial_template_rows() -> Vec<TrialAvatarTemplateRow> {
         trial_avatar_skill_level: 1,
         ..TrialAvatarTemplateRow::default()
     };
+
     let high = TrialAvatarTemplateRow {
         trial_avatar_level: 20,
         trial_avatar_skill_level: 2,
@@ -811,6 +819,7 @@ fn reliquary_level_rows() -> Vec<ReliquaryLevelRow> {
             add(FightProp::AttackPercent, 0.07),
         ],
     };
+
     let later = (2..=21).map(|level| ReliquaryLevelRow {
         rank: 5,
         level,
@@ -842,11 +851,13 @@ fn equip_affix_rows() -> Vec<EquipAffixRow> {
         add_props,
         ..EquipAffixRow::default()
     };
+
     let talent = |row: EquipAffixRow, open_config: &str, param_list: &[f32]| EquipAffixRow {
         open_config: open_config.to_owned(),
         param_list: param_list.to_vec(),
         ..row
     };
+
     let add = |prop_type, value| AddProp { prop_type, value };
     let first_refinement = affix(
         1_115_010,
@@ -940,6 +951,7 @@ fn material_rows() -> Vec<MaterialRow> {
         use_on_gain,
         ..MaterialRow::default()
     };
+
     let exp_book = |id, exp: &str| MaterialRow {
         material_type: MaterialType::ExpFruit,
         item_use: vec![ItemUse {
@@ -948,6 +960,7 @@ fn material_rows() -> Vec<MaterialRow> {
         }],
         ..material(id, 99_999, false)
     };
+
     let weapon_ore = |id, exp: &str| MaterialRow {
         item_use: vec![ItemUse {
             use_op: ItemUseOp::AddWeaponExp,
@@ -955,6 +968,7 @@ fn material_rows() -> Vec<MaterialRow> {
         }],
         ..material(id, 99_999, false)
     };
+
     let relic_exp = |id, exp: &str| MaterialRow {
         item_use: vec![ItemUse {
             use_op: ItemUseOp::AddReliquaryExp,
@@ -962,6 +976,7 @@ fn material_rows() -> Vec<MaterialRow> {
         }],
         ..material(id, 99_999, false)
     };
+
     let usable = |id, use_op, params: &[&str], max_use_count| MaterialRow {
         item_use: vec![ItemUse {
             use_op,
@@ -970,6 +985,7 @@ fn material_rows() -> Vec<MaterialRow> {
         max_use_count,
         ..material(id, 2000, false)
     };
+
     let card = |id, level: &str| MaterialRow {
         material_type: MaterialType::Avatar,
         item_use: vec![ItemUse {
@@ -978,6 +994,7 @@ fn material_rows() -> Vec<MaterialRow> {
         }],
         ..material(id, 1000, true)
     };
+
     let dish = |row: MaterialRow, cd_group, cd_time_s| MaterialRow {
         use_target: ItemUseTarget::CurTeam,
         cd_group,
@@ -1251,6 +1268,7 @@ fn material_delete_rows() -> Vec<MaterialDeleteRow> {
         returns: returns.to_vec(),
         round: RoundType::Floor,
     };
+
     let count_down = ExpireRule::CountDown { secs: 60 };
     let weekly = ExpireRule::DelayWeekCountDown { weeks: 1, secs: 3600 };
 
@@ -1271,6 +1289,7 @@ fn costume_rows() -> Vec<AvatarCostumeRow> {
         is_default,
         is_default_unlock: false,
     };
+
     let aether = AvatarCostumeRow {
         is_default_unlock: true,
         ..costume(AETHER_COSTUME, AETHER, ItemId(900_307), false)
@@ -1423,11 +1442,13 @@ fn expedition_rows() -> Vec<ExpeditionRow> {
         para: 14,
         para2: 0,
     };
+
     let waypoint = ExpeditionOpenCond {
         cond_type: ExpeditionOpenCondType::Point,
         para: 10,
         para2: 3,
     };
+
     let expedition = |id, open_condition_vec| ExpeditionRow {
         id,
         city_id: 1,
@@ -1452,12 +1473,14 @@ fn rename_rows() -> Vec<AvatarRenameRow> {
         ip_reset_mail_id: IP_RESET_MAIL,
         ..Default::default()
     };
+
     let quest_only = AvatarRenameRow {
         id: QUEST_ONLY_RENAME,
         related_avatar_id: LUMINE,
         rename_pre_quest_id: QuestId(RENAME_PRE_QUEST),
         ..Default::default()
     };
+
     let unseeded = AvatarRenameRow {
         id: UNSEEDED_RENAME,
         related_avatar_id: UNARMED_AVATAR,
@@ -1493,6 +1516,7 @@ fn promote_rows() -> Vec<AvatarPromoteRow> {
         unlock_max_level: 20,
         ..Default::default()
     };
+
     let second = AvatarPromoteRow {
         avatar_promote_id: 12,
         promote_level: 1,
@@ -1540,6 +1564,7 @@ fn avatar_rows() -> Vec<AvatarRow> {
         prop_type,
         grow_curve: grow_curve.to_owned(),
     };
+
     let avatar = |id: AvatarId, depot: u32| AvatarRow {
         id,
         skill_depot_id: SkillDepotId(depot),
@@ -1559,20 +1584,24 @@ fn avatar_rows() -> Vec<AvatarRow> {
         avatar_promote_id: 12,
         ..Default::default()
     };
+
     let unarmed = AvatarRow {
         initial_weapon: ItemId(42),
         ..avatar(UNARMED_AVATAR, 9003)
     };
+
     let aether = AvatarRow {
         cand_skill_depot_ids: vec![SkillDepotId(9001), AETHER_WIND_DEPOT],
         ..avatar(AETHER, 9001)
     };
+
     let other = AvatarRow {
         avatar_identity_type: AvatarIdentityType::Normal,
         avatar_promote_reward_level_list: vec![1],
         avatar_promote_reward_id_list: vec![PROMOTE_REWARD],
         ..avatar(OTHER_AVATAR, 9003)
     };
+
     let cand_depots = AvatarRow {
         avatar_identity_type: AvatarIdentityType::Normal,
         cand_skill_depot_ids: vec![SkillDepotId(9001), AETHER_WIND_DEPOT],
@@ -1592,10 +1621,12 @@ fn depot_rows() -> Vec<AvatarSkillDepotRow> {
         skill_depot_ability_group: group.to_owned(),
         ..Default::default()
     };
+
     let open = |proud_skill_group_id, need_avatar_promote_level| InherentProudSkillOpen {
         proud_skill_group_id,
         need_avatar_promote_level,
     };
+
     let other = AvatarSkillDepotRow {
         id: SkillDepotId(9003),
         skills: vec![SkillId(90031), SkillId(90032), SkillId(0), SkillId(0)],
@@ -1605,6 +1636,7 @@ fn depot_rows() -> Vec<AvatarSkillDepotRow> {
         inherent_proud_skill_opens: vec![open(9031, 0), open(9032, 1)],
         ..Default::default()
     };
+
     let wind = AvatarSkillDepotRow {
         energy_skill: SkillId(90041),
         ..traveler(AETHER_WIND_DEPOT.0, 90011, "Test_AbilityGroup_Boy_Wind")
@@ -1649,6 +1681,7 @@ fn skill_rows() -> Vec<AvatarSkillRow> {
         proud_skill_group_id,
         ..Default::default()
     };
+
     let energy = AvatarSkillRow {
         cost_elem_type: ElementType::Wind,
         cost_elem_val: 60.0,
@@ -1733,6 +1766,7 @@ fn talent_rows() -> Vec<AvatarTalentRow> {
         open_config: open_config.to_owned(),
         ..Default::default()
     };
+
     let first = AvatarTalentRow {
         add_props: vec![AddProp {
             prop_type: FightProp::ChargeEfficiency,
@@ -1780,6 +1814,7 @@ fn open_configs() -> OpenConfigTable {
             extra_level: 3,
         }]
     };
+
     let add =
         |ability_name: &str| TalentMixin::AddAbility { ability_name: ability_name.to_owned() };
     let mut third = extra(9);
@@ -1840,6 +1875,7 @@ fn weapon_tables() -> WeaponTables {
         init_value,
         grow_curve: grow_curve.to_owned(),
     };
+
     let dull_blade = WeaponRow {
         id: DULL_BLADE,
         weapon_type: WeaponType::SwordOneHand,
@@ -1854,6 +1890,7 @@ fn weapon_tables() -> WeaponTables {
         destroy_return_material_count: vec![1],
         ..Default::default()
     };
+
     let aquila = WeaponRow {
         id: AQUILA_FAVONIA,
         weapon_type: WeaponType::SwordOneHand,
@@ -1865,6 +1902,7 @@ fn weapon_tables() -> WeaponTables {
         initial_lock_state: 1,
         ..Default::default()
     };
+
     let favonius = WeaponRow {
         id: FAVONIUS_SWORD,
         weapon_type: WeaponType::SwordOneHand,
@@ -1874,6 +1912,7 @@ fn weapon_tables() -> WeaponTables {
         initial_lock_state: 2,
         ..Default::default()
     };
+
     let psn_sword = WeaponRow {
         id: PSN_SWORD,
         weapon_type: WeaponType::SwordOneHand,
@@ -1883,6 +1922,7 @@ fn weapon_tables() -> WeaponTables {
         skill_affix: vec![111_501, 0],
         ..Default::default()
     };
+
     let bow = WeaponRow {
         id: HUNTERS_BOW,
         weapon_type: WeaponType::Bow,
@@ -1894,6 +1934,7 @@ fn weapon_tables() -> WeaponTables {
         destroy_return_material_count: vec![2, 1],
         ..Default::default()
     };
+
     let unfeedable = WeaponRow {
         id: UNFEEDABLE_SWORD,
         weapon_type: WeaponType::SwordOneHand,
@@ -1906,11 +1947,13 @@ fn weapon_tables() -> WeaponTables {
         enhance_rule: 1,
         ..Default::default()
     };
+
     let promote = |weapon_promote_id| WeaponPromoteRow {
         weapon_promote_id,
         unlock_max_level: 20,
         ..Default::default()
     };
+
     let aquila_first = WeaponPromoteRow {
         weapon_promote_id: 11501,
         promote_level: 1,
@@ -1920,6 +1963,7 @@ fn weapon_tables() -> WeaponTables {
         required_player_level: 15,
         ..Default::default()
     };
+
     let levels = (1..=40)
         .zip(WEAPON_EXP_5_STAR_7_2)
         .map(|(level, exp)| WeaponLevelRow { level, required_exps: vec![0, 0, 0, 0, exp] })
@@ -2085,6 +2129,7 @@ fn open_state_rows() -> Vec<OpenStateRow> {
         param: 1,
         param2: 2,
     };
+
     let row = |id, default_state, allow_client_open, cond| OpenStateRow {
         id,
         default_state,

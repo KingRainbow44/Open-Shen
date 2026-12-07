@@ -414,6 +414,7 @@ mod tests {
             skill_affix: vec![111_501, 0],
             ..WeaponRow::default()
         };
+
         let weapon = Weapon {
             item_id: AQUILA_FAVONIA,
             level: 20,
@@ -421,6 +422,7 @@ mod tests {
             promote_level: 1,
             refinement: 2,
         };
+
         let summary = summary(&row, &weapon);
         assert_eq!(summary.affixes, [(111_501, 2)]);
         assert_eq!(

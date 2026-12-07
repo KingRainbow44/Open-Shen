@@ -207,6 +207,7 @@ mod tests {
             serial_id,
             ..DungeonRow::default()
         };
+
         let dungeons = vec![
             row(CHILDE, 1003),
             row(CHILDE_HARDER, 1003),

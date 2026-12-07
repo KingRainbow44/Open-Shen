@@ -89,6 +89,7 @@ mod tests {
             serial_id,
             ..DungeonRow::default()
         };
+
         let dungeons = vec![
             row(DOMAIN, "DUNGEON_DAILY_FIGHT", 0),
             row(WEEKLY_BOSS, DungeonRow::BOSS, 1003),

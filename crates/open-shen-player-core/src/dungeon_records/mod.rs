@@ -241,10 +241,12 @@ mod tests {
             first_pass_reward_preview_id: reward,
             ..DungeonRow::default()
         };
+
         let involving = |id, involve: &str| DungeonRow {
             involve_type: involve.to_owned(),
             ..row(id, 1, RewardId(0))
         };
+
         let rows = vec![
             row(FIRST_PASS, 1, LEVEL_2_REWARD),
             row(NO_REWARD, 60, RewardId(0)),

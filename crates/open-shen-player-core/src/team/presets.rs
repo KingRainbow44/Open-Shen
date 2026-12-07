@@ -452,6 +452,7 @@ mod tests {
             main: open_shen_types::MainQuestId(306),
             quest: open_shen_types::QuestId(30602),
         };
+
         let guid = grant(
             &mut harness.world,
             harness.player,
@@ -758,6 +759,7 @@ mod tests {
         for (team, name, code) in cases {
             assert_eq!(rename_team(&mut harness, team, name), Err(code));
         }
+
         assert!(teams(&harness).presets[&TeamId(1)].name.is_empty());
     }
 

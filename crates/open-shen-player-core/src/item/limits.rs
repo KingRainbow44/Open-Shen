@@ -174,11 +174,13 @@ mod tests {
             furniture_kinds: Some(small),
             ..BagOverrides::default()
         };
+
         let expected = BagLimits {
             relics: small,
             furniture_kinds: small,
             ..BagLimits::default()
         };
+
         assert_eq!(BagLimits::default().overridden(&overrides), expected);
         let none = BagOverrides::default();
         assert_eq!(BagLimits::default().overridden(&none), BagLimits::default());

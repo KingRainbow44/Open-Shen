@@ -188,6 +188,7 @@ mod tests {
         let core = AvatarCore { level: 1, exp: 0, promote_level: 0, born: NOW };
         let avatar = Avatar { avatar_id: OTHER_AVATAR };
         let guid = ObjectGuid(Guid::new(uid, seq));
+
         harness
             .world
             .spawn((avatar, core, depots, guid, ChildOf(player)))

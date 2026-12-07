@@ -1518,6 +1518,7 @@ mod tests {
                 started: NOW,
                 shorten_ratio: 0.0,
             });
+
         harness.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
         fire_due(&mut harness.world, &mut |_| {});
         let ctx = harness.ctx();
@@ -1554,6 +1555,7 @@ mod tests {
             hour_time: 4,
             ..Default::default()
         };
+
         assert_eq!(requested_starts(&single), [entry(Guid(3), EXPEDITION)]);
 
         let listed = [
@@ -1564,6 +1566,7 @@ mod tests {
             basic_info_list: start_req(&listed).basic_info_list,
             ..single
         };
+
         assert_eq!(requested_starts(&both), listed);
     }
 
@@ -1710,6 +1713,7 @@ mod tests {
             .insert_resource(ExpeditionPathAvatars(|_, _, avatar_id| {
                 avatar_id == OTHER_AVATAR
             }));
+
         let world = &harness.world;
 
         let refused = check_start(world, player, on_path, EXPEDITION, 4);

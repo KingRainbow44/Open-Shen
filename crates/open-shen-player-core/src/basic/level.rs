@@ -1067,6 +1067,7 @@ mod tests {
         for refused in [5, 3, 2, 0, 10] {
             assert_eq!(adjust(&mut harness, refused, NOW), Err(Retcode::FAIL));
         }
+
         assert_eq!(world_level_of(&harness), (5, 5));
         assert_eq!(
             adjust(&mut harness, 4, NOW).map(|outcome| outcome.new),
@@ -1248,12 +1249,14 @@ mod tests {
             value: ["2", "24", "1", "", "", ""].map(str::to_owned).to_vec(),
             ..Default::default()
         };
+
         let consts = ConstValues::from_rows("ConstValueExcelConfigData.json", vec![row]).unwrap();
         let rules = WorldLevelAdjustRules {
             pace: 1,
             cooldown: Duration::from_secs(24 * 3600),
             min_limit: 2,
         };
+
         assert_eq!(WorldLevelAdjustRules::from_consts(&consts), Some(rules));
         assert_eq!(WorldLevelAdjustRules::default(), rules);
     }

@@ -560,6 +560,7 @@ mod tests {
             virtual_item_id: ItemId(315),
             ..ReputationCityRow::default()
         };
+
         let mut pack = crate::basic::testing::test_pack();
         pack.set_exploration(ExplorationTables {
             reputation_cities: Table::from_rows("cities", vec![mondstadt]).unwrap(),
@@ -578,6 +579,7 @@ mod tests {
             virtual_item_id: ItemId(319),
             ..TribeRow::default()
         };
+
         let mut pack = crate::basic::testing::test_pack();
         pack.set_exploration(ExplorationTables {
             tribes: Table::from_rows("tribes", vec![first_tribe]).unwrap(),

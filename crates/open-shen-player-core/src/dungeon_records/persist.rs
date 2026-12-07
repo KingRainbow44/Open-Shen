@@ -159,6 +159,7 @@ mod tests {
             last_weekly_discount_ms: 10_000,
             ..Default::default()
         };
+
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }
@@ -179,11 +180,13 @@ mod tests {
             }],
             ..Default::default()
         };
+
         let expected = DungeonRecordsCompBin {
             boss_chests: BTreeMap::from([(3, scene)]),
             total_boss_chest_takes: 5,
             ..Default::default()
         };
+
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }

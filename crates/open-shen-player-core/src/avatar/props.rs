@@ -670,6 +670,7 @@ mod tests {
             prop_type,
             grow_curve: grow_curve.to_owned(),
         };
+
         let avatar = AvatarRow {
             id: AvatarId(10_000_002),
             hp_base: 1000.986,
@@ -685,6 +686,7 @@ mod tests {
             avatar_promote_id: 2,
             ..AvatarRow::default()
         };
+
         let add = |prop_type, value| AddProp { prop_type, value };
         let promote = AvatarPromoteRow {
             avatar_promote_id: 2,
@@ -697,6 +699,7 @@ mod tests {
             ],
             ..AvatarPromoteRow::default()
         };
+
         let curve =
             |grow_curve: &str| CurveInfo { grow_curve: grow_curve.to_owned(), value: 8.739 };
         let level_90 = AvatarCurveRow {
@@ -1293,21 +1296,25 @@ mod tests {
             energy_skill: SkillId(10019),
             ..AvatarSkillDepotRow::default()
         };
+
         let traveler = AvatarSkillDepotRow {
             id: SkillDepotId(501),
             ..AvatarSkillDepotRow::default()
         };
+
         let burst = AvatarSkillRow {
             id: SkillId(10019),
             cost_elem_type: ElementType::Ice,
             cost_elem_val: 80.0,
             ..AvatarSkillRow::default()
         };
+
         let tables = AvatarTables {
             skill_depots: Table::from_rows("depots", vec![ayaka, traveler]).unwrap(),
             skills: Table::from_rows("skills", vec![burst]).unwrap(),
             ..AvatarTables::default()
         };
+
         let energy = max_energy(&tables, SkillDepotId(201));
         assert_eq!(energy, Some((FightProp::MaxIceEnergy, 80.0)));
         assert_eq!(max_energy(&tables, SkillDepotId(501)), None);
@@ -1321,6 +1328,7 @@ mod tests {
             energy_skill: SkillId(11145),
             ..AvatarSkillDepotRow::default()
         };
+
         let burst = AvatarSkillRow {
             id: SkillId(11145),
             cost_elem_type: ElementType::Ice,
@@ -1329,6 +1337,7 @@ mod tests {
             special_energy_cost_start: 50.0,
             ..AvatarSkillRow::default()
         };
+
         let tables = AvatarTables {
             skill_depots: Table::from_rows("depots", vec![skirk]).unwrap(),
             skills: Table::from_rows("skills", vec![burst]).unwrap(),

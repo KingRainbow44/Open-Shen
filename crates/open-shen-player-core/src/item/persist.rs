@@ -573,6 +573,7 @@ mod tests {
             schema: SchemaVersion(1),
             data: bin.encode_to_vec().into(),
         };
+
         envelope.components.insert(ITEMS.tag.to_owned(), blob);
 
         Harness::restored(&envelope, NOW, false)
@@ -622,6 +623,7 @@ mod tests {
             history: vec![MORA.0, DULL_BLADE.0],
             ..Default::default()
         };
+
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }
@@ -778,6 +780,7 @@ mod tests {
             ],
             ..Default::default()
         };
+
         let mut harness = restored(&bin);
         let kept: Vec<_> = weapons(&mut harness)
             .into_iter()

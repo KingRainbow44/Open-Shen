@@ -2234,6 +2234,7 @@ mod tests {
                 reason: reason.0 as u32,
                 ..Default::default()
             };
+
         let loose_notify = expected(
             true,
             ItemExceedLimitMsgType::DIALOG,

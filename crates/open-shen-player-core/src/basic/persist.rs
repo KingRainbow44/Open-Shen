@@ -295,6 +295,7 @@ mod tests {
             client_total_tick_secs: 5.0,
             ..Default::default()
         };
+
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }

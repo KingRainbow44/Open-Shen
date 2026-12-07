@@ -580,6 +580,7 @@ mod tests {
         for line in unpayable {
             assert_eq!(check(&harness, &[line]).unwrap_err(), Retcode::FAIL);
         }
+
         assert!(check(&harness, &[]).is_ok());
     }
 
