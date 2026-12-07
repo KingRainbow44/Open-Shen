@@ -122,9 +122,7 @@ pub fn spawn_by_config_with(
     spawn_member_with(world, group, level, source, extra)
 }
 
-/// Refreshes every monster for the quest exec `REFRESH_GROUP_MONSTER`.
-///
-/// Kills nothing.
+/// Refreshes every monster for the quest exec `REFRESH_GROUP_MONSTER`, killing none.
 pub fn refresh_all_monsters(world: &mut World, group: Entity) -> Result<(), GroupError> {
     let held = world
         .get::<Group>(group)

@@ -492,7 +492,7 @@ fn scene_owner(world: &World, scene_id: SceneId) -> Option<Entity> {
 
 /// The `FORBID_GROUP` entries of the cond table.
 ///
-/// Absent: none.
+/// Without the resource, no group is forbidden.
 #[derive(Resource, Clone)]
 pub struct ActivityGroupGate {
     pub forbidding: HashMap<GroupId, Vec<u32>>,
