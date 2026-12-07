@@ -382,9 +382,7 @@ impl Accounts {
         Ok(row)
     }
 
-    /// Every account whose stored set equals `from` gets `to`.
-    ///
-    /// Returns how many changed.
+    /// Gives `to` to every account whose stored set equals `from`, and returns how many changed.
     pub async fn replace_permissions(
         &self,
         from: &PermissionSet,

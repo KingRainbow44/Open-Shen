@@ -36,9 +36,7 @@ struct VerifyReq {
 struct LoginData {
     account: ShieldAccount,
     device_grant_required: bool,
-    /// The key's misspelt wire name.
-    ///
-    /// `safe_mobile_required` carries the same value, so both go out.
+    /// The key's misspelt wire name. `safe_mobile_required` carries the same value, so both go out.
     safe_moblie_required: bool,
     safe_mobile_required: bool,
     realperson_required: bool,

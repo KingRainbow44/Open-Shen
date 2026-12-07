@@ -10,9 +10,7 @@ use sha2::{Digest, Sha256};
 
 const SECRET_LEN: usize = 32;
 
-/// 32 characters of `[A-Za-z0-9]` from the OS RNG.
-///
-/// What the client holds.
+/// 32 characters of `[A-Za-z0-9]` from the OS RNG, the secret the client holds.
 #[derive(Clone, PartialEq, Eq)]
 pub struct TokenSecret(String);
 

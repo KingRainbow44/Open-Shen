@@ -11,9 +11,7 @@ use crate::audit::Audit;
 pub const SWEEP_EVERY: Duration = Duration::from_secs(60 * 60);
 
 impl Accounts {
-    /// Expired tokens, accounts past their grace, idle limiter keys.
-    ///
-    /// Idempotent across instances.
+    /// Deletes expired tokens, accounts past their grace and idle limiter keys, idempotently.
     pub async fn sweep(&self, now: UnixMillis) -> Result<(), DataError> {
         let tokens = self.store.delete_expired_tokens(now).await?;
         debug!("swept {tokens} expired tokens");

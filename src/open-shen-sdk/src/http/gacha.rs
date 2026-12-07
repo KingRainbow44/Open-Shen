@@ -84,9 +84,7 @@ pub(crate) fn wish_type_name(gacha_type: GachaType) -> &'static str {
     }
 }
 
-/// `<static_dir>/<file>`, which replaces a compiled-in page.
-///
-/// `None` without one.
+/// `<static_dir>/<file>`, which replaces a compiled-in page, or `None` without one.
 pub fn page_override(static_dir: Option<&Path>, file: &str) -> Result<Option<String>, StubError> {
     let Some(dir) = static_dir else {
         return Ok(None);

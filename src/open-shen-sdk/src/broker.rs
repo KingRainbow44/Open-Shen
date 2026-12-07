@@ -272,9 +272,7 @@ fn any_request<Q>(_: &Sender, _: &Q) -> bool {
     true
 }
 
-/// A game writes only its own region's clock, for the console's `time`.
-///
-/// Admin writes any key.
+/// A game writes only its own region's clock (the console's `time`), admin writes any key.
 fn may_put(sender: &Sender, request: &PutSettingReq) -> bool {
     match (sender.kind, &sender.scope) {
         (ServiceKind::Game, Scope::Region(region)) => request.key == clock_key(region),

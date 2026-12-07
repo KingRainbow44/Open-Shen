@@ -7,9 +7,7 @@ use std::time::Duration;
 use open_shen_bootstrap::per_host;
 use open_shen_types::{AccountId, UnixMillis};
 
-/// Sliding window.
-///
-/// A refusal lasts until the oldest counted failure is this old.
+/// Sliding login window: a refusal lasts until the oldest counted failure is this old.
 pub const LOGIN_WINDOW: Duration = Duration::from_secs(15 * 60);
 
 /// IPv6 is keyed by its /64, since one host commonly holds a whole /64.
@@ -78,9 +76,7 @@ impl LoginLimiter {
         self.lock().remove(&normalized(key));
     }
 
-    /// Drops keys whose newest failure left the window.
-    ///
-    /// Run by the sweep.
+    /// Drops keys whose newest failure left the window, run by the sweep.
     pub fn prune(&self, now: UnixMillis) {
         self.lock()
             .retain(|_, times| times.back().is_some_and(|&at| in_window(at, now)));

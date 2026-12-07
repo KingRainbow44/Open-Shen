@@ -23,9 +23,7 @@ const ASSET_ROUTE: &str = "/announcement/assets";
 pub(crate) const PAGE_PATH: &str = "/hk4e/announcement/index.html";
 const PAGE: &str = include_str!("../../static/announcement.html");
 
-/// `[sdk.announcements]`.
-///
-/// Content and banner files live in `<static_dir>/announcement/`.
+/// `[sdk.announcements]`: content and banner files live in `<static_dir>/announcement/`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AnnouncementsConfig {

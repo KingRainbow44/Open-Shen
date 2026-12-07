@@ -24,14 +24,12 @@ impl Audit {
         Self { store, keep }
     }
 
-    /// The row's `id` is ignored.
-    ///
-    /// Returns the stored one.
+    /// Stores the row, ignoring its `id`, and returns the stored one.
     pub async fn append(&self, row: &AuditRow) -> Result<u64, DataError> {
         self.store.append_audit(row).await
     }
 
-    /// Newest first.
+    /// Lists rows newest first.
     ///
     /// A `limit` of 0 lists 100, and at most 1000 are listed.
     pub async fn list(&self, mut filter: AuditFilter) -> Result<Vec<AuditRow>, DataError> {
@@ -39,9 +37,7 @@ impl Audit {
         self.store.list_audit(&filter).await
     }
 
-    /// Deletes rows older than the retention.
-    ///
-    /// Returns how many went.
+    /// Deletes rows older than the retention and returns how many went.
     pub async fn sweep(&self, now: UnixMillis) -> Result<u64, DataError> {
         let Some(keep) = self.keep else {
             return Ok(0);

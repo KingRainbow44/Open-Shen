@@ -7,9 +7,7 @@ use zeroize::Zeroizing;
 
 pub const SITEVERIFY_URL: &str = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
-/// Cloudflare's maximum.
-///
-/// A longer one is refused without a call.
+/// Cloudflare's maximum token length, a longer one is refused without a call.
 const MAX_TOKEN_LEN: usize = 2048;
 const VERIFY_TIMEOUT: Duration = Duration::from_secs(5);
 

@@ -145,9 +145,7 @@ fn avatar_rarity(quality: QualityType) -> Option<u8> {
     }
 }
 
-/// `rankLevel` is 1 to 5.
-///
-/// Anything else is no rarity.
+/// `rankLevel` is 1 to 5, anything else is no rarity.
 fn rank(level: u32) -> Option<u8> {
     u8::try_from(level)
         .ok()

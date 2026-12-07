@@ -49,9 +49,7 @@ pub(crate) const PREFIXES: [&str; 2] = ["/hk4e_global", ""];
 const BODY_LIMIT: usize = 1024 * 1024;
 const STORE_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// What every client-facing handler reads.
-///
-/// Cheap to clone.
+/// What every client-facing handler reads, cheap to clone.
 #[derive(Clone)]
 pub struct SdkState {
     pub accounts: Accounts,
@@ -59,9 +57,7 @@ pub struct SdkState {
     pub stubs: Arc<StubSet>,
     pub announcements: Arc<Announcements>,
     pub geoip: Arc<GeoIp>,
-    /// The `/starlight/patchConfig` body.
-    ///
-    /// `None` without a loadable server key.
+    /// The `/starlight/patchConfig` body. `None` without a loadable server key.
     pub patch_config: Option<Arc<str>>,
 }
 

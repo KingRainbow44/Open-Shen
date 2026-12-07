@@ -21,9 +21,7 @@ const PASSWORD_KEY_FILES: [&str; 2] = ["password.pem", "password.der"];
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SdkConfig {
-    /// Every region whose node lists this sdk.
-    ///
-    /// The sdk serves every region's players either way.
+    /// Every region whose node lists this sdk. The sdk serves every region's players either way.
     #[serde(default)]
     pub regions: Vec<String>,
     #[serde(default)]
@@ -32,9 +30,7 @@ pub struct SdkConfig {
     pub registration: Registration,
     #[serde(default)]
     pub password_transport: PasswordTransport,
-    /// Copied into each new account.
-    ///
-    /// Existing accounts keep the set they were created with.
+    /// Copied into each new account. Existing accounts keep the set they were created with.
     #[serde(default)]
     pub default_permissions: Vec<String>,
     #[serde(default = "defaults::session_ttl")]
@@ -52,14 +48,10 @@ pub struct SdkConfig {
     /// 0 keeps audit rows forever.
     #[serde(default = "defaults::audit_keep_days")]
     pub audit_keep_days: u32,
-    /// How far back the wish history lists.
-    ///
-    /// 0 lists every record.
+    /// How far back the wish history lists. 0 lists every record.
     #[serde(default = "defaults::gacha_history_days")]
     pub gacha_history_days: u32,
-    /// Per pool (`token.verify`, the rest).
-    ///
-    /// More wait in the subscription buffer, which drops some.
+    /// Per pool (`token.verify`, the rest). More wait in the subscription buffer, which drops some.
     #[serde(default = "defaults::max_requests_in_flight")]
     pub max_requests_in_flight: u32,
     /// Required when `registration = "open"`.
@@ -69,19 +61,13 @@ pub struct SdkConfig {
     pub country: String,
     #[serde(default)]
     pub geoip: GeoIpConfig,
-    /// Stub body overrides and announcement files.
-    ///
-    /// Unset serves the compiled-in bodies only.
+    /// Stub body overrides and announcement files. Unset serves the compiled-in bodies only.
     pub static_dir: Option<PathBuf>,
     #[serde(default)]
     pub announcements: AnnouncementsConfig,
-    /// A pack directory or a `.zip` of one.
-    ///
-    /// Unset, no price tiers and the wish pages show ids.
+    /// A pack directory or a `.zip` of one. Unset, no price tiers and the wish pages show ids.
     pub pack_path: Option<PathBuf>,
-    /// What `getGateAddress` lists.
-    ///
-    /// Unset, that path answers 404.
+    /// What `getGateAddress` lists. Unset, that path answers 404.
     pub gate_address: Option<GateEndpoint>,
     pub http: HttpConfig,
     pub database: DatabaseConfig,
@@ -97,9 +83,7 @@ pub struct SdkConfig {
 #[serde(deny_unknown_fields)]
 pub struct TurnstileConfig {
     pub site_key: String,
-    /// The secret is the file's text minus one trailing `\n`, then one `\r`.
-    ///
-    /// Never inline.
+    /// The secret is the file's text minus one trailing `\n`, then one `\r`. Never inline.
     pub secret_file: PathBuf,
 }
 

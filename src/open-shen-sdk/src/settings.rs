@@ -45,9 +45,7 @@ impl Settings {
         Self { store }
     }
 
-    /// Keys starting with `prefix`, in key order.
-    ///
-    /// `""` lists every setting.
+    /// Keys starting with `prefix`, in key order, `""` lists every setting.
     pub async fn list(&self, prefix: &str) -> Result<Vec<SettingRow>, DataError> {
         self.store.list_settings(prefix).await
     }

@@ -12,9 +12,7 @@ const MAX_CACHED: usize = 10_000;
 /// The pause when a rate-limited reply names no `x-ttl`.
 const DEFAULT_PAUSE_SECS: u64 = 60;
 
-/// `[sdk.geoip]`.
-///
-/// The free tier of ip-api serves HTTP only, 45 requests a minute.
+/// `[sdk.geoip]`: the free tier of ip-api serves HTTP only, 45 requests a minute.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GeoIpConfig {
@@ -22,9 +20,7 @@ pub struct GeoIpConfig {
     pub enabled: bool,
     #[serde(default = "defaults::endpoint")]
     pub endpoint: String,
-    /// The pro tier's key, sent as `&key=`.
-    ///
-    /// It comes with an https endpoint.
+    /// The pro tier's key, sent as `&key=`. It comes with an https endpoint.
     #[serde(default)]
     pub api_key: String,
     #[serde(default = "defaults::timeout_ms")]
@@ -46,9 +42,7 @@ impl Default for GeoIpConfig {
     }
 }
 
-/// The caller's country from ip-api, one lookup per login.
-///
-/// Never fails a request.
+/// The caller's country from ip-api, one lookup per login, never failing a request.
 pub struct GeoIp {
     client: reqwest::Client,
     config: GeoIpConfig,
@@ -198,9 +192,7 @@ struct Reply {
     country_code: String,
 }
 
-/// ip-api's `{"status":"success","countryCode":"DE"}`.
-///
-/// Anything else is `None`.
+/// Reads ip-api's `{"status":"success","countryCode":"DE"}`, `None` for anything else.
 pub(crate) fn read_reply(body: &[u8]) -> Option<String> {
     let reply: Reply = serde_json::from_slice(body).ok()?;
     let found = reply.status == "success" && is_country_code(&reply.country_code);
