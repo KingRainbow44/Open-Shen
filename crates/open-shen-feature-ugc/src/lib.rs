@@ -17,7 +17,9 @@ pub const PLUGIN: Plugin = Plugin { name: "feature-ugc", api: 1, build };
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     r.add(open_shen_player_watcher::PLUGIN);
+
     r.on_player(PlayerPhase::Login, handbook::on_login);
+
     r.on_request(music::get_ugc);
     r.on_request(music::save_ugc);
     r.on_request(music::check_state);
@@ -70,6 +72,7 @@ fn build(r: &mut Registrar) {
     r.on_request(dungeon::publish);
     r.on_request(dungeon::change_published_setting);
     r.on_request(dungeon::like);
+
     r.login_notify(RANK_UGC, music::notify_state);
     r.login_notify(RANK_UGC, dungeon::notify_starred);
 }
