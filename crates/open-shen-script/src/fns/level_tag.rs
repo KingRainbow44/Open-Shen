@@ -350,6 +350,7 @@ mod tests {
         let (mut harness, group) = harness();
         change(&mut harness, group, 12, 1000);
         change(&mut harness, group, 11, 1001);
+
         assert_eq!(harness.log(), ["7 564", "7 0"]);
     }
 

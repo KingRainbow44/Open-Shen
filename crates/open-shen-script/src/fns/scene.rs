@@ -707,6 +707,7 @@ mod tests {
             "Record(context, ScriptLib.GetLevelTagNameById(context, 7))\n\
              Record(context, '[' .. ScriptLib.GetLevelTagNameById(context, 8) .. ']')",
         );
+
         assert_eq!(log, ["7 2_4_Day", "7 []"]);
     }
 

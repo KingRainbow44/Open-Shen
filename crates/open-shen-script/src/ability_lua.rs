@@ -319,6 +319,7 @@ end
         let (mut harness, gadget) = harness();
         let call = call(&harness, gadget, LuaCallType::FromGroup);
         execute(&mut harness.world, call);
+
         assert_eq!(harness.log(), [format!("7 group 2.5 {}", OWNER.0)]);
     }
 
@@ -356,6 +357,7 @@ end
         let (mut harness, gadget) = harness();
         let call = call(&harness, gadget, LuaCallType::CurRogueBossGroup);
         execute(&mut harness.world, call);
+
         assert!(harness.log().is_empty());
     }
 
