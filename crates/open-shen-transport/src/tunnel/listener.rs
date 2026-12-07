@@ -422,6 +422,7 @@ mod tests {
             advertise: None,
             max_handshakes: DEFAULT_MAX_HANDSHAKES,
         };
+
         let identity = TunnelIdentity::generate().unwrap();
 
         TunnelListener::start(&game, &config, identity, CancellationToken::new())
@@ -540,6 +541,7 @@ mod tests {
             advertise: None,
             max_handshakes: 1,
         };
+
         let identity = TunnelIdentity::generate().unwrap();
 
         TunnelListener::start(&game, &config, identity, CancellationToken::new())

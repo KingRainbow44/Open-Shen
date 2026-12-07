@@ -1827,6 +1827,7 @@ mod tests {
             true => Scope::Global,
             false => Scope::Region(Region::new(region).unwrap()),
         };
+
         let identity = Identity::new(scope, kind, ServerId::new(id).unwrap()).unwrap();
         let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
 
@@ -1956,10 +1957,12 @@ mod tests {
             endpoints: vec![PartitionMap::new(count.try_into().unwrap()).endpoint(&[])],
             ..ServerInfo::default()
         };
+
         let answer = move |_: &ListServersReq| ListServersRsp {
             servers: vec![multi.clone()],
             ..ListServersRsp::default()
         };
+
         let node = broker(bus, ServiceKind::Node, 1);
 
         fake(node, |node| node.route(&node::SERVER_LIST), answer).await
@@ -1979,6 +1982,7 @@ mod tests {
             retcode: retcode.0,
             ..AddOfflineOpRsp::default()
         };
+
         let multi = broker(bus, ServiceKind::Multi, 1);
         let pick = |multi: &Broker| multi.route_part(&multi::OFFLINE_OP_ADD, owner().0);
 
@@ -1998,6 +2002,7 @@ mod tests {
             output: vec![format!("ran on {id}")],
             ..RunCommandRsp::default()
         };
+
         let game = broker(bus, ServiceKind::Game, id);
         let pick = move |game: &Broker| game.route_to(&game::ADMIN_RUN, ServerId::new(id).unwrap());
 
@@ -2035,6 +2040,7 @@ mod tests {
                 ..GetAccountRsp::default()
             },
         };
+
         let sdk = broker(bus, ServiceKind::Sdk, 1);
 
         fake(sdk, |sdk| sdk.route(&sdk::ACCOUNT_GET), answer).await
@@ -2837,6 +2843,7 @@ mod tests {
                 }
                 _ => Vec::new(),
             };
+
             FindPlayerRsp { players, ..FindPlayerRsp::default() }
         };
 
@@ -3092,6 +3099,7 @@ mod tests {
             let pick = move |game: &Broker| {
                 game.route_to(&game::ADMIN_COMMAND, ServerId::new(id).unwrap())
             };
+
             let answer = move |_: &AdminCommandReq| output(&format!("report of game {id}"));
             asked.push(fake(game, pick, answer).await);
         }
@@ -3633,6 +3641,7 @@ mod tests {
             ops: rows.clone(),
             ..ListDeadOfflineOpsRsp::default()
         };
+
         let dbgate = broker(bus, ServiceKind::Dbgate, 1);
         let pick = |dbgate: &Broker| dbgate.route(&dbgate::OFFLINE_OP_DEAD_LIST);
 
@@ -3851,6 +3860,7 @@ mod tests {
             error: error.clone(),
             ..ProtoRemapRsp::default()
         };
+
         let gate = broker(bus, ServiceKind::Gate, id);
         let pick =
             move |gate: &Broker| gate.route_to(&gate::PROTO_REMAP, ServerId::new(id).unwrap());

@@ -252,6 +252,7 @@ mod tests {
             who: Some(caller_info::Who::ConsoleServerId(0)),
             ..CallerInfo::default()
         };
+
         for info in [unset, console_zero] {
             assert!(matches!(
                 Caller::try_from(&info),

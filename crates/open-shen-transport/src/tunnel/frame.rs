@@ -671,6 +671,7 @@ mod tests {
             sent_ms: None,
             rtt_ms: None,
         };
+
         let golden = [
             0x00, 0x00, 0x00, 0x0F, // frame_len: 12 header bytes after it, 3 body bytes
             0x05, 0x01, 0x01, 0x02, // Data, BATCH_END, message_kind
@@ -801,6 +802,7 @@ mod tests {
             open: TunnelSessionOpen { uid: 1, ..TunnelSessionOpen::default() },
             trace: None,
         };
+
         let golden = [
             0x00, 0x00, 0x00, 0x0E, // frame_len: 12 header bytes, 2 body bytes
             0x07, 0x00, 0x00, 0x00, // SessionOpen, no flags, no message_kind

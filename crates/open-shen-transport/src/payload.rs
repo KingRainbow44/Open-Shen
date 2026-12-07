@@ -55,6 +55,7 @@ mod tests {
             body: vec![0xAA, 0xBB],
             ..GamePayload::default()
         };
+
         // kind = 300 as field 1, then body as field 2.
         let golden = [0x08, 0xAC, 0x02, 0x12, 0x02, 0xAA, 0xBB];
 

@@ -720,6 +720,7 @@ mod tests {
         let batch = || {
             let mut batch = OutboundBatch::default();
             batch.frames(session(1), &(0..8).map(out).collect::<Vec<_>>());
+
             batch
         };
 
