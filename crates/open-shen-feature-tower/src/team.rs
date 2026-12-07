@@ -76,7 +76,6 @@ pub fn select_teams(
     player: Entity,
     req: &TowerTeamSelectReq,
 ) -> Result<(), Retcode> {
-    // Step 1: Throttle and read the teams.
     let now = world.resource::<WallClock>().now();
     let run = world
         .get::<TowerProgress>(player)
@@ -101,7 +100,7 @@ pub fn select_teams(
         return Err(Retcode::TOWER_NOT_OPEN);
     }
 
-    // Step 2: Check the floor can be entered.
+    // Step 1: Check the floor can be entered.
     let data = world.resource::<GameData>().0.clone();
     let rules = *world.resource::<DailyRules>();
     let tables = data.tower();
@@ -119,7 +118,7 @@ pub fn select_teams(
         handlers::notify_cur_level(world, player);
     }
 
-    // Step 3: Check the teams and restart the run with them.
+    // Step 2: Check the teams and restart the run.
     let row = tables
         .floors
         .get(floor.0)

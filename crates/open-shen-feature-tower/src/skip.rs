@@ -90,7 +90,7 @@ pub(crate) fn try_skip_floor_and_grant_reward(
     world: &mut World,
     player: Entity,
 ) -> Result<FirstVisit, Retcode> {
-    // Step 1: Find the last period's summary, once per summary.
+    // Step 1: Find the summary to skip for.
     let data = world.resource::<GameData>().0.clone();
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
@@ -129,7 +129,7 @@ pub(crate) fn try_skip_floor_and_grant_reward(
         return Err(Retcode::FAIL);
     };
 
-    // Step 2: Skip the floors the full star floor earns.
+    // Step 2: Skip the earned floors.
     let mut visit = FirstVisit::default();
     let filled = skip_floors(
         tables,
@@ -140,7 +140,7 @@ pub(crate) fn try_skip_floor_and_grant_reward(
         &mut visit,
     );
 
-    // Step 3: Grant the skipped levels' rewards, then the commemorative one.
+    // Step 3: Grant the skipped rewards.
     world.entity_mut(player).insert(records);
     visit.skip_rewards = grant_skipped(world, player, tables, sched.row, &filled);
     visit.commemorative_reward =
@@ -285,6 +285,7 @@ fn grant_skipped(
 
         let limit = reward::item_limit(tables, floor);
         let reason = ActionReason::limited(ActionReasonType::TOWER_SKIP_FLOOR_REWARD, limit);
+
         match reward::grant_or_mail(world, player, reward_id, reason) {
             Ok(lines) => {
                 for line in lines {

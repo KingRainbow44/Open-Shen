@@ -62,6 +62,7 @@ pub(crate) fn on_all_data(
         .flat_map(|sched| sched.floors.iter())
         .map(|(floor, open)| (floor.0, secs(*open)))
         .collect();
+
     // Step 3: Read the finished months.
     let corridor = schedule::entrance(tables).len() as u32;
     let finished: Vec<_> = finished_summaries(&view.records, corridor).collect();

@@ -90,7 +90,6 @@ fn pass_level(
     mut run: TowerProgress,
     settle: &TowerSettle,
 ) -> TowerLevelEndNotify {
-    // Step 1: Look up the rows of the level that was passed.
     let data = world.resource::<GameData>().0.clone();
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
@@ -102,7 +101,7 @@ fn pass_level(
         return TowerLevelEndNotify::default();
     };
 
-    // Step 2: Record the stars, the next floor and the fight.
+    // Step 1: Record the level result.
     let level_index = run.level_index;
     let open = basic::is_open(world, player, OPEN_STATE);
 
@@ -125,7 +124,7 @@ fn pass_level(
 
     passed.update_summary(&mut records, level_index);
 
-    // Step 3: Advance the run.
+    // Step 2: Advance the run.
     let levels = schedule::level_count(passed.tables, passed.floor_row.level_group_id);
     let finished = level_index >= levels;
     if finished {
@@ -135,7 +134,7 @@ fn pass_level(
         run.mirror = settle.avatars.clone();
     }
 
-    // Step 4: Store the records, notify and report.
+    // Step 3: Store, notify and report.
     world.entity_mut(player).insert((records, run));
     handlers::notify_cur_level(world, player);
     let floors: Vec<_> = [Some(passed.floor), next].into_iter().flatten().collect();
@@ -143,7 +142,7 @@ fn pass_level(
     watchers::report_stars(world, player, new_stars);
     watchers::report_unhurt(world, player, passed.floor_index(), level_index, settle);
 
-    // Step 5: Grant the first pass reward and build the end notify.
+    // Step 4: Grant the first pass reward.
     let reward_item_list = if first_pass {
         grant_first_pass(world, player, &passed)
     } else {
@@ -177,6 +176,7 @@ impl<'a> Passed<'a> {
         let floor = run.floor?;
         let floor_row = tables.floors.get(floor.0)?;
         let level_row = schedule::level_row(tables, floor_row.level_group_id, run.level_index)?;
+
         Some(Self {
             tables,
             sched,

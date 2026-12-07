@@ -335,6 +335,7 @@ pub(crate) fn on_buff_select(
     let retcode = select_buff(world, ctx.player, buff)
         .err()
         .unwrap_or(Retcode::SUCC);
+
     TowerBuffSelectRsp {
         retcode: retcode.0,
         tower_buff_id: req.tower_buff_id,
