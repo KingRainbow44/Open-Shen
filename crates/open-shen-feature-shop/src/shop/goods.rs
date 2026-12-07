@@ -93,6 +93,7 @@ fn visibility(row: &ShopGoodsRow, cx: &GoodsCtx) -> Visibility {
     };
 
     let in_range = (row.min_player_level..=row.max_player_level).contains(&level);
+
     if in_range && holds {
         Visibility::Buyable
     } else {
