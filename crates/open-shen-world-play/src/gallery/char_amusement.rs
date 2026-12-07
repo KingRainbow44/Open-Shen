@@ -1,4 +1,4 @@
-//! Official `CharAmusementCommonGallery`: the score, target and finish flags Lua sets.
+//! The score, target and finish flags Lua sets.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{SceneGalleryCharAmusementInfo, SceneGalleryInfo, scene_gallery_info};
@@ -7,7 +7,7 @@ use open_shen_types::Retcode;
 use crate::gallery::kinds::{GalleryKind, GalleryKindDef, ScoreUpdate};
 use crate::gallery::{Gallery, StopReason, mark_info};
 
-/// Official 3.4 maps the first seven; the last four are 7.2 types on the same kind.
+/// The first seven map to the 3.4 types; the last four are 7.2 types on the same kind.
 pub(crate) const KINDS: [GalleryKind; 11] = [
     GalleryKind::CharAmuseSpinBall,
     GalleryKind::CharAmusePillar,
@@ -59,7 +59,7 @@ fn on_start(world: &mut World, gallery: Entity) {
     }
 }
 
-/// Official `onStop`: the scene's first char amusement play keeps the reason.
+/// The scene's first char amusement play keeps the reason.
 fn on_stop(world: &mut World, gallery: Entity, reason: StopReason) {
     if let Some(scene) = world.get::<Gallery>(gallery).map(|held| held.scene) {
         crate::multistage::char_amusement::on_gallery_stop(world, scene, reason);
@@ -70,6 +70,7 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     let Some(score) = world.get::<CharAmusementScore>(gallery) else {
         return;
     };
+
     let char_amusement = SceneGalleryCharAmusementInfo {
         cur_score: score.cur_score,
         max_score: score.max_score,
@@ -78,10 +79,11 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
         is_success: score.is_success,
         ..SceneGalleryCharAmusementInfo::default()
     };
+
     info.info = Some(scene_gallery_info::Info::CharAmusementInfo(char_amusement));
 }
 
-/// Official `updatePlayerScore`: each key Lua gave, then the info notify; never refused.
+/// Each key Lua gave, then the info notify; never refused.
 fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {
     let number = |key| {
         update
@@ -89,26 +91,33 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
             .get(key)
             .and_then(|value| u32::try_from(*value).ok())
     };
+
     let Some(mut score) = world.get_mut::<CharAmusementScore>(gallery) else {
         return Ok(());
     };
+
     if let Some(added) = number("add_score") {
         score.cur_score = score.cur_score.saturating_add(added);
     }
+
     if let Some(max) = number("max_score") {
         score.max_score = max;
     }
+
     if let Some(flag) = update.flag("is_last_level") {
         score.is_last_level = flag;
     }
+
     if let Some(flag) = update.flag("is_finish") {
         score.is_finish = flag;
     }
+
     if let Some(flag) = update.flag("is_success") {
         score.is_success = flag;
     }
 
     mark_info(world, gallery);
+
     Ok(())
 }
 
@@ -129,6 +138,7 @@ mod tests {
         let gallery = start(&mut harness.world, scene, FOOTBALL).unwrap();
         harness.settle();
         harness.drain();
+
         gallery
     }
 
@@ -173,6 +183,7 @@ mod tests {
             let pairs = pairs.iter().map(|(key, value)| ((*key).to_owned(), *value));
             ScoreUpdate { numbers: pairs.collect(), ..ScoreUpdate::default() }
         };
+
         let finish = ScoreUpdate {
             flags: BTreeMap::from([
                 ("is_last_level".to_owned(), true),

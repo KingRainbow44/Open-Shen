@@ -147,6 +147,7 @@ pub fn init_with_lists(
         MultistageKind::Mechanicus => Some(mechanicus::new(world, scene, &players, params)?),
         _ => None,
     };
+
     let chess = match kind {
         MultistageKind::Chess => {
             let ban_card_tags = lists
@@ -157,10 +158,12 @@ pub fn init_with_lists(
         }
         _ => None,
     };
+
     let irodori = match kind {
         MultistageKind::IrodoriChess => Some(irodori_chess::new(world, scene)?),
         _ => None,
     };
+
     let fleur_fair = match kind {
         MultistageKind::FleurFair => Some(fleur_fair::new(world, scene, &players)?),
         _ => None,
@@ -170,16 +173,20 @@ pub fn init_with_lists(
     if let Some(held) = mechanicus {
         world.entity_mut(play).insert(held);
     }
+
     if let Some(held) = chess {
         world.entity_mut(play).insert(held);
         chess::on_init(world, play);
     }
+
     if let Some(held) = irodori {
         world.entity_mut(play).insert(held);
     }
+
     if let Some(held) = fleur_fair {
         world.entity_mut(play).insert(held);
     }
+
     if kind == MultistageKind::CharAmusement {
         char_amusement::init(world, play);
     }
@@ -197,9 +204,11 @@ fn claim_key(
     if players.is_empty() {
         return Err(PlayError::NoMultistagePlayers);
     }
+
     if find(world, scene, group, play_index).is_some() {
         return Err(PlayError::MultistageExists { group, play_index });
     }
+
     Ok(())
 }
 
@@ -239,6 +248,7 @@ fn spawn(
             .entity_mut(group_entity)
             .insert(PlayGroup { scene, group });
     }
+
     play
 }
 
@@ -349,6 +359,7 @@ pub fn start_stage(
         }
         MultistageKind::HideAndSeek => hide_and_seek::init_stage(world, play, &mut duration_s)?,
     }
+
     let timer = if duration_s == 0 {
         old_timer
     } else {
@@ -357,6 +368,7 @@ pub fn start_stage(
         }
         schedule_stage_timer(world, play, scene, duration_s)
     };
+
     let begin_s = crate::gallery::scene_s(world, scene);
     let mut held = world
         .get_mut::<MultistagePlay>(play)
@@ -364,6 +376,7 @@ pub fn start_stage(
     if timer.is_some() && duration_s != 0 {
         held.duration_s = duration_s;
     }
+
     held.timer = timer;
     held.stage_ended = false;
     held.begin_s = begin_s;
@@ -374,10 +387,12 @@ pub fn start_stage(
         MultistageKind::CharAmusement => char_amusement::on_stage_start(world, play),
         MultistageKind::HideAndSeek => hide_and_seek::on_stage_start(world, play),
     }
+
     notify_stage(world, play);
     if let Some(stage) = StageEvent::of(world, play) {
         stage.raise(world, EventType::SceneMultistagePlayStageStart, None);
     }
+
     Ok(())
 }
 
@@ -548,6 +563,7 @@ fn request_stage_end(
         source_name: held.stage_name.clone(),
         ..ScriptEvent::default()
     };
+
     let group = find_group(world, scene, group).ok_or(Retcode::FAIL)?;
 
     let kind = EventType::SceneMultistagePlayEndStageReq;
@@ -586,6 +602,7 @@ pub fn set_values(
             &[]
         }
     };
+
     let has_setter = |key: &str| keys.contains(&key);
     if let Some(key) = values.keys().find(|key| !has_setter(key)) {
         return Err(PlayError::NoPlayValueSetter(key.clone()));
@@ -630,6 +647,7 @@ pub fn add_uid_value(
         .and_then(|values| values.get_mut(key))
         .ok_or(PlayError::MultistageRefused("uid value never set"))?;
     *value = value.wrapping_add(delta);
+
     Ok(())
 }
 

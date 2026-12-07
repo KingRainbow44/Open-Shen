@@ -1,4 +1,4 @@
-//! Official `IrodoriMasterGallery`: an Irodori master level's duel, timed from its cutscene's end.
+//! An Irodori master level's duel, timed from its cutscene's end.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{SceneGalleryInfo, SceneGalleryIrodoriMasterInfo, scene_gallery_info};
@@ -26,14 +26,13 @@ pub struct IrodoriMaster {
     pub level_id: u32,
     pub difficulty: u32,
     pub is_cg_viewed: bool,
-    /// Official `start_time_`: the scene clock when the cutscene ended.
+    /// The scene clock when the cutscene ended.
     cg_end_ms: Option<u64>,
     is_finish: bool,
     is_timeout: bool,
     finish_time_s: u32,
 }
 
-/// Official `getSettleReason`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MasterSettleReason {
     Finish = 1,
@@ -43,13 +42,13 @@ pub enum MasterSettleReason {
 }
 
 impl MasterSettleReason {
-    /// Official reports an unfinished try for every reason but `Fail`.
+    /// An unfinished try is reported for every reason but `Fail`.
     pub const fn is_attempt(self) -> bool {
         !matches!(self, Self::Fail)
     }
 }
 
-/// Official `toSettleInfo` and the reason `onStop` hands the activity.
+/// The settle info and the stop reason handed to the activity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MasterSettle {
     pub level_id: u32,
@@ -64,7 +63,6 @@ fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// Official `initDetailInfo`.
 pub fn init_detail(
     world: &mut World,
     gallery: Entity,
@@ -75,6 +73,7 @@ pub fn init_detail(
     let Some(mut master) = world.get_mut::<IrodoriMaster>(gallery) else {
         return;
     };
+
     master.level_id = level_id;
     master.difficulty = difficulty;
     master.is_cg_viewed = is_cg_viewed;
@@ -82,24 +81,27 @@ pub fn init_detail(
     mark_info(world, gallery);
 }
 
-/// Official `onCgEnd`'s clock: true the first time, when the seam raises the ready event.
+/// The cutscene-end clock: true the first time, when the seam raises the ready event.
 pub fn cg_end(world: &mut World, gallery: Entity) -> bool {
     let Some(scene) = world.get::<Gallery>(gallery).map(|held| held.scene) else {
         return false;
     };
+
     let now_ms = scene_ms(world, scene);
     let Some(mut master) = world.get_mut::<IrodoriMaster>(gallery) else {
         return false;
     };
+
     if master.cg_end_ms.is_some() {
         return false;
     }
 
     master.cg_end_ms = Some(now_ms);
+
     true
 }
 
-/// Official `updatePlayerScore`: each flag read in turn (a missing one -1), the time, the stop.
+/// Each flag read in turn (a missing one -1), the time, the stop.
 fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {
     let scene = world.get::<Gallery>(gallery).ok_or(Retcode::FAIL)?.scene;
     let end_ms = scene_ms(world, scene);
@@ -112,6 +114,7 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     master.finish_time_s = whole_secs_between(start_ms, end_ms);
 
     stop(world, gallery, StopReason::Finished, false);
+
     Ok(())
 }
 
@@ -121,7 +124,7 @@ fn whole_secs_between(start_ms: u64, end_ms: u64) -> u32 {
     u32::try_from(elapsed.div_ceil(1000)).unwrap_or(u32::MAX)
 }
 
-/// Official `onPlayerEnter`'s last branch; the owner's own arrival is the game seam's.
+/// The last entry branch; the owner's own arrival is the game seam's.
 fn on_player_enter(world: &mut World, gallery: Entity, uid: Uid) {
     let owner = world.get::<Gallery>(gallery).map(|held| held.owner);
     if owner != Some(uid) {
@@ -137,20 +140,23 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     let Some(master) = world.get::<IrodoriMaster>(gallery) else {
         return;
     };
+
     let master_info = SceneGalleryIrodoriMasterInfo {
         difficulty: master.difficulty,
         level_id: master.level_id,
         is_cg_viewed: master.is_cg_viewed,
         ..SceneGalleryIrodoriMasterInfo::default()
     };
+
     info.info = Some(scene_gallery_info::Info::IrodoriMasterInfo(master_info));
 }
 
-/// Official `getSettleReason` with `toSettleInfo`'s level, difficulty, finish and time.
+/// The settle reason with the level, difficulty, finish and time.
 fn settle_detail(world: &World, gallery: Entity, reason: StopReason) -> SettleDetail {
     let Some(master) = world.get::<IrodoriMaster>(gallery) else {
         return SettleDetail::None;
     };
+
     let settle_reason = match reason {
         StopReason::Finished if master.is_finish => MasterSettleReason::Finish,
         StopReason::Finished if master.is_timeout => MasterSettleReason::Timeout,
@@ -186,6 +192,7 @@ mod tests {
         init_detail(&mut harness.world, gallery, 1, 2, true);
         harness.settle();
         harness.drain();
+
         (harness, gallery)
     }
 
@@ -194,9 +201,11 @@ mod tests {
         if let Some(is_finish) = is_finish {
             update.flags.insert("is_finish".to_owned(), is_finish);
         }
+
         if let Some(timeout) = timeout {
             update.flags.insert("timeout".to_owned(), timeout);
         }
+
         update
     }
 
@@ -205,6 +214,7 @@ mod tests {
         let [one] = settled.as_slice() else {
             panic!("one settle expected, got {settled:?}");
         };
+
         (one.result.reason, one.result.detail.clone())
     }
 
@@ -264,6 +274,7 @@ mod tests {
         let (mut harness, gallery) = started();
         stop_with(&mut harness, gallery);
         harness.settle();
+
         master_settle(&harness).reason
     }
 
@@ -273,7 +284,7 @@ mod tests {
     }
 
     #[test]
-    fn each_stop_reason_settles_as_official() {
+    fn each_stop_reason_settles_with_its_reason() {
         let timeout = settled_after(|harness, gallery| scored(harness, gallery, false, true));
         let failed = settled_after(|harness, gallery| scored(harness, gallery, false, false));
         let died = settled_after(|harness, _| harness.wipe_team(OWNER));
@@ -319,6 +330,7 @@ mod tests {
         let Some(scene_gallery_info::Info::IrodoriMasterInfo(master)) = info.info else {
             panic!("{info:?}");
         };
+
         assert_eq!(
             (master.level_id, master.difficulty, master.is_cg_viewed),
             (1, 2, true)

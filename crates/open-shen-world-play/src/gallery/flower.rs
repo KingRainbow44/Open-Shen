@@ -1,4 +1,4 @@
-//! Official `FlowerGallery`: one shared catch score against a target scaled by the player count.
+//! One shared catch score against a target scaled by the player count.
 
 use std::collections::BTreeMap;
 
@@ -44,6 +44,7 @@ impl Flower {
             return None;
         };
         let base_target = target.trim().parse().ok()?;
+
         Some(Self {
             base_target,
             coefs: split_map(coefs, ';')?,
@@ -52,7 +53,7 @@ impl Flower {
         })
     }
 
-    /// Official `onStart`: an unlisted player count keeps the target as it is.
+    /// An unlisted player count keeps the target as it is.
     fn scale_target(&mut self, players: u32) {
         let coef = self.coefs.get(&players).copied().unwrap_or(1.0);
         self.target = (self.base_target as f32 * coef) as u32;
@@ -72,6 +73,7 @@ fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
     let flower = row_param(world, gallery).and_then(|param| Flower::from_param(&param));
     let flower = flower.ok_or(Retcode::FAIL)?;
     world.entity_mut(gallery).insert(flower);
+
     Ok(())
 }
 
@@ -79,16 +81,19 @@ fn on_start(world: &mut World, gallery: Entity) {
     let Some(scene) = world.get::<Gallery>(gallery).map(|held| held.scene) else {
         return;
     };
+
     let players = players_in_scene(world, scene).len() as u32;
     let Some(mut flower) = world.get_mut::<Flower>(gallery) else {
         return;
     };
+
     flower.scale_target(players);
 
     let start_param = GalleryFlowerStartParam {
         target_score: flower.target,
         ..GalleryFlowerStartParam::default()
     };
+
     let detail = gallery_start_notify::Detail::FlowerStartParam(start_param);
     world.entity_mut(gallery).insert(StartDetail(detail));
 }
@@ -111,6 +116,7 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
         gallery_id,
         ..GalleryFlowerCatchNotify::default()
     };
+
     send(
         world,
         Recipient::Players(recipients(world, gallery)),
@@ -129,12 +135,14 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     else {
         return;
     };
+
     let flower_info = SceneGalleryFlowerInfo {
         cur_score: flower.score,
         target_score: flower.target,
         end_time: held.stage.end_s(),
         ..SceneGalleryFlowerInfo::default()
     };
+
     info.info = Some(scene_gallery_info::Info::FlowerInfo(flower_info));
 }
 
@@ -187,6 +195,7 @@ mod tests {
         let Some(gallery_start_notify::Detail::FlowerStartParam(start_param)) = detail else {
             panic!("{detail:?}");
         };
+
         assert_eq!(start_param.target_score, 240);
         assert_eq!(harness.world.get::<Flower>(gallery).unwrap().target, 240);
         let infos = harness.sent::<SceneGalleryInfoNotify>();
@@ -194,6 +203,7 @@ mod tests {
         let Some(scene_gallery_info::Info::FlowerInfo(flower)) = info.info else {
             panic!("{info:?}");
         };
+
         assert_eq!((flower.cur_score, flower.target_score), (0, 240));
         assert_eq!(flower.end_time, info.end_time);
     }

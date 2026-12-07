@@ -86,6 +86,7 @@ pub(super) fn new(
     let Some(owner) = owner.or_else(|| present.first().copied()) else {
         return refused("no player in the fleur fair scene");
     };
+
     let reads = world
         .get_resource::<FleurFairReads>()
         .copied()
@@ -93,6 +94,7 @@ pub(super) fn new(
     let Some((activity_id, section_id)) = (reads.section)(world, owner) else {
         return refused("the scene owner has no opening fleur fair");
     };
+
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .activity()
@@ -102,12 +104,15 @@ pub(super) fn new(
     let Some(row) = row else {
         return refused("the fleur fair section has no dungeon row");
     };
+
     if row.gallery_weights.is_empty() || row.ability_groups.is_empty() {
         return refused("the fleur fair section lacks its gallery and ability group columns");
     }
+
     let Some(dungeon) = world.get::<DungeonScene>(scene) else {
         return refused("fleur fair needs a dungeon scene");
     };
+
     let team = dungeon.team.clone();
     if !players.iter().all(|uid| present.contains(uid)) {
         return refused("a fleur fair uid is not in the scene");
@@ -117,6 +122,7 @@ pub(super) fn new(
     let Some(gallery_ids) = draw_galleries(row, &mut rng) else {
         return refused("a fleur fair room drew no gallery");
     };
+
     let ability_groups = draw_ability_groups(row, &mut rng);
 
     let player = FleurFairPlayer {
@@ -124,6 +130,7 @@ pub(super) fn new(
         min_energy: row.initial_energy,
         ..FleurFairPlayer::default()
     };
+
     Ok(FleurFairPlay {
         activity_id,
         section_id,
@@ -174,6 +181,7 @@ pub(super) fn init_stage(
         prepare_ability_groups(world, play);
         return Ok(());
     }
+
     let mut held = world
         .get_mut::<FleurFairPlay>(play)
         .ok_or(refused("not a fleur fair play"))?;

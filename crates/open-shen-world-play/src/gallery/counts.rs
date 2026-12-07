@@ -1,4 +1,4 @@
-//! Official `BulletGallery` and `BrokenFloorGallery`: a count per player that Lua adds to.
+//! The bullet and broken floor galleries: a count per player that Lua adds to.
 
 use std::collections::BTreeMap;
 
@@ -76,6 +76,7 @@ fn add_hits(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<
         hit_count,
         ..GalleryBulletHitNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 
     Ok(())
@@ -90,6 +91,7 @@ fn add_falls(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result
         fall_count,
         ..GalleryBrokenFloorFallNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 
     Ok(())
@@ -104,6 +106,7 @@ fn counts_and_end(world: &World, gallery: Entity) -> Option<(BTreeMap<u32, u32>,
         .iter()
         .map(|(uid, count)| (uid.0, *count))
         .collect();
+
     Some((by_uid, end_time))
 }
 
@@ -111,11 +114,13 @@ fn fill_bullet_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo)
     let Some((hit_count_map, end_time)) = counts_and_end(world, gallery) else {
         return;
     };
+
     let bullet = SceneGalleryBulletInfo {
         hit_count_map,
         end_time,
         ..SceneGalleryBulletInfo::default()
     };
+
     info.info = Some(scene_gallery_info::Info::BulletInfo(bullet));
 }
 
@@ -123,11 +128,13 @@ fn fill_broken_floor_info(world: &World, gallery: Entity, info: &mut SceneGaller
     let Some((fall_count_map, end_time)) = counts_and_end(world, gallery) else {
         return;
     };
+
     let floor = SceneGalleryBrokenFloorInfo {
         fall_count_map,
         end_time,
         ..SceneGalleryBrokenFloorInfo::default()
     };
+
     info.info = Some(scene_gallery_info::Info::BrokenFloorInfo(floor));
 }
 
@@ -145,6 +152,7 @@ mod tests {
         let gallery = start(&mut harness.world, scene, id).unwrap();
         harness.settle();
         harness.drain();
+
         gallery
     }
 
@@ -193,6 +201,7 @@ mod tests {
         let Some(scene_gallery_info::Info::BrokenFloorInfo(floor)) = info.info else {
             panic!("{info:?}");
         };
+
         assert_eq!(floor.fall_count_map, BTreeMap::from([(OWNER.0, 1)]));
         assert_eq!(floor.end_time, info.end_time);
         assert_ne!(floor.end_time, 0);
@@ -212,6 +221,7 @@ mod tests {
         for refused in [missing, negative, outsider] {
             assert_eq!(refused, Err(Retcode::FAIL));
         }
+
         assert!(
             harness
                 .world

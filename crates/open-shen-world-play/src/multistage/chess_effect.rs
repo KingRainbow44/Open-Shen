@@ -269,6 +269,7 @@ pub(super) fn take_card(
         warn!("chess card {card_id} has no row");
         return false;
     };
+
     let round = chess.round;
     let rows = std::iter::once(&row.effect).chain(&row.extra_effect_list);
     let mut effects = BTreeMap::new();
@@ -306,6 +307,7 @@ pub(super) fn take_card(
         stack: 0,
         effects,
     };
+
     chess.cards.picked.insert(pick_index, card);
 
     for index in indices {
@@ -316,7 +318,9 @@ pub(super) fn take_card(
             start(chess, (pick_index, index), env);
         }
     }
+
     env.out.taken.push((uid, pick_index, card_id));
+
     true
 }
 
@@ -720,6 +724,7 @@ pub(super) fn quality_weights(
     let good = good.clamp(0, QUALITY_TOTAL - perfect);
     let normal = QUALITY_TOTAL - perfect - good;
     let weight = |value: i64| u32::try_from(value).unwrap_or(0);
+
     BTreeMap::from([
         (ChessCardQuality::Normal, weight(normal)),
         (ChessCardQuality::Good, weight(good)),

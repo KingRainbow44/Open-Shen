@@ -959,8 +959,10 @@ mod tests {
             gadget_entity_id,
             ..FoundationReq::default()
         };
+
         let rsp: FoundationRsp = harness.request(uid, req);
         assert_eq!((rsp.gadget_entity_id, rsp.op_type), (gadget_entity_id, op));
+
         Retcode(rsp.retcode)
     }
 

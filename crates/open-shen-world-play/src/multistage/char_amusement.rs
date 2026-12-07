@@ -90,14 +90,17 @@ impl CharAmusementContext {
         if self.assigned {
             return false;
         }
+
         let level = self.level_ids.get(self.level_index);
         let Some(level) = level.and_then(|id| tables.levels.get(*id)) else {
             return false;
         };
+
         let trials = &level.trial_avatar_list;
         if trials.is_empty() {
             return false;
         }
+
         self.assigned = true;
         if self.slots.len() == 1 {
             for slot in self.slots.values_mut() {
@@ -105,6 +108,7 @@ impl CharAmusementContext {
             }
             return true;
         }
+
         let mut pending: Vec<Uid> = self.slots.keys().copied().collect();
         for trial in trials.iter().cycle().take(pending.len()) {
             let bound = u32::try_from(pending.len()).unwrap_or(u32::MAX);
@@ -112,6 +116,7 @@ impl CharAmusementContext {
             let slot = TrialSlot { trial_ids: vec![*trial], created: false };
             self.slots.insert(uid, slot);
         }
+
         true
     }
 }
@@ -210,6 +215,7 @@ pub(super) fn init_stage(
     let Some(mut held) = world.get_mut::<CharAmusementPlay>(play) else {
         return Ok(());
     };
+
     let (key, index) = match stage_type {
         PREVIEW => ("preview_stage_index", &mut held.preview_index),
         GALLERY => ("gallery_stage_index", &mut held.gallery_index),
@@ -219,9 +225,11 @@ pub(super) fn init_stage(
     let Some(given) = params.get(key) else {
         return Err(PlayError::MultistageRefused("no stage index in the table"));
     };
+
     if *given != *index {
         warn!("char amusement {key} {given} is not the counted {index}");
     }
+
     Ok(())
 }
 

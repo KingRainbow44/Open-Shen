@@ -1,4 +1,4 @@
-//! Official `GadgetSealComp` and `SealBattleBase`: keep-alive, kill-monster, energy charge.
+//! The seal battles: keep-alive, kill-monster and energy charge.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -87,7 +87,7 @@ pub struct SealBattle {
     pub config_id: ConfigId,
     pub entity_id: EntityId,
     pub progress: u32,
-    /// Unix seconds, as official's `SceneUnixTimer` ticks.
+    /// Unix seconds, ticking with the scene's unix timer.
     pub start_s: u64,
     last_tick_s: u64,
     was_inside: bool,
@@ -122,13 +122,14 @@ impl SealParams {
     }
 }
 
-/// Official `StartSealBattle` on a seal gadget the caller's group holds.
+/// Starts the battle on a seal gadget the caller's group holds.
 pub fn start(
     world: &mut World,
     gadget: Entity,
     uid: Uid,
     params: SealParams,
 ) -> Result<(), PlayError> {
+    // Step 1: Check the gadget, that no battle runs on it and that the starter is in the world.
     let is_seal = world
         .get::<Gadget>(gadget)
         .is_some_and(|held| held.kind == GadgetType::SealGadget);
@@ -136,16 +137,21 @@ pub fn start(
     else {
         return Err(PlayError::NotASeal);
     };
+
     if !is_seal {
         return Err(PlayError::NotASeal);
     }
+
     let (at, from) = (*at, *from);
     if world.resource::<SealBattles>().0.contains_key(&gadget) {
         return Err(PlayError::SealBusy);
     }
+
     if world.resource::<PlayerIndex>().get(uid).is_none() {
         return Err(PlayError::NotInWorld(uid));
     }
+
+    // Step 2: Start the tick timer and build the battle.
     let scene_id = world
         .get::<SceneRoot>(at.scene)
         .map_or(SceneId(0), |root| root.id);
@@ -159,6 +165,7 @@ pub fn start(
         callback: on_tick,
         payload: gadget.to_bits(),
     };
+
     let timer = schedule(world, spec).expect("the tick has a non-zero period");
     let battle = SealBattle {
         params,
@@ -176,6 +183,8 @@ pub fn start(
         fail_start_s: None,
         timer,
     };
+
+    // Step 3: Announce the battle to the viewers and register it.
     let begin = SealBattleBeginNotify {
         battle_type: SealBattleType(params.kind().code() as i32),
         seal_entity_id: at.id.raw(),
@@ -183,6 +192,7 @@ pub fn start(
         seal_radius: params.radius(),
         ..SealBattleBeginNotify::default()
     };
+
     send(world, Recipient::Players(viewers_of(world, gadget)), begin);
     world.resource_mut::<SealBattles>().0.insert(gadget, battle);
     world.entity_mut(gadget).insert(SealWatch);
@@ -194,7 +204,7 @@ pub fn battle(world: &World, gadget: Entity) -> Option<&SealBattle> {
     world.resource::<SealBattles>().0.get(&gadget)
 }
 
-/// Official's kill counters ignore the radius: any kill of the group counts.
+/// Kill counters ignore the radius: any kill of the group counts.
 pub(crate) fn on_monster_died(world: &mut World, event: &MonsterDied) {
     let mut charged = Vec::new();
     let mut won = Vec::new();
@@ -202,6 +212,7 @@ pub(crate) fn on_monster_died(world: &mut World, event: &MonsterDied) {
         if battle.scene != event.scene {
             continue;
         }
+
         let Some(added) = kill_progress(battle.params, event) else {
             continue;
         };
@@ -210,6 +221,7 @@ pub(crate) fn on_monster_died(world: &mut World, event: &MonsterDied) {
         if battle.params.kind() == SealKind::EnergyCharge {
             charged.push((*gadget, progress_notify(battle)));
         }
+
         if battle.progress >= battle.params.max_progress() {
             won.push(*gadget);
         }
@@ -222,6 +234,7 @@ pub(crate) fn on_monster_died(world: &mut World, event: &MonsterDied) {
             progress,
         );
     }
+
     for gadget in won {
         end(world, gadget, true);
     }
@@ -255,7 +268,7 @@ pub(crate) fn on_left_scene(world: &mut World, event: &LeftScene) {
     }
 }
 
-/// Official `TeamDeadEvent`: a loss only while the starter is alone in the scene.
+/// A loss only while the starter is alone in the scene.
 pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
     let alone = players_in_scene(world, event.scene).len() <= 1;
     if !alone || !event.team_wiped {
@@ -265,19 +278,20 @@ pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
     let lost = battles_where(world, |battle| {
         battle.starter == event.uid && battle.scene == event.scene
     });
+
     for gadget in lost {
         end(world, gadget, false);
     }
 }
 
-/// 039's `leaving` hook: ends in viewers' sight; only a direct despawn still has it listed.
+/// The `leaving` hook: ends in viewers' sight; only a direct despawn still has it listed.
 pub(crate) fn on_leaving(world: &mut World, gadget: Entity) {
     end_raising(world, gadget, false, raise_now);
 }
 
 const TICK: Duration = Duration::from_secs(1);
 
-/// Official energy charge's leash: the starter, and a transfer's destination, within 50 m.
+/// The energy charge's leash: the starter, and a transfer's destination, within 50 m.
 const ENERGY_CHARGE_REACH: f32 = 50.0;
 
 /// On a seal gadget that ran a battle: a despawn skipping `despawn_entities` still loses it.
@@ -335,6 +349,7 @@ fn on_tick(world: &mut World, fired: Fired) {
     let Some(mut battle) = battle(world, gadget).cloned() else {
         return;
     };
+
     if !still_valid(world, gadget, &battle) {
         end(world, gadget, false);
         return;
@@ -350,6 +365,7 @@ fn on_tick(world: &mut World, fired: Fired) {
             energy_charge_step(&mut battle, now, near, inside)
         }
     };
+
     match step {
         Step::Skip => {
             world.resource_mut::<SealBattles>().0.insert(gadget, battle);
@@ -384,6 +400,7 @@ fn still_valid(world: &World, gadget: Entity, battle: &SealBattle) -> bool {
     let Some(player) = world.resource::<PlayerIndex>().get(battle.starter) else {
         return false;
     };
+
     let starter_here = world
         .get::<ScenePresence>(player)
         .is_some_and(|presence| presence.scene == battle.scene);
@@ -396,8 +413,10 @@ fn anyone_inside(world: &World, gadget: Entity, battle: &SealBattle) -> bool {
     let Some(seal) = world.get::<Transform>(gadget).map(|at| at.pos.xz()) else {
         return false;
     };
+
     let radius = battle.params.radius() as f32;
     let index = world.resource::<PlayerIndex>();
+
     players_in_scene(world, battle.scene)
         .into_iter()
         .filter_map(|uid| index.get(uid))
@@ -407,7 +426,7 @@ fn anyone_inside(world: &World, gadget: Entity, battle: &SealBattle) -> bool {
         .any(|at| at.pos.xz().distance(seal) < radius)
 }
 
-/// Only official's energy charge leaves a dead avatar out of the ring.
+/// Only the energy charge leaves a dead avatar out of the ring.
 fn holds_ring(world: &World, battle: &SealBattle, avatar: Entity) -> bool {
     battle.params.kind() != SealKind::EnergyCharge
         || world
@@ -420,6 +439,7 @@ fn starter_near(world: &World, gadget: Entity, battle: &SealBattle) -> bool {
     let Some(seal) = world.get::<Transform>(gadget).map(|at| at.pos.xz()) else {
         return false;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(battle.starter) else {
         return false;
     };
@@ -435,18 +455,21 @@ fn starter_near(world: &World, gadget: Entity, battle: &SealBattle) -> bool {
     avatar_near && !bound_away
 }
 
-/// Official `SealKeepAliveBattle::onTimer`; a tick that crosses the edge changes nothing.
+/// A tick that crosses the edge changes nothing.
 fn keep_alive_step(battle: &mut SealBattle, now: u64, inside: bool) -> Step {
     let SealParams::KeepAlive { max_progress, in_add, out_sub, fail_time, .. } = battle.params
     else {
         return Step::Lose;
     };
+
     if battle.last_tick_s != 0 && battle.last_tick_s >= now {
         return Step::Skip;
     }
+
     if battle.last_tick_s == 0 {
         battle.last_tick_s = now;
     }
+
     let elapsed = u32::try_from(now - battle.last_tick_s).unwrap_or(u32::MAX);
 
     match (battle.was_inside, inside) {
@@ -464,32 +487,37 @@ fn keep_alive_step(battle: &mut SealBattle, now: u64, inside: bool) -> Step {
             } else if battle.fail_start_s.is_none() {
                 battle.fail_start_s = Some(now);
             }
+
             if let Some(fail_start) = battle.fail_start_s
                 && fail_start < now
                 && now - fail_start >= u64::from(fail_time)
             {
                 return Step::Lose;
             }
+
             battle.progress = battle
                 .progress
                 .saturating_sub(out_sub.saturating_mul(elapsed));
         }
         _ => {}
     }
+
     battle.was_inside = inside;
     battle.last_tick_s = now;
 
     Step::Continue
 }
 
-/// Official `SealKillMonsterBattle::onTimer`: nobody inside for one tick loses it.
+/// Nobody inside for one tick loses it.
 fn kill_monster_step(battle: &SealBattle, now: u64, inside: bool) -> Step {
     let SealParams::KillMonster { kill_time, .. } = battle.params else {
         return Step::Lose;
     };
+
     if now > battle.start_s && now - battle.start_s > u64::from(kill_time) {
         return Step::Lose;
     }
+
     if !inside {
         return Step::Lose;
     }
@@ -497,7 +525,7 @@ fn kill_monster_step(battle: &SealBattle, now: u64, inside: bool) -> Step {
     Step::Continue
 }
 
-/// Official `SealEnergyChargeBattle::onTimer`: charge or decline only on staying in or out.
+/// Charge or decline only on staying in or out.
 fn energy_charge_step(battle: &mut SealBattle, now: u64, near: bool, inside: bool) -> Step {
     let SealParams::EnergyCharge {
         max_energy, battle_time, auto_charge, auto_decline, ..
@@ -505,13 +533,16 @@ fn energy_charge_step(battle: &mut SealBattle, now: u64, near: bool, inside: boo
     else {
         return Step::Lose;
     };
+
     if battle.last_tick_s == 0 {
         battle.last_tick_s = now;
         return Step::Skip;
     }
+
     if battle.last_tick_s >= now {
         return Step::Skip;
     }
+
     let timed_out = now > battle.start_s && now - battle.start_s > u64::from(battle_time);
     if timed_out || !near {
         return Step::Lose;
@@ -530,6 +561,7 @@ fn energy_charge_step(battle: &mut SealBattle, now: u64, near: bool, inside: boo
         }
         _ => {}
     }
+
     battle.was_inside = inside;
     battle.last_tick_s = now;
 
@@ -542,7 +574,7 @@ fn energy_charge_step(battle: &mut SealBattle, now: u64, near: bool, inside: boo
     }
 }
 
-/// Official raises it on the seal's group with the seal as source and the starter as uid.
+/// Raised on the seal's group with the seal as source and the starter as uid.
 fn raise_progress_decrease(world: &mut World, battle: &SealBattle) {
     let evt = ScriptEvent {
         param1: battle.config_id.0.into(),
@@ -550,6 +582,7 @@ fn raise_progress_decrease(world: &mut World, battle: &SealBattle) {
         uid: Some(battle.starter),
         ..ScriptEvent::default()
     };
+
     let target = GroupTarget::Group(battle.group);
     let decrease = GroupEvent::new(EventType::SealBattleProgressDecrease, target, evt);
     raise(world, decrease);
@@ -572,7 +605,7 @@ fn progress_notify(battle: &SealBattle) -> SealBattleProgressNotify {
     }
 }
 
-/// Official `battleEnd`: the battle goes first, then the group event, the notify and the event.
+/// The battle goes first, then the group event, the notify and the event.
 fn end(world: &mut World, gadget: Entity, win: bool) {
     end_raising(world, gadget, win, raise);
 }
@@ -581,6 +614,7 @@ fn end_raising(world: &mut World, gadget: Entity, win: bool, raise: fn(&mut Worl
     let Some(battle) = world.resource_mut::<SealBattles>().0.remove(&gadget) else {
         return;
     };
+
     cancel(world, battle.timer);
 
     let evt = ScriptEvent {
@@ -590,6 +624,7 @@ fn end_raising(world: &mut World, gadget: Entity, win: bool, raise: fn(&mut Worl
         uid: Some(battle.starter),
         ..ScriptEvent::default()
     };
+
     let target = GroupTarget::Group(battle.group);
     raise(
         world,
@@ -600,11 +635,13 @@ fn end_raising(world: &mut World, gadget: Entity, win: bool, raise: fn(&mut Worl
         Some(_) => Recipient::Players(viewers_of(world, gadget)),
         None => Recipient::Scene { scene: battle.scene, except: None },
     };
+
     let notify = SealBattleEndNotify {
         is_win: win,
         seal_entity_id: battle.entity_id.raw(),
         ..SealBattleEndNotify::default()
     };
+
     send(world, to, notify);
     let ended = SealBattleEnded {
         uid: battle.starter,
@@ -614,6 +651,7 @@ fn end_raising(world: &mut World, gadget: Entity, win: bool, raise: fn(&mut Worl
         config_id: battle.config_id,
         win,
     };
+
     emit(world, ended);
 }
 
@@ -1051,6 +1089,7 @@ mod tests {
             pos: Vec3::new(SEAL_POS.x + 50.0, 0.0, SEAL_POS.z),
             rot: None,
         };
+
         begin_transfer(&mut harness.world, player, dest, TransferReason::Gm).unwrap();
 
         assert!(!starter_near(&harness.world, gadget, &started));

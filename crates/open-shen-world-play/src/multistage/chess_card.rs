@@ -123,10 +123,12 @@ pub(super) fn init_pools(
     if pools.is_empty() {
         return refused("the chess level has no card pool");
     }
+
     let curse_weights = tables.curse_weights(level);
     if curse_weights.is_empty() {
         return refused("the chess level has no curse card");
     }
+
     let Some(quality_weights) = tables.quality_weights(level) else {
         return refused("the chess level has no card fortunes");
     };
@@ -316,6 +318,7 @@ pub(super) fn pick(
     if candidate.card_id != card_id {
         return Err(Retcode::FAIL);
     }
+
     let row = env.tables.cards.get(card_id).ok_or(Retcode::FAIL)?;
     let card_cost = if candidate.is_free {
         0
@@ -347,6 +350,7 @@ pub(super) fn pick(
     if let Some(candidate) = picked {
         candidate.is_picked = true;
     }
+
     let mut notify = ChessPickCardNotify {
         normal_card_info: Some(ChessNormalCardInfo {
             card_id,
@@ -356,6 +360,7 @@ pub(super) fn pick(
         }),
         ..ChessPickCardNotify::default()
     };
+
     if candidate.is_attach_curse {
         let curse = match candidate.curse_card_id {
             0 => draw_curse(chess, env.rng),
@@ -372,6 +377,7 @@ pub(super) fn pick(
     refresh_offer(chess, uid, false, env);
     env.out.player_infos.insert(uid);
     env.out.selected_cards = true;
+
     Ok(())
 }
 
@@ -426,6 +432,7 @@ pub(super) fn manual_refresh(
 
     refresh_offer(chess, uid, true, env);
     env.out.player_infos.insert(uid);
+
     Ok(())
 }
 

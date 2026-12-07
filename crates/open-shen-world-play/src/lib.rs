@@ -44,6 +44,7 @@ fn build(r: &mut Registrar) {
     r.react(|schedule| {
         schedule.add_systems(gallery::send_info_notifies.in_set(Phase::World));
     });
+
     r.on_event(gallery::on_avatar_died);
     r.on_event(gallery::on_entered_scene);
     // Before the base, whose owner stop despawns the gallery the skill groups are read from.
@@ -92,6 +93,7 @@ fn init(world: &mut World, _: &WorldInit) {
     for kind in gallery::char_amusement::KINDS {
         register_gallery_kind(world, gallery::char_amusement::def(kind));
     }
+
     register_gallery_kind(world, gallery::coin_collect::DEF);
     register_gallery_kind(world, gallery::counts::BROKEN_FLOOR_DEF);
     register_gallery_kind(world, gallery::counts::BULLET_DEF);

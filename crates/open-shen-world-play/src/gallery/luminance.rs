@@ -1,4 +1,4 @@
-//! Official `LuminanceStoneChallengeGallery`: kill and mud scores from the row's `param`.
+//! Kill and mud scores from the row's `param`.
 
 use std::collections::BTreeMap;
 
@@ -113,6 +113,7 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     let Some(stone) = world.get::<LuminanceStone>(gallery) else {
         return;
     };
+
     let stone_info = SceneGalleryLuminanceStoneChallengeInfo {
         clean_mud_count: stone.clean_mud_count,
         score: stone.score,
@@ -120,16 +121,18 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
         kill_special_monster_count: stone.kill_special_monster_count,
         ..SceneGalleryLuminanceStoneChallengeInfo::default()
     };
+
     info.info = Some(scene_gallery_info::Info::LuminanceStoneChallengeInfo(
         stone_info,
     ));
 }
 
-/// Official settles a time up or a client quit only; a death or a Lua stop gets nothing.
+/// Only a time up or a client quit settles; a death or a Lua stop gets nothing.
 fn settle_detail(world: &World, gallery: Entity, reason: StopReason) -> SettleDetail {
     if !matches!(reason, StopReason::TimeUp | StopReason::ClientInterrupt) {
         return SettleDetail::None;
     }
+
     let (Some(held), Some(stone)) = (
         world.get::<Gallery>(gallery),
         world.get::<LuminanceStone>(gallery),
@@ -154,6 +157,7 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     if uid == 0 || !recipients(world, gallery).contains(&Uid(uid)) {
         return Err(Retcode::FAIL);
     }
+
     let monster_id = u32::try_from(update.get("monster_id")).unwrap_or_default();
     let mud = u32::try_from(update.get("clean_mud_num")).unwrap_or_default();
 
@@ -163,9 +167,11 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     if monster_id != 0 {
         stone.kill(MonsterId(monster_id));
     }
+
     if mud != 0 {
         stone.clean_mud(mud);
     }
+
     mark_info(world, gallery);
 
     Ok(())
@@ -239,6 +245,7 @@ mod tests {
         let Some(scene_gallery_info::Info::LuminanceStoneChallengeInfo(info)) = info else {
             panic!("{info:?}");
         };
+
         assert_eq!((info.score, info.kill_special_monster_count), (500, 1));
 
         harness.advance(std::time::Duration::from_secs(150));
@@ -249,6 +256,7 @@ mod tests {
         let SettleDetail::LuminanceStone(detail) = &settled[0].result.detail else {
             panic!("{:?}", settled[0].result.detail);
         };
+
         assert_eq!(detail.reason.0, StopReason::TimeUp.code() as i32);
     }
 

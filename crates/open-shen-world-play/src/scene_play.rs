@@ -1,4 +1,4 @@
-//! Official `BaseScenePlayBattle`: a scene play's battle phases, progress, uid values and settle.
+//! A scene play's battle phases, progress, uid values and settle.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -45,16 +45,16 @@ use crate::error::PlayError;
 use crate::events::{ScenePlayBattleSettled, ScenePlayBattleToggled, SettledPlayer};
 use crate::gallery::ability::GroupChange;
 
-/// Official `player_count_timer_ptr_`, started at the init and kept until the clear.
+/// The player count timer, started at the init and kept until the clear.
 const COUNT_PERIOD: Duration = Duration::from_secs(5);
 
-/// Official `transferPlayersToBornPos` leaves a player this close to the centre in place.
+/// A player this close to the centre stays in place on a born position transfer.
 const STAY_RADIUS: f32 = 80.0;
 
-/// Official `MpPlayType` codes whose wins `calcBattleScore` scores: crucible and dragon spine.
+/// Play type codes whose wins are scored: crucible and dragon spine.
 const SCORED_PLAY_TYPES: [u32; 2] = [1, 3];
 
-/// Official `ScenePlayBattleType`; scripts read 1 as a lone owner's run.
+/// Scripts read 1 as a lone owner's run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BattleKind {
     Direct,
@@ -70,7 +70,7 @@ impl BattleKind {
     }
 }
 
-/// Official `ScenePlayBattleState`, raised to the play's groups as `param3`.
+/// Raised to the play's groups as `param3`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BattleState {
     #[default]
@@ -100,7 +100,7 @@ impl BattleState {
         !matches!(self, Self::None | Self::Stop)
     }
 
-    /// Official `findNearestRebornPosRot` reads a battle past its init up to its start.
+    /// The nearest reborn lookup reads a battle past its init up to its start.
     const fn has_reborn(self) -> bool {
         matches!(
             self,
@@ -108,13 +108,13 @@ impl BattleState {
         )
     }
 
-    /// Official registers the world player observer at the prepare and drops it at the clear.
+    /// The world player observer is registered at the prepare and dropped at the clear.
     const fn watches_players(self) -> bool {
         !matches!(self, Self::None | Self::Init)
     }
 }
 
-/// Official `ScenePlayBattleStopReason`, the result event's `param3`.
+/// The result event's `param3`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BattleEnd {
     Lose,
@@ -142,11 +142,12 @@ pub struct BattleParam {
 }
 
 impl BattleParam {
-    /// Official `getCurStage`: the last stage whose threshold `progress` reached, -1 without any.
+    /// The last stage whose threshold `progress` reached, -1 without any.
     pub fn stage(&self, progress: u32) -> i64 {
         if self.progress_stages.is_empty() {
             return -1;
         }
+
         let below = self.progress_stages[1..]
             .iter()
             .position(|&threshold| progress < threshold);
@@ -155,7 +156,7 @@ impl BattleParam {
         index as i64
     }
 
-    /// Official `getCurStageBeginProgress`: that stage's threshold, -1 without stages.
+    /// That stage's threshold, -1 without stages.
     pub fn stage_begin(&self, progress: u32) -> i64 {
         match usize::try_from(self.stage(progress)) {
             Ok(index) => i64::from(self.progress_stages[index]),
@@ -163,7 +164,7 @@ impl BattleParam {
         }
     }
 
-    /// Official `isBattleWin`: the last threshold reached.
+    /// The last threshold reached.
     fn is_won(&self, progress: u32) -> bool {
         self.progress_stages
             .last()
@@ -192,10 +193,10 @@ pub struct ScenePlayBattle {
     pub progress: u32,
     pub param: BattleParam,
     pub uid_values: BTreeMap<Uid, BTreeMap<String, i64>>,
-    /// Official `join_player_map_`: the world's players at the prepare and those entering after.
+    /// The world's players at the prepare and those entering after.
     pub joined: BTreeSet<Uid>,
     pub team_entity_gadget: GadgetId,
-    /// Official `play_team_entity_wtr_map_`: each player's play team entity, kept until the clear.
+    /// Each player's play team entity, kept until the clear.
     pub team_entities: BTreeMap<Uid, Entity>,
     interrupting: bool,
     timers: BattleTimers,
@@ -210,7 +211,7 @@ struct BattleTimers {
 }
 
 impl ScenePlayBattle {
-    /// Official `getUidValue`: 0 for a uid or key never set.
+    /// 0 for a uid or key never set.
     pub fn uid_value(&self, uid: Uid, key: &str) -> i64 {
         self.uid_values
             .get(&uid)
@@ -240,7 +241,7 @@ impl ScenePlayBattle {
 #[derive(Component, Clone, Debug, Default)]
 pub struct ScenePlayBattles(pub BTreeMap<u32, ScenePlayBattle>);
 
-/// The game seam's mp play watchers at official `onPlayerJoin` and `onPlayerExit`.
+/// The game seam's mp play watchers, run on a player's join and exit.
 #[derive(Resource, Clone, Copy)]
 pub struct BattleWatchers {
     pub join: fn(&mut World, Uid, u32),
@@ -265,7 +266,7 @@ impl Default for BattleRewards {
     }
 }
 
-/// Official `tryGrantReward`'s drops: a direct-to-bag entry's column at each player's world level.
+/// The reward drops: a direct-to-bag entry's column at each player's world level.
 pub fn direct_rewards(row: &MpPlayGroupRow, levels: &[(Uid, u32)]) -> Vec<(Uid, DropId)> {
     if !row.is_direct_to_bag {
         return Vec::new();
@@ -277,7 +278,7 @@ pub fn direct_rewards(row: &MpPlayGroupRow, levels: &[(Uid, u32)]) -> Vec<(Uid, 
         .collect()
 }
 
-/// Official `transferPlayersToBornPos`'s pick: all when forced, else those away from the centre.
+/// The players to transfer: all when forced, else those away from the centre.
 pub fn born_movers(forced: bool, players: &[(Uid, Option<f32>)]) -> Vec<Uid> {
     players
         .iter()
@@ -303,7 +304,7 @@ pub fn battle(world: &World, scene: Entity, play_id: u32) -> Option<&ScenePlayBa
     world.get::<ScenePlayBattles>(scene)?.0.get(&play_id)
 }
 
-/// Official `fillServerLuaCallGroupSet`: each battle not cleared names its entry row's groups.
+/// Each battle not cleared names its entry row's groups.
 pub fn server_lua_call_groups(world: &World, scene: Entity) -> BTreeSet<GroupId> {
     let Some(battles) = world.get::<ScenePlayBattles>(scene) else {
         return BTreeSet::new();
@@ -319,7 +320,7 @@ pub fn server_lua_call_groups(world: &World, scene: Entity) -> BTreeSet<GroupId>
         .collect()
 }
 
-/// Official `checkHasBattleWithDirectType`, the co-op listing's 1227.
+/// Whether a direct-type battle runs, the co-op listing's 1227.
 pub fn direct_battle_running(world: &World, scene: Entity) -> bool {
     world.get::<ScenePlayBattles>(scene).is_some_and(|battles| {
         battles
@@ -329,7 +330,7 @@ pub fn direct_battle_running(world: &World, scene: Entity) -> bool {
     })
 }
 
-/// Official `BaseScenePlay::enableBattle` and `onBattleInit`: a new battle once the last clears.
+/// A new battle once the last clears.
 pub fn enable(
     world: &mut World,
     scene: Entity,
@@ -345,6 +346,7 @@ pub fn enable(
     if busy {
         return Err(PlayError::ScenePlayBattleState(play.play_id));
     }
+
     if entry(world, play.entry_id).is_none() {
         return Err(PlayError::UnknownScenePlayEntry(play.entry_id));
     }
@@ -357,10 +359,12 @@ pub fn enable(
         callback: on_count_timer,
         payload: play.play_id.into(),
     };
+
     let timers = BattleTimers {
         count: schedule(world, count).ok(),
         ..BattleTimers::default()
     };
+
     let battle = ScenePlayBattle {
         play,
         kind,
@@ -377,6 +381,7 @@ pub fn enable(
         interrupting: false,
         timers,
     };
+
     let mut battles = world.entity_mut(scene);
     let mut battles = battles.entry::<ScenePlayBattles>().or_default();
     battles.get_mut().0.insert(play.play_id, battle);
@@ -385,16 +390,18 @@ pub fn enable(
         set_mode(world, WorldMode::Multi);
         notify_mp_mode(world, Recipient::World { except: None });
     }
+
     transfer_to_born(world, scene, play, forced);
     toggled(world, owner, play.play_id, true);
 
     if kind == BattleKind::Direct && in_area(world, scene, play.entry_id, owner) {
         prepare(world, scene, play.play_id);
     }
+
     Ok(())
 }
 
-/// Official `onBattlePrestart`, from Lua once the battle is ready.
+/// Prestarts the battle, from Lua once it is ready.
 pub fn prestart(
     world: &mut World,
     scene: Entity,
@@ -405,6 +412,7 @@ pub fn prestart(
     if state != Some(BattleState::Ready) {
         return Err(PlayError::ScenePlayBattleState(play_id));
     }
+
     let gadget = battle(world, scene, play_id).map_or(GadgetId(0), |held| held.team_entity_gadget);
     if gadget.0 != 0 {
         let created: Vec<Entity> = players_in_scene(world, scene)
@@ -425,10 +433,11 @@ pub fn prestart(
 
     raise_state(world, scene, play_id);
     broadcast_info(world, scene, play_id);
+
     Ok(())
 }
 
-/// Official `addProgress`: only a started battle that is not being interrupted moves.
+/// Only a started battle that is not being interrupted moves.
 pub fn add_progress(
     world: &mut World,
     scene: Entity,
@@ -438,12 +447,15 @@ pub fn add_progress(
     let Some(held) = battle(world, scene, play_id) else {
         return Err(PlayError::NoScenePlayBattle(play_id));
     };
+
     if held.state != BattleState::Start || held.interrupting {
         return Err(PlayError::ScenePlayBattleState(play_id));
     }
+
     if add == 0 {
         return Ok(());
     }
+
     if held.param.progress_stages.is_empty() {
         return Err(PlayError::ScenePlayBattleState(play_id));
     }
@@ -455,10 +467,11 @@ pub fn add_progress(
     if won {
         stop(world, scene, play_id, BattleEnd::Win)?;
     }
+
     Ok(())
 }
 
-/// Official `subProgress`: any state, floored at 0.
+/// Any state, floored at 0.
 pub fn sub_progress(
     world: &mut World,
     scene: Entity,
@@ -468,21 +481,23 @@ pub fn sub_progress(
     let Some(held) = battle(world, scene, play_id) else {
         return Err(PlayError::NoScenePlayBattle(play_id));
     };
+
     if sub == 0 {
         return Ok(());
     }
 
     let progress = held.progress.saturating_sub(sub);
     move_progress(world, scene, play_id, progress);
+
     Ok(())
 }
 
-/// Official `failBattle`.
 pub fn fail(world: &mut World, scene: Entity, play_id: u32) -> Result<(), PlayError> {
     let running = battle(world, scene, play_id).is_some_and(|held| held.state.is_running());
     if !running {
         return Err(PlayError::ScenePlayBattleState(play_id));
     }
+
     stop(world, scene, play_id, BattleEnd::Lose)
 }
 
@@ -501,7 +516,7 @@ pub fn set_uid_value(
     held.ok_or(PlayError::NoScenePlayBattle(play_id))
 }
 
-/// Official `setPlayTeamEntityGadgetId`: the gadget must be in the pack.
+/// The gadget must be in the pack.
 pub fn set_team_entity_gadget(
     world: &mut World,
     scene: Entity,
@@ -512,13 +527,15 @@ pub fn set_team_entity_gadget(
     if data.gadget().gadgets.get(gadget).is_none() {
         return Err(PlayError::UnknownGadget(gadget));
     }
+
     let held = with_battle(world, scene, play_id, |held| {
         held.team_entity_gadget = gadget
     });
+
     held.ok_or(PlayError::NoScenePlayBattle(play_id))
 }
 
-/// Official `notifyUidOp`: to the viewers of the group's gadget of that config.
+/// To the viewers of the group's gadget of that config.
 pub fn uid_op(
     world: &mut World,
     scene: Entity,
@@ -529,6 +546,7 @@ pub fn uid_op(
     let Some(held) = battle(world, scene, play_id) else {
         return Err(PlayError::NoScenePlayBattle(play_id));
     };
+
     let play = held.play;
     let gadget = member(world, group, MemberKind::Gadget, op.config_id);
     let Some((gadget, at)) =
@@ -536,6 +554,7 @@ pub fn uid_op(
     else {
         return Err(PlayError::ScenePlayBattleState(play_id));
     };
+
     if op.uids.is_empty() {
         return Err(PlayError::ScenePlayBattleState(play_id));
     }
@@ -553,22 +572,27 @@ pub fn uid_op(
         param_duration: op.duration,
         ..ScenePlayBattleUidOpNotify::default()
     };
+
     send(world, Recipient::Players(viewers_of(world, gadget)), notify);
+
     Ok(())
 }
 
-/// Official `interruptBattle`; the state is read again after the handlers, which may stop it.
+/// Interrupts the battle; the state is read again after the handlers, which may stop it.
 pub fn interrupt(world: &mut World, scene: Entity, play_id: u32) -> Result<(), PlayError> {
     let Some(state) = battle(world, scene, play_id).map(|held| held.state) else {
         return Err(PlayError::NoScenePlayBattle(play_id));
     };
+
     if !state.is_running() {
         return Err(PlayError::ScenePlayBattleState(play_id));
     }
+
     let play = with_battle(world, scene, play_id, |held| {
         held.interrupting = true;
         held.play
     });
+
     let Some(play) = play else {
         return Err(PlayError::NoScenePlayBattle(play_id));
     };
@@ -586,6 +610,7 @@ pub fn interrupt(world: &mut World, scene: Entity, play_id: u32) -> Result<(), P
         interrupt_state: state.code(),
         ..ScenePlayBattleInterruptNotify::default()
     };
+
     send(world, Recipient::Scene { scene, except: None }, notify);
 
     let state = battle(world, scene, play_id).map(|held| held.state);
@@ -600,17 +625,20 @@ pub fn interrupt(world: &mut World, scene: Entity, play_id: u32) -> Result<(), P
     };
 
     place_owner_at_safe_point(world, scene, play);
+
     ended
 }
 
-/// Official `interruptBattle`'s `setPlayerLocation`: the owner's spot in the scene, wherever it is.
+/// Saves the owner's spot in the scene, wherever it is.
 fn place_owner_at_safe_point(world: &mut World, scene: Entity, play: ScenePlayRef) {
     let Some(row) = entry(world, play.entry_id) else {
         return;
     };
+
     if row.safe_group_id.0 == 0 {
         return;
     }
+
     let Some((pos, rot)) = group_point(world, row.safe_group_id, row.safe_config_id) else {
         debug!(
             "scene play {}: no safe point to leave the owner at",
@@ -618,12 +646,15 @@ fn place_owner_at_safe_point(world: &mut World, scene: Entity, play: ScenePlayRe
         );
         return;
     };
+
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(root.owner) else {
         return;
     };
+
     let here = world
         .get::<ScenePresence>(player)
         .is_some_and(|presence| presence.scene == scene);
@@ -632,13 +663,14 @@ fn place_owner_at_safe_point(world: &mut World, scene: Entity, play: ScenePlayRe
         return;
     }
 
-    // Official's spot is what a domain quit and a relogin from elsewhere go back to.
+    // This spot is what a domain quit and a relogin from elsewhere go back to.
     if let Some(mut back) = world.get_mut::<ReturnPoint>(player)
         && back.scene_id == root.id
     {
         back.pos = pos;
         back.rot = rot;
     }
+
     if let Some(mut saved) = world.get_mut::<SavedPresence>(player)
         && saved.prev_scene == Some(root.id)
     {
@@ -647,7 +679,7 @@ fn place_owner_at_safe_point(world: &mut World, scene: Entity, play: ScenePlayRe
     }
 }
 
-/// Official `forcePlayerBackBornPos`, from the client's `ScenePlayOutofRegionNotify`.
+/// Forces the player back to the born point, from the client's `ScenePlayOutofRegionNotify`.
 pub fn force_back_to_born(
     world: &mut World,
     scene: Entity,
@@ -657,22 +689,26 @@ pub fn force_back_to_born(
     let Some(held) = battle(world, scene, play_id) else {
         return Err(PlayError::NoScenePlayBattle(play_id));
     };
+
     if matches!(held.state, BattleState::None | BattleState::Init) {
         return Err(PlayError::ScenePlayBattleState(play_id));
     }
+
     let play = held.play;
     if is_entering(world, player) || world.get::<Disconnected>(player).is_some() {
         return Err(PlayError::ScenePlayBattleState(play_id));
     }
+
     let Some(born) = born_point(world, play) else {
         return Err(PlayError::UnknownScenePlayEntry(play.entry_id));
     };
 
     jump_to_born(world, scene, player, born);
+
     Ok(())
 }
 
-/// Official `onBattleStop`, which checks no state: the settle, the result, then the clear.
+/// Checks no state: the settle, the result, then the clear.
 pub fn stop(
     world: &mut World,
     scene: Entity,
@@ -684,9 +720,11 @@ pub fn stop(
         held.state = BattleState::Stop;
         held.clone()
     });
+
     let Some(held) = held else {
         return Err(PlayError::NoScenePlayBattle(play_id));
     };
+
     refresh_reborn(world, scene);
 
     let is_win = end == BattleEnd::Win;
@@ -695,6 +733,7 @@ pub fn stop(
         start if now > start => whole_seconds(now - start),
         _ => 0,
     };
+
     let score = score(world, held.play.play_type, is_win, cost_time);
     let players = world_players(world)
         .into_iter()
@@ -712,6 +751,7 @@ pub fn stop(
         score,
         players,
     };
+
     emit(world, settled);
 
     raise_on_groups(
@@ -725,6 +765,7 @@ pub fn stop(
         true => grant_rewards(world, held.play),
         false => Vec::new(),
     };
+
     let result = ScenePlayBattleResultNotify {
         settle_reward_info_list,
         play_id,
@@ -733,17 +774,20 @@ pub fn stop(
         cost_time,
         ..ScenePlayBattleResultNotify::default()
     };
+
     send(world, Recipient::Scene { scene, except: None }, result);
 
     emit(world, ClearQueued { scene, play_id });
+
     Ok(())
 }
 
-/// Official `onBattleStop`'s `tryGrantReward` per world player; a refused roll names nobody.
+/// Grants the reward per world player; a refused roll names nobody.
 fn grant_rewards(world: &mut World, play: ScenePlayRef) -> Vec<ScenePlayBattleSettleRewardInfo> {
     let Some(row) = entry(world, play.entry_id) else {
         return Vec::new();
     };
+
     let levels: Vec<(Uid, u32)> = world
         .resource::<PlayerIndex>()
         .iter()
@@ -765,6 +809,7 @@ fn grant_rewards(world: &mut World, play: ScenePlayRef) -> Vec<ScenePlayBattleSe
             );
             continue;
         };
+
         let reward_item_list = items
             .iter()
             .map(|item| ItemParam {
@@ -779,25 +824,28 @@ fn grant_rewards(world: &mut World, play: ScenePlayRef) -> Vec<ScenePlayBattleSe
             ..ScenePlayBattleSettleRewardInfo::default()
         });
     }
+
     infos
 }
 
-/// Official `calcBattleScore`: a scored type's time budget left on a win, else 0.
+/// A scored type's time budget left on a win, else 0.
 fn score(world: &World, play_type: u32, is_win: bool, cost_time: u32) -> u32 {
     let data = &world.resource::<GameData>().0;
     let row = data.dungeon().mp_play_scores.get(play_type);
     let Some(row) = row.filter(|row| is_win && row.is_calc_score) else {
         return 0;
     };
+
     if !SCORED_PLAY_TYPES.contains(&play_type) {
         return 0;
     }
 
     let budget = row.param.first().copied().unwrap_or(0);
+
     budget.saturating_sub(cost_time)
 }
 
-/// Queued behind the settle and any result handler a Lua call queued, as official runs both first.
+/// Queued behind the settle and any result handler a Lua call queued, which run first.
 #[derive(Debug)]
 pub(crate) struct ClearQueued {
     scene: Entity,
@@ -827,7 +875,7 @@ fn clear(world: &mut World, scene: Entity, play_id: u32) {
     }
 }
 
-/// Official `onBattleClear`: joined players exit, then a reset that keeps kind, owner and gadget.
+/// Joined players exit, then a reset that keeps kind, owner and gadget.
 fn clear_now(world: &mut World, scene: Entity, play_id: u32) {
     let joined = battle(world, scene, play_id)
         .filter(|held| held.state != BattleState::None)
@@ -835,6 +883,7 @@ fn clear_now(world: &mut World, scene: Entity, play_id: u32) {
     for uid in joined.into_iter().flatten() {
         exit(world, scene, play_id, uid);
     }
+
     delete_team_entities(world, scene, play_id);
 
     let cleared = with_battle(world, scene, play_id, |held| {
@@ -854,6 +903,7 @@ fn clear_now(world: &mut World, scene: Entity, play_id: u32) {
     let Some((owner, timers)) = cleared.flatten() else {
         return;
     };
+
     refresh_reborn(world, scene);
     for timer in [timers.count, timers.ready, timers.start, timers.stop]
         .into_iter()
@@ -861,10 +911,11 @@ fn clear_now(world: &mut World, scene: Entity, play_id: u32) {
     {
         cancel(world, timer);
     }
+
     toggled(world, owner, play_id, false);
 }
 
-/// Official `onWorldPlayerChangeEvent` on entering; a stopped battle only waits for its clear.
+/// On a player entering the world; a stopped battle only waits for its clear.
 pub(crate) fn on_player_spawned(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -874,27 +925,31 @@ pub(crate) fn on_player_spawned(world: &mut World, player: Entity) {
         if state == BattleState::Stop {
             continue;
         }
+
         if kind == BattleKind::Direct && world.resource::<PlayerIndex>().len() > 1 {
             if let Err(error) = interrupt(world, scene, play_id) {
                 debug!("scene play {play_id}: interrupt on {uid} entering failed: {error}");
             }
             continue;
         }
+
         let gadget =
             battle(world, scene, play_id).map_or(GadgetId(0), |held| held.team_entity_gadget);
         if matches!(state, BattleState::Prestart | BattleState::Start) && gadget.0 != 0 {
             let created = create_team_entity(world, scene, play_id, uid);
             sync_play_team_entities(world, scene, created.as_slice());
         }
+
         join(world, scene, play_id, uid);
     }
 }
 
-/// Official `onWorldPlayerChangeEvent` on leaving, which counts the world without the leaver.
+/// On a player leaving the world, counted without the leaver.
 pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let staying = world.resource::<PlayerIndex>().len().saturating_sub(1);
 
     for (scene, play_id, kind, state) in watching_battles(world) {
@@ -910,16 +965,18 @@ pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
         if joined {
             exit(world, scene, play_id, uid);
         }
+
         let team = with_battle(world, scene, play_id, |held| {
             held.team_entities.remove(&uid)
         });
+
         if let Some(entity) = team.flatten() {
             delete_play_team_entity(world, scene, entity);
         }
     }
 }
 
-/// Official `onWorldMpModeChangeEvent`, observed from the init: a single world interrupts each.
+/// Observed from the init: a world turning single interrupts each battle.
 pub fn on_quit_mp_mode(world: &mut World) {
     if world.resource::<WorldState>().mode == WorldMode::Multi {
         return;
@@ -933,7 +990,7 @@ pub fn on_quit_mp_mode(world: &mut World) {
     }
 }
 
-/// Official `onWorldAvatarDieEvent`, observed from the init: a team wipe goes to the play's groups.
+/// Observed from the init: a team wipe goes to the play's groups.
 pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
     if !event.team_wiped {
         return;
@@ -973,7 +1030,7 @@ fn watching_battles(world: &mut World) -> Vec<(Entity, u32, BattleKind, BattleSt
     battles.collect()
 }
 
-/// Official `onPlayerJoin`: the play's watchers, then its ability groups, then the join.
+/// The play's watchers, then its ability groups, then the join.
 fn join(world: &mut World, scene: Entity, play_id: u32, uid: Uid) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
@@ -985,12 +1042,13 @@ fn join(world: &mut World, scene: Entity, play_id: u32, uid: Uid) {
     with_battle(world, scene, play_id, |held| held.joined.insert(uid));
 }
 
-/// Official `onPlayerExit`: the uid values, the watchers, the ability groups, then the join.
+/// The uid values, the watchers, the ability groups, then the join.
 fn exit(world: &mut World, scene: Entity, play_id: u32, uid: Uid) {
     with_battle(world, scene, play_id, |held| {
         held.uid_values.remove(&uid);
         held.joined.remove(&uid);
     });
+
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
@@ -1024,7 +1082,7 @@ fn change_play_groups(world: &mut World, player: Entity, play_id: u32, change: G
     }
 }
 
-/// Official `createPlayTeamEntity`: the player's live one, else a new one of the battle's gadget.
+/// The player's live one, else a new one of the battle's gadget.
 fn create_team_entity(world: &mut World, scene: Entity, play_id: u32, uid: Uid) -> Option<Entity> {
     let held = battle(world, scene, play_id)?;
     let alive = held
@@ -1035,6 +1093,7 @@ fn create_team_entity(world: &mut World, scene: Entity, play_id: u32, uid: Uid) 
     if alive.is_some() {
         return alive;
     }
+
     let gadget = held.team_entity_gadget;
 
     let entity = match spawn_play_team_entity(world, scene, uid, gadget) {
@@ -1044,14 +1103,16 @@ fn create_team_entity(world: &mut World, scene: Entity, play_id: u32, uid: Uid) 
             return None;
         }
     };
+
     init_play_team_abilities(world, entity, gadget);
     with_battle(world, scene, play_id, |held| {
         held.team_entities.insert(uid, entity)
     });
+
     Some(entity)
 }
 
-/// Official `onBattleClear`'s `delPlayTeamEntity` for each player still holding one.
+/// Removes the play team entity of each player still holding one.
 fn delete_team_entities(world: &mut World, scene: Entity, play_id: u32) {
     let held = with_battle(world, scene, play_id, |held| {
         std::mem::take(&mut held.team_entities)
@@ -1067,17 +1128,20 @@ fn toggled(world: &mut World, owner: Uid, play_id: u32, enabled: bool) {
     emit(world, toggle);
 }
 
-/// Official `onBattlePrepare`, which joins every world player after the info.
+/// Joins every world player after the info.
 fn prepare(world: &mut World, scene: Entity, play_id: u32) {
     let Some(held) = battle(world, scene, play_id) else {
         return;
     };
+
     if held.state != BattleState::Init {
         return;
     }
+
     let Some(row) = entry(world, held.play.entry_id) else {
         return;
     };
+
     let single = held.kind == BattleKind::Direct && row.single_prepare_secs != 0;
     let prepare_secs = if single {
         row.single_prepare_secs
@@ -1092,6 +1156,7 @@ fn prepare(world: &mut World, scene: Entity, play_id: u32) {
         held.prepare_end_s = prepare_end_s;
         held.timers.ready = timer;
     });
+
     refresh_reborn(world, scene);
 
     raise_state(world, scene, play_id);
@@ -1112,6 +1177,7 @@ fn move_progress(world: &mut World, scene: Entity, play_id: u32, progress: u32) 
             held.param.progress_stages.len(),
         )
     });
+
     let Some((play, old, current, stages)) = moved else {
         return;
     };
@@ -1131,6 +1197,7 @@ fn move_progress(world: &mut World, scene: Entity, play_id: u32, progress: u32) 
             evt,
         );
     }
+
     broadcast_info(world, scene, play_id);
 }
 
@@ -1139,6 +1206,7 @@ fn on_count_timer(world: &mut World, fired: Fired) {
     let Some(held) = battle(world, scene, play_id).cloned() else {
         return;
     };
+
     let players = world_players(world);
     if held.kind == BattleKind::Direct && players.len() > 1 {
         if let Err(error) = interrupt(world, scene, play_id) {
@@ -1166,12 +1234,13 @@ fn on_count_timer(world: &mut World, fired: Fired) {
             row.map(|row| row.min_players)
         }
     };
+
     if min_players.is_some_and(|min| inside as u32 >= min) {
         prepare(world, scene, play_id);
     }
 }
 
-/// Official `onBattleReady`, which raises the state but sends no info.
+/// Raises the state but sends no info.
 fn on_ready_timer(world: &mut World, fired: Fired) {
     let (scene, play_id) = (fired.owner, fired.payload as u32);
     let readied = with_battle(world, scene, play_id, |held| {
@@ -1188,13 +1257,14 @@ fn on_ready_timer(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `onBattleStart`: the duration's timer, then the state and the info.
+/// The duration's timer, then the state and the info.
 fn on_start_timer(world: &mut World, fired: Fired) {
     let (scene, play_id) = (fired.owner, fired.payload as u32);
     let state = battle(world, scene, play_id).map(|held| held.state);
     if state != Some(BattleState::Prestart) {
         return;
     }
+
     let duration = battle(world, scene, play_id).map_or(0, |held| held.param.duration);
 
     let timer = schedule_once(world, scene, play_id, duration, on_stop_timer);
@@ -1208,7 +1278,7 @@ fn on_start_timer(world: &mut World, fired: Fired) {
     broadcast_info(world, scene, play_id);
 }
 
-/// Official `onBattleStopTimer`: time up loses.
+/// Time up loses.
 fn on_stop_timer(world: &mut World, fired: Fired) {
     let (scene, play_id) = (fired.owner, fired.payload as u32);
     with_battle(world, scene, play_id, |held| held.timers.stop = None);
@@ -1218,17 +1288,20 @@ fn on_stop_timer(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `isPlayerInBattleArea`: the current avatar in the battle's scene, inside the radius.
+/// The current avatar in the battle's scene, inside the radius.
 fn in_area(world: &World, scene: Entity, entry_id: u32, uid: Uid) -> bool {
     let Some(row) = entry(world, entry_id) else {
         return false;
     };
+
     let Some(center) = row.center() else {
         return false;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return false;
     };
+
     let here = world
         .get::<ScenePresence>(player)
         .is_some_and(|presence| presence.scene == scene);
@@ -1238,12 +1311,13 @@ fn in_area(world: &World, scene: Entity, entry_id: u32, uid: Uid) -> bool {
     pos.is_some_and(|pos| pos.pos.distance(center) < row.center_radius as f32)
 }
 
-/// Official `transferPlayersToBornPos`, skipping the offline; no born point moves nobody.
+/// Transfers the players to the born point, skipping the offline; no born point moves nobody.
 fn transfer_to_born(world: &mut World, scene: Entity, play: ScenePlayRef, forced: bool) {
     let Some(born) = born_point(world, play) else {
         debug!("scene play {}: no born point, nobody moves", play.play_id);
         return;
     };
+
     let center = entry(world, play.entry_id).and_then(|row| row.center());
     let players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
     let distances: Vec<(Uid, Option<f32>)> = players
@@ -1260,15 +1334,17 @@ fn transfer_to_born(world: &mut World, scene: Entity, play: ScenePlayRef, forced
         let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
             continue;
         };
+
         let offline = world.get::<Disconnected>(player).is_some();
         if offline || is_entering(world, player) {
             continue;
         }
+
         jump_to_born(world, scene, player, born);
     }
 }
 
-/// Official `onPlayerCountTimer` past the init: those outside, not moving, online, with an avatar.
+/// The player count timer past the init: those outside, not moving, online, with an avatar.
 fn pull_back(world: &mut World, scene: Entity, play: ScenePlayRef, players: &[Uid]) {
     let Some(born) = born_point(world, play) else {
         debug!(
@@ -1282,11 +1358,13 @@ fn pull_back(world: &mut World, scene: Entity, play: ScenePlayRef, players: &[Ui
         let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
             continue;
         };
+
         let away = world.get::<Disconnected>(player).is_some();
         let idle = is_entering(world, player) || away || current_avatar(world, player).is_none();
         if idle || in_area(world, scene, play.entry_id, uid) {
             continue;
         }
+
         jump_to_born(world, scene, player, born);
     }
 }
@@ -1298,10 +1376,11 @@ fn avatar_distance(world: &World, scene: Entity, player: Entity, center: Vec3) -
         .is_some_and(|presence| presence.scene == scene);
     let avatar = current_avatar(world, player).filter(|_| here)?;
     let pos = world.get::<Transform>(avatar)?.pos;
+
     Some(pos.distance(center))
 }
 
-/// Official `findNearestRebornPosRot`'s candidates, as the scene's `NearestReborn`.
+/// The nearest reborn candidates, as the scene's `NearestReborn`.
 fn refresh_reborn(world: &mut World, scene: Entity) {
     let entries: Vec<u32> = world
         .get::<ScenePlayBattles>(scene)
@@ -1330,13 +1409,14 @@ fn born_point(world: &mut World, play: ScenePlayRef) -> Option<(Vec3, Vec3)> {
     group_point(world, row.born_group_id, row.born_config_id)
 }
 
-/// Official `findPointConfig` on the group's script, found by group id alone.
+/// The point config in the group's script, found by group id alone.
 fn group_point(world: &mut World, group: GroupId, config: ConfigId) -> Option<(Vec3, Vec3)> {
     let script = block_group_script(world, group)?;
     let point = script
         .points
         .iter()
         .find(|point| point.config_id == config)?;
+
     Some((point.pos, point.rot))
 }
 
@@ -1344,6 +1424,7 @@ fn jump_to_born(world: &mut World, scene: Entity, player: Entity, (pos, rot): (V
     let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
         return;
     };
+
     let dest = TransferDest::Pos { scene_id, pos, rot: Some(rot) };
     if let Err(retcode) = begin_transfer(world, player, dest, TransferReason::MpPlay) {
         debug!("scene play born jump refused: {retcode:?}");
@@ -1369,7 +1450,7 @@ fn raise_state(world: &mut World, scene: Entity, play_id: u32) {
     );
 }
 
-/// Official `notifyGroupBattleState` and its kin: type, play and `param3`, the owner as uid.
+/// Notifies the group of the battle state: type, play and `param3`, the owner as uid.
 fn raise_on_groups(
     world: &mut World,
     scene: Entity,
@@ -1386,7 +1467,7 @@ fn raise_on_groups(
     raise_event(world, scene, play, kind, evt);
 }
 
-/// Official `notifyGroupEvent`: each loaded group of the entry's notify list, owner uid if unset.
+/// Each loaded group of the entry's notify list, owner uid if unset.
 fn raise_event(
     world: &mut World,
     scene: Entity,
@@ -1397,6 +1478,7 @@ fn raise_event(
     let Some(row) = entry(world, play.entry_id) else {
         return;
     };
+
     let owner = world.get::<SceneRoot>(scene).map(|root| root.owner);
     let evt = ScriptEvent { uid: evt.uid.or(owner), ..evt };
 
@@ -1410,15 +1492,17 @@ fn raise_event(
     }
 }
 
-/// Official `broadcastBattleInfo`: every player of the scene.
+/// Every player of the scene.
 fn broadcast_info(world: &mut World, scene: Entity, play_id: u32) {
     let Some(held) = battle(world, scene, play_id) else {
         return;
     };
+
     let notify = ScenePlayBattleInfoNotify {
         battle_info: Some(held.info()),
         ..ScenePlayBattleInfoNotify::default()
     };
+
     send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
@@ -1903,6 +1987,7 @@ mod tests {
             index: 6,
             ..UidOp::default()
         };
+
         let empty = UidOp { uids: Vec::new(), ..op.clone() };
 
         uid_op(&mut harness.world, scene, SCENE_PLAY, group, op).unwrap();
@@ -1922,10 +2007,12 @@ mod tests {
         fn line(world: &mut World, line: String) {
             world.resource_mut::<Sequence>().0.push(line);
         }
+
         let watchers = BattleWatchers {
             join: |world, uid, play_id| line(world, format!("join {} {play_id}", uid.0)),
             exit: |world, uid, play_id| line(world, format!("exit {} {play_id}", uid.0)),
         };
+
         harness.world.insert_resource(watchers);
     }
 
@@ -1942,6 +2029,7 @@ mod tests {
         let Some(groups) = harness.world.get::<AbilityGroups>(harness.player(uid)) else {
             return (Vec::new(), Vec::new());
         };
+
         let every = groups.held(GroupTarget::Avatars).iter().cloned().collect();
         let avatar = groups.held_for(AvatarId(10000001));
         let avatar = avatar.into_iter().flatten().cloned().collect();
@@ -2096,6 +2184,7 @@ mod tests {
                 Some(vec![item])
             },
         };
+
         harness.world.insert_resource(rewards);
     }
 
@@ -2180,6 +2269,7 @@ mod tests {
                 .collect();
             (to, line)
         });
+
         lines.filter(|(_, line)| !line.is_empty()).collect()
     }
 
@@ -2200,6 +2290,7 @@ mod tests {
         let held = battle(&harness.world, harness.scene(), SCENE_PLAY).unwrap();
         let entity = held.team_entities[&uid];
         let id = harness.world.get::<InScene>(entity).unwrap().id.raw();
+
         (entity, id)
     }
 
@@ -2383,11 +2474,13 @@ mod tests {
             pos: entrance,
             rot: Vec3::ZERO,
         };
+
         let saved = SavedPresence {
             prev_scene: Some(BIG_WORLD),
             prev_pos: entrance,
             ..SavedPresence::default()
         };
+
         harness.world.entity_mut(owner).insert((back, saved));
 
         interrupt(&mut harness.world, scene, MOVING_PLAY).unwrap();

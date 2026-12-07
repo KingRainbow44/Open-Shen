@@ -197,6 +197,7 @@ pub(super) fn set_value(
     if key != "left_monsters" {
         return Err(PlayError::NoPlayValueSetter(key.to_owned()));
     }
+
     let mut held = world
         .get_mut::<IrodoriChessPlay>(play)
         .ok_or(PlayError::MultistageRefused("not an Irodori chess play"))?;
@@ -307,10 +308,12 @@ pub fn add_tower_values(
     } else {
         return refused("not an Irodori chess tower");
     };
+
     // Keys outside the ability strings are refused; lacking that table, only the empty key.
     if values.keys().any(|key| key_hash(key).0.0 == 0) {
         return refused("a tower value key hashes to 0");
     }
+
     let Some(mut held) = world.get_mut::<IrodoriChessPlay>(play) else {
         return refused("not an Irodori chess play");
     };

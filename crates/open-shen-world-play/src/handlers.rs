@@ -36,7 +36,7 @@ pub(crate) fn on_interrupt(
     }
 }
 
-/// Official `onInterruptGalleryReq`; the owner check is the home scene's (052).
+/// The owner check is the home scene's.
 fn interrupt(world: &mut World, player: Entity, id: GalleryId) -> Result<(), Retcode> {
     let scene = world
         .get::<ScenePresence>(player)
@@ -49,9 +49,11 @@ fn interrupt(world: &mut World, player: Entity, id: GalleryId) -> Result<(), Ret
     if !held.stage.is_running() {
         return Err(Retcode::GALLERY_NOT_START);
     }
+
     if !held.can_interrupt {
         return Err(Retcode::GALLERY_CANNOT_INTERRUPT);
     }
+
     if held.player_count > 1 {
         return Err(Retcode::GALLERY_INTERRUPT_ONLY_ON_SINGLE_MODE);
     }
@@ -61,7 +63,7 @@ fn interrupt(world: &mut World, player: Entity, id: GalleryId) -> Result<(), Ret
     Ok(())
 }
 
-/// Official `onBackRebornGalleryReq`; `BackRebornGalleryRsp` has no command, so nothing answers.
+/// `BackRebornGalleryRsp` has no command, so nothing answers.
 pub(crate) fn on_back_reborn(world: &mut World, ctx: &HandlerCtx, req: BackRebornGalleryReq) {
     let id = GalleryId(req.gallery_id);
     if let Err(retcode) = back_reborn(world, ctx, id) {
@@ -69,7 +71,7 @@ pub(crate) fn on_back_reborn(world: &mut World, ctx: &HandlerCtx, req: BackRebor
     }
 }
 
-/// Official `backRevivePoint`: mid-transfer or with no point to resolve, it succeeds doing nothing.
+/// Mid-transfer or with no point to resolve, it succeeds doing nothing.
 fn back_reborn(world: &mut World, ctx: &HandlerCtx, id: GalleryId) -> Result<(), Retcode> {
     let presence = world
         .get::<ScenePresence>(ctx.player)
@@ -89,9 +91,11 @@ fn back_reborn(world: &mut World, ctx: &HandlerCtx, id: GalleryId) -> Result<(),
     if is_entering(world, ctx.player) {
         return Ok(());
     }
+
     let Some((group, config)) = revive_point else {
         return Ok(());
     };
+
     let Some((pos, rot)) = revive::point(world, presence.scene, group, config) else {
         return Ok(());
     };
@@ -105,6 +109,7 @@ fn back_reborn(world: &mut World, ctx: &HandlerCtx, id: GalleryId) -> Result<(),
         param3: config.0.into(),
         ..ScriptEvent::default()
     };
+
     let kind = EventType::PlayerBackGalleryRevivePoint;
     raise_on_control_group(world, gallery, kind, evt);
 
@@ -125,6 +130,7 @@ pub(crate) fn on_get_all(
             ..GetAllSceneGalleryInfoRsp::default()
         };
     };
+
     let gallery_info_list = running_with(world, scene, ctx.uid)
         .into_iter()
         .filter_map(|gallery| scene_info(world, gallery))
@@ -149,6 +155,7 @@ mod tests {
         let req = InterruptGalleryReq { gallery_id: id.0, ..InterruptGalleryReq::default() };
         let rsp: InterruptGalleryRsp = harness.request(uid, req);
         assert_eq!(rsp.gallery_id, id.0);
+
         Retcode(rsp.retcode)
     }
 

@@ -11,6 +11,7 @@ use crate::gallery::Gallery;
 pub(crate) fn row_param(world: &World, gallery: Entity) -> Option<Vec<String>> {
     let id = world.get::<Gallery>(gallery)?.id;
     let data = &world.resource::<GameData>().0;
+
     Some(data.dungeon().galleries.get(id.0)?.param.clone())
 }
 

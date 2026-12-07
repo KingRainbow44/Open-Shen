@@ -152,11 +152,13 @@ pub(super) fn new(
     let Some(dungeon) = world.get::<DungeonScene>(scene) else {
         return refused("chess needs a dungeon scene");
     };
+
     let data = &world.resource::<GameData>().0;
     let tables = &data.activity().chess;
     let Some(map) = tables.map_of_dungeon(dungeon.def.id.0) else {
         return refused("chess needs its dungeon's map row");
     };
+
     let total_round = params.get("rounds").copied().unwrap_or(0);
     if total_round == 0 {
         return refused("chess needs rounds");
@@ -186,9 +188,11 @@ pub(super) fn new(
 
         players.insert(*uid, player);
     }
+
     let Some(valid_level) = players.values().map(|player| player.level).max() else {
         return refused("no chess team player has a level row");
     };
+
     let cards = chess_card::init_pools(tables, valid_level, ban_card_tags)?;
     // Every online team uid gets a chess player, with or without a level.
     let index = world.resource::<PlayerIndex>();
@@ -196,6 +200,7 @@ pub(super) fn new(
     if !uids.iter().all(found) {
         return refused("find chess player failed");
     }
+
     let Some(level_row) = tables.levels.get(valid_level) else {
         return refused("no chess team player has a level row");
     };
@@ -271,6 +276,7 @@ pub(super) fn with_cards<R>(
     let kill_gears = out.kill_gears;
     send_outbox(world, play, out);
     foundation::kill_random_gears(world, play, kill_gears);
+
     Some(result)
 }
 
@@ -351,6 +357,7 @@ pub(super) fn set_value(
         let set = with_cards(world, play, |chess, env| set_round(chess, value, env));
         return set.ok_or(PlayError::MultistageRefused("not a chess play"));
     }
+
     let mut chess = world
         .get_mut::<ChessPlay>(play)
         .ok_or(PlayError::MultistageRefused("not a chess play"))?;
@@ -362,6 +369,7 @@ pub(super) fn set_value(
         "stage_bonus_building_points" => chess.stage_bonus_building_points = value,
         _ => return Err(PlayError::NoPlayValueSetter(key.to_owned())),
     }
+
     Ok(())
 }
 
@@ -479,6 +487,7 @@ pub(super) fn refund_points(
         env.mp_factor = 1.0;
         add_points(chess, uid, delta, env)
     });
+
     added.unwrap_or(Err(Retcode::FAIL))
 }
 
@@ -492,6 +501,7 @@ pub(super) fn add_points(
     if !env.present.contains(&uid) {
         return Ok(());
     }
+
     let active = chess
         .players
         .keys()
@@ -524,6 +534,7 @@ pub(super) fn add_points(
     if delta != 0 {
         chess_effect::on_points_change(chess, env);
     }
+
     Ok(())
 }
 

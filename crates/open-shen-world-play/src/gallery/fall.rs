@@ -1,4 +1,4 @@
-//! Official `FallGallery`: balls caught on the way down, then the seconds left at the landing.
+//! Balls caught on the way down, then the seconds left at the landing.
 
 use std::collections::BTreeMap;
 
@@ -29,7 +29,7 @@ pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     on_avatar_died: None,
 };
 
-/// Official `GalleryFallParam`, from a row's `param`.
+/// From a row's `param`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FallParam {
     scores: BTreeMap<GadgetId, u32>,
@@ -42,8 +42,9 @@ impl FallParam {
         let [scores, final_ring, remain_second_score, ..] = param else {
             return None;
         };
+
         let scores = split_map::<u32, u32>(scores, ',')?;
-        // Official's config load needs the final ring gadget, then never reads it.
+        // The config load needs the final ring gadget, then never reads it.
         final_ring.trim().parse::<u32>().ok()?;
 
         Some(Self {
@@ -56,7 +57,6 @@ impl FallParam {
     }
 }
 
-/// Official `FallPlayerInfo`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FallPlayer {
     pub score: u32,
@@ -71,6 +71,7 @@ impl FallPlayer {
         if self.grounded {
             return Err(Retcode::FAIL);
         }
+
         let score = *param.scores.get(&ball).ok_or(Retcode::FAIL)?;
         self.score = self.score.saturating_add(score);
         *self.catches.entry(ball).or_default() += 1;
@@ -89,10 +90,12 @@ impl FallPlayer {
             if now_s <= start_s || now_s > end_s {
                 return Err(Retcode::FAIL);
             }
+
             self.time_cost_s = now_s - start_s;
             let remain_score = (end_s - now_s).saturating_mul(param.remain_second_score);
             self.score = self.score.saturating_add(remain_score);
         }
+
         self.grounded = true;
 
         Ok(())
@@ -114,17 +117,20 @@ fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
         players: BTreeMap::new(),
         single: is_single(world),
     };
+
     world.entity_mut(gallery).insert(fall);
+
     Ok(())
 }
 
-/// Official `onStop`'s `GalleryFallSettleEvent`.
+/// The settle event, built on stop.
 fn settle_detail(world: &World, gallery: Entity, _: StopReason) -> SettleDetail {
     let (Some(held), Some(fall)) = (world.get::<Gallery>(gallery), world.get::<Fall>(gallery))
     else {
         return SettleDetail::None;
     };
     let score = |uid| fall.players.get(&uid).map(|player| player.score);
+
     SettleDetail::Fall(PlayerScores::of(held, fall.single, score))
 }
 
@@ -139,6 +145,7 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     let GalleryStage::Started { start_s, end_s } = held.stage else {
         return Err(Retcode::FAIL);
     };
+
     let now_s = scene_s(world, scene);
 
     let mut fall = world.get_mut::<Fall>(gallery).ok_or(Retcode::FAIL)?;
@@ -149,9 +156,11 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     } else {
         player.catch(ball, param)?
     };
+
     if landed {
         player.land(now_s, (start_s, end_s), param)?;
     }
+
     let caught = catch_notify(gallery_id, add_score, player);
     let scores = GalleryFallScoreNotify {
         uid_brief_map: players
@@ -204,7 +213,7 @@ fn catch_counts(player: &FallPlayer) -> BTreeMap<u32, u32> {
         .collect()
 }
 
-/// Official `isAllPlayerGround`: every gallery player standing in its scene has landed.
+/// Every gallery player standing in its scene has landed.
 fn all_landed(world: &World, gallery: Entity) -> bool {
     let Some(fall) = world.get::<Fall>(gallery) else {
         return false;
@@ -219,6 +228,7 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     else {
         return;
     };
+
     let scene_player_fall_info_map = fall
         .players
         .iter()
@@ -229,6 +239,7 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
         end_time: held.stage.end_s(),
         ..SceneGalleryFallInfo::default()
     };
+
     info.info = Some(scene_gallery_info::Info::FallInfo(fall_info));
 }
 
@@ -306,6 +317,7 @@ mod tests {
         for refused in [at_start, past_end] {
             assert_eq!(refused, Err(Retcode::FAIL));
         }
+
         assert!(!grounded_before);
         assert_eq!(
             (after_landing, unknown),

@@ -1,4 +1,4 @@
-//! Official `findGalleryRebornPosRot`: a running gallery's revive point as the scene's reborn.
+//! A running gallery's revive point as the scene's reborn.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{ConfigId, GroupId, Vec3};
@@ -21,14 +21,16 @@ pub(crate) fn point(
         .points
         .iter()
         .find(|point| point.config_id == config)?;
+
     Some((point.pos, point.rot))
 }
 
-/// The first running gallery by id with a point that resolves wins, as official's map order.
+/// The first running gallery by id with a point that resolves wins.
 pub(super) fn refresh(world: &mut World, scene: Entity) {
     let Some(galleries) = world.get::<SceneGalleries>(scene) else {
         return;
     };
+
     let reborn = galleries
         .0
         .values()

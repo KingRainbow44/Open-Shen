@@ -85,10 +85,12 @@ pub(super) fn new(
     if world.get::<DungeonScene>(scene).is_none() {
         return refused("mechanicus needs a dungeon scene");
     }
+
     let (Some(rounds), Some(points)) = (params.get("rounds"), params.get("init_building_points"))
     else {
         return refused("mechanicus needs rounds and init_building_points");
     };
+
     let present = players_in_scene(world, scene);
     if !players.iter().all(|uid| present.contains(uid)) {
         return refused("a mechanicus uid is not in the scene");
@@ -412,6 +414,7 @@ pub fn add_building_points(
     };
     // `InBattleMechanicusBuildingPointsNotify` would go here; 7.2 has no command for it.
     *points = changed.ok_or(refused("building points out of range"))?;
+
     Ok(())
 }
 
@@ -479,6 +482,7 @@ mod tests {
     ) -> Result<Entity, PlayError> {
         let scene = harness.scene();
         let players = uids.iter().copied().collect();
+
         multistage::init(
             &mut harness.world,
             scene,

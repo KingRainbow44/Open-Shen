@@ -263,16 +263,19 @@ pub fn start(
             "hide and seek takes 2 to 4 players",
         ));
     }
+
     let (scene_id, group) = (map.scene_id, map.group_id);
     if register_dynamic_group(world, start.owner, scene_id, group, 1).is_err() {
         return Err(PlayError::MultistageRefused(
             "hide and seek group not registered",
         ));
     }
+
     let made = spawn_play(world, scene, play_index, &start, map);
     if made.is_err() {
         unregister_dynamic_group(world, start.owner, scene_id, group, Unload::Now);
     }
+
     made
 }
 
@@ -289,6 +292,7 @@ fn spawn_play(
             "hide and seek group not loaded",
         ));
     }
+
     let durations: [u32; 5] = map
         .duration_list
         .as_slice()
@@ -297,6 +301,7 @@ fn spawn_play(
     if !start.players.contains(&start.hunter) {
         return Err(PlayError::MultistageRefused("hunter is not a player"));
     }
+
     super::claim_key(world, scene, group, play_index, &start.players)?;
     let kind = MultistageKind::HideAndSeek;
     let play = super::spawn(world, scene, group, play_index, kind, start.players.clone());
@@ -326,12 +331,14 @@ fn spawn_play(
         transport_points: map.transport_point_list.clone(),
         owner: start.owner,
     });
+
     enter_single_avatar(world);
     let idle = char_amusement::IDLE;
     if let Err(error) = super::start_stage(world, play, 0, idle, "", &BTreeMap::new()) {
         super::drop_play(world, play);
         return Err(error);
     }
+
     Ok(play)
 }
 
@@ -449,6 +456,7 @@ pub fn select_skills(
             "not in the hide and seek play",
         ));
     }
+
     let skills = held.skills.entry(uid).or_default();
     skills.take(picked);
     let skills = *skills;
@@ -457,6 +465,7 @@ pub fn select_skills(
 
     let mut answer = skills.shown(tables, HideAndSeekCamp::Hunter);
     answer.extend(skills.shown(tables, HideAndSeekCamp::Prey));
+
     Ok(answer)
 }
 
@@ -521,6 +530,7 @@ pub(super) fn init_stage(
     if let Some(slot) = next.duration_slot() {
         *duration_s = held.durations[slot];
     }
+
     Ok(())
 }
 
@@ -578,6 +588,7 @@ fn transfer_to_born(
         warn!("hide and seek player {uid} is not in the world, not moved");
         return;
     };
+
     let point = held
         .born_index(uid)
         .and_then(|born| held.transport_points.get(born as usize))
@@ -586,6 +597,7 @@ fn transfer_to_born(
         warn!("hide and seek born point of {uid} not found, not moved");
         return;
     };
+
     let dest = TransferDest::Pos { scene_id, pos, rot: Some(rot) };
     if let Err(code) = begin_transfer(world, player, dest, TransferReason::HideAndSeek) {
         warn!("hide and seek transfer of {uid} refused: {code:?}");

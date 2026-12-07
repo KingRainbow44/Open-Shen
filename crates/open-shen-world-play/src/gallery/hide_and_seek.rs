@@ -1,4 +1,4 @@
-//! Official `HideAndSeekGallery`: what the group's `UpdatePlayerGalleryScore` says of a round.
+//! What the group's `UpdatePlayerGalleryScore` says of a round.
 
 use std::collections::BTreeSet;
 
@@ -23,7 +23,7 @@ pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     on_avatar_died: None,
 };
 
-/// Official `hunter_visible_uid_vec_`, `caught_uid_set_`, `ghost_uid_set_` and `result_opt_`.
+/// The uids the hunter sees, the caught and ghost uids, and the result.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct HideAndSeekRound {
     pub visible: Vec<Uid>,
@@ -43,15 +43,17 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     let Some(round) = world.get::<HideAndSeekRound>(gallery) else {
         return;
     };
+
     let shown = SceneGalleryHideAndSeekInfo {
         visible_uid_list: round.visible.iter().map(|uid| uid.0).collect(),
         caught_uid_list: round.caught.iter().map(|uid| uid.0).collect(),
         ..SceneGalleryHideAndSeekInfo::default()
     };
+
     info.info = Some(scene_gallery_info::Info::HideAndSeekInfo(shown));
 }
 
-/// Official `updatePlayerScore`: every failure, an unknown `update_type` too, is -1.
+/// Every failure, an unknown `update_type` too, is -1.
 fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {
     match update.text("update_type") {
         Some("updateVisibleUidList") => {
@@ -72,7 +74,7 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
         }
         Some("updateGhostUid") => {
             let uid = player_of(world, gallery, update.numbers.get("ghost_uid").copied())?;
-            // Official also sends `HideAndSeekPlayerCapturedNotify`, which no client has an id for.
+            // `HideAndSeekPlayerCapturedNotify` is not sent: no client has an id for it.
             if !round_mut(world, gallery)?.ghosts.insert(uid) {
                 return Err(Retcode::FAIL);
             }
@@ -91,10 +93,11 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     Ok(())
 }
 
-/// Official's `player_info_map_` check: one of the uids the gallery started for.
+/// One of the uids the gallery started for.
 fn player_of(world: &World, gallery: Entity, uid: Option<i64>) -> Result<Uid, Retcode> {
     let uid = uid.and_then(|uid| u32::try_from(uid).ok()).map(Uid);
     let held = world.get::<Gallery>(gallery).ok_or(Retcode::FAIL)?;
+
     uid.filter(|uid| held.players.contains(uid))
         .ok_or(Retcode::FAIL)
 }
@@ -129,6 +132,7 @@ mod tests {
             players: [OWNER, GUEST].into(),
             match_id: 0,
         };
+
         let play = hide_and_seek::start(&mut harness.world, 1, start).unwrap();
         harness.settle();
         harness.arrive(OWNER);
@@ -138,6 +142,7 @@ mod tests {
 
         let scene = harness.scene();
         let gallery = gallery::find(&harness.world, scene, HIDE_GALLERY).unwrap();
+
         (play, gallery)
     }
 
@@ -146,12 +151,14 @@ mod tests {
         update
             .texts
             .insert("update_type".into(), update_type.into());
+
         update
     }
 
     fn with_uid(update_type: &str, key: &str, uid: Uid) -> ScoreUpdate {
         let mut update = typed(update_type);
         update.numbers.insert(key.into(), uid.0.into());
+
         update
     }
 
@@ -209,6 +216,7 @@ mod tests {
         let Some(scene_gallery_info::Info::HideAndSeekInfo(shown)) = info.info else {
             panic!("a hide and seek gallery fills its info");
         };
+
         assert_eq!(shown.visible_uid_list, [2, 1]);
         assert_eq!(shown.caught_uid_list, [2]);
     }
