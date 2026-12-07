@@ -16,6 +16,7 @@ use open_shen_types::{BlockId, DropId, GroupId, SceneId, SceneType};
 use open_shen_world_combat::gadget_combat;
 use open_shen_world_gadget::GadgetType;
 use open_shen_world_gadget::gather::{created_gadget_id, gather_row_for};
+use open_shen_world_group::consts::SANDBOX_TABLES;
 
 const USAGE: &str = "usage: missing_chest_drops <pack directory or zip> <output directory>";
 
@@ -98,11 +99,7 @@ fn scene_chests(
     scenes: &[SceneId],
 ) -> Result<Scan, Box<dyn Error>> {
     let sandbox = SandboxSpec {
-        constants: [
-            open_shen_world_group::consts::SANDBOX_TABLES,
-            open_shen_world_gadget::SANDBOX_TABLES,
-        ]
-        .concat(),
+        constants: [SANDBOX_TABLES, open_shen_world_gadget::SANDBOX_TABLES].concat(),
     };
 
     let limits = VmLimits { memory_bytes: 1 << 30, ..VmLimits::default() };

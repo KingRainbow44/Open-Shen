@@ -1071,8 +1071,10 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_proto::MessageKind;
+    use open_shen_proto::game::VisionType;
     use open_shen_proto::game::{SceneEntityAppearNotify, scene_entity_info};
     use open_shen_world_group::suite::{ChestRecords, set_suite};
+    use open_shen_world_scene::entity::VisionContext;
 
     use super::*;
     use crate::testing::{
@@ -2035,10 +2037,7 @@ mod tests {
         harness.log();
         harness.sent_kinds();
 
-        let removed = open_shen_world_scene::entity::VisionContext {
-            kind: open_shen_proto::game::VisionType::REMOVE,
-            param: 0,
-        };
+        let removed = VisionContext { kind: VisionType::REMOVE, param: 0 };
 
         open_shen_world_scene::entity::despawn_entities(&mut harness.world, &[gadget], removed);
         harness.settle();

@@ -1221,7 +1221,7 @@ mod tests {
         );
         assert_eq!(at.rot, rot);
         let placed = world.get::<Gadget>(gadget).unwrap();
-        assert_eq!(placed.born, open_shen_proto::game::GadgetBornType::GROUND);
+        assert_eq!(placed.born, GadgetBornType::GROUND);
         assert_eq!(placed.owner, None);
         let appeared = fixture.appeared();
         assert_eq!(appeared[0].appear_type, VisionType::MEET);

@@ -377,6 +377,7 @@ pub(crate) fn content(pack: &ResourcePack, trifle: &Trifle) -> scene_gadget_info
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::MonsterBornType;
     use open_shen_proto::game::{
         SceneEntityAppearNotify, TrifleGadget, VisionType, equip, item, scene_entity_info,
     };
@@ -554,7 +555,7 @@ mod tests {
         let monster = Monster {
             monster_id: HILI,
             kind: MonsterKind::Ordinary,
-            born: open_shen_proto::game::MonsterBornType::DEFAULT,
+            born: MonsterBornType::DEFAULT,
             level: 1,
             pose_id: 0,
             init_pose_id: 0,

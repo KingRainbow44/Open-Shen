@@ -349,6 +349,7 @@ fn avatars_in(world: &mut World, scene: Entity) -> Vec<Vec3> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::InteractType;
     use open_shen_proto::game::{
         DropHintNotify, GadgetBornType, LifeStateChangeNotify, SceneEntityAppearNotify,
         SceneEntityDisappearNotify,
@@ -596,10 +597,7 @@ mod tests {
         let fixture = fixture(BUTTERFLY, AT);
         let planned = fixture.try_catch(InteractOp::Finish).unwrap();
         assert_eq!(planned.kind, InteractKind::GadgetEnvAnimal);
-        assert_eq!(
-            planned.kind.code(),
-            open_shen_proto::game::InteractType::ENV_ANIMAL
-        );
+        assert_eq!(planned.kind.code(), InteractType::ENV_ANIMAL);
         assert_eq!(planned.effect, InteractEffect::Capture);
         assert_eq!(planned.gadget_id, BUTTERFLY);
         let wing = ItemCount { item: BUTTERFLY_WING, count: 1 };

@@ -6,6 +6,7 @@ use open_shen_types::{GadgetId, SceneId};
 use open_shen_world_gadget::GadgetType;
 use open_shen_world_gadget::gather::created_gadget_id;
 use open_shen_world_gadget::vehicle::PhlogistonVehicles;
+use open_shen_world_group::consts::SANDBOX_TABLES;
 
 const BIG_WORLD: SceneId = SceneId(3);
 /// Scene 3's `born_pos`, in Starfell Valley.
@@ -22,11 +23,7 @@ fn every_big_world_gather_point_spawns_as_a_modelled_gadget() {
     let pack = PackDir::open(&ResourcesConfig { path: pack.into() }).unwrap();
     let data = ResourcePack::load_from(&pack, &[Area::Gadget]).unwrap();
     let sandbox = SandboxSpec {
-        constants: [
-            open_shen_world_group::consts::SANDBOX_TABLES,
-            open_shen_world_gadget::SANDBOX_TABLES,
-        ]
-        .concat(),
+        constants: [SANDBOX_TABLES, open_shen_world_gadget::SANDBOX_TABLES].concat(),
     };
 
     let limits = VmLimits { memory_bytes: 1 << 30, ..VmLimits::default() };

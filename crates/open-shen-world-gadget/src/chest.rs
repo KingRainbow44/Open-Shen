@@ -329,11 +329,7 @@ mod tests {
     fn a_guest_cannot_open_the_hosts_chest() {
         let (mut harness, _, chest) = harness("");
         harness.add_guest();
-        let scene = harness
-            .world
-            .get::<open_shen_world_scene::ids::InScene>(chest)
-            .unwrap()
-            .scene;
+        let scene = harness.world.get::<InScene>(chest).unwrap().scene;
         harness.enter(GUEST, scene, AT);
         assert_eq!(
             try_open(&harness, GUEST, chest),

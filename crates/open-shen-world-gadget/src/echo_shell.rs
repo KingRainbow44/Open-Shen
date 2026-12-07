@@ -156,11 +156,7 @@ mod tests {
     fn the_owner_plans_an_echo_shell_interact_and_a_guest_fails() {
         let (mut harness, _, shell) = harness();
         harness.add_guest();
-        let scene = harness
-            .world
-            .get::<open_shen_world_scene::ids::InScene>(shell)
-            .unwrap()
-            .scene;
+        let scene = harness.world.get::<InScene>(shell).unwrap().scene;
         harness.enter(GUEST, scene, AT);
         let id = harness.entity_id(shell);
 

@@ -328,6 +328,7 @@ mod tests {
     use open_shen_resources::{ActionKind, ConfigTypeName, GadgetStateParams};
     use open_shen_types::Vec3;
     use open_shen_world_ability::InstancedAbilityId;
+    use open_shen_world_group::group::Group;
     use open_shen_world_group::suite::{ChestRecords, set_suite};
 
     use super::*;
@@ -572,9 +573,7 @@ mod tests {
         set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
         set_interactable(&mut harness.world, gear, Interactable::Disabled).unwrap();
         crate::worktop::set_options(&mut harness.world, worktop, &[5]).unwrap();
-        let held = harness
-            .world
-            .get::<open_shen_world_group::group::Group>(group);
+        let held = harness.world.get::<Group>(group);
         let script = held.unwrap().script.clone();
         let reverted = [1, 2].map(|config| {
             let gadget = harness.gadget(group, config).unwrap();
@@ -690,9 +689,7 @@ mod tests {
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
-        let held = harness
-            .world
-            .get::<open_shen_world_group::group::Group>(group);
+        let held = harness.world.get::<Group>(group);
         let script = held.unwrap().script.clone();
 
         let reverted: Vec<bool> = (1..)

@@ -838,6 +838,7 @@ mod tests {
     use open_shen_world_scene::entity::ConfigRef;
 
     use super::*;
+    use crate::testing::WORKTOP;
     use crate::testing::{
         CHEST, CRATE, FLOWER, FLOWER_ITEM, GATHER_POINT, HALF_REMOTE, Harness, IN_AIR_POINT,
         LEVELED, NEARBY_PLANT, NEARBY_POINT, OFFERING_TREE, OWNER, PLAIN, SEARCH_POINT,
@@ -1186,7 +1187,7 @@ mod tests {
         let spawn = GadgetSpawn {
             entity: None,
             scene,
-            gadget_id: crate::testing::WORKTOP,
+            gadget_id: WORKTOP,
             pos: AT,
             rot: Vec3::ZERO,
             born: GadgetBornType::NONE,

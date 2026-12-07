@@ -17,6 +17,7 @@ use open_shen_world_group::spawn_by_config;
 use open_shen_world_group::suite::{SuiteState, suite_script};
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
 use crate::consts::GadgetType;
@@ -484,9 +485,7 @@ pub(crate) fn schedule_respawns(world: &mut World) {
         clock: Clock::Wall,
         delay: every,
         repeat: Repeat::Every(every),
-        owner: world
-            .resource::<open_shen_world_scene::world::WorldState>()
-            .root,
+        owner: world.resource::<WorldState>().root,
         callback: respawn_due_gathers,
         payload: 0,
     };

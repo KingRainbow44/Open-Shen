@@ -126,6 +126,7 @@ mod tests {
 
     use super::*;
     use crate::monster::scene_monster_info;
+    use crate::platform::RecordMode;
     use crate::testing::{HILI, Harness, OWNER, PLAIN, POINT_ARRAY};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -159,7 +160,7 @@ mod tests {
             turn_mode: false,
             speed_level: 0,
             arrive_range: 0.0,
-            record_mode: crate::platform::RecordMode::None,
+            record_mode: RecordMode::None,
         }
     }
 

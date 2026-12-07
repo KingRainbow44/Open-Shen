@@ -155,6 +155,7 @@ fn init_weapon_props(world: &mut World, weapon: Entity, gadget_id: GadgetId, own
 mod tests {
     use std::collections::BTreeMap;
 
+    use open_shen_proto::game::VisionType;
     use open_shen_proto::game::{AvatarEquipChangeNotify, SceneEntityAppearNotify};
     use open_shen_resources::{
         AbilityConfigs, AbilityTables, ConfigAbility, ConfigEntity, EntityAbility, ResourcePack,
@@ -440,10 +441,7 @@ mod tests {
             id: SpawnId::Reserved(fixture.weapon_id()),
         };
 
-        let meet = VisionContext {
-            kind: open_shen_proto::game::VisionType::MEET,
-            param: 0,
-        };
+        let meet = VisionContext { kind: VisionType::MEET, param: 0 };
 
         spawn_entities(&mut fixture.harness.world, vec![(None, spec)], meet).unwrap();
 

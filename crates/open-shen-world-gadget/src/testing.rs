@@ -37,6 +37,8 @@ use open_shen_types::{
 };
 use open_shen_world_ability::{InstancedModifierId, ModifierScope};
 use open_shen_world_combat::{BuffId, FightProps, HpGuards, Life, refresh};
+use open_shen_world_group::consts::SANDBOX_TABLES;
+use open_shen_world_group::event::GroupMonstersCleared;
 use open_shen_world_group::group::{Group, GroupIndex, GroupKey, GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, load_scene_scripts};
@@ -50,13 +52,34 @@ use open_shen_world_scene::aoi::{
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
+use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{
     SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
 };
 use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
+use crate::blossom_chest::BlossomChestOpened;
+use crate::chest::ChestOpened;
+use crate::death::GadgetDied;
+use crate::gather::Gathered;
+use crate::gear::GearTicked;
+use crate::interact::{EnvAnimalCaught, GadgetInteracted};
+use crate::monster::death::{BossKilledByHate, MonsterDied};
+use crate::monster::hp_drop::MonsterHpDropped;
+use crate::monster::watcher::WatcherProgressAdded;
 use crate::operate::Operator;
+use crate::platform::PlatformStarted;
+use crate::play::GadgetPlayStageChanged;
+use crate::reward::{GeneralRewardDestroyed, GeneralRewardTaken};
+use crate::state::{GadgetStateChanged, InteractEnabled};
+use crate::subfield::SubfieldDropped;
+use crate::trifle::TriflePicked;
+use crate::vehicle::{
+    VehicleDashEnded, VehicleEntered, VehicleExitHooks, VehicleExited, VehicleKilled,
+};
+use crate::view::SceneryViewed;
+use crate::worktop::WorktopSelected;
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
@@ -278,39 +301,39 @@ const TEST_PLUGIN: Plugin = Plugin {
     api: 1,
     build: |r| {
         r.add(crate::PLUGIN);
-        r.on_event(record::<crate::gear::GearTicked>);
-        r.on_event(record::<crate::state::GadgetStateChanged>);
-        r.on_event(record::<crate::state::InteractEnabled>);
-        r.on_event(record::<crate::chest::ChestOpened>);
-        r.on_event(record::<crate::blossom_chest::BlossomChestOpened>);
-        r.on_event(record::<crate::gather::Gathered>);
-        r.on_event(record::<crate::platform::PlatformStarted>);
-        r.on_event(record::<crate::play::GadgetPlayStageChanged>);
-        r.on_event(record::<crate::worktop::WorktopSelected>);
-        r.on_event(record::<crate::interact::GadgetInteracted>);
-        r.on_event(record::<crate::interact::EnvAnimalCaught>);
-        r.on_event(record::<crate::trifle::TriflePicked>);
-        r.on_event(record::<crate::reward::GeneralRewardTaken>);
-        r.on_event(record::<crate::reward::GeneralRewardDestroyed>);
-        r.on_event(record::<crate::view::SceneryViewed>);
-        r.on_event(record::<crate::monster::death::MonsterDied>);
-        r.on_event(record::<crate::monster::death::BossKilledByHate>);
-        r.on_event(record::<crate::death::GadgetDied>);
-        r.on_event(record::<crate::monster::hp_drop::MonsterHpDropped>);
-        r.on_event(record::<crate::monster::watcher::WatcherProgressAdded>);
-        r.on_event(record::<crate::subfield::SubfieldDropped>);
-        r.on_event(record::<crate::vehicle::VehicleDashEnded>);
-        r.on_event(record::<crate::vehicle::VehicleEntered>);
-        r.on_event(record::<crate::vehicle::VehicleKilled>);
+        r.on_event(record::<GearTicked>);
+        r.on_event(record::<GadgetStateChanged>);
+        r.on_event(record::<InteractEnabled>);
+        r.on_event(record::<ChestOpened>);
+        r.on_event(record::<BlossomChestOpened>);
+        r.on_event(record::<Gathered>);
+        r.on_event(record::<PlatformStarted>);
+        r.on_event(record::<GadgetPlayStageChanged>);
+        r.on_event(record::<WorktopSelected>);
+        r.on_event(record::<GadgetInteracted>);
+        r.on_event(record::<EnvAnimalCaught>);
+        r.on_event(record::<TriflePicked>);
+        r.on_event(record::<GeneralRewardTaken>);
+        r.on_event(record::<GeneralRewardDestroyed>);
+        r.on_event(record::<SceneryViewed>);
+        r.on_event(record::<MonsterDied>);
+        r.on_event(record::<BossKilledByHate>);
+        r.on_event(record::<GadgetDied>);
+        r.on_event(record::<MonsterHpDropped>);
+        r.on_event(record::<WatcherProgressAdded>);
+        r.on_event(record::<SubfieldDropped>);
+        r.on_event(record::<VehicleDashEnded>);
+        r.on_event(record::<VehicleEntered>);
+        r.on_event(record::<VehicleKilled>);
         r.on_event(record::<open_shen_world_combat::CreatureDied>);
-        r.on_event(record::<open_shen_world_group::event::GroupMonstersCleared>);
+        r.on_event(record::<GroupMonstersCleared>);
         r.on_event(record::<open_shen_world_combat::WatchedReaction>);
         r.on_event(record::<open_shen_world_ability::AvatarSkillStarted>);
         r.on_event(record::<open_shen_world_ability::PlayerTrainCalled>);
 
         r.init_world(|world, _| {
-            let mut hooks = world.resource_mut::<crate::vehicle::VehicleExitHooks>();
-            hooks.0.push(record::<crate::vehicle::VehicleExited>);
+            let mut hooks = world.resource_mut::<VehicleExitHooks>();
+            hooks.0.push(record::<VehicleExited>);
         });
     },
 };
@@ -1505,11 +1528,7 @@ impl Harness {
     pub fn with_data(groups: &[(u32, Vec3, &str)], data: ResourcePack) -> Self {
         let cache = ScriptCache::preload(sources(groups));
         let sandbox = SandboxSpec {
-            constants: [
-                open_shen_world_group::consts::SANDBOX_TABLES,
-                crate::SANDBOX_TABLES,
-            ]
-            .concat(),
+            constants: [SANDBOX_TABLES, crate::SANDBOX_TABLES].concat(),
         };
 
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
@@ -1713,10 +1732,7 @@ impl Harness {
     }
 
     pub fn entity_id(&self, entity: Entity) -> EntityId {
-        self.world
-            .get::<open_shen_world_scene::ids::InScene>(entity)
-            .unwrap()
-            .id
+        self.world.get::<InScene>(entity).unwrap().id
     }
 
     pub fn log(&mut self) -> Vec<String> {

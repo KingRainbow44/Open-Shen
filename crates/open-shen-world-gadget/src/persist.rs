@@ -606,6 +606,7 @@ mod tests {
     use crate::consts::GadgetState;
     use crate::interact::{InteractOp, apply, plan};
     use crate::platform::{PointArraySetup, RecordMode, RouteType};
+    use crate::proto::SCHEMA_LOCK;
     use crate::state::{set_interactable, set_state, set_talk_state};
     use crate::testing::{
         CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY, REWARD_POINT,
@@ -617,7 +618,7 @@ mod tests {
     #[test]
     fn schema_matches_the_lock_file() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto/schema.lock");
-        open_shen_protobuf_compiler::lock::check(&path, crate::proto::SCHEMA_LOCK);
+        open_shen_protobuf_compiler::lock::check(&path, SCHEMA_LOCK);
     }
 
     fn source() -> String {
