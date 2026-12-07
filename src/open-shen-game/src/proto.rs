@@ -56,6 +56,7 @@ mod tests {
             parts: vec![part("world-group/suite", &[0x08, 0x01])],
             ..GroupData::default()
         };
+
         let expected = BlockData {
             format: 1,
             groups: vec![group],

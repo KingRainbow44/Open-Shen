@@ -305,6 +305,7 @@ impl Reader {
             }
             return;
         };
+
         let (uid, world) = match route {
             Route::InWorld { uid, world } => (uid, world),
             Route::Login => return self.on_login_frame(key, kind, client_seq, &body),
@@ -316,6 +317,7 @@ impl Reader {
                 return;
             }
         };
+
         let packet = InboundPacket {
             uid,
             client_seq,
@@ -325,6 +327,7 @@ impl Reader {
             body,
             received: Instant::now(),
         };
+
         match world.try_packet(packet) {
             Ok(()) => {}
             // Dropping one message would desync the client; waiting would stall the whole gate.

@@ -203,11 +203,13 @@ mod tests {
             reason: TransferReason::TransPoint,
             from: ArrivalFrom::OwnHome,
         };
+
         let back = Return {
             reason: TransferReason::TeamBack,
             from: ArrivalFrom::Elsewhere,
             ..own
         };
+
         for target in [
             Target::Player(Uid(20002)),
             Target::Home(Uid(30003)),
@@ -227,6 +229,7 @@ mod tests {
             reason: TransferReason::TransPoint,
             from: ArrivalFrom::OwnHome,
         };
+
         let wire = Target::Own(own).to_proto();
         let player = transfer_target::Target::PlayerUid(20002);
         assert_eq!(wire.target, Some(player));
@@ -278,7 +281,7 @@ mod tests {
     }
 
     #[test]
-    fn the_coop_times_default_to_the_official_windows() {
+    fn the_coop_times_default_to_the_stock_windows() {
         let times = CoopTimes::default();
         assert_eq!(times.applying_window, Duration::from_secs(10));
         assert_eq!(times.enter_ttl, Duration::from_secs(60));

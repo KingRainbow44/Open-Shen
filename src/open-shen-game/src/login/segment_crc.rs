@@ -103,10 +103,12 @@ impl SegmentTree {
             let (Some(offset), Some(size)) = (hex(offset), hex(size)) else {
                 return Err(TreeError::Hex(index));
             };
+
             let segment = Segment { offset, size };
             if index > 0 && !is_half(&segments, index, segment) {
                 return Err(TreeError::NotAHalf(index));
             }
+
             segments.push(segment);
         }
 
@@ -149,6 +151,7 @@ fn is_half(segments: &[Segment], index: usize, child: Segment) -> bool {
     }
 
     let left = segments[index - 1];
+
     child.offset == parent.offset.wrapping_add(half) && child.size == parent.size - left.size
 }
 
@@ -162,6 +165,7 @@ pub fn load(dir: &Path) -> Result<SegmentTrees, TreeFileError> {
         if path.extension().is_none_or(|extension| extension != "json") {
             continue;
         }
+
         let (module, tree) = load_file(&path).map_err(|error| TreeFileError { path, error })?;
         trees.insert(module, tree);
     }
@@ -189,6 +193,7 @@ pub(crate) fn start(world: &mut World, player: Entity, uid: Uid) {
     let Some(trees) = world.get_resource::<SegmentTrees>() else {
         return;
     };
+
     let info_list: Vec<_> = trees
         .0
         .iter()
@@ -212,6 +217,7 @@ pub(crate) fn on_check_segment_crc(world: &mut World, ctx: &HandlerCtx, req: Che
     let Some(trees) = world.get_resource::<SegmentTrees>().cloned() else {
         return;
     };
+
     if trees.is_empty() {
         debug!("ignored a segment crc request of {}: no trees", ctx.uid.0);
         return;
@@ -264,11 +270,13 @@ fn answer(trees: &SegmentTrees, uid: Uid, infos: &[SegmentCRCInfo]) -> Vec<Segme
         let Verdict::Mismatch(halves) = tree.check(segment, &info.crc) else {
             continue;
         };
+
         report_mismatch(uid, info);
 
         let Some(halves) = halves else {
             continue;
         };
+
         asked.extend(halves.map(|half| segment_info(info.module, half)));
         if asked.len() > MAX_NOTIFY_SEGMENTS {
             warn!(
@@ -529,6 +537,7 @@ mod tests {
             info_list: vec![info(2, 0, 0x20, "patched")],
             ..CheckSegmentCRCReq::default()
         };
+
         on_check_segment_crc(&mut world, &ctx, req);
 
         assert!(sent(&mut world).is_empty());
@@ -544,9 +553,11 @@ mod tests {
             info_list: vec![info(2, 0, 0x20, "patched")],
             ..CheckSegmentCRCReq::default()
         };
+
         for _ in 0..21 {
             on_check_segment_crc(&mut world, &ctx, req.clone());
         }
+
         assert_eq!(sent(&mut world).len(), 21);
 
         on_check_segment_crc(&mut world, &ctx, req.clone());

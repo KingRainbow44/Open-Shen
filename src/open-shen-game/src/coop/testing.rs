@@ -76,6 +76,7 @@ pub(crate) fn owned_registry() -> Registry {
     registrar.add(crate::seam::PLUGIN);
     registrar.add(RECORDER);
     registrar.persist(LEVEL);
+
     registrar.finish().unwrap()
 }
 
@@ -107,6 +108,7 @@ pub(crate) fn player(world: &mut World, registry: &Registry, uid: Uid, kind: Sce
     } else {
         WorldRole::Guest
     };
+
     let envelope = SaveEnvelope::default();
     let player = registry
         .restore_player(world, uid, &envelope, role)
@@ -139,6 +141,7 @@ pub(crate) fn block(world: &mut World, player: Entity, uids: &[u32]) {
         blacklist: uids.iter().copied().map(Uid).collect(),
         ..FriendRecord::default()
     };
+
     let fetch = SocialRequest::FetchRecord { generation: 0 };
     let reply = Ok(SocialReply::Record(record));
     open_shen_feature_social::call::on_social_reply(world, player, None, fetch, reply);
@@ -219,6 +222,7 @@ pub(crate) fn env() -> RuntimeEnv {
     let mut env = crate::runtime::testing::env(owned_registry());
     env.data = Arc::new(fixture_pack());
     env.preset = Arc::new(scene_three_preset(""));
+
     env
 }
 
@@ -287,6 +291,7 @@ pub(crate) fn host_entering(world: &World) -> Option<TransferReason> {
 pub(crate) fn host_entry(world: &World) -> Option<&Entering> {
     let host = world.resource::<WorldState>().owner;
     let player = world.resource::<PlayerIndex>().get(host)?;
+
     world.get::<Entering>(player)
 }
 
@@ -391,6 +396,7 @@ impl Coop {
         let token = self.on(HOST, |world| {
             host_entry(world).map(|entering| entering.token.0)
         });
+
         let token = token.await;
         self.enter(7, token.expect("the host jumps in place")).await;
     }
@@ -552,6 +558,7 @@ impl Coop {
                         stored_data_version: version,
                         ..SavePlayerRsp::default()
                     };
+
                     let blob = request.message.blob.clone();
                     request.reply(&reply).await.unwrap();
                     if saved_uid == uid.0 {
@@ -593,6 +600,7 @@ impl Coop {
         self.gate(session).send_packet(session, login.into(), 0);
         self.harness.node.commit().await;
         self.harness.answer_load(Some(blob), version).await;
+
         self.logged_in(session).await
     }
 
@@ -603,6 +611,7 @@ impl Coop {
         let login = PlayerLoginReq { client_token: session, ..PlayerLoginReq::default() };
         self.gate(session).send_packet(session, login.into(), 0);
         self.harness.node.commit().await;
+
         self.logged_in(session).await
     }
 

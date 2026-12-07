@@ -713,6 +713,7 @@ pub fn stock() -> Vec<CommandSpec> {
         target: TargetRule::Online,
         kind: SpecKind::Custom(crate::seam::winter_camp::console),
     });
+
     specs
 }
 
@@ -735,6 +736,7 @@ fn open_state(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
         [id, value] => (id.as_str(), value.as_str()),
         _ => return Err(usage()),
     };
+
     let id = id.parse().map_err(|_| usage())?;
     let value = value.parse().map_err(|_| usage())?;
     open_state::set(world, player, OpenStateId(id), value);
@@ -766,6 +768,7 @@ fn chat_ban(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<St
     let [arg] = args else {
         return Err(usage());
     };
+
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
 
     if arg.eq_ignore_ascii_case("off") {
@@ -795,6 +798,7 @@ fn quest_block(world: &mut World, player: Entity, args: &[String]) -> Result<Vec
     let [mode] = args else {
         return Err(usage());
     };
+
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
 
     if mode.eq_ignore_ascii_case("unlock") {
@@ -826,6 +830,7 @@ pub(super) fn talk(
     let [finish, talk] = args else {
         return Err(usage());
     };
+
     if !finish.eq_ignore_ascii_case("finish") {
         return Err(usage());
     }
@@ -836,6 +841,7 @@ pub(super) fn talk(
     if !data.quest().talk.talks.contains(talk) {
         return Err(format!("no talk {talk}"));
     }
+
     on_talk(world, player, EntityId::from_raw(0), talk)
         .map_err(|_| format!("talk {talk} stopped at a failing finish exec"))?;
 
@@ -849,6 +855,7 @@ fn train(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Strin
     let [call] = args else {
         return Err(format!("usage: {TRAIN_USAGE}"));
     };
+
     if !call.eq_ignore_ascii_case("call") {
         return Err(format!("usage: {TRAIN_USAGE}"));
     }
@@ -876,6 +883,7 @@ fn abyss_war_arg(args: &[String]) -> Result<(AbyssWarMap, u32), String> {
     let [start, map, id] = args else {
         return Err(usage());
     };
+
     if !start.eq_ignore_ascii_case("start") {
         return Err(usage());
     }
@@ -887,6 +895,7 @@ fn abyss_war_arg(args: &[String]) -> Result<(AbyssWarMap, u32), String> {
     } else {
         return Err(usage());
     };
+
     let id = id.parse().map_err(|_| usage())?;
 
     Ok((map, id))
@@ -944,6 +953,7 @@ fn daily_task_arg(args: &[String]) -> Result<DailyTaskAction, String> {
     let Some((action, ids)) = args.split_first() else {
         return Err(usage());
     };
+
     if action.eq_ignore_ascii_case("claim") && ids.is_empty() {
         return Ok(DailyTaskAction::Claim);
     }
@@ -964,6 +974,7 @@ fn daily_task_arg(args: &[String]) -> Result<DailyTaskAction, String> {
     }
 
     let ids = ids.iter().map(|id| id.parse().map_err(|_| usage()));
+
     ids.collect::<Result<_, _>>().map(DailyTaskAction::Set)
 }
 
@@ -975,6 +986,7 @@ fn daily(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Strin
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
 
     let held = force_refresh(world, player).ok_or("no daily reset here")?;
+
     Ok(vec![format!(
         "refreshed the day of {uid}; its saved reset was at {} ms",
         held.0
@@ -1015,6 +1027,7 @@ fn clock_minute(args: &[String]) -> Result<u32, String> {
     let [time] = args else {
         return Err(usage());
     };
+
     let (hour, minute) = time.split_once(':').unwrap_or((time, "0"));
     let (Ok(hour), Ok(minute)) = (hour.parse::<u32>(), minute.parse::<u32>()) else {
         return Err(usage());
@@ -1068,6 +1081,7 @@ fn avatar_add(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
     if data.avatar().avatars.get(id).is_none() {
         return Err(format!("no avatar {}", id.0));
     }
+
     if by_id(world, player, id).is_some() {
         return Err(format!("avatar {} is already owned", id.0));
     }
@@ -1137,6 +1151,7 @@ fn talent_args(args: &[String], names: &Names<'_>) -> Result<(AvatarId, usize), 
     let [unlock, rest @ ..] = args else {
         return Err(usage());
     };
+
     if !unlock.eq_ignore_ascii_case("unlock") || rest.len() != 2 {
         return Err(usage());
     }
@@ -1161,6 +1176,7 @@ fn team(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String
     let [verb, ids @ ..] = args else {
         return Err(usage());
     };
+
     if !verb.eq_ignore_ascii_case("set") || ids.is_empty() {
         return Err(usage());
     }
@@ -1214,6 +1230,7 @@ fn group_link(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
     let [verb, rest @ ..] = args else {
         return Err(usage());
     };
+
     let id = |word: &String| word.parse::<u32>().map_err(|_| usage());
 
     let (done, ok) = match (verb.to_ascii_lowercase().as_str(), rest) {
@@ -1272,6 +1289,7 @@ fn area_explore_arg(
     let [area, amount] = args else {
         return Err(usage());
     };
+
     let area = area.parse().map_err(|_| usage())?;
     let to = match amount.strip_suffix('%') {
         Some(percent) => GmExplore::Percent(percent.parse().map_err(|_| usage())?),
@@ -1356,6 +1374,7 @@ fn avatar_catch(
         target,
         capture_tags: AVATAR_NET_TAGS.to_vec(),
     };
+
     crate::seam::settle_avatar_catch(world, &requested)?;
 
     Ok(vec![format!("{uid} caught monster {monster}")])
@@ -1415,6 +1434,7 @@ fn nearest_in_view(
     }
 
     let nearest = candidates.into_iter().min_by(|a, b| a.0.total_cmp(&b.0));
+
     nearest.map(|(_, entity)| entity)
 }
 
@@ -1663,6 +1683,7 @@ fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
             .map(|id| id.parse().map_err(|_| usage()))
             .collect()
     };
+
     let Some((action, rest)) = args.split_first().filter(|(_, rest)| !rest.is_empty()) else {
         return Err(usage());
     };
@@ -1765,6 +1786,7 @@ fn home_arg(args: &[String]) -> Result<HomeOp, String> {
     let [action, id] = args else {
         return Err(usage());
     };
+
     let id = id.parse().map_err(|_| usage())?;
     if action.eq_ignore_ascii_case("unlock_module") {
         Ok(HomeOp::UnlockModule(HomeModuleId(id)))
@@ -1813,6 +1835,7 @@ fn weather_args(args: &[String]) -> Result<(Option<ClimateType>, usize), String>
     let Some((word, rest)) = args.split_first() else {
         return Err(usage());
     };
+
     let count = match rest {
         [] => 0,
         [count] => count.parse().map_err(|_| usage())?,
@@ -1901,6 +1924,7 @@ fn start_of(
     use open_shen_feature_activity::dungeon_context::{
         start_char_amusement, start_effigy, start_effigy_v2, start_slab_loop,
     };
+
     use open_shen_feature_activity::irodori::start_irodori_chess;
 
     let start = match request {
@@ -2017,6 +2041,7 @@ fn expedition_arg(args: &[String]) -> Result<ExpeditionAction, String> {
     let Some((action, rest)) = args.split_first() else {
         return Err(usage());
     };
+
     let mut reader = ArgReader::new(rest);
     let mut number = |what| reader.u32(what).map_err(|error| error.to_string());
 
@@ -2111,11 +2136,13 @@ fn irodori_arg(args: &[String]) -> Result<u32, String> {
     let [action, theme] = args else {
         return Err(usage());
     };
+
     if !action.eq_ignore_ascii_case("flowerfinish") {
         return Err(usage());
     }
 
     let mut reader = ArgReader::new(std::slice::from_ref(theme));
+
     reader.u32("theme_id").map_err(|error| error.to_string())
 }
 
@@ -2305,6 +2332,7 @@ fn scene_play(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
             format!("scene play {play_id} battle: {op:?}")
         }
     };
+
     Ok(vec![line])
 }
 
@@ -2316,6 +2344,7 @@ fn scene_play_arg(args: &[String]) -> Result<ScenePlayAction, String> {
     let Some((action, rest)) = args.split_first() else {
         return Err(usage());
     };
+
     if rest.is_empty() || rest.len() > 3 {
         return Err(usage());
     }
@@ -2385,6 +2414,7 @@ fn mp_play(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Str
             format!("matching mp play {play_id}")
         }
     };
+
     Ok(vec![line])
 }
 
@@ -2447,6 +2477,7 @@ fn gallery(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Str
             format!("stopped gallery {id}")
         }
     };
+
     Ok(vec![line])
 }
 
@@ -2456,6 +2487,7 @@ fn gallery_arg(args: &[String]) -> Result<GalleryAction, String> {
     let [action, id] = args else {
         return Err(usage());
     };
+
     let mut reader = ArgReader::new(std::slice::from_ref(id));
     let id = reader
         .u32("gallery_id")
@@ -2540,6 +2572,7 @@ fn hide_and_seek_arg(args: &[String]) -> Result<HideAndSeekAction, String> {
     let Some((action, rest)) = args.split_first() else {
         return Err(usage());
     };
+
     match (action.to_ascii_lowercase().as_str(), rest) {
         ("start", [map_id]) => {
             let mut reader = ArgReader::new(std::slice::from_ref(map_id));
@@ -2585,6 +2618,7 @@ fn ranked_match_arg(args: &[String]) -> Result<(u32, u32), String> {
     let [action, numbers @ ..] = args else {
         return Err(usage());
     };
+
     if numbers.len() != 2 || !action.eq_ignore_ascii_case("finish") {
         return Err(usage());
     }
@@ -3027,6 +3061,7 @@ mod tests {
             row(NameKind::Scene, 3, "BigWorld"),
             row(NameKind::Avatar, 10000032, "Bennett"),
         ];
+
         NameIndex::from_rows(BTreeMap::from([(Lang::En, english)]))
     }
 
@@ -3037,6 +3072,7 @@ mod tests {
         let mut args = ArgReader::new(&words);
         let parsed = parser(&mut args, &names)?;
         args.finish()?;
+
         Ok(parsed.op.unwrap())
     }
 
@@ -3065,6 +3101,7 @@ mod tests {
         let teleport_to = |scene_id, x, y, z| {
             admin_op::Op::Teleport(TeleportOp { scene_id, x, y, z, ..TeleportOp::default() })
         };
+
         assert_eq!(
             parse(teleport, "2000 250 -1000"),
             Ok(teleport_to(0, 2000.0, 250.0, -1000.0))
@@ -3082,6 +3119,7 @@ mod tests {
         let spawn_of = |kind, id, count, level| {
             admin_op::Op::Spawn(SpawnOp { kind, id, count, level, ..SpawnOp::default() })
         };
+
         assert_eq!(
             parse(spawn, "monster hilichurl 3 20"),
             Ok(spawn_of(SpawnKind::MONSTER, 21010101, 3, 20))
@@ -3109,6 +3147,7 @@ mod tests {
             Ok(admin_op::Op::Spawn(spawn)) => Some((spawn.count, spawn.ahead_m)),
             _ => None,
         };
+
         assert_eq!(ahead_of(ahead), Some((2, 5)));
         let far = parse(spawn, "gadget 70211101 --ahead 101");
         assert!(matches!(far, Err(ArgError::OutOfRange { .. })));
@@ -3141,6 +3180,7 @@ mod tests {
                 ..SetPropOp::default()
             })
         };
+
         assert_eq!(parse(prop, "player_level 60"), Ok(level(60)));
         assert_eq!(parse(prop, "PROP_PLAYER_LEVEL 60"), Ok(level(60)));
         assert_eq!(parse(prop, "prop_player_level -5"), Ok(level(-5)));
@@ -3190,6 +3230,7 @@ mod tests {
         let quest_op = |action, quest_id, force| {
             admin_op::Op::Quest(QuestOp { action, quest_id, force, ..QuestOp::default() })
         };
+
         let accept = |force| quest_op(QuestAction::ACCEPT, 35501, force);
         assert_eq!(parse(quest, "accept 35501"), Ok(accept(false)));
         assert_eq!(parse(quest, "accept 35501 --force"), Ok(accept(true)));
@@ -3237,6 +3278,7 @@ mod tests {
                 ..GrantProductOp::default()
             })
         };
+
         assert_eq!(
             parse(recharge, "mcoin 1"),
             Ok(product(ProductKind::MCOIN, 1))
@@ -3301,6 +3343,7 @@ mod tests {
                 ..AnnounceOp::default()
             })
         };
+
         let seconds = Err(ArgError::OutOfRange { what: "seconds", min: 1, max: 3600 });
         let length = Err(ArgError::OutOfRange { what: "text length", min: 1, max: 500 });
 
@@ -3334,6 +3377,7 @@ mod tests {
                 ..SendMailOp::default()
             })
         };
+
         let not_a_number =
             |what, got: &str| Err(ArgError::NotANumber { what, got: got.to_owned() });
 
@@ -3381,6 +3425,7 @@ mod tests {
         let mut args = ArgReader::new(&words);
         let call = permission(&mut args)?;
         args.finish()?;
+
         Ok(call)
     }
 
@@ -3391,6 +3436,7 @@ mod tests {
             permissions: "command.*,-command.give.others".to_owned(),
             ..SetPermissionsReq::default()
         });
+
         let replace = AccountCall::Replace(ReplacePermissionsReq {
             from: String::new(),
             to: "command.give".to_owned(),
@@ -3421,8 +3467,10 @@ mod tests {
             let words: Vec<String> = words.iter().map(|&word| word.to_owned()).collect();
             let mut reader = ArgReader::new(&words);
             let parsed = report_args(&mut reader)?;
+
             reader.finish().map(|()| parsed)
         };
+
         let shown = |json, main: Option<u32>| Ok(ReportArgs { json, main: main.map(MainQuestId) });
 
         assert_eq!(args(&[]), Err(ArgError::Missing("--live")));
@@ -3464,9 +3512,11 @@ mod tests {
             rows.push(copy);
             fs::write(&path, serde_json::to_vec(&rows).unwrap()).unwrap();
         };
+
         append("ExcelBinOutput/AvatarExcelConfigData.json", &|row| {
             row["id"] = XINGQIU.into();
         });
+
         append("Index/Names/EN.json", &|row| {
             *row = serde_json::json!({ "kind": "AVATAR", "id": XINGQIU, "name": "Xingqiu" });
         });
@@ -3474,6 +3524,7 @@ mod tests {
         let config = ResourcesConfig { path: root.clone() };
         let pack = ResourcePack::load_from(&PackDir::open(&config).unwrap(), &Area::ALL).unwrap();
         fs::remove_dir_all(&root).unwrap();
+
         pack
     }
 
@@ -3490,6 +3541,7 @@ mod tests {
         world.init_resource::<Outbox>();
         world.init_resource::<SignalQueue>();
         let player = spawn_player(&mut world, Uid(100_000_001)).unwrap();
+
         (world, player)
     }
 
@@ -3504,6 +3556,7 @@ mod tests {
         );
         assert!(matches!(born, ObtainOutcome::Created { .. }), "{born:?}");
         world.resource_mut::<Outbox>().take();
+
         (world, player)
     }
 
@@ -3578,6 +3631,7 @@ mod tests {
         for (line, expected) in cases {
             assert_eq!(add(&mut world, player, line), expected, "{line}");
         }
+
         assert_eq!(count(&world, player), 1);
     }
 
@@ -3627,6 +3681,7 @@ mod tests {
         for (line, expected) in cases {
             assert_eq!(add(&mut world, player, line), expected, "{line}");
         }
+
         let avatar = by_id(&world, player, AvatarId(TRAVELLER)).unwrap();
         assert_eq!(world.get::<AvatarCore>(avatar).unwrap().level, 1);
     }
@@ -3643,6 +3698,7 @@ mod tests {
             difficulty: 3,
             conditions: vec![22, 66],
         };
+
         assert_eq!(parse("effigy 1 3 22 66"), Ok(effigy));
         let v2 = ActivityDungeon::EffigyV2 { level_id: 3, difficulty: 2, skill_no: 3 };
         assert_eq!(parse("EFFIGY2 3 2 3"), Ok(v2));
@@ -3653,6 +3709,7 @@ mod tests {
             difficulty: 1,
             conditions: Vec::new(),
         };
+
         assert_eq!(parse("slab 5 1"), Ok(slab));
         let amusement = ActivityDungeon::CharAmusement { stage_id: 1 };
         assert_eq!(parse("amusement 1"), Ok(amusement));
@@ -3663,12 +3720,14 @@ mod tests {
             is_hard_map,
             card_ids: cards.iter().copied().collect(),
         };
+
         assert_eq!(parse("irodori 1"), Ok(irodori(false, &[])));
         assert_eq!(parse("irodori 1 --hard 9 7"), Ok(irodori(true, &[7, 9])));
         let usage = Err(format!("usage: {ACTDUNGEON_USAGE}"));
         for refused in ["", "tower 1 1", "3 1"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
+
         let bad = [
             "effigy 1",
             "slab 5 1 x",
@@ -3716,6 +3775,7 @@ mod tests {
             avatar_ids: vec![AvatarId(10_000_002), AvatarId(10_000_007)],
             ..PathStart::default()
         };
+
         assert_eq!(
             parse("start 11 10000002 10000007"),
             Ok(ExpeditionAction::Start(start))
@@ -3732,6 +3792,7 @@ mod tests {
         for refused in ["", "start 11", "recall", "reward 1 2", "send 1 2 3", "11"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
+
         for refused in ["start x 1", "start 11 1 y", "recall x"] {
             assert!(parse(refused).is_err(), "{refused}");
         }
@@ -3760,6 +3821,7 @@ mod tests {
         ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
+
         for refused in ["capture x", "cultivate 1 x"] {
             assert!(parse(refused).is_err(), "{refused}");
         }
@@ -3785,6 +3847,7 @@ mod tests {
         ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
+
         for refused in ["score x 1", "score 2027 x", "setscorelimit 5111 -1"] {
             assert!(parse(refused).is_err(), "{refused}");
         }
@@ -3810,6 +3873,7 @@ mod tests {
         ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
+
         assert!(parse("finishmap x").is_err());
     }
 
@@ -3824,6 +3888,7 @@ mod tests {
         for refused in ["", "clear", "flowerfinish", "3", "flowerfinish 1 2"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
+
         assert!(parse("flowerfinish x").is_err());
     }
 
@@ -3854,6 +3919,7 @@ mod tests {
         for refused in ["", "open", "open 1 2", "clear 1", "match", "jump 1"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
+
         assert!(parse("open x").is_err());
     }
 
@@ -3895,6 +3961,7 @@ mod tests {
         ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
+
         assert!(parse("open x").is_err());
     }
 
@@ -3909,6 +3976,7 @@ mod tests {
         for refused in ["", "start", "stop", "start 1 2", "init 1", "89305"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
+
         assert!(parse("start x").is_err());
     }
 
@@ -3929,6 +3997,7 @@ mod tests {
         ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
+
         assert!(parse("finish x 1").is_err());
         assert!(parse("finish 90402 -1").is_err());
     }
@@ -3958,6 +4027,7 @@ mod tests {
         ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
+
         assert!(parse("start x").is_err());
     }
 
@@ -4351,6 +4421,7 @@ mod tests {
             let avatar = by_id(&world, player, AvatarId(id)).unwrap();
             world.get::<ObjectGuid>(avatar).unwrap().0
         };
+
         let words = |line: &str| super::super::args::tokenize(line).unwrap();
 
         let ordered = team_guids(&world, player, &words("10000025 10000901"));
@@ -4404,6 +4475,7 @@ mod tests {
         let run = |world: &mut World, line: &str| {
             group_link(world, player, &super::super::args::tokenize(line).unwrap())
         };
+
         let refused = Err("100000001 is not in their own world".to_owned());
         assert_eq!(run(&mut world, "clear"), refused);
 
@@ -4412,6 +4484,7 @@ mod tests {
             open_schedule: |_, _, _| Some(2016001),
             ..GroupLinkReads::default()
         });
+
         let ok = |line: &str| Ok(vec![line.to_owned()]);
         assert_eq!(
             run(&mut world, "register 20160112 2016"),

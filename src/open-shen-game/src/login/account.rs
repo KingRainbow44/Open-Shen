@@ -31,6 +31,7 @@ pub(super) async fn check(
         key: Some(Key::AccountId(account.0)),
         ..GetAccountReq::default()
     };
+
     let broker = &env.broker;
     let route = broker.route(&sdk::ACCOUNT_GET);
     let reply = broker.request_with_timeout(&route, &request, context, ACCOUNT_TIMEOUT);
@@ -122,6 +123,7 @@ fn closed_account(change: &AccountChangedNotify, now: UnixMillis) -> Option<Acco
     let account = change.account.as_ref()?;
     let closes = [AccountChange::BANNED, AccountChange::DELETED].contains(&change.change)
         || refusal(account, now).is_some();
+
     closes.then_some(AccountId(account.account_id))
 }
 
@@ -202,6 +204,7 @@ mod tests {
             change: AccountChange::BANNED,
             ..AccountChangedNotify::default()
         };
+
         assert_eq!(closed_account(&unnamed, NOW), None);
     }
 
@@ -235,6 +238,7 @@ mod tests {
             permissions: "command.*,-command.give.others".to_owned(),
             ..good_standing(500)
         };
+
         sdk.answer(granted).await;
         harness.node.commit().await;
         harness.answer_load(None, 0).await;
@@ -288,6 +292,7 @@ mod tests {
         let info = notify.account.as_mut().unwrap();
         info.permissions = "command.give".to_owned();
         info.updated_at_ms = updated_at_ms;
+
         notify
     }
 
@@ -383,6 +388,7 @@ mod tests {
                 closed.insert(session, reason);
             }
         }
+
         let kicked = BTreeMap::from([(7, CloseReason::ServerKick), (8, CloseReason::ServerKick)]);
         assert_eq!(closed, kicked);
         let locator = &harness.env.login.locator;
@@ -435,6 +441,7 @@ mod tests {
             current_epoch: 7,
             ..LoginCommitRsp::default()
         };
+
         commit.reply(&reply).await.unwrap();
         harness.answer_load(None, 0).await;
         assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);

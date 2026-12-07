@@ -167,6 +167,7 @@ impl SaveQueue {
             failed: Mutex::default(),
             lost: Mutex::default(),
         });
+
         let saver = Saver {
             shared: shared.clone(),
             broker,
@@ -176,7 +177,9 @@ impl SaveQueue {
             sends: HashMap::new(),
             last_warn: Instant::now(),
         };
+
         let task = tokio::spawn(saver.run(stop));
+
         (Self { shared }, receiver, task)
     }
 
@@ -418,6 +421,7 @@ async fn send_block(
         blob: sealed.as_bytes().to_vec(),
         ..BlockData::default()
     };
+
     let request = SaveBlocksReq {
         uid: uid.0,
         blocks: vec![data],

@@ -237,6 +237,7 @@ fn pending_expired(world: &mut World, fired: Fired) {
     let Ok(applicant) = u32::try_from(fired.payload).map(Uid) else {
         return;
     };
+
     let now = world.resource::<WallClock>().now();
     let expired = world
         .get_resource::<ApplyBook>()
@@ -613,7 +614,9 @@ mod tests {
         let Packet::PlayerApplyEnterMpRsp(rsp) = coop.request(8, apply_to(HOST), last).await else {
             unreachable!("request stops at the response");
         };
+
         assert_eq!(rsp.target_uid, HOST.0);
+
         rsp.retcode
     }
 
@@ -631,12 +634,15 @@ mod tests {
             is_agreed,
             ..PlayerApplyEnterMpResultReq::default()
         };
+
         let last = MessageKind::PlayerApplyEnterMpResultRsp;
         let Packet::PlayerApplyEnterMpResultRsp(rsp) = coop.request(7, req.into(), last).await
         else {
             unreachable!("request stops at the response");
         };
+
         assert_eq!((rsp.apply_uid, rsp.is_agreed), (GUEST.0, is_agreed));
+
         rsp.retcode
     }
 
@@ -687,8 +693,10 @@ mod tests {
             reply_game: ServerId::new(1).unwrap(),
             until: UnixMillis(NOW.0 + 20_000),
         };
+
         let mut book = world.get_resource_or_init::<ApplyBook>();
         book.0.insert(APPLICANT, pending);
+
         (registry, world, host)
     }
 
@@ -700,11 +708,13 @@ mod tests {
             client_seq: open_shen_types::ClientSeq(1),
             sent_ms: None,
         };
+
         let req = PlayerApplyEnterMpResultReq {
             apply_uid: APPLICANT.0,
             is_agreed,
             ..PlayerApplyEnterMpResultReq::default()
         };
+
         Retcode(on_apply_result(world, &ctx, req).retcode)
     }
 
@@ -739,6 +749,7 @@ mod tests {
             )),
             ..MpApplyReq::default()
         };
+
         let reply_game = ServerId::new(1).unwrap();
         let outbox = |world: &World| world.resource::<open_shen_ecs::prelude::Outbox>().len();
         let before = outbox(&world);
@@ -772,12 +783,14 @@ mod tests {
             notify: Some(GamePayload::from_packet(&notify)),
             ..MpApplyReq::default()
         };
+
         let judged = judge_apply(&mut world, req, ServerId::new(1).unwrap());
         assert_eq!(judged.outcome, ApplyOutcome::QUEUED);
         registry.extract_player(&mut world, HOST).unwrap();
         if world.get_entity(host).is_ok() {
             world.despawn(host);
         }
+
         world.insert_resource(WallClock::new(UnixMillis(NOW.0 + 20_000)));
         open_shen_ecs::prelude::fire_due(&mut world, &mut |_| {});
         assert!(!still_pending(&world));
@@ -989,6 +1002,7 @@ mod tests {
         let stayed = coop.on(GUEST, |world| {
             world.resource::<PlayerIndex>().get(GUEST).is_some()
         });
+
         assert!(stayed.await);
         coop.shutdown().await;
     }
@@ -1002,6 +1016,7 @@ mod tests {
             let dead = Life { state: LifeState::Dead, ..Life::ALIVE };
             world.entity_mut(avatar).insert(dead);
         });
+
         killed.await;
 
         let retcode = coop.join_scene(8, GUEST).await;
@@ -1091,6 +1106,7 @@ mod tests {
         let applicant = |kind: SceneKind| {
             let mut world = testing::world(&registry, GUEST);
             let guest = testing::player(&mut world, &registry, GUEST, kind);
+
             (world, guest)
         };
 
@@ -1131,6 +1147,7 @@ mod tests {
             sent_ms: None,
         };
         let rsp = on_availability(world, &ctx, GetPlayerMpModeAvailabilityReq::default());
+
         (Retcode(rsp.mp_ret), rsp.param_list)
     }
 
@@ -1164,6 +1181,7 @@ mod tests {
         let Packet::GetPlayerMpModeAvailabilityRsp(rsp) = coop.request(8, probe, last).await else {
             unreachable!("request stops at the response");
         };
+
         assert_eq!((rsp.retcode, rsp.mp_ret), (0, 0));
         coop.shutdown().await;
     }
@@ -1238,6 +1256,7 @@ mod tests {
             transfer: Some(target),
             ..TunnelSessionOpen::default()
         };
+
         coop.gate(9).open_with(9, &open, None);
         let login = PlayerLoginReq { client_token: 9, ..PlayerLoginReq::default() };
         coop.gate(9).send_packet(9, login.into(), 0);
@@ -1292,6 +1311,7 @@ mod tests {
             transfer: Some(target),
             ..TunnelSessionOpen::default()
         };
+
         coop.gate(9).open_with(9, &open, None);
         let login = PlayerLoginReq { client_token: 9, ..PlayerLoginReq::default() };
         coop.gate(9).send_packet(9, login.into(), 0);
@@ -1329,6 +1349,7 @@ mod tests {
                 () = tokio::time::sleep(Duration::from_secs(1)) => break,
             }
         }
+
         assert!(!held.is_empty());
         for request in held {
             let reply = SavePlayerRsp {
@@ -1339,6 +1360,7 @@ mod tests {
             };
             request.reply(&reply).await.unwrap();
         }
+
         let (target, _, _) = coop.transferred(8, GUEST).await;
         assert_eq!(target.target, Some(to_host()));
         coop.shutdown().await;
@@ -1356,6 +1378,7 @@ mod tests {
             Packet::JoinPlayerFailNotify(notify) => Some(notify.retcode),
             _ => None,
         });
+
         assert_eq!(failed, Some(Retcode::MP_OWNER_NOT_ENTER.0));
         assert_eq!(login_rsp(&packets).retcode, Retcode::SUCC.0);
         assert_eq!(
@@ -1380,6 +1403,7 @@ mod tests {
                 Sent::Packet(..) | Sent::Closed(..) => {}
             }
         }
+
         coop.shutdown().await;
     }
 

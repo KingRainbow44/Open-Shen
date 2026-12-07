@@ -18,6 +18,7 @@ pub(super) fn parse(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, 
         "reset" => clock_op::Change::Reset(true),
         _ => return Err(ArgError::UnknownChoice(verb)),
     };
+
     let clock = ClockOp { change: Some(change), ..ClockOp::default() };
 
     Ok(AdminOp {
@@ -47,10 +48,12 @@ fn shift_ms(word: &str) -> Result<i64, ArgError> {
         example: SHIFT_EXAMPLE,
         got: word.to_owned(),
     };
+
     let (sign, mut rest) = match word.strip_prefix('-') {
         Some(rest) => (-1, rest),
         None => (1, word.strip_prefix('+').unwrap_or(word)),
     };
+
     if rest.is_empty() {
         return Err(bad());
     }
@@ -99,6 +102,7 @@ mod tests {
         let Some(admin_op::Op::Clock(ClockOp { change, .. })) = parsed.op else {
             panic!("{line} parsed into another op");
         };
+
         Ok(change.expect("a parsed clock op names its change"))
     }
 
@@ -120,6 +124,7 @@ mod tests {
             let expected = Err(bad("time", INSTANT_EXAMPLE, refused));
             assert_eq!(change(&format!("set {refused}")), expected, "{refused}");
         }
+
         assert_eq!(change("set"), Err(ArgError::Missing("time")));
     }
 

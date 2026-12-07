@@ -556,6 +556,7 @@ pub(super) async fn supervise(
             save::enter_save_wait(&env, uid, &online, None);
         }
     }
+
     stats::world_stopped(key.kind);
 }
 

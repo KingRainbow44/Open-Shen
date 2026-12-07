@@ -32,6 +32,7 @@ pub(crate) fn resolve(
         Recipient::World { except } => (attached.keys().copied().collect(), *except),
         Recipient::Scene { scene, except } => (players_in_scene(world, *scene), *except),
     };
+
     let mut receivers = Vec::with_capacity(named.len());
     for uid in named {
         if Some(uid) == except || receivers.contains(&uid) {
@@ -45,6 +46,7 @@ pub(crate) fn resolve(
 
         receivers.push(uid);
     }
+
     receivers
 }
 
@@ -85,7 +87,9 @@ pub(crate) fn group(
             batches[index].entries.push((frame.clone(), sessions));
         }
     }
+
     batches.retain(|batch| !batch.entries.is_empty());
+
     (batches, oversize)
 }
 

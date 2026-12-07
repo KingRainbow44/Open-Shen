@@ -121,6 +121,7 @@ pub(crate) fn split_reply(lines: &[String]) -> Vec<String> {
         if let Some((at, _)) = last.char_indices().nth(keep) {
             last.truncate(at);
         }
+
         last.push_str(TRUNCATED);
     }
 
@@ -143,6 +144,7 @@ fn cut(line: &str) -> Vec<&str> {
         if tail.is_empty() {
             return pieces;
         }
+
         rest = tail;
     }
 }
@@ -236,6 +238,7 @@ async fn answer(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch, messages: Vec<Str
         debug!("chat answer for {uid}, whose login ended, dropped");
         return;
     };
+
     let sent = online
         .world
         .run(move |cx| {
@@ -309,6 +312,7 @@ mod tests {
         world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
         world.insert_resource(ChatFrontend { enabled });
         let player = spawn_player(&mut world, UID).unwrap();
+
         (world, player)
     }
 
@@ -366,6 +370,7 @@ mod tests {
             head_avatar_id: AvatarId(10_000_007),
             name_card_id: 210_001,
         };
+
         assert_eq!(profile, expected);
     }
 
@@ -404,6 +409,7 @@ mod tests {
         for (language, lang) in expected {
             assert_eq!(text_map(language), Some(lang), "{language:?}");
         }
+
         assert_eq!(text_map(LanguageType::NONE), None);
         assert_eq!(text_map(LanguageType(99)), None);
     }
@@ -441,9 +447,11 @@ mod tests {
         let [sent] = sent.as_slice() else {
             panic!("one answer expected");
         };
+
         let Packet::PrivateChatNotify(notify) = &sent.packet else {
             panic!("a chat line expected");
         };
+
         assert_eq!(line_text(notify.chat_info.as_ref().unwrap()), BUSY);
     }
 

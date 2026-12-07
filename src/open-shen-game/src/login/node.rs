@@ -68,6 +68,7 @@ async fn publish(broker: &Broker, status: PlayerStatus, context: &Context) {
         players: vec![status],
         ..PlayerStatusNotify::default()
     };
+
     if let Err(error) = broker.publish(&route, &notify, context).await {
         warn!(
             "player status for {} not published: {error}",
@@ -103,6 +104,7 @@ fn send_transfer(sessions: &SessionTable, uid: Uid, transfer: PendingTransfer) {
         target: Some(target.to_proto()),
         ..TunnelSessionTransfer::default()
     };
+
     batch.session_transfer(session.key.session, &transfer);
 
     match session.tunnel.send(batch) {
@@ -179,12 +181,14 @@ pub(crate) fn kick(env: &RuntimeEnv, uid: Uid, reason: CloseReason) {
         }
         return;
     };
+
     let leaving = async move {
         let leave = move |cx: &mut WorldCx<'_>| leave_world(cx, uid, LeaveReason::Kick(reason));
         if let Err(error) = world.run(leave).await {
             debug!("kicking {} failed: {error}", uid.0);
         }
     };
+
     env.login.spawn(leaving.in_current_span());
 }
 
@@ -199,6 +203,7 @@ fn on_save_event(env: &RuntimeEnv, event: SaveEvent) {
     if let AggregateKey::Home(owner) = event.key() {
         return crate::coop::on_home_save_event(env, owner, event);
     }
+
     match event {
         SaveEvent::Acked { key, version, outcome, after_ack } => {
             let uid = key.uid();
@@ -331,6 +336,7 @@ pub async fn start_presence(
         address: tunnel_endpoint,
         ..Endpoint::default()
     }];
+
     let commands = crate::console::remote::reported(&env.commands);
     let (load, load_rx) = watch::channel(LoadReport::default());
     let (presence, mut events) =
@@ -448,6 +454,7 @@ mod tests {
             coverage: BlockCoverage::Every,
             player_acked: false,
         };
+
         harness.env.login.waits.insert(Uid(10002), waiting);
 
         let mut request = reannounce_request(&harness.env);
@@ -484,6 +491,7 @@ mod tests {
             coverage: BlockCoverage::Every,
             player_acked: false,
         };
+
         harness.env.login.waits.insert(Uid(10001), waiting);
         harness.start_login(8, 10002);
         harness.node.commit().await;
@@ -520,6 +528,7 @@ mod tests {
             created_at: UnixMillis(0),
             account_updated_at: Default::default(),
         };
+
         harness.env.login.locator.insert(Uid(10001), online);
         harness.start_login(7, 10001);
         harness.node.commit().await;
@@ -529,6 +538,7 @@ mod tests {
         let [player] = request.players.as_slice() else {
             panic!("one player expected, got {:?}", request.players);
         };
+
         assert_eq!((player.uid, player.login_epoch), (10001, 7));
         assert_eq!(player.session_id, harness.gate.key(7).session.get());
     }
@@ -541,6 +551,7 @@ mod tests {
             conflicting_uids: vec![10001],
             ..ReannounceRsp::default()
         };
+
         on_reannounce_rsp(&harness.env, rsp);
         assert_eq!(harness.gate.closed(7).await, CloseReason::ServerRelogin);
         harness.shutdown().await;

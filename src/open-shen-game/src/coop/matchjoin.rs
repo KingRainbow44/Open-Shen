@@ -59,6 +59,7 @@ fn join_host_world(world: &mut World, intent: JoinHostWorld) {
         guest_world_level: world_level(world, guest),
         ..MpMatchJoinReq::default()
     };
+
     defer(world, move |cx| {
         let env = cx.env().clone();
         cx.env()
@@ -73,6 +74,7 @@ async fn ask_host(env: &RuntimeEnv, join: JoinHostWorld, req: MpMatchJoinReq) {
         debug!("matched {} left before {} answered", join.uid, join.host);
         return;
     };
+
     if let Err(error) = world.run(move |cx| answered(cx.world, join, reason)).await {
         debug!("match join answer for {} not delivered: {error}", join.uid);
     }
@@ -85,6 +87,7 @@ async fn host_answer(env: &RuntimeEnv, req: &MpMatchJoinReq) -> Reason {
     let Some(game) = locate(env, host, &context).await else {
         return Reason::TARGET_SCENE_CANNOT_ENTER;
     };
+
     let route = env.broker.route_to(&game::MP_MATCH_JOIN, game);
     let asked = env
         .broker
@@ -176,6 +179,7 @@ fn host_refusal(world: &World, req: &MpMatchJoinReq) -> Result<(), HostRefusal> 
     if players + allowed >= MAX_WORLD_PLAYERS {
         return Err(HostRefusal::AllowancesFull);
     }
+
     if world_level(world, player) > req.guest_world_level {
         return Err(HostRefusal::GuestWorldLevelLower);
     }
@@ -288,6 +292,7 @@ mod tests {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+
         (registry, world, host)
     }
 
@@ -422,6 +427,7 @@ mod tests {
     fn hosting_world() -> (Arc<Registry>, World, Entity) {
         let (registry, mut world, host) = host_world();
         hosting(&mut world, host);
+
         (registry, world, host)
     }
 
@@ -524,7 +530,9 @@ mod tests {
         let Packet::PlayerMatchAgreedResultNotify(notify) = coop.next(8, kind).await else {
             unreachable!("next stops at the kind");
         };
+
         assert_eq!(notify.target_uid, host.0);
+
         notify.reason
     }
 
@@ -553,6 +561,7 @@ mod tests {
             Packet::PlayerLoginRsp(rsp) => Some((rsp.retcode, rsp.target_uid)),
             _ => None,
         });
+
         assert_eq!(login, Some((Retcode::SUCC.0, HOST.0)));
         coop.shutdown().await;
     }

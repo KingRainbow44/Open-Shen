@@ -199,6 +199,7 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
         .map_err(ExecError::Rejected)?;
 
     let (x, y, z) = (op.x, op.y, op.z);
+
     Ok(vec![format!(
         "teleported to scene {scene_id} ({x}, {y}, {z})"
     )])
@@ -323,6 +324,7 @@ fn spawn_one(
                 script: None,
                 level: op.level,
             };
+
             spawn_gadget(world, gadget)
         }
         other => return Err(format!("spawn kind {} is unknown", other.0)),
@@ -366,6 +368,7 @@ fn set(world: &mut World, player: Entity, op: &SetPropOp) -> Result<Vec<String>,
     }
 
     let value = props::prop(world, player, prop);
+
     Ok(vec![format!("set PROP_{} to {value}", prop.name())])
 }
 
@@ -444,6 +447,7 @@ fn godmode(world: &mut World, player: Entity, op: &GodmodeOp) -> Result<Vec<Stri
     }
 
     player.remove::<GmInvincible>();
+
     Ok(vec!["godmode off".to_owned()])
 }
 
@@ -743,9 +747,11 @@ mod tests {
             target: TargetRule::Online,
             kind: SpecKind::Custom(rain),
         };
+
         let registry = CommandRegistry::new(vec![spec]).unwrap();
         world.insert_resource(Commands(Arc::new(registry)));
         let player = spawn_player(&mut world, Uid(100_000_001)).unwrap();
+
         (world, player)
     }
 
@@ -787,6 +793,7 @@ mod tests {
             global_item_limit: 10,
             ..MaterialRow::default()
         };
+
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_avatar(AvatarTables::default());
         pack.set_weapon(WeaponTables::default());
@@ -794,6 +801,7 @@ mod tests {
             materials: Table::from_rows("materials", vec![row]).unwrap(),
             ..ItemTables::default()
         });
+
         let mut registrar = Registrar::new();
         registrar.add(open_shen_player_core::PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -804,6 +812,7 @@ mod tests {
             data: Arc::new(pack),
             now: UnixMillis(1_795_003_200_000),
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         let envelope = SaveEnvelope::default();
         let player = registry
@@ -870,6 +879,7 @@ mod tests {
                 ..SpawnOp::default()
             }))
         };
+
         let bound = |what, max| ExecError::OutOfBounds { what, min: 1, max };
         let cases = [
             (spawn(SpawnKind::MONSTER, 0, 1), bound("count", 50)),
@@ -899,11 +909,13 @@ mod tests {
             affix: vec![9009],
             ..MonsterRow::default()
         };
+
         let affix = |id, name: &str| MonsterAffixRow {
             id,
             ability_name: vec![name.to_owned()],
             pre_add: false,
         };
+
         let affixes = vec![affix(8005, "Affix_Gm"), affix(9009, "Affix_Excel")];
         let config = |name: &str| ConfigAbility {
             name: name.to_owned(),
@@ -913,6 +925,7 @@ mod tests {
             specials: BTreeMap::new(),
             sites: Sites::default(),
         };
+
         let configs = vec![config("Affix_Gm"), config("Affix_Excel")];
         let mut pack = fixture_pack();
         pack.set_monster(MonsterTables {
@@ -920,6 +933,7 @@ mod tests {
             affixes: Table::from_rows("affixes", affixes).unwrap(),
             ..MonsterTables::default()
         });
+
         pack.set_ability(AbilityTables {
             configs: AbilityConfigs::from_configs("test", configs).unwrap(),
             defaults: DefaultAbilities {
@@ -928,6 +942,7 @@ mod tests {
             },
             ..AbilityTables::default()
         });
+
         world.insert_resource(GameData(Arc::new(pack)));
         let player = crate::coop::testing::player(
             &mut world,
@@ -969,6 +984,7 @@ mod tests {
             json_name: "Vehicle_Sorush".to_owned(),
             ..GadgetRow::default()
         };
+
         let config = VehicleConfig {
             vehicle_type: VehicleType::Sorush,
             default_level: 1,
@@ -976,12 +992,14 @@ mod tests {
             stamina: VehicleStamina::default(),
             has_seats: true,
         };
+
         let mut pack = fixture_pack();
         pack.set_gadget(GadgetTables {
             gadgets: Table::from_rows("gadgets", vec![sorush]).unwrap(),
             configs: GadgetConfigs::default().with_vehicle("Vehicle_Sorush", config),
             ..GadgetTables::default()
         });
+
         world.insert_resource(GameData(Arc::new(pack)));
         let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
         let spawn = op(admin_op::Op::Spawn(SpawnOp {
@@ -1009,6 +1027,7 @@ mod tests {
         world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
         world.init_resource::<Outbox>();
         world.init_resource::<SignalQueue>();
+
         (world, player)
     }
 
@@ -1078,10 +1097,12 @@ mod tests {
             cur_persist: StaminaValue(5_000),
             cur_temporary: StaminaValue(0),
         };
+
         let recovery = StaminaRecovery {
             limit: StaminaValue(10_000),
             ..StaminaRecovery::default()
         };
+
         world.entity_mut(player).insert((stamina, recovery));
 
         let lowered = exec(&mut world, player, &set_to("CUR_PERSIST_STAMINA", 3_000));
@@ -1106,16 +1127,19 @@ mod tests {
             state: ViewState::Active,
             ..PlayerView::default()
         };
+
         let stamina = Stamina {
             cur_persist: StaminaValue(5_000),
             cur_temporary: StaminaValue(0),
         };
+
         world.entity_mut(player).insert((view, stamina));
         let avatar = team_avatar(&mut world, player, scene, 1, Some(0));
         let swimming = StaminaMotion {
             state: MotionState::SWIM_IDLE,
             ..StaminaMotion::default()
         };
+
         world.entity_mut(avatar).insert((CurrentAvatar, swimming));
 
         let emptied = exec(&mut world, player, &set_to("CUR_PERSIST_STAMINA", 0));
@@ -1137,10 +1161,12 @@ mod tests {
             state: ViewState::Active,
             ..PlayerView::default()
         };
+
         let stamina = Stamina {
             cur_persist: StaminaValue(5_000),
             cur_temporary: StaminaValue(0),
         };
+
         world.entity_mut(player).insert((view, stamina));
         let avatar = team_avatar(&mut world, player, scene, 1, Some(0));
         world.entity_mut(avatar).insert(CurrentAvatar);
@@ -1216,19 +1242,23 @@ mod tests {
             params: vec![i64::from(FIRST.0), 3],
             ..QuestCond::default()
         };
+
         let unknown = QuestContent {
             kind: TypeName::Unknown("QUEST_CONTENT_FROM_A_LATER_CLIENT".into()),
             ..QuestContent::default()
         };
+
         let blocked = SubQuestRow {
             finish_cond: vec![unknown],
             ..sub_quest(BLOCKED, 902, 1, Vec::new())
         };
+
         let rowless_rewind = SubQuestRow {
             accept: None,
             is_rewind: true,
             ..sub_quest(ROWLESS_REWIND, 903, 1, Vec::new())
         };
+
         let rewind =
             |id, main, conds| SubQuestRow { is_rewind: true, ..sub_quest(id, main, 1, conds) };
         let talked = QuestContent {
@@ -1236,14 +1266,17 @@ mod tests {
             params: vec![i64::from(TALK.0)],
             ..QuestContent::default()
         };
+
         let talked_step = SubQuestRow {
             finish_cond: vec![talked],
             ..sub_quest(TALKED_STEP, 904, 1, Vec::new())
         };
+
         let next = SubQuestRow {
             finish_parent: true,
             ..sub_quest(NEXT, 901, 2, vec![after_first.clone()])
         };
+
         let subs = vec![
             sub_quest(FIRST, 901, 1, Vec::new()),
             next,
@@ -1272,18 +1305,21 @@ mod tests {
             kind: TypeName::Known(TalkExecType::SaveTalkId),
             params: vec![TALK.0.to_string().into()],
         };
+
         let talk = TalkRow {
             id: TALK,
             quest_id: MainQuestId(904),
             finish_exec: vec![save_talk],
             ..TalkRow::default()
         };
+
         quests.talk = TalkTables::new(Table::from_rows("talks", vec![talk]).unwrap());
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_avatar(AvatarTables::default());
         pack.set_weapon(WeaponTables::default());
         pack.set_item(ItemTables::default());
         pack.set_quest(quests);
+
         pack
     }
 
@@ -1307,6 +1343,7 @@ mod tests {
                 data: Arc::new(quest_pack()),
                 now: UnixMillis(1_795_003_200_000),
             };
+
             let parts = registry.new_world(&init, &|_| {});
             let mut world = parts.world;
             let envelope = SaveEnvelope::default();
@@ -1324,6 +1361,7 @@ mod tests {
                 force,
                 ..QuestOp::default()
             }));
+
             let ran = exec(&mut self.world, self.player, &op);
 
             let routes = self.registry.routes();
@@ -1363,6 +1401,7 @@ mod tests {
         for bad in bad_lines {
             assert_eq!(bad, Err(format!("usage: {}", commands::TALK_USAGE)));
         }
+
         assert_eq!(quests.state(TALKED_STEP), QuestState::Finished);
         assert!(is_talk_finished(&quests.world, player, TALK));
     }
@@ -1393,6 +1432,7 @@ mod tests {
         let Err(ExecError::QuestRefused(reason)) = refused else {
             panic!("not refused: {refused:?}");
         };
+
         assert!(reason.starts_with("main quest 902 is blocked"), "{reason}");
         assert!(
             reason.contains("QUEST_CONTENT_FROM_A_LATER_CLIENT"),
@@ -1447,6 +1487,7 @@ mod tests {
                 "quest {quest} is not live"
             )))
         };
+
         assert_eq!(refused, not_live(NEXT));
         assert_eq!(unstarted, QuestState::None);
         let unset_text = "quest refused: the action is not accept, finish, clear or finish-parent";
@@ -1521,6 +1562,7 @@ mod tests {
             let weapon_id = EntityId::new(EntityCategory::Weapon, seq).unwrap();
             world.entity_mut(avatar).insert(OnField { slot, weapon_id });
         }
+
         avatar
     }
 
@@ -1539,6 +1581,7 @@ mod tests {
             state: ViewState::Active,
             ..PlayerView::default()
         };
+
         world.entity_mut(player).insert(view);
         let hurt = team_avatar(&mut world, player, scene, 1, Some(0));
         let dead = team_avatar(&mut world, player, scene, 2, Some(1));
@@ -1571,6 +1614,7 @@ mod tests {
                 _ => {}
             }
         }
+
         let id = |seq| EntityId::new(EntityCategory::Avatar, seq).unwrap().raw();
         gm_heals.sort_unstable();
         assert_eq!(gm_heals, [id(1), id(2)]);
@@ -1588,6 +1632,7 @@ mod tests {
             data: Arc::new(map_pack()),
             now: UnixMillis(1_795_003_200_000),
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         let envelope = SaveEnvelope::default();
         let player = registry
@@ -1604,6 +1649,7 @@ mod tests {
             unlocked,
             ..ScenePoint::default()
         };
+
         let teyvat = BTreeMap::from([
             (PointId(10), waypoint(false)),
             (PointId(12), waypoint(true)),
@@ -1618,6 +1664,7 @@ mod tests {
             scene_type: SceneType::World,
             ..SceneRow::default()
         };
+
         let area = WorldAreaRow {
             id: 1,
             scene_id: SceneId(3),
@@ -1626,6 +1673,7 @@ mod tests {
             area_id2: 0,
             ..Default::default()
         };
+
         let map_area = |id, map_area_state| MapAreaRow { id, scene_id: SceneId(3), map_area_state };
         let map_areas = vec![
             map_area(1, MapAreaState::MistOpen),
@@ -1638,11 +1686,13 @@ mod tests {
             map_areas: Table::from_rows("map areas", map_areas).unwrap(),
             ..SceneTables::default()
         };
+
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_avatar(AvatarTables::default());
         pack.set_weapon(WeaponTables::default());
         pack.set_item(ItemTables::default());
         pack.set_scene(tables);
+
         pack
     }
 
@@ -1660,6 +1710,7 @@ mod tests {
             let unlocked = is_point_unlocked(&world, player, SceneId(scene), PointId(point));
             assert!(unlocked, "point {point} of scene {scene}");
         }
+
         assert!(is_area_unlocked(&world, player, SceneId(3), 1));
     }
 
@@ -1746,6 +1797,7 @@ mod tests {
             scenes: Table::from_rows("scenes", scenes).unwrap(),
             ..SceneTables::default()
         });
+
         world.insert_resource(GameData(Arc::new(pack)));
         let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
         let teleport = op(admin_op::Op::Teleport(TeleportOp {
@@ -1769,11 +1821,13 @@ mod tests {
             scene_type: SceneType::World,
             ..SceneRow::default()
         };
+
         let mut pack = fixture_pack();
         pack.set_scene(SceneTables {
             scenes: Table::from_rows("scenes", vec![world_scene]).unwrap(),
             ..SceneTables::default()
         });
+
         world.insert_resource(GameData(Arc::new(pack)));
         let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
         let teleport = |x| {
@@ -1783,6 +1837,7 @@ mod tests {
                 ..TeleportOp::default()
             }))
         };
+
         let token = |world: &World| world.get::<Entering>(player).map(|entering| entering.token);
 
         exec(&mut world, player, &teleport(10.0)).unwrap();
@@ -1805,11 +1860,13 @@ mod tests {
             scene_type: SceneType::World,
             ..SceneRow::default()
         };
+
         let mut pack = fixture_pack();
         pack.set_scene(SceneTables {
             scenes: Table::from_rows("scenes", vec![world_scene]).unwrap(),
             ..SceneTables::default()
         });
+
         world.insert_resource(GameData(Arc::new(pack)));
         let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
         let facing = Vec3 { x: 0.0, y: 123.0, z: 0.0 };
@@ -1860,10 +1917,12 @@ mod tests {
                 total_limit_days: 180,
                 ..ProductCardRow::default()
             };
+
             pack.set_shop(ShopTables {
                 card_products: Table::from_rows("cards", vec![welkin]).unwrap(),
                 ..ShopTables::default()
             });
+
             world.insert_resource(GameData(Arc::new(pack)));
 
             let granted = exec(&mut world, player, &product(ProductKind::CARD, 101));
@@ -1942,6 +2001,7 @@ mod tests {
             rot: Vec3 { x: 0.0, y: yaw, z: 0.0 },
             ..PlayerLocation::default()
         };
+
         let near = |a: Vec3, b: Vec3| (a.x - b.x).abs() < 1e-3 && (a.z - b.z).abs() < 1e-3;
 
         assert!(near(ahead(at(1.0, 1.0, 0.0), 4).pos, at(1.0, 5.0, 0.0).pos));

@@ -28,6 +28,7 @@ fn on_chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> PlayerCha
         Ok(()) => Retcode::SUCC,
         Err(retcode) => retcode,
     };
+
     let chat_forbidden_endtime = match retcode {
         Retcode::CHAT_FORBIDDEN => blocked_until(world, ctx.player).unwrap_or_default(),
         _ => 0,
@@ -65,6 +66,7 @@ fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), R
         Content::Text(text) => Content::Text(checked_text(&text)?.to_owned()),
         icon => icon,
     };
+
     let line = ChatInfo {
         uid: ctx.uid.0,
         time: now,
@@ -125,6 +127,7 @@ fn checked_text(text: &str) -> Result<&str, Retcode> {
     if text.is_empty() {
         return Err(Retcode::FAIL);
     }
+
     match open_shen_common::check_chat_text(text) {
         Ok(()) => Ok(text),
         Err(Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG) => Err(Retcode::NICKNAME_TOO_LONG),
@@ -152,6 +155,7 @@ mod tests {
         testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
         set_mode(&mut world, mode);
         testing::sent(&mut world);
+
         world
     }
 
@@ -184,6 +188,7 @@ mod tests {
         let rsp = on_chat(world, &ctx, req);
         let sent = testing::sent(world);
         let packets = sent.into_iter().map(|(_, packet)| packet).collect();
+
         (Retcode(rsp.retcode), packets)
     }
 
@@ -200,11 +205,13 @@ mod tests {
             content: Some(content),
             ..ChatInfo::default()
         };
+
         let notify = PlayerChatNotify {
             chat_info: Some(chat_info),
             channel_id: WORLD_CHANNEL,
             ..PlayerChatNotify::default()
         };
+
         notify.into()
     }
 
@@ -381,6 +388,7 @@ mod tests {
             let (_, sent) = chat_as(&mut world, GUEST, text("x"));
             assert_eq!(sent.len(), 1, "line at {second}");
         }
+
         at_secs(&mut world, 1008);
         let ctx = ctx(&world, GUEST);
         let rsp = on_chat(&mut world, &ctx, text("x"));
@@ -403,6 +411,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let config = ResourcesConfig { path: pack.into() };
         let data = ResourcePack::load(&config, &[Area::Item]).unwrap();
         let consts = &data.item().const_values;

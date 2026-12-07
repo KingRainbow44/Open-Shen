@@ -431,6 +431,7 @@ pub fn member_levels<'a>(
     for row in monsters {
         levels.monsters.insert(row.id, row_level(&row.vision_level));
     }
+
     for row in gadgets {
         levels.gadgets.insert(row.id, row_level(&row.vision_level));
     }
@@ -461,6 +462,7 @@ pub fn group_scripts(
         ]
         .concat(),
     };
+
     let paths: Vec<String> = scripts.iter().map(|(path, _)| path.clone()).collect();
     let cache = ScriptCache::preload(scripts);
     let mut vm = Vm::new(cache.clone(), &sandbox, limits).map_err(SceneScriptError::Vm)?;
@@ -640,6 +642,7 @@ pub fn vision_table(overlay: Option<&VisionRows>) -> Result<VisionTable, VisionE
         return overlay_table(rows);
     }
     warn!("Server/VisionLevel.json is missing; starting with the seed vision table");
+
     Ok(VisionTable::from_rows(&SEED_VISION).expect("the seed has every level, none with width 0"))
 }
 
@@ -800,6 +803,7 @@ mod tests {
     fn resource<R: Resource + Clone>(preset: &WorldPreset) -> R {
         let mut world = World::new();
         preset.insert(&mut world);
+
         world.resource::<R>().clone()
     }
 
@@ -928,6 +932,7 @@ mod tests {
             vision_level: level.to_owned(),
             ..GadgetRow::default()
         };
+
         let rows = [
             row(1, ""),
             row(2, "VISION_LEVEL_SUPER"),
@@ -959,6 +964,7 @@ mod tests {
             vision_level: level.to_owned(),
             ..MonsterRow::default()
         };
+
         let rows = [row(1, ""), row(2, "VISION_LEVEL_REMOTE")];
         let levels = member_levels(&rows, []);
 
@@ -1056,6 +1062,7 @@ mod tests {
             pos: Vec3::new(1.0, 2.0, 3.0),
             rot: Vec3::new(0.0, 90.0, 0.0),
         };
+
         assert_eq!(loaded.0[&SceneId(3)].get("Q10101BookRoute2"), Some(&point));
         assert_eq!(loaded.0.len(), 1);
 
@@ -1230,6 +1237,7 @@ mod tests {
             relics: Some(Limit { soft: 10, hard: 20 }),
             ..BagOverrides::default()
         };
+
         let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
 
         assert_eq!(resource::<BagOverrides>(&preset), expected);
@@ -1331,6 +1339,7 @@ mod tests {
             path: "Scene/3/scene3.lua".to_owned(),
             source: SCENE_3.as_bytes().to_vec(),
         };
+
         let layouts = scene_layouts(vec![scene_3], VmLimits::default()).unwrap();
         let error = require_main_scene(&SceneLayouts::default()).unwrap_err();
 
@@ -1357,6 +1366,7 @@ mod tests {
             born_rot: Vec3::new(0.0, 307.0, 0.0),
             die_y: -1100.0,
         };
+
         assert_eq!(layouts.0.get(&SceneId(3)), Some(&expected));
         assert_eq!(layouts.0.len(), 1);
     }
@@ -1373,13 +1383,16 @@ mod tests {
         for (id, source) in broken {
             scripts.push(meta(id, source));
         }
+
         let limits = VmLimits {
             instructions_per_call: 100_000,
             ..VmLimits::default()
         };
+
         let Err(SceneScriptError::Broken(scenes)) = scene_layouts(scripts, limits) else {
             panic!("broken meta scripts were accepted");
         };
+
         assert_eq!(scenes, [5, 6, 7, 8].map(SceneId));
     }
 }

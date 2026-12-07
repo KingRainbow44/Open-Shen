@@ -157,6 +157,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
     if !attach(cx, &input, online) {
         return Ok(());
     }
+
     offline::catch_up(cx, input.uid);
     laps.lap("attach");
 
@@ -165,6 +166,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         Some(TransferEnter::Arrival(arrival)) => EnterCall::Arrival(arrival.clone()),
         Some(TransferEnter::Fallback(_)) | None => EnterCall::Login(LoginEnterKind::Fresh),
     };
+
     let retcode = enter_or_await_born(cx, &input, player, call);
     laps.lap("burst and entry");
 
@@ -199,6 +201,7 @@ fn stamp_session(cx: &mut WorldCx<'_>, input: &mut LoginInput, player: Entity) {
         Some(_) => LoginKind::Transfer,
         None => LoginKind::Fresh,
     };
+
     cx.world.entity_mut(player).insert((
         input.versions.clone(),
         LoginInfo { kind, is_new: input.is_new },
@@ -216,6 +219,7 @@ fn stamp_session(cx: &mut WorldCx<'_>, input: &mut LoginInput, player: Entity) {
         cx.registry
             .run_player_hooks(cx.world, PlayerPhase::FirstLogin, player);
     }
+
     offline::deliver(cx, input.uid, std::mem::take(&mut input.offline_ops));
 }
 
@@ -341,6 +345,7 @@ fn join_fail(transfer: &TransferEntry) -> Option<Packet> {
     let TransferEnter::Fallback(retcode) = transfer.enter else {
         return None;
     };
+
     let notify = match transfer.target {
         Target::Player(_) | Target::Own(_) => JoinPlayerFailNotify {
             retcode: retcode.0,
@@ -354,6 +359,7 @@ fn join_fail(transfer: &TransferEntry) -> Option<Packet> {
         }
         .into(),
     };
+
     Some(notify)
 }
 
@@ -421,6 +427,7 @@ fn attach(cx: &mut WorldCx<'_>, input: &LoginInput, mut online: OnlineEntry) -> 
     debug!("session of {} closed while it entered", input.uid.0);
     let reason = LeaveReason::Disconnect(CloseReason::ClientClose);
     leave_world(cx, input.uid, reason);
+
     false
 }
 
@@ -499,6 +506,7 @@ mod tests {
         registrar.on_player(PlayerPhase::Login, |world, player| push(world, player, 1));
         registrar.login_notify(RANK_AVATAR, |world, player| push(world, player, 3));
         registrar.login_notify(RANK_BASIC, |world, player| push(world, player, 2));
+
         registrar.finish().unwrap()
     }
 
@@ -527,6 +535,7 @@ mod tests {
         let Some(Packet::JoinHomeWorldFailNotify(notify)) = notify else {
             panic!("no home fail notify");
         };
+
         let expected = (10002, Retcode::HOME_PLAYER_FULL.0);
         assert_eq!((notify.target_uid, notify.retcode), expected);
     }
@@ -554,6 +563,7 @@ mod tests {
         let Packet::PlayerLoginRsp(rsp) = rsp else {
             unreachable!("kinds_until stops at the response");
         };
+
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         let enter = kinds
             .iter()
@@ -563,6 +573,7 @@ mod tests {
         for burst in [MessageKind::PlayerDataNotify, MessageKind::AvatarDataNotify] {
             assert!(kinds[..enter].contains(&burst), "{kinds:?}");
         }
+
         harness.shutdown().await;
     }
 
@@ -592,6 +603,7 @@ mod tests {
             nick_name: "Traveler".to_owned(),
             ..SetPlayerBornDataReq::default()
         };
+
         harness.gate.send_packet(7, req.into(), 2);
         let last = MessageKind::SetPlayerBornDataRsp;
         let packets = harness.gate.packets_until(7, last).await;
@@ -605,17 +617,20 @@ mod tests {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
         };
+
         harness.gate.send_packet(session, ready.into(), 3);
         let init = SceneInitFinishReq {
             enter_scene_token: token,
             ..SceneInitFinishReq::default()
         };
+
         harness.gate.send_packet(session, init.into(), 4);
         let last = MessageKind::SceneInitFinishRsp;
         let packets = harness.gate.packets_until(session, last).await;
         let Some(Packet::SceneInitFinishRsp(rsp)) = packets.last() else {
             unreachable!("packets_until stops at the response");
         };
+
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
     }
 
@@ -626,6 +641,7 @@ mod tests {
             location.pos = pos;
             location.last_valid_pos = pos;
         };
+
         harness.world(UID).run(walk).await.unwrap();
     }
 
@@ -643,6 +659,7 @@ mod tests {
         harness.start_login(session + 1, UID);
         harness.node.commit().await;
         harness.answer_load(Some(blob), version).await;
+
         harness
             .gate
             .packets_until(session + 1, MessageKind::PlayerLoginRsp)
@@ -661,9 +678,11 @@ mod tests {
             stored_data_version: held.message.data_version,
             ..SavePlayerRsp::default()
         };
+
         held.reply(&reply).await.unwrap();
         harness.start_login(session + 1, UID);
         harness.node.commit().await;
+
         harness
             .gate
             .packets_until(session + 1, MessageKind::PlayerLoginRsp)
@@ -691,6 +710,7 @@ mod tests {
         for burst in [MessageKind::PlayerDataNotify, MessageKind::AvatarDataNotify] {
             assert!(kinds.contains(&burst), "{kinds:?}");
         }
+
         assert_eq!(entered_at(&packets), walked);
 
         let further = Vec3::new(110.0, 200.0, 310.0);
@@ -731,8 +751,10 @@ mod tests {
             let fall = HpChange::new(-50.0, HpReason::SubFall);
             change_hp(cx.world, hero, fall);
             let props = cx.world.get::<FightProps>(hero).unwrap();
+
             (props.cur_hp(), props.max_hp())
         };
+
         let (hp, max) = harness.world(UID).run(hurt).await.unwrap();
         assert!(hp < max);
 
@@ -747,6 +769,7 @@ mod tests {
         else {
             unreachable!("the kinds hold it");
         };
+
         assert_eq!(
             notify.fight_prop_map.get(&FightProp::CurHp.code()),
             Some(&hp)
@@ -757,6 +780,7 @@ mod tests {
         else {
             unreachable!("the kinds hold it");
         };
+
         let shown = data.avatar_list[0]
             .fight_prop_map
             .get(&FightProp::CurHp.code());
@@ -773,8 +797,10 @@ mod tests {
             let hero = avatar::by_id(cx.world, player, AvatarId(born::HERO)).unwrap();
             change_hp(cx.world, hero, HpChange::new(-50.0, HpReason::SubFall));
             let props = cx.world.get::<FightProps>(hero).unwrap();
+
             (props.cur_hp(), props.max_hp())
         };
+
         let (hp, max) = harness.world(UID).run(hurt).await.unwrap();
         assert!(hp < max);
 
@@ -790,12 +816,14 @@ mod tests {
                 notify
             }
         };
+
         let at = |kind| sent.iter().position(|kind_sent| *kind_sent == kind);
         let data = at(MessageKind::AvatarDataNotify);
         assert!(data.is_some() && data < at(full), "{sent:?}");
         let Packet::AvatarFightPropNotify(notify) = notify else {
             unreachable!("the notify is an `AvatarFightPropNotify`");
         };
+
         assert_eq!(
             notify.fight_prop_map.get(&FightProp::CurHp.code()),
             Some(&hp)
@@ -806,6 +834,7 @@ mod tests {
         else {
             unreachable!("the burst holds it");
         };
+
         let shown = data.avatar_list[0]
             .fight_prop_map
             .get(&FightProp::CurHp.code());
@@ -819,6 +848,7 @@ mod tests {
             let mut pivot = cx.world.get_mut::<TickPivot>(player).unwrap();
             pivot.total_tick_secs = total_tick_secs;
         };
+
         harness.world(UID).run(tick).await.unwrap();
     }
 
@@ -892,6 +922,7 @@ mod tests {
             client_token: 7,
             ..PlayerLoginReq::default()
         };
+
         harness.gate.send_packet(7, req.into(), 1);
         harness.node.commit().await;
         harness.answer_load(None, 0).await;
@@ -938,6 +969,7 @@ mod tests {
             let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
             cx.world.get::<ProtocolVersion>(player).cloned()
         });
+
         read.await.unwrap()
     }
 
@@ -952,6 +984,7 @@ mod tests {
                 protocol_version: name.to_owned(),
                 ..TunnelSessionOpen::default()
             };
+
             harness.gate.open_with(session, &open, None);
             let req = PlayerLoginReq { client_token: session, ..PlayerLoginReq::default() };
             harness.gate.send_packet(session, req.into(), 1);
@@ -959,10 +992,12 @@ mod tests {
             if session == 7 {
                 harness.answer_load(None, 0).await;
             }
+
             harness.gate.login_rsp(session).await;
             let carried = protocol_version(&harness).await;
             assert_eq!(carried, Some(ProtocolVersion(name.to_owned())));
         }
+
         harness.shutdown().await;
     }
 
@@ -1000,6 +1035,7 @@ mod tests {
             }],
             ..PlayerData::default()
         };
+
         let blob = SealedBlob::seal(BlobKind::Player, &newer.encode_to_vec()).unwrap();
         harness.answer_load(Some(blob.as_bytes().to_vec()), 5).await;
         let (rsp, _) = harness.gate.login_rsp(7).await;
@@ -1046,6 +1082,7 @@ mod tests {
             Packet::PlayerStoreNotify(store) => Some(store),
             _ => None,
         });
+
         let swords = store
             .expect("the burst lists the store")
             .item_list
@@ -1061,6 +1098,7 @@ mod tests {
         let table = offline::tests::grant_table();
         let harness = Harness::with_offline_ops(registry, login_save, table).await;
         harness.dbgate.queue_offline_ops(ops);
+
         harness
     }
 
@@ -1096,6 +1134,7 @@ mod tests {
             let granted = GrantedAtLogin(granted.map_or(0, |granted| granted.0));
             world.entity_mut(player).insert(granted);
         });
+
         let ops = [offline::tests::row(1, &offline::tests::grant_op(3, 0))];
         let mut harness = offline_harness(registrar.finish().unwrap(), &ops).await;
         harness.log_in_new(7, UID).await;

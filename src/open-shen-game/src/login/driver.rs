@@ -131,6 +131,7 @@ pub(crate) async fn drive(attempt: Attempt) {
         Ok(Entered::Rebound) => "rebind",
         Err(failure) => failure.error.label(),
     };
+
     counter!("open_shen_game_logins_total", "result" => label).increment(1);
 
     match result {
@@ -155,6 +156,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         account_updated_at,
         committed: committed_flag,
     } = attempt;
+
     let uid = opened.uid;
     let config = env.login.config;
     let deadline = Instant::now() + config.login_timeout();
@@ -200,6 +202,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
             commit: Commit::Before,
             req_seq: Some(req_seq),
         })?;
+
     committed_flag.store(true, Ordering::Relaxed);
 
     let committed = |error| Failure {
@@ -207,6 +210,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         commit: Commit::Done,
         req_seq: Some(req_seq),
     };
+
     let input = |world: WorldHandle| LoginInput {
         uid,
         session: session.clone(),
@@ -238,6 +242,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
             created_at: online.created_at,
             ..input(online.world.clone())
         };
+
         match online.world.run(move |cx| rebind(cx, rebinding)).await {
             Ok(Ok(())) => return Ok(Entered::Rebound),
             Ok(Err(LoginError::NotHere)) => {
@@ -334,7 +339,9 @@ impl Entry {
                 (world, WorldRole::Owner, TransferEnter::Fallback(retcode))
             }
         };
+
         let transfer = TransferEntry { target, role, enter };
+
         Self { world, transfer: Some(transfer) }
     }
 }
@@ -370,6 +377,7 @@ async fn wait_for_request(
         let Ok(Some((seq, packet))) = next else {
             return Err(LoginError::Timeout);
         };
+
         match PlayerLoginReq::try_from(packet) {
             Ok(req) => return Ok((seq, req)),
             Err(other) => debug!("{} before PlayerLoginReq, dropped", other.kind().name()),
@@ -408,6 +416,7 @@ async fn ask_commit(
         login_epoch: epoch.get(),
         ..LoginCommitReq::default()
     };
+
     let route = env.broker.route(&node::LOGIN_COMMIT);
     let rsp = env
         .broker
@@ -446,6 +455,7 @@ fn fail(
             debug!("login failure response not sent: {error}");
         }
     }
+
     env.sessions.kick_session(session, close);
 
     match error {
@@ -662,6 +672,7 @@ mod tests {
             current_epoch: 99,
             ..LoginCommitRsp::default()
         };
+
         commit.reply(&reply).await.unwrap();
         assert_eq!(harness.gate.closed(7).await, CloseReason::ServerRelogin);
         let load = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_load());
@@ -709,6 +720,7 @@ mod tests {
             outcome: CommitOutcome::NOT_PENDING,
             ..LoginCommitRsp::default()
         };
+
         commit.reply(&reply).await.unwrap();
         until(|| harness.env.login.load() == 0).await;
         let epoch = harness.env.login.waits.get(Uid(10001)).unwrap().epoch;
@@ -758,6 +770,7 @@ mod tests {
             current_epoch: 8,
             ..LoginCommitRsp::default()
         };
+
         commit.reply(&reply).await.unwrap();
         assert_eq!(harness.gate.closed(7).await, CloseReason::ServerRelogin);
         until(|| harness.env.login.load() == 1).await;
@@ -802,6 +815,7 @@ mod tests {
             coverage: crate::save::wait::BlockCoverage::Every,
             player_acked: false,
         };
+
         harness.env.login.waits.insert(Uid(10001), entry);
         harness.start_login(7, 10001);
         harness.node.commit().await;
@@ -820,6 +834,7 @@ mod tests {
             reconnect_grace_ms: 0,
             ..LoginSaveConfig::default()
         };
+
         let mut harness = Harness::new(login_registry(), config).await;
         let entry = SaveWaitEntry {
             epoch: LoginEpoch::new(3).unwrap(),
@@ -831,6 +846,7 @@ mod tests {
             coverage: crate::save::wait::BlockCoverage::Every,
             player_acked: false,
         };
+
         harness.env.login.waits.insert(Uid(10001), entry);
         harness.start_login(7, 10001);
         let commit = harness.node.next_commit().await;
@@ -843,6 +859,7 @@ mod tests {
             current_epoch: commit.message.login_epoch,
             ..LoginCommitRsp::default()
         };
+
         commit.reply(&reply).await.unwrap();
         until(|| harness.env.login.load() == 0).await;
         let waiting = harness.env.login.waits.get(Uid(10001));
@@ -867,6 +884,7 @@ mod tests {
             created_at: open_shen_types::UnixMillis(42),
             account_updated_at: Default::default(),
         };
+
         harness.env.login.locator.insert(Uid(10001), online);
         harness.start_login(7, 10001);
         harness.node.commit().await;
@@ -891,6 +909,7 @@ mod tests {
             coverage: crate::save::wait::BlockCoverage::Every,
             player_acked: false,
         };
+
         harness.env.login.waits.insert(Uid(10001), entry);
         world.finish();
         let (rsp, _) = harness.gate.login_rsp(7).await;
@@ -951,6 +970,7 @@ mod tests {
             }],
             ..PlayerData::default()
         };
+
         let blob = SealedBlob::seal(
             open_shen_data::BlobKind::Player,
             &open_shen_protobuf::Message::encode_to_vec(&newer),
@@ -986,6 +1006,7 @@ mod tests {
                 _ => {}
             }
         }
+
         assert!(
             closed_old,
             "the old session closes before the new one's response"
@@ -1004,6 +1025,7 @@ mod tests {
             login_epoch: 7,
             ..TunnelSessionOpen::default()
         };
+
         harness.gate.open_with(7, &open, TraceId::new(0x0A0B_0C0D));
         harness
             .gate
@@ -1017,6 +1039,7 @@ mod tests {
             current_epoch: 7,
             ..LoginCommitRsp::default()
         };
+
         commit.reply(&committed).await.unwrap();
 
         let load = harness.dbgate.next_load().await;
@@ -1037,6 +1060,7 @@ mod tests {
             current_epoch: 7,
             ..LoginCommitRsp::default()
         };
+
         commit.reply(&committed).await.unwrap();
 
         assert_eq!(harness.dbgate.next_load().await.context.trace, trace);
@@ -1051,8 +1075,10 @@ mod tests {
         let pinged = |cx: &mut crate::runtime::WorldCx<'_>| {
             let player = cx.world.resource::<PlayerIndex>().get(Uid(10001)).unwrap();
             let last = cx.world.get::<LastPing>(player).copied();
+
             (last, cx.world.get::<PingClock>(player).is_some())
         };
+
         let before = world
             .run(|cx| {
                 let player = cx.world.resource::<PlayerIndex>().get(Uid(10001)).unwrap();
@@ -1102,6 +1128,7 @@ mod tests {
             current_epoch: first.message.login_epoch,
             ..LoginCommitRsp::default()
         };
+
         first.reply(&reply).await.unwrap();
         harness.answer_load(None, 0).await;
         harness.gate.login_rsp(7).await;
@@ -1123,6 +1150,7 @@ mod tests {
             };
             harness.dbgate.put_block(row);
         }
+
         let blob = seal_player(&SaveEnvelope::default()).unwrap();
         harness.start_login(7, 10001);
         harness.node.commit().await;
@@ -1136,8 +1164,10 @@ mod tests {
                 .collect();
             let player = cx.world.resource::<PlayerIndex>().get(Uid(10001)).unwrap();
             let versions = cx.world.get::<SaveVersions>(player).unwrap().blocks.clone();
+
             (held, versions)
         };
+
         let (held, versions) = world.run(read).await.unwrap();
         assert_eq!(held, [true, true, true]);
         let expected = [(1, 5), (2, 6), (3, 7)]

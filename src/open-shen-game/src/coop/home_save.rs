@@ -110,6 +110,7 @@ async fn load_and_restore(
         Ok(restored) => restored.map_err(HomeError::from),
         Err(error) => Err(error.into()),
     };
+
     if let Err(error) = restored {
         home.shutdown().await;
         return Err(error);
@@ -289,6 +290,7 @@ mod tests {
         registrar.add(open_shen_feature_home::PLUGIN);
         registrar.add(crate::seam::PLUGIN);
         registrar.persist(LEVEL);
+
         registrar.finish().unwrap()
     }
 
@@ -304,6 +306,7 @@ mod tests {
         let (mut env, events) = env_on(registry(), config, broker, login);
         env.data = Arc::new(fixture_pack());
         tokio::spawn(handle_save_events(env.clone(), events));
+
         (env, homes)
     }
 
@@ -329,23 +332,27 @@ mod tests {
             guid: 5,
             ..Furniture::default()
         };
+
         let block = BlockArrangement {
             block_id: 1,
             unlocked: true,
             deployed: vec![chair],
             ..BlockArrangement::default()
         };
+
         let exterior = SceneArrangement {
             scene_id: SceneId(2001),
             blocks: BTreeMap::from([(1, block)]),
             ..SceneArrangement::default()
         };
+
         let module = ModuleState {
             module_id: 1,
             exterior: SceneId(2001),
             room_scene: SceneId(2002),
             scenes: BTreeMap::from([(SceneId(2001), exterior)]),
         };
+
         HomeModules {
             current: Some(1),
             modules: BTreeMap::from([(1, module)]),
@@ -387,6 +394,7 @@ mod tests {
             epoch: HOME_EPOCH,
             version: DataVersion(0),
         };
+
         assert_eq!(claim_of(&home).await, Some(expected));
         assert_eq!(homes.claims(), 1);
         assert_eq!(env.homes.claims_held(), [(OWNER, HOME_EPOCH)]);
@@ -401,6 +409,7 @@ mod tests {
         let Err(error) = started else {
             panic!("a home with no row and no facts started");
         };
+
         assert!(matches!(error, HomeError::NoHome(owner) if owner == OWNER));
         assert_eq!(error.retcode(), Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME);
         assert_eq!(homes.next_release().await, release());
@@ -501,6 +510,7 @@ mod tests {
             let modules = cx.world.get::<HomeModules>(root).cloned();
             (modules, cx.world.get::<HomeLevel>(root).copied())
         });
+
         let (modules, loaded_level) = loaded.await.unwrap();
         assert_eq!(version, 1);
         assert!(saved.components.contains_key("world-home/scene"));
@@ -528,6 +538,7 @@ mod tests {
             let root = home_root(cx.world).unwrap();
             cx.world.get::<HomeLevel>(root).copied()
         });
+
         assert_eq!(loaded.await.unwrap(), Some(level));
         assert_eq!(claim_of(&again).await.unwrap().version, DataVersion(1));
         assert!(
@@ -595,9 +606,11 @@ mod tests {
             schema: SchemaVersion(u16::MAX),
             data: Arc::from([0xff_u8; 4]),
         };
+
         let envelope = SaveEnvelope {
             components: BTreeMap::from([("world-home/scene".to_owned(), broken)]),
         };
+
         env.saves.submit(SaveJob {
             key: AggregateKey::Home(OWNER),
             version: DataVersion(1),
@@ -646,6 +659,7 @@ mod tests {
         edit(&home, furnished(), HomeLevel { level: 4, exp: 9 }).await;
         let visited = home.run(|cx| spawn_player(cx.world, VISITOR).map(|_| ()));
         visited.await.unwrap().unwrap();
+
         home
     }
 
@@ -705,6 +719,7 @@ mod tests {
             spawn_player(cx.world, uid).unwrap();
             cx.attach(uid, attached);
         });
+
         entered.await.unwrap();
 
         let route = Route::InWorld { uid, world: home.clone() };
@@ -718,6 +733,7 @@ mod tests {
             created_at: UnixMillis(0),
             account_updated_at: Default::default(),
         };
+
         env.login.locator.insert(uid, online);
     }
 
@@ -736,9 +752,11 @@ mod tests {
                 assert_eq!(pending.target, back);
                 continue;
             }
+
             while !moved.contains_key(&session) {
                 next_event(gate, &mut quit, &mut moved).await;
             }
+
             assert_eq!(moved[&session], back);
         }
     }
@@ -819,6 +837,7 @@ mod tests {
             home_save_interval_ms: 10_000,
             ..LoginSaveConfig::default()
         };
+
         let (env, homes) = hosting_with(login).await;
         let home = start_home(&env, OWNER, Some(OwnerFacts::default()))
             .await
@@ -854,6 +873,7 @@ mod tests {
             let registry = cx.registry.persist();
             open_shen_ecs::persist::snapshot(cx.world, registry, root).map(|out| out.envelope)
         });
+
         let envelope = envelope.await.unwrap().unwrap();
         let (other_bus, other_broker) = game_broker();
         let other_homes = Homes::serve(&other_bus).await;
@@ -869,6 +889,7 @@ mod tests {
             let root = home_root(cx.world).unwrap();
             cx.world.get::<HomeLevel>(root).copied()
         });
+
         assert_eq!(loaded.await.unwrap(), Some(level));
         assert_eq!(claim_of(&home).await.unwrap().version, DataVersion(9));
     }

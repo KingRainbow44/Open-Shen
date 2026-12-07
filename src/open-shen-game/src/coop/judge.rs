@@ -76,6 +76,7 @@ fn targets_another(world: &World, guest: Entity, host: Uid) -> Result<(), Retcod
     if !is_open(world, guest, OPEN_STATE_MULTIPLAYER) {
         return Err(Retcode::MP_OPEN_STATE_FAIL);
     }
+
     if world.get::<PlayerUid>(guest).map(|uid| uid.0) == Some(host) {
         return Err(Retcode::FAIL);
     }
@@ -88,6 +89,7 @@ fn guest_is_free(world: &World, guest: Entity, in_flight: InFlight) -> Result<()
     if times(world).refuse_quest_banned_apply && client_bans_join(world, guest) {
         return Err(Retcode::MP_QUEST_BLOCK_MP);
     }
+
     if !in_own_main_world(world, guest) {
         return Err(if in_dungeon(world, guest) {
             Retcode::MP_PLAYER_IN_DUNGEON
@@ -95,12 +97,15 @@ fn guest_is_free(world: &World, guest: Entity, in_flight: InFlight) -> Result<()
             Retcode::MP_NOT_IN_MY_WORLD
         });
     }
+
     if in_mp_mode(world) {
         return Err(Retcode::MP_IN_MP_MODE);
     }
+
     if in_flight == InFlight::Refused && world.get::<Applying>(guest).is_some() {
         return Err(Retcode::MP_OTHER_ENTERING);
     }
+
     if is_entering(world, guest) {
         return Err(Retcode::MP_TARGET_ENTERING_OTHER);
     }
@@ -188,6 +193,7 @@ fn dungeon_refusal(dungeon: &DungeonScene) -> Option<MpRefusal> {
         }
         _ => return None,
     };
+
     Some(MpRefusal { retcode, params: vec![dungeon.def.id.0] })
 }
 
@@ -204,15 +210,19 @@ pub(crate) fn host_judges(
     let Some(player) = player.filter(|_| owner == host) else {
         return Judgement::Refuse(Reason::PLAYER_NOT_IN_PLAYER_WORLD);
     };
+
     if blocked(world, applicant, &card.blacklist_uid_list) {
         return Judgement::Refuse(Reason::PLAYER_IN_BLACKLIST);
     }
+
     if !in_own_main_world(world, player) {
         return Judgement::Refuse(Reason::SCENE_CANNOT_ENTER);
     }
+
     if prop(world, player, PlayerProp::WorldLevel) > i64::from(card.world_level) {
         return Judgement::Refuse(Reason::WORLD_LEVEL_LOWER_THAN_HOST);
     }
+
     if in_match(world, player) {
         return Judgement::Refuse(Reason::HOST_IN_MATCH);
     }
@@ -248,6 +258,7 @@ pub(crate) fn agree_slots(world: &World, now: UnixMillis) -> Result<(), Retcode>
     if players(world) + arriving >= MAX_WORLD_PLAYERS {
         return Err(Retcode::MP_WORLD_IS_FULL);
     }
+
     if players(world) + reserved(world, now) >= MAX_WORLD_PLAYERS {
         return Err(Retcode::MP_ALLOW_ENTER_PLAYER_FULL);
     }
@@ -261,6 +272,7 @@ pub(crate) fn host_takes_guests(world: &World, host: Entity) -> Result<(), Retco
     if mp_mode_available(world, host).is_err() {
         return Err(Retcode::MP_MODE_NOT_AVAILABLE);
     }
+
     if world.get::<LeavingWorld>(host).is_some() {
         return Err(Retcode::MP_TARGET_ENTERING_OTHER);
     }
@@ -285,9 +297,11 @@ pub(crate) fn can_kick(world: &World, kicker: Uid, target: Uid) -> Result<Entity
     if is_entering(world, player) {
         return Err(Retcode::MP_TARGET_PLAYER_IN_TRANSFER);
     }
+
     if in_dungeon(world, player) {
         return Err(Retcode::DUNGEON_CANNOT_KICK);
     }
+
     if latest_reserved_time(world, target) != 0 {
         return Err(Retcode::MP_GUEST_HAS_REWARD_REMAINED);
     }
@@ -397,6 +411,7 @@ mod tests {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+
         (registry, world, host)
     }
 
@@ -460,6 +475,7 @@ mod tests {
         ] {
             assert!(mp_block_quests(&[quest(1, state)]).is_empty(), "{state:?}");
         }
+
         let running = [1, 2, 4].map(|id| quest(id, QuestState::Unfinished));
         assert_eq!(mp_block_quests(&running), [1, 4]);
     }
@@ -595,6 +611,7 @@ mod tests {
         for uid in [30001, 30002] {
             testing::player(&mut world, &registry, Uid(uid), SceneKind::BigWorld);
         }
+
         assert_eq!(
             host_judges(&world, HOST, GUEST, &card(&[]), NOW),
             Judgement::Accept
@@ -634,6 +651,7 @@ mod tests {
         for uid in [30001, 30002, 30003] {
             testing::player(&mut world, &registry, Uid(uid), SceneKind::BigWorld);
         }
+
         assert_eq!(
             host_judges(&world, HOST, GUEST, &card(&[]), NOW),
             Judgement::Refuse(Reason::HOST_IN_MATCH)
@@ -723,6 +741,7 @@ mod tests {
         for uid in [30001, 30002, 30003] {
             allowed.allow(Uid(uid), until);
         }
+
         assert_eq!(
             host_judges(&world, HOST, GUEST, &card(&blocks_host), NOW),
             BLACKLISTED
@@ -939,12 +958,14 @@ mod tests {
             data: std::sync::Arc::new(crate::runtime::testing::fixture_pack()),
             now: NOW,
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         let envelope = open_shen_ecs::prelude::SaveEnvelope::default();
         let mut restore = |uid, role| {
             let restored = registry.restore_player(&mut world, uid, &envelope, role);
             restored.unwrap()
         };
+
         let owner = restore(HOST, open_shen_ecs::prelude::WorldRole::Owner);
         let visitor = restore(GUEST, open_shen_ecs::prelude::WorldRole::Guest);
 

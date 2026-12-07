@@ -19,10 +19,12 @@ pub async fn run_stdin(handle: ConsoleHandle, shutdown: CancellationToken) {
             () = shutdown.cancelled() => break,
             line = lines.recv() => line,
         };
+
         let Some(line) = line else {
             debug!("stdin closed, the console stops reading");
             break;
         };
+
         if line.trim().is_empty() {
             continue;
         }
@@ -31,11 +33,13 @@ pub async fn run_stdin(handle: ConsoleHandle, shutdown: CancellationToken) {
             () = shutdown.cancelled() => break,
             executed = handle.run_operator_line(&line, target) => executed,
         };
+
         match executed.target {
             TargetChange::Keep => {}
             TargetChange::Set(uid) => target = Some(uid),
             TargetChange::Clear => target = None,
         }
+
         for reply in executed.lines {
             println!("{reply}");
         }
@@ -63,9 +67,11 @@ fn read_lines() -> mpsc::Receiver<String> {
                 }
             }
         });
+
     if let Err(error) = reader {
         warn!("no stdin console, its reader thread did not start: {error}");
     }
+
     received
 }
 

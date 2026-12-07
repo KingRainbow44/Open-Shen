@@ -45,6 +45,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<ReportArgs, Str
     }
 
     let pack = pack.ok_or("--pack is required")?;
+
     Ok(ReportArgs { pack, json, main, shape })
 }
 
@@ -106,6 +107,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
     };
 
     println!("{}", text.trim_end());
+
     ExitCode::SUCCESS
 }
 
@@ -177,6 +179,7 @@ mod tests {
             anchor: None,
             blocking: false,
         };
+
         let found = vec![finding(1014), finding(1015)];
 
         let kept = shape_of(found, Some(MainQuestId(1015)));

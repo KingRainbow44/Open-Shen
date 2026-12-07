@@ -7,6 +7,7 @@ pub(super) fn with_versions(rsp: PlayerLoginRsp, hotfix: Option<&HotfixConfig>) 
     let Some(hotfix) = hotfix.filter(|_| rsp.retcode == Retcode::SUCC.0) else {
         return rsp;
     };
+
     let has_next_branch = hotfix
         .next_res_version_config
         .as_ref()
@@ -85,6 +86,7 @@ mod tests {
             }),
             ..entry()
         };
+
         let rsp = with_versions(succeeded(), Some(&full));
         assert_eq!(rsp.game_biz, "hk4e_global");
         assert_eq!(
@@ -124,6 +126,7 @@ mod tests {
             game_biz: "hk4e_global".into(),
             ..entry()
         };
+
         let refused = login_rsp(Retcode::LOGIN_INIT_FAIL.0, false, DataVersion(0));
         assert_eq!(with_versions(refused.clone(), Some(&configured)), refused);
         assert_eq!(with_versions(succeeded(), None), succeeded());
@@ -142,6 +145,7 @@ mod tests {
             }),
             ..without.clone()
         };
+
         let rsp = with_versions(succeeded(), Some(&no_branch));
         assert!(rsp.next_resource_url.is_empty());
         assert_eq!(rsp.next_res_version_config.unwrap().version, 8);
@@ -153,6 +157,7 @@ mod tests {
             }),
             ..without
         };
+
         let rsp = with_versions(succeeded(), Some(&with));
         assert_eq!(rsp.next_resource_url, url);
     }

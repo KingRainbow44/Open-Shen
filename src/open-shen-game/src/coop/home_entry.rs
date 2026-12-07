@@ -122,15 +122,18 @@ pub(crate) fn visitor_refusal(world: &World, player: Entity, owner: Uid) -> Resu
     if avatar.is_some_and(|avatar| world.get::<InCombat>(avatar).is_some()) {
         return refuse(Retcode::HOME_IN_COMBAT);
     }
+
     if world
         .get::<MatchState>(player)
         .is_some_and(|state| !state.is_idle())
     {
         return refuse(Retcode::HOME_IN_MATCH);
     }
+
     if in_dungeon(world, player) {
         return refuse(Retcode::HOME_IN_DUNGEON);
     }
+
     if gallery_started(world, player) {
         return refuse(Retcode::HOME_ANY_GALLERY_STARTED);
     }
@@ -352,6 +355,7 @@ pub(crate) async fn serve_enter(env: &RuntimeEnv, req: HomeEnterReq) -> HomeEnte
         Some(carried) => Some(facts_from_wire(carried)),
         None => online_facts(env, owner).await,
     };
+
     let online = facts.is_some();
 
     let judged = match start_home(env, owner, facts).await {
@@ -421,6 +425,7 @@ async fn briefed_option(env: &RuntimeEnv, owner: Uid) -> Option<u32> {
             .broker
             .route_part(&multi::SOCIAL_BRIEF_PEEK, partition.0);
         let reply = env.broker.request(&route, &req, &context).await;
+
         reply.map_err(|error| error.to_string())
     };
 
@@ -513,6 +518,7 @@ pub(crate) async fn start_home(
         }
         apply_pending(cx);
     });
+
     started.await?;
 
     Ok(home)
@@ -610,6 +616,7 @@ fn settle(
         Ok(_) => visitor_refusal(world, player, owner),
         Err(retcode) => Err(MpRefusal { retcode, params: Vec::new() }),
     };
+
     if outcome.is_ok() {
         remember_return(world, player);
     }
@@ -769,6 +776,7 @@ mod tests {
         registrar.add(open_shen_feature_home::PLUGIN);
         registrar.add(crate::seam::PLUGIN);
         registrar.persist(LEVEL);
+
         registrar.finish().unwrap()
     }
 
@@ -777,7 +785,9 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return None;
         };
+
         let dir = PackDir::open(&ResourcesConfig { path: path.into() }).unwrap();
+
         Some(ResourcePack::load_from(&dir, &Area::ALL).unwrap())
     }
 
@@ -791,6 +801,7 @@ mod tests {
             data: Arc::new(pack),
             now: NOW,
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         for &uid in players {
             let role = if uid == OWNER {
@@ -798,11 +809,13 @@ mod tests {
             } else {
                 WorldRole::Guest
             };
+
             let envelope = SaveEnvelope::default();
             registry
                 .restore_player(&mut world, uid, &envelope, role)
                 .unwrap();
         }
+
         world
     }
 
@@ -859,6 +872,7 @@ mod tests {
             target: MatchTarget::Dungeon(DungeonId(1)),
             params: Vec::new(),
         };
+
         world.entity_mut(player).insert(starting);
 
         let refused = retcode(visitor_refusal(&world, player, HOST));
@@ -921,6 +935,7 @@ mod tests {
             last_valid_rot: Vec3::new(0.0, 90.0, 0.0),
             ..PlayerLocation::default()
         };
+
         world.entity_mut(player).insert(location);
         trying(&mut world, player, HOST);
 
@@ -967,11 +982,13 @@ mod tests {
         let Packet::PlayerApplyEnterHomeResultNotify(notify) = notify else {
             unreachable!("next stops at its kind");
         };
+
         assert!(!notify.is_agreed);
         assert_eq!(notify.target_uid, HOST.0);
         let Packet::TryEnterHomeRsp(rsp) = rsp else {
             unreachable!("next stops at its kind");
         };
+
         assert_eq!(rsp.retcode, Retcode::HOME_APPLY_ENTER_OTHER_HOME_FAIL.0);
         coop.shutdown().await;
     }
@@ -1016,12 +1033,13 @@ mod tests {
                 Packet::TryEnterHomeRsp(rsp) => Some(rsp.retcode),
                 _ => None,
             });
+
         assert_eq!(answered, Some(Retcode::HOME_APPLY_ENTER_OTHER_HOME_FAIL.0));
         assert!(world.get::<ApplyingHome>(player).is_none());
     }
 
     #[tokio::test(start_paused = true)]
-    async fn with_the_run_out_refusal_off_the_visitor_hears_nothing_as_official() {
+    async fn with_the_run_out_refusal_off_the_visitor_hears_nothing() {
         let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
         asked_and_left_waiting(&coop, false).await;
 
@@ -1098,6 +1116,7 @@ mod tests {
         let Some(pack) = real_pack() else {
             return;
         };
+
         let mut world = home(pack, &[]);
         choose_first_module(&mut world, 1).unwrap();
         set_option(&mut world, FriendEnterHomeOption::DIRECT);
@@ -1119,6 +1138,7 @@ mod tests {
         let Some(pack) = real_pack() else {
             return;
         };
+
         let mut world = home(pack, &[]);
         choose_first_module(&mut world, 1).unwrap();
         set_option(&mut world, FriendEnterHomeOption::REFUSE);
@@ -1133,6 +1153,7 @@ mod tests {
             pos: house.pose.pos,
             rot: Some(house.pose.rot),
         };
+
         assert_eq!(arrival.dest, expected);
     }
 
@@ -1141,11 +1162,13 @@ mod tests {
         let Some(pack) = real_pack() else {
             return;
         };
+
         let (mut env, _homes) = hosting().await;
         env.data = Arc::new(pack);
         let first = |world: &mut World| {
             choose_first_module(world, 1).ok();
         };
+
         env.home_pending
             .push(OWNER, HomeFact::FirstModule, Box::new(first));
         let facts = OwnerFacts {
@@ -1161,6 +1184,7 @@ mod tests {
             let module = current_module(cx.world).map(|module| module.module_id);
             (module, cx.world.get::<HomeLevel>(root).copied())
         });
+
         let (module, level) = started.await.unwrap();
         assert_eq!(module, Some(2));
         assert_eq!(level, Some(HomeLevel { level: 5, exp: 30 }));
@@ -1171,6 +1195,7 @@ mod tests {
         let homes = Homes::serve(&bus).await;
         let config = RuntimeConfig::default();
         let (env, _events) = env_on(registry(), config, broker, LoginSaveConfig::default());
+
         (env, homes)
     }
 
@@ -1180,12 +1205,14 @@ mod tests {
             scene_id: SceneId(2001),
             ..SceneArrangement::default()
         };
+
         let module = ModuleState {
             module_id: 1,
             exterior: SceneId(2001),
             room_scene: SceneId(2002),
             scenes: BTreeMap::from([(SceneId(2001), exterior)]),
         };
+
         HomeModules {
             current: Some(1),
             modules: BTreeMap::from([(1, module)]),
@@ -1229,6 +1256,7 @@ mod tests {
             visitor_game_id: 2,
             ..HomeEnterReq::default()
         };
+
         let unsaved = serve_enter(&env, req.clone()).await;
         let facts = OwnerFacts::default();
         let home = start_home(&env, OWNER, Some(facts)).await.unwrap();
@@ -1260,6 +1288,7 @@ mod tests {
             enter_option: FriendEnterHomeOption::REFUSE.0 as u32,
             blueprint_option: FriendCopyOption { allow_copy: true, owner_confirms: true },
         };
+
         let targets = [
             EnterTarget::Default,
             EnterTarget::MainHouse,
@@ -1302,6 +1331,7 @@ mod tests {
             let arrivals = cx.world.resource::<HomeArrivals>();
             arrivals.0.get(&GUEST).copied()
         });
+
         let allowed = enter_rsp(Retcode::SUCC, HomeEnterOutcome::ALLOWED, Retcode::SUCC);
         assert_eq!(rsp, allowed);
         assert_eq!(arrival.await.unwrap(), Some(EnterTarget::MainHouse));
@@ -1324,6 +1354,7 @@ mod tests {
             };
             enter_request(GUEST, OWNER, 2, EnterTarget::Default, Some(&facts))
         };
+
         let bare = enter_request(GUEST, OWNER, 2, EnterTarget::Default, None);
 
         let refused = serve_enter(&env, carrying(FriendEnterHomeOption::REFUSE)).await;
@@ -1351,6 +1382,7 @@ mod tests {
             let restored = cx.registry.restore_player(cx.world, OWNER, &envelope, role);
             restored.map(|_| ())
         });
+
         placed.await.unwrap().unwrap();
         let online = OnlineEntry {
             world,
@@ -1361,6 +1393,7 @@ mod tests {
             created_at: NOW,
             account_updated_at: Default::default(),
         };
+
         env.login.locator.insert(OWNER, online);
         let req = HomeEnterReq {
             visitor_uid: GUEST.0,
@@ -1405,6 +1438,7 @@ mod tests {
         let Packet::TryEnterHomeRsp(rsp) = rsp else {
             unreachable!("next stops at the kind");
         };
+
         assert_eq!((rsp.retcode, rsp.target_uid), (Retcode::SUCC.0, OWNER.0));
         let home_target = transfer_target::Target::HomeOwnerUid(OWNER.0);
         assert_eq!(target.target, Some(home_target));
@@ -1453,6 +1487,7 @@ mod tests {
             enter_option: FriendEnterHomeOption::REFUSE.0 as u32,
             ..OwnerFacts::default()
         };
+
         let home = start_home(&here, OWNER, Some(saved)).await.unwrap();
         home.run(|cx| {
             let root = home_root(cx.world).unwrap();
@@ -1469,6 +1504,7 @@ mod tests {
             let root = home_root(cx.world).unwrap();
             cx.world.get::<HomeOwnerCard>(root).cloned()
         });
+
         let card = card.await.unwrap().unwrap();
         assert_eq!(card.enter_option, live.enter_option);
         assert_eq!(card.nickname, live.nickname);
@@ -1501,6 +1537,7 @@ mod tests {
             enter_option: FriendEnterHomeOption::REFUSE.0 as u32,
             ..OwnerFacts::default()
         };
+
         let home = start_home(&env, OWNER, Some(saved)).await.unwrap();
         home.run(|cx| {
             let root = home_root(cx.world).unwrap();
@@ -1522,6 +1559,7 @@ mod tests {
                 .get::<HomeOwnerCard>(root)
                 .map(|card| card.enter_option)
         });
+
         let refuse = Retcode::HOME_HOME_REFUSE_GUEST_ENTER;
         let saved_refusal = enter_rsp(Retcode::SUCC, HomeEnterOutcome::REFUSED, refuse);
         assert_eq!(unpublished, saved_refusal);

@@ -217,6 +217,7 @@ mod tests {
             assert_eq!(CommandTargetRule::from(rule), wire);
             assert_eq!(TargetRule::try_from(wire), Ok(rule));
         }
+
         for unknown in [CommandTargetRule::NONE, CommandTargetRule(9)] {
             assert_eq!(
                 TargetRule::try_from(unknown),
@@ -238,6 +239,7 @@ mod tests {
         for skipped in ["rain", "snow", "hail"] {
             assert!(table.get(skipped).is_none(), "{skipped}");
         }
+
         let (_, target, servers) = table.get("fog").unwrap();
         assert_eq!(target, TargetRule::Player);
         assert_eq!(servers, &BTreeSet::from([sid(1)]));
@@ -286,6 +288,7 @@ mod tests {
         ) -> Result<Vec<String>, String> {
             Ok(Vec::new())
         }
+
         let spec = CommandSpec {
             name: "rain",
             aliases: &["r"],
@@ -305,6 +308,7 @@ mod tests {
             target: TargetRule::None,
             ..spec
         };
+
         assert_eq!(command_info(&help).target, CommandTargetRule::SERVER);
     }
 
@@ -317,6 +321,7 @@ mod tests {
         ) -> Result<Vec<String>, String> {
             Ok(Vec::new())
         }
+
         let custom = CommandSpec {
             name: "rain",
             aliases: &[],
@@ -326,6 +331,7 @@ mod tests {
             target: TargetRule::Online,
             kind: SpecKind::Custom(rain),
         };
+
         let help = CommandSpec {
             name: "help",
             node: None,
@@ -333,6 +339,7 @@ mod tests {
             kind: SpecKind::Builtin(Builtin::Help),
             ..custom
         };
+
         let registry = CommandRegistry::new(vec![help, custom]).unwrap();
 
         let reported: Vec<(String, bool)> = reported(&registry)

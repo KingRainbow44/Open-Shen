@@ -62,6 +62,7 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
         Ok(words) => words,
         Err(error) => return invalid(error, None),
     };
+
     let Some(mut line) = split(words) else {
         return LineResult::Reply(vec!["type help for the commands".to_owned()]);
     };
@@ -73,6 +74,7 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
             None => return LineResult::Unknown(line.name),
         },
     };
+
     if let Found::Local(spec) = found
         && let SpecKind::Builtin(builtin) = spec.kind
     {
@@ -121,6 +123,7 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
         }
         _ => custom(command, line.args),
     };
+
     if let Some(node) = refused_flag(&op, input.permissions) {
         return LineResult::Denied { command: command.to_owned(), target, node };
     }
@@ -226,6 +229,7 @@ fn resolve_target(
 fn refused_flag(op: &AdminOp, permissions: &PermissionSet) -> Option<PermissionNode> {
     let node = flag_node(op.op.as_ref()?)?;
     let node = PermissionNode::parse(node).expect("flag nodes are valid nodes");
+
     (!permissions.allows(&node)).then_some(node)
 }
 
@@ -389,6 +393,7 @@ mod tests {
             target: TargetRule::Online,
             kind: SpecKind::Custom(rain),
         });
+
         CommandRegistry::new(specs).unwrap()
     }
 
@@ -410,6 +415,7 @@ mod tests {
             target: CommandTargetRule::PLAYER,
             ..CommandInfo::default()
         };
+
         let listing = ListCommandsRsp {
             commands: vec![RegisteredCommand {
                 info: Some(info),
@@ -418,6 +424,7 @@ mod tests {
             }],
             ..ListCommandsRsp::default()
         };
+
         RemoteCommands::from_listing(listing).unwrap()
     }
 
@@ -437,6 +444,7 @@ mod tests {
             remote: &remote,
             line,
         };
+
         run_line(&registry(), input)
     }
 
@@ -607,6 +615,7 @@ mod tests {
         let admin_op::Op::Custom(CustomOp { name, .. }) = op else {
             panic!("not a custom op");
         };
+
         assert_eq!(name, "snow");
         assert!(is_denied(&as_me("command.give", "snow 30"), "command.snow"));
         let own = routed(as_me("command.snow", "snow 30"));
@@ -625,6 +634,7 @@ mod tests {
         let LineResult::Local { command, args, .. } = local else {
             panic!("expected a local run, got {local:?}");
         };
+
         assert_eq!(command, "quest-report");
         assert_eq!(args, ["--live", "--json"]);
     }
@@ -667,6 +677,7 @@ mod tests {
                 "{line}"
             );
         }
+
         assert!(is_denied(
             &as_me("command.give", "gacha reload"),
             "command.gacha"
@@ -688,6 +699,7 @@ mod tests {
             permissions: "command.give".to_owned(),
             ..SetPermissionsReq::default()
         };
+
         assert_eq!(call, LineResult::Account(AccountCall::Set(set)));
         assert_eq!(
             as_me(admin, "permission set 7"),
@@ -712,6 +724,7 @@ mod tests {
         let Some(admin_op::Op::Announce(announce)) = banner.op.op else {
             panic!("not an announce");
         };
+
         assert_eq!(announce.text, "ask @100000002 for help");
 
         let grant = "permission set 7 @5";
@@ -720,6 +733,7 @@ mod tests {
             permissions: "@5".to_owned(),
             ..SetPermissionsReq::default()
         };
+
         assert_eq!(
             as_console(grant),
             LineResult::Account(AccountCall::Set(set))
@@ -768,6 +782,7 @@ mod tests {
         let LineResult::Reply(lines) = as_me("command.give", "help") else {
             panic!("help replies");
         };
+
         let names: Vec<&str> = lines
             .iter()
             .filter_map(|line| line.split_whitespace().next())
@@ -776,6 +791,7 @@ mod tests {
         let LineResult::Reply(lines) = as_console("? spawn") else {
             panic!("help replies");
         };
+
         assert_eq!(
             lines[0],
             "spawn monster <id> [count [level [affix_id...]]] [--ahead <m>] \
@@ -784,6 +800,7 @@ mod tests {
         let LineResult::Reply(lines) = as_console("help") else {
             panic!("help replies");
         };
+
         assert!(lines.iter().any(|line| line.starts_with("snow <seconds>")));
     }
 
@@ -793,6 +810,7 @@ mod tests {
         let LineResult::Reply(console) = as_console("help") else {
             panic!("help replies");
         };
+
         let LineResult::Reply(player) = as_me("command.give", "help") else {
             panic!("help replies");
         };
@@ -816,6 +834,7 @@ mod tests {
         let outcome = AdminOutcome {
             lines: vec!["gave 5 x 202 to 100000001".to_owned()],
         };
+
         assert_eq!(render(Ok(outcome)), ["gave 5 x 202 to 100000001"]);
         assert_eq!(render(Ok(AdminOutcome::default())), ["ok"]);
         assert_eq!(

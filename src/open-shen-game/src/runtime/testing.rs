@@ -122,6 +122,7 @@ pub(crate) fn env_on(
         #[cfg(feature = "feature-gacha")]
         gacha: Default::default(),
     };
+
     (env, events)
 }
 
@@ -1262,6 +1263,7 @@ impl Harness {
             env.clone(),
             env.shutdown.clone(),
         ));
+
         Self { env, node, dbgate, gate, _link: link, bus }
     }
 
@@ -1285,6 +1287,7 @@ impl Harness {
         let shutdown = env.shutdown.clone();
         env.login
             .spawn(run_tunnel_reader(game_end, env.clone(), shutdown));
+
         Peer { env, gate, _link: link }
     }
 
@@ -1314,6 +1317,7 @@ impl Harness {
         let route = node.route(&catalogue::node::PLAYER_LOCATE);
         let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
         let mut locates = node.serve(&route, group).await.unwrap();
+
         tokio::spawn(async move {
             let _node = node;
             while let Some(request) = locates.next().await {

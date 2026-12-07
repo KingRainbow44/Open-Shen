@@ -76,6 +76,7 @@ fn return_location(world: &World, dest: &TransferDest) -> Option<(SceneId, Vec3,
             if point.tran_pos == Vec3::ZERO {
                 return Some((*scene_id, point.pos, point.rot));
             }
+
             Some((*scene_id, point.tran_pos, point.tran_rot))
         }
         _ => None,
@@ -123,6 +124,7 @@ fn quit_home(
         reason: QuitReason::BACK_TO_MY_WORLD,
         ..PlayerQuitFromHomeNotify::default()
     };
+
     send_now(cx, uid, quit.into());
 
     let back = own_return(cx.key(), uid, reason);
@@ -205,6 +207,7 @@ pub(crate) async fn release(env: &RuntimeEnv, owner: Uid, epoch: u64) {
         home_epoch: epoch,
         ..ReleaseHomeNotify::default()
     };
+
     let context = Context::for_player(owner);
     if let Err(error) = env.broker.publish(&route, &notify, &context).await {
         warn!("home release for {owner} not published: {error}");
@@ -388,6 +391,7 @@ mod tests {
             owner: GUEST,
             dest: TransferDest::Resume,
         };
+
         let reason = TransferReason::TransPoint;
         emit(&mut world, CrossWorldTransfer { uid: OWNER, dest, reason });
         testing::emitted::<PlayerJoinedWorld>(&mut world, &registry);

@@ -169,6 +169,7 @@ pub(crate) fn apply_settle(
     let Some(offline_op::Op::GcgSettle(settle)) = &op.op else {
         return Err(OfflineOpRejected("not a card game settle".to_owned()));
     };
+
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return Err(OfflineOpRejected("the player has no uid".to_owned()));
     };
@@ -589,9 +590,11 @@ pub(super) fn on_match_result(
     if let Some(match_id) = refused {
         refuse_match(world, uid, match_id);
     }
+
     let Some(rsp) = duel else {
         return;
     };
+
     match &rsp.pick {
         Some(start) => pick::on_match_formed(world, uid, &pick_start(start)),
         None => duel::on_match_formed(world, uid, match_duel(rsp)),

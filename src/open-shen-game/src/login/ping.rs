@@ -97,6 +97,7 @@ fn tick_time_ok(pivot: &mut TickPivot, total_tick_time: f64, now: UnixMillis) ->
     if total_tick_time == 0.0 {
         return true;
     }
+
     let unix_secs = now.0 as f64 / 1000.0;
     let delayed_secs = unix_secs - TICK_MAX_DELAY_SECS;
 
@@ -188,6 +189,7 @@ mod tests {
             client_seq: ClientSeq(9),
             sent_ms: None,
         };
+
         (world, ctx)
     }
 
@@ -214,6 +216,7 @@ mod tests {
             client_seq: ClientSeq(9),
             sent_ms: None,
         };
+
         let req = PingReq { seq: 4, client_time: 77, ..PingReq::default() };
         let rsp = on_ping(&mut world, &ctx, req);
         assert_eq!(
@@ -259,6 +262,7 @@ mod tests {
             unix_secs: NOW_SECS - TICK_MAX_DELAY_SECS,
             total_tick_secs: 100.0,
         };
+
         assert_eq!(pivot, expected);
     }
 
@@ -313,6 +317,7 @@ mod tests {
             unix_secs: NOW_SECS + 86_400.0,
             total_tick_secs: 3_600.0,
         };
+
         assert!(tick_time_ok(&mut pivot, 3_610.0, NOW));
         assert_eq!(pivot.unix_secs, NOW_SECS - TICK_MAX_DELAY_SECS);
         assert_eq!(pivot.client_secs, 3_610.0);

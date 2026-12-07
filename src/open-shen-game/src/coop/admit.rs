@@ -86,6 +86,7 @@ impl AllowedGuests {
     pub fn uids(&self, now: UnixMillis) -> BTreeSet<Uid> {
         let allowed = self.allowed.iter().chain(&self.arriving);
         let valid = allowed.filter(|(_, until)| now < **until);
+
         valid.map(|(uid, _)| *uid).collect()
     }
 
@@ -119,6 +120,7 @@ fn take_slot(world: &mut World, guest: Uid) -> bool {
     let Some(mut pre_entered) = world.get_resource_mut::<PreEntered>() else {
         return false;
     };
+
     let open = pre_entered
         .0
         .get(&guest)
@@ -135,9 +137,11 @@ pub(super) fn left_unentered(world: &mut World, guest: Uid) -> bool {
     let Some(mut pre_entered) = world.get_resource_mut::<PreEntered>() else {
         return false;
     };
+
     let Some(slot) = pre_entered.0.get(&guest) else {
         return false;
     };
+
     if slot.timed_out {
         pre_entered.0.remove(&guest);
     }
@@ -150,6 +154,7 @@ fn slot_expired(world: &mut World, fired: Fired) {
     let Ok(guest) = u32::try_from(fired.payload).map(Uid) else {
         return;
     };
+
     let now = world.resource::<WallClock>().now();
     let here = world.resource::<PlayerIndex>().get(guest).is_some();
     let Some(nickname) = expire(world, guest, now, here) else {
@@ -264,6 +269,7 @@ pub(crate) async fn admit(env: &RuntimeEnv, uid: Uid, target: Target) -> Admissi
     let Some(world) = env.directory.get(big(host)) else {
         return fallback(Retcode::MP_OWNER_NOT_ENTER);
     };
+
     match world.run(move |cx| host_admits(cx.world, uid)).await {
         Ok(Ok(arrival)) => Admission::Join { world, role: WorldRole::Guest, arrival },
         Ok(Err(retcode)) => fallback(retcode),
@@ -369,6 +375,7 @@ pub(crate) fn rejoin(world: &mut World, player: Entity) -> Option<Arrival> {
             pos: location.last_valid_pos,
             rot: Some(location.last_valid_rot),
         };
+
         return Some(Arrival {
             dest,
             reason: TransferReason::Login,
@@ -425,6 +432,7 @@ fn char_amusement_dest(
             (presence.scene, presence.scene_id)
         }
     };
+
     let dungeon = world.get::<DungeonScene>(scene)?;
     let context = world.get::<CharAmusementContext>(scene)?;
     if !context.slots.contains_key(&guest) {
@@ -479,6 +487,7 @@ fn standing_in(world: &World, host: Entity) -> Option<(SceneId, SceneKind)> {
     let Origin::InWorld { scene_id, .. } = world.get::<Entering>(host)?.origin else {
         return None;
     };
+
     let scene = scene_entity(world, scene_id)?;
     let root = world.get::<SceneRoot>(scene)?;
 
@@ -558,6 +567,7 @@ pub(super) fn entered(world: &mut World, player: Entity) {
     let Some(guest) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     if !take_slot(world, guest) {
         return;
     }
@@ -640,6 +650,7 @@ mod tests {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+
         (registry, world, host)
     }
 
@@ -660,10 +671,12 @@ mod tests {
         for reason in [Apply, MatchJoin] {
             assert_eq!(coop_reason(reason, None), TransferReason::TeamJoin);
         }
+
         assert_eq!(coop_reason(Kicked, None), TransferReason::TeamKick);
         for reason in [Back, HostLeft] {
             assert_eq!(coop_reason(reason, None), TransferReason::TeamBack);
         }
+
         let started = Some(TransferReason::Lua);
         assert_eq!(coop_reason(CrossWorld, started), TransferReason::Lua);
         assert_eq!(coop_reason(CrossWorld, None), TransferReason::TransPoint);
@@ -684,6 +697,7 @@ mod tests {
         let TransferDest::Pos { pos, .. } = arrival.dest else {
             panic!("a relogin arrives at a spot, got {:?}", arrival.dest);
         };
+
         assert_eq!(pos, Vec3::new(4.0, 5.0, 6.0));
     }
 
@@ -700,6 +714,7 @@ mod tests {
             reason: TransferReason::TransPoint,
             from: ArrivalFrom::Elsewhere,
         };
+
         begin_arrival(&mut world, guest, portal).unwrap();
 
         let arrival = rejoin(&mut world, guest).unwrap();
@@ -746,6 +761,7 @@ mod tests {
             pos: Vec3::new(1.0, 2.0, 3.0),
             rot: Some(Vec3::new(0.0, 90.0, 0.0)),
         };
+
         assert_eq!(arrival.dest, dest);
         assert_eq!(arrival.reason, TransferReason::TeamJoin);
     }
@@ -779,10 +795,12 @@ mod tests {
             level_list: vec![9],
             ..CharAmusementStageRow::default()
         };
+
         let tables = CharAmusementTables {
             stages: Table::from_rows("stages", vec![stage]).unwrap(),
             ..CharAmusementTables::default()
         };
+
         let team = team.iter().copied().collect();
         let context = CharAmusementContext::new(&tables, 1, &team).unwrap();
         let scene = world.get::<ScenePresence>(host).unwrap().scene;
@@ -803,6 +821,7 @@ mod tests {
             dungeon_id: open_shen_types::DungeonId(1),
             at: None,
         };
+
         assert_eq!(arrival.dest, inside);
     }
 
@@ -826,10 +845,12 @@ mod tests {
             mp_type: SceneMpType::SinglePlayerSingleMode,
             ..SceneRow::default()
         };
+
         let scenes = SceneTables {
             scenes: Table::from_rows("scenes", vec![row]).unwrap(),
             ..SceneTables::default()
         };
+
         let mut pack = fixture_pack();
         pack.set_scene(scenes);
         world.resource_mut::<GameData>().0 = Arc::new(pack);
@@ -876,6 +897,7 @@ mod tests {
             scene_id: testing::DUNGEON_SCENE,
             kind: SceneKind::Dungeon,
         };
+
         world.entity_mut(host).insert(presence);
         let in_dungeon = Err(Retcode::MP_PLAYER_IN_DUNGEON);
         assert_eq!(host_admits(&mut world, GUEST).map(|_| ()), in_dungeon);
@@ -905,6 +927,7 @@ mod tests {
             rot,
             dungeon: None,
         };
+
         testing::bound_for(&mut world, host, dest);
         testing::ready(&mut world, host);
         let arrival = host_admits(&mut world, GUEST).unwrap();
@@ -993,6 +1016,7 @@ mod tests {
         for uid in [30002, 30003] {
             testing::player(&mut world, &registry, Uid(uid), SceneKind::BigWorld);
         }
+
         allow(&mut world, GUEST, NOW.0 + 60_000);
         allow(&mut world, Uid(30004), NOW.0 + 60_000);
         assert!(host_admits(&mut world, GUEST).is_ok());
@@ -1030,6 +1054,7 @@ mod tests {
         let Admission::Fallback { world, retcode } = admission else {
             panic!("a host with no world here is a fallback");
         };
+
         assert_eq!(world.key(), big(GUEST));
         assert_eq!(retcode, Retcode::MP_OWNER_NOT_ENTER);
     }
@@ -1041,6 +1066,7 @@ mod tests {
         let Admission::Join { world, role, arrival } = admission else {
             panic!("the own world always admits");
         };
+
         assert_eq!((world.key(), role), (big(GUEST), WorldRole::Owner));
         assert_eq!(arrival.dest, TransferDest::Resume);
         assert_eq!(arrival.reason, TransferReason::TeamBack);
@@ -1055,16 +1081,19 @@ mod tests {
             reason: TransferReason::TransPoint,
             from: ArrivalFrom::OwnHome,
         };
+
         let admission = admit(&env, GUEST, Target::Own(back)).await;
         let Admission::Join { world, role, arrival } = admission else {
             panic!("the own world always admits");
         };
+
         assert_eq!((world.key(), role), (big(GUEST), WorldRole::Owner));
         let expected = Arrival {
             dest: TransferDest::Resume,
             reason: TransferReason::TransPoint,
             from: ArrivalFrom::OwnHome,
         };
+
         assert_eq!(arrival, expected);
     }
 
@@ -1085,6 +1114,7 @@ mod tests {
         let Admission::Join { world, role, .. } = admission else {
             panic!("an allowed guest joins");
         };
+
         assert_eq!((world.key(), role), (big(HOST), WorldRole::Guest));
     }
 
@@ -1093,6 +1123,7 @@ mod tests {
         let player = testing::player(world, registry, uid, SceneKind::BigWorld);
         arrived(world, uid);
         testing::sent(world);
+
         player
     }
 
@@ -1183,6 +1214,7 @@ mod tests {
         let [(pre_to, Packet::PlayerPreEnterMpNotify(pre))] = sent.as_slice() else {
             panic!("an arrival sends the pre-enter alone: {sent:?}");
         };
+
         assert_eq!(pre_to, &others);
         assert_eq!((pre.uid, pre.nickname.as_str()), (second.0, "Second"));
         assert_eq!(pre.state, State::START);
@@ -1207,6 +1239,7 @@ mod tests {
         else {
             panic!("a second guest's enter sends the player list and its own line: {sent:?}");
         };
+
         assert_eq!((info_to, chat_to), (&everyone, &Recipient::Player(second)));
         assert_eq!(info.player_uid_list, [HOST.0, GUEST.0, second.0]);
         assert_eq!(**chat, hint(&world, second, Hint::EnterWorld));
@@ -1310,6 +1343,7 @@ mod tests {
                 hints.extend(sessions.into_iter().map(|session| (session, hint.r#type)));
             }
         }
+
         hints.sort_unstable();
 
         hints
@@ -1322,6 +1356,7 @@ mod tests {
             target_uid: HOST.0,
             ..PlayerApplyEnterMpReq::default()
         };
+
         coop.request(8, apply.into(), MessageKind::PlayerApplyEnterMpRsp)
             .await;
         coop.next(8, MessageKind::PlayerApplyEnterMpResultNotify)
@@ -1344,11 +1379,13 @@ mod tests {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
         };
+
         coop.gate(9).send_packet(9, ready.into(), 3);
         let init = SceneInitFinishReq {
             enter_scene_token: token,
             ..SceneInitFinishReq::default()
         };
+
         coop.gate(9).send_packet(9, init.into(), 4);
         assert_eq!(chat_hints(&mut coop).await, [(9, 1)]);
 
@@ -1356,6 +1393,7 @@ mod tests {
             enter_scene_token: token,
             ..EnterSceneDoneReq::default()
         };
+
         coop.gate(9).send_packet(9, done.into(), 5);
         assert!(chat_hints(&mut coop).await.is_empty());
 
@@ -1363,19 +1401,23 @@ mod tests {
             let host = world.resource::<PlayerIndex>().get(HOST)?;
             world.get::<Entering>(host).map(|entering| entering.token.0)
         });
+
         let jump = jump.await.expect("the host jumps in place");
         let ready = EnterSceneReadyReq {
             enter_scene_token: jump,
             ..EnterSceneReadyReq::default()
         };
+
         let init = SceneInitFinishReq {
             enter_scene_token: jump,
             ..SceneInitFinishReq::default()
         };
+
         let done = EnterSceneDoneReq {
             enter_scene_token: jump,
             ..EnterSceneDoneReq::default()
         };
+
         coop.gate(7).send_packet(7, ready.into(), 3);
         coop.gate(7).send_packet(7, init.into(), 4);
         coop.gate(7).send_packet(7, done.into(), 5);
@@ -1385,6 +1427,7 @@ mod tests {
             enter_scene_token: jump,
             ..PostEnterSceneReq::default()
         };
+
         coop.gate(7).send_packet(7, post.into(), 6);
         assert_eq!(chat_hints(&mut coop).await, [(7, 1)]);
         coop.shutdown().await;

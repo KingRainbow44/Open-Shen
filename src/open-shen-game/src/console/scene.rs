@@ -137,6 +137,7 @@ pub(super) fn group(
         params: [param1, param2, param3],
         source,
     } = group_event_args(args)?;
+
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     let scene = world
         .get::<ScenePresence>(player)
@@ -153,6 +154,7 @@ pub(super) fn group(
         source_name: source,
         ..Default::default()
     };
+
     let event = GroupEvent::new(kind, GroupTarget::Group(group), evt);
     raise(world, event);
 
@@ -244,6 +246,7 @@ fn refresh_suite(
         exclude_current: false,
         chest_records: ChestRecords::Clear,
     };
+
     let now = refresh(world, group, request).map_err(|error| error.to_string())?;
     if now != suite {
         return Ok(vec![format!(
@@ -359,6 +362,7 @@ pub(super) fn dungeon(
     let id = one_id(args, DUNGEON_USAGE)?;
     crate::seam::enter_by_gm(world, player, DungeonId(id))
         .map_err(|retcode| format!("cannot enter dungeon {id}: {retcode:?}"))?;
+
     Ok(vec![format!("entering dungeon {id}")])
 }
 
@@ -371,6 +375,7 @@ pub(super) fn dungeon_team(
     let id = one_id(args, DUNGEON_TEAM_USAGE)?;
     let members = form_by_gm(world, player, DungeonId(id))
         .map_err(|retcode| format!("cannot form a team for dungeon {id}: {retcode:?}"))?;
+
     Ok(vec![format!(
         "formed a ready team of {members} for dungeon {id}"
     )])
@@ -384,6 +389,7 @@ pub(super) fn rand_task(
 ) -> Result<Vec<String>, String> {
     let id = one_id(args, RAND_TASK_USAGE)?;
     crate::seam::create_rand_task_by_gm(world, player, id)?;
+
     Ok(vec![format!("spawned rand task {id}")])
 }
 
@@ -404,6 +410,7 @@ fn dynamic_group_args(args: &[String]) -> Result<GroupId, String> {
     let [action, group] = args else {
         return Err(usage());
     };
+
     if !action.eq_ignore_ascii_case("reg") {
         return Err(usage());
     }
@@ -416,6 +423,7 @@ fn group_event_args(args: &[String]) -> Result<GroupEventArgs, String> {
     let [action, group, event, rest @ ..] = args else {
         return Err(usage());
     };
+
     if !action.eq_ignore_ascii_case("event") || rest.len() > 4 {
         return Err(usage());
     }
@@ -430,6 +438,7 @@ fn group_event_args(args: &[String]) -> Result<GroupEventArgs, String> {
     for (param, text) in params.iter_mut().zip(rest) {
         *param = text.parse().map_err(|_| usage())?;
     }
+
     let source = rest.get(3).cloned().unwrap_or_default();
 
     Ok(GroupEventArgs { group, kind, params, source })
@@ -440,6 +449,7 @@ fn drop_tag_args(args: &[String]) -> Result<DropTagArgs, String> {
     let [_, group, config, tag, level @ ..] = args else {
         return Err(usage());
     };
+
     if level.len() > 1 {
         return Err(usage());
     }

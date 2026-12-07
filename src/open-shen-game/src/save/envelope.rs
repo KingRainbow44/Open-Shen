@@ -97,8 +97,10 @@ fn decode_with(
         warn!("save of {} has envelope format {}", uid.0, data.format);
         return Err(EnvelopeError::NewerFormat { stored: data.format, current });
     }
+
     let mut envelope = envelope_of(data.parts)?;
     run_steps(uid, &mut envelope, data.format, steps, current)?;
+
     Ok(envelope)
 }
 
@@ -120,6 +122,7 @@ fn run_steps(
             return Err(EnvelopeError::FormatStep { from, message });
         }
     }
+
     Ok(())
 }
 

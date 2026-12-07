@@ -174,6 +174,7 @@ mod tests {
         for name in ["give", "G", "Item", "GIVE"] {
             assert_eq!(registry.get(name).map(|spec| spec.name), Some("give"));
         }
+
         assert_eq!(registry.get("H").map(|spec| spec.name), Some("heal"));
         assert!(registry.get("gi").is_none());
     }
@@ -235,6 +236,7 @@ mod tests {
             let built = CommandRegistry::new(vec![spec("give", &[], node)]);
             assert_eq!(built.err(), Some(CommandError::BadNode(node)), "{node:?}");
         }
+
         let longest = "command.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         assert!(CommandRegistry::new(vec![spec("give", &[], longest)]).is_ok());
     }
@@ -265,6 +267,7 @@ mod tests {
             kind: SpecKind::Local { check: no_args, exec: report },
             ..spec("report", &[], "command.report")
         };
+
         let account = |target| CommandSpec {
             target,
             kind: SpecKind::Account(grant),
@@ -277,6 +280,7 @@ mod tests {
             let built = CommandRegistry::new(vec![account(target)]);
             assert_eq!(built.err(), Some(CommandError::NoTargetAllowed("grant")));
         }
+
         let server_wide = vec![local(TargetRule::None), account(TargetRule::None)];
         assert!(CommandRegistry::new(server_wide).is_ok());
     }
@@ -317,6 +321,7 @@ mod tests {
             kind: SpecKind::Op(give_op),
             ..spec("give", &[], "command.give")
         };
+
         let rain = CommandSpec { node: None, ..custom("rain", TargetRule::Online) };
 
         assert!(CommandRegistry::new(vec![help]).is_ok());

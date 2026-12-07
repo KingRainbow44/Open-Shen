@@ -169,11 +169,13 @@ fn card(listing: &MpListingBin, host: Option<&MpListingBin>) -> OnlinePlayerInfo
         (_, Some(host)) => 1 + host.guests.len(),
         (_, None) => 0,
     };
+
     let mp_setting_type = match listing.setting {
         MpSettingKind::FREE => MpSettingType::ENTER_FREELY,
         MpSettingKind::ASK => MpSettingType::ENTER_AFTER_APPLY,
         _ => MpSettingType::NO_ENTER,
     };
+
     let picture = ProfilePicture {
         avatar_id: listing.head_avatar_id,
         costume_id: listing.head_costume_id,
@@ -323,6 +325,7 @@ mod tests {
             picture_id: 3000,
             ..ProfilePicture::default()
         };
+
         assert_eq!(card.profile_picture, Some(picture));
     }
 

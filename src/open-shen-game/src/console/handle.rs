@@ -76,6 +76,7 @@ impl ConsoleHandle {
         let Some(console) = self.get() else {
             return Executed::lines(vec!["error: the game is not serving".to_owned()]);
         };
+
         let caller = Caller::Console { server: console.env.broker.identity().id };
         let all = PermissionSet::all();
         let call = LineCall {
@@ -199,6 +200,7 @@ impl Console {
         }
 
         *last = Some(now);
+
         true
     }
 
@@ -360,6 +362,7 @@ mod tests {
     fn broker(bus: &InProcessBus, scope: Scope, kind: ServiceKind) -> Broker {
         let identity = Identity::new(scope, kind, GAME).unwrap();
         let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+
         Broker::in_process(bus, identity, &config)
     }
 
@@ -436,6 +439,7 @@ mod tests {
                 console.execute(call).await
             }
         });
+
         let audit = within(audits.next()).await.unwrap();
         let entry = audit.message.entry.clone().unwrap();
         audit.reply(&AppendAuditRsp::default()).await.unwrap();
@@ -517,6 +521,7 @@ mod tests {
             permissions: permissions.to_owned(),
             ..AccountInfo::default()
         };
+
         let player = Caller::Player(Uid(100_000_001));
         let held = "admin.account.permissions,command.give";
 
@@ -526,6 +531,7 @@ mod tests {
             account: Some(account("")),
             ..GetAccountRsp::default()
         };
+
         asked.reply(&current).await.unwrap();
         let audit = within(audits.next()).await.unwrap();
         audit.reply(&AppendAuditRsp::default()).await.unwrap();
@@ -540,6 +546,7 @@ mod tests {
             account: Some(account(&written.message.permissions)),
             ..SetPermissionsRsp::default()
         };
+
         written.reply(&rsp).await.unwrap();
         let audit = within(audits.next()).await.unwrap();
         audit.reply(&AppendAuditRsp::default()).await.unwrap();

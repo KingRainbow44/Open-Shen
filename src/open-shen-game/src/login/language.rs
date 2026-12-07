@@ -61,6 +61,7 @@ mod tests {
             client_seq: ClientSeq(3),
             sent_ms: None,
         };
+
         (world, ctx)
     }
 

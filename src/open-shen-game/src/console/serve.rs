@@ -263,6 +263,7 @@ mod tests {
             finish_cond: vec![QuestContent { kind, ..QuestContent::default() }],
             ..SubQuestRow::default()
         };
+
         let later = TypeName::Unknown("QUEST_CONTENT_FROM_A_LATER_CLIENT".into());
         let subs = vec![
             step(90101, 901, TypeName::Known(QuestContentType::FinishPlot)),
@@ -277,6 +278,7 @@ mod tests {
         );
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_quest(quests);
+
         pack
     }
 
@@ -324,6 +326,7 @@ mod tests {
         let [json] = blocked.as_slice() else {
             panic!("one json line expected, got {blocked:?}");
         };
+
         assert!(json.contains(r#""mains":1"#), "{json}");
         assert!(json.contains(r#""startable":0"#), "{json}");
         assert!(json.contains(r#""main":902"#), "{json}");
@@ -373,6 +376,7 @@ mod tests {
             seconds: 30,
             ..ServerAnnounce::default()
         };
+
         let broker = &harness.env.broker;
         let topic = broker.topic(&game::SERVER_ANNOUNCE);
 
@@ -388,6 +392,7 @@ mod tests {
                 reached.push(session);
             }
         }
+
         reached.sort_unstable();
         assert_eq!(reached, [1, 2]);
         stop.cancel();
@@ -408,6 +413,7 @@ mod tests {
         let [data] = notify.announce_data_list.as_slice() else {
             panic!("one announcement expected");
         };
+
         assert_eq!(data.config_id, 77);
         assert_eq!(data.center_system_text, "Restart in five minutes");
         assert_eq!(data.count_down_text, "Restart in five minutes");

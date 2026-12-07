@@ -30,6 +30,7 @@ pub(crate) fn load_quest_scripts<'a>(
         let Some(main) = share_main(path) else {
             continue;
         };
+
         match read_parent(vm, main, path) {
             Ok(parent) => {
                 parents.insert(main, parent);
@@ -40,6 +41,7 @@ pub(crate) fn load_quest_scripts<'a>(
             }
         }
     }
+
     if !skipped.is_empty() {
         skipped.sort_unstable();
         warn!("quest share configs of mains {skipped:?} unreadable, skipped");
@@ -50,9 +52,11 @@ pub(crate) fn load_quest_scripts<'a>(
         let point = points.0.get(&scene_id)?.get(name)?;
         Some(Placement { pos: point.pos, rot: point.rot })
     });
+
     if unplaced > 0 {
         warn!("{unplaced} quest share config points name no dummy point of their scene");
     }
+
     debug!("{read} quest share configs read");
 
     scripts
@@ -103,6 +107,7 @@ fn server_execs(root: &TableReader, table: &str) -> Result<Vec<QuestExec>, LuaEr
     let Some(action) = root.child(table)? else {
         return Ok(Vec::new());
     };
+
     let Some(server) = action.child("SERVER")? else {
         return Ok(Vec::new());
     };
@@ -128,6 +133,7 @@ fn quest_script(entry: &TableReader) -> Result<QuestScript, LuaError> {
             .map(|row| row.req::<u32>("id"))
             .collect()
     };
+
     let rows = |key| entry.list(key);
     let avatar = entry.child("avatar")?;
 
@@ -257,6 +263,7 @@ mod tests {
             .map(|(path, source)| (path.to_string(), source.as_bytes().to_vec()));
         let cache = ScriptCache::preload(files);
         let sandbox = SandboxSpec { constants: vec![] };
+
         Vm::new(cache, &sandbox, VmLimits::default()).unwrap()
     }
 
@@ -327,6 +334,7 @@ mod tests {
             dungeon_id: DungeonId(dungeon_id),
             pos: pos.into(),
         };
+
         let enters = [
             enter(1, 1188, "[20201_6:-6.4,-2.9,51.2]"),
             enter(2, 1216, "Q381Gate"),
@@ -360,11 +368,13 @@ mod tests {
             kind: TypeName::Known(QuestExecType::RefreshGroupSuite),
             params: vec!["3".into(), "133102009,1".into()],
         };
+
         assert_eq!(parent.finish, [refresh]);
         let delete = QuestExec {
             kind: TypeName::Known(QuestExecType::DelPackItem),
             params: vec!["100684".into(), "1".into()],
         };
+
         assert_eq!(parent.fail, [delete]);
     }
 
@@ -374,6 +384,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let pack = PackDir::open(&ResourcesConfig { path: PathBuf::from(path) }).unwrap();
         let scripts = pack.read_scripts().unwrap();
         let paths: Vec<String> = scripts.iter().map(|(path, _)| path.clone()).collect();
@@ -397,6 +408,7 @@ mod tests {
             });
             points.insert(scene, named.collect());
         }
+
         let points = SceneDummyPoints(Arc::new(points));
 
         let loaded = load_quest_scripts(&mut vm, paths.iter().map(String::as_str), &points);

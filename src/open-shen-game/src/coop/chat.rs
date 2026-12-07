@@ -29,6 +29,7 @@ pub(super) fn hint(world: &World, uid: Uid, hint: Hint) -> PlayerChatNotify {
         r#type: hint.code(),
         ..chat_info::SystemHint::default()
     };
+
     let chat_info = ChatInfo {
         uid: uid.0,
         time: now(world),
@@ -80,6 +81,7 @@ mod tests {
             })),
             ..ChatInfo::default()
         };
+
         assert_eq!((entered.channel_id, left.channel_id), (0, 0));
         assert_eq!(entered.chat_info, Some(line(1)));
         assert_eq!(left.chat_info, Some(line(2)));

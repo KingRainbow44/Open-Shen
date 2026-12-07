@@ -325,6 +325,7 @@ async fn coop_at_camp(
         host: host.as_ref().map_or(HOST, |(uid, _)| *uid),
         guest: guest.as_ref().map_or(GUEST, |(uid, _)| *uid),
     };
+
     log_in(
         &mut coop,
         HOST_SESSION,

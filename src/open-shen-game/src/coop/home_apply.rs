@@ -133,6 +133,7 @@ fn run_out(world: &mut World, fired: Fired) {
     let Some(applying) = applying.filter(|applying| applying.until.0 == fired.payload) else {
         return;
     };
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -147,12 +148,14 @@ fn run_out(world: &mut World, fired: Fired) {
         reason,
         ..PlayerApplyEnterHomeResultNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 
     let refusal = MpRefusal {
         retcode: refusal_retcode(reason),
         params: Vec::new(),
     };
+
     answer(world, uid, applying.owner, Err(refusal));
 }
 
@@ -178,6 +181,7 @@ fn owner_judges(state: OwnerState) -> OwnerVerdict {
     if !state.home_open {
         return OwnerVerdict::Refuse(Reason::OPEN_STATE_NOT_OPEN);
     }
+
     if !state.friend {
         return OwnerVerdict::Refuse(Reason::PLAYER_ENTER_OPTION_REFUSE);
     }
@@ -212,6 +216,7 @@ pub(super) fn apply_notify(world: &World, player: Entity) -> GamePayload {
         src_player_info: card,
         ..PlayerApplyEnterHomeNotify::default()
     };
+
     GamePayload::from_packet(&notify.into())
 }
 
@@ -254,6 +259,7 @@ pub(super) async fn ask_owner(
             if let Err(error) = forget.await {
                 debug!("pending visit of {uid} not dropped: {error}");
             }
+
             match refused {
                 Ok((_, reason)) => Err(refusal_retcode(reason_of(reason))),
                 Err(retcode) => Err(retcode),
@@ -365,6 +371,7 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return refused(Reason::SYSTEM_JUDGE, String::new());
     };
+
     let name = nickname(world, player);
 
     match owner_judges(owner_state(world, player, applicant)) {
@@ -453,6 +460,7 @@ fn on_result(
         target_nickname: nickname(world, ctx.player),
         ..MpApplyResultNotify::default()
     };
+
     publish_later(world, reply_game, result);
 
     rsp(Retcode::SUCC)
@@ -533,6 +541,7 @@ fn visitor_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
     if !applying.is_some_and(|applying| applying.awaits(owner, now)) {
         return debug!("home apply result for {uid} after its window, dropped");
     }
+
     cx.world.entity_mut(player).remove::<ApplyingHome>();
 
     let reason = reason_of(result.reason);
@@ -543,6 +552,7 @@ fn visitor_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
         reason,
         ..PlayerApplyEnterHomeResultNotify::default()
     };
+
     send(cx.world, Recipient::Player(uid), notify);
 
     let outcome = if result.agreed {
@@ -690,6 +700,7 @@ mod tests {
             visitor_game: game(2),
             until,
         };
+
         let mut visits = PendingVisits::default();
         visits.insert(APPLICANT, visit(later(15)), NOW);
 
@@ -705,6 +716,7 @@ mod tests {
             visitor_game: game(2),
             until: later(15),
         };
+
         let mut visits = PendingVisits::default();
         visits.0.insert(APPLICANT, visit);
         visits.0.insert(OWNER, visit);
@@ -734,18 +746,20 @@ mod tests {
     }
 
     #[test]
-    fn the_owners_checks_refuse_in_official_order() {
+    fn the_owners_checks_refuse_in_a_fixed_order() {
         let closed = OwnerState { home_open: false, friend: false, ..open_owner() };
         let stranger = OwnerState {
             friend: false,
             option: FriendEnterHomeOption::DIRECT,
             ..open_owner()
         };
+
         let refusing = OwnerState {
             option: FriendEnterHomeOption::REFUSE,
             in_match: true,
             ..open_owner()
         };
+
         let matching = OwnerState { in_match: true, editing: true, ..open_owner() };
         let editing = OwnerState { editing: true, ..open_owner() };
 

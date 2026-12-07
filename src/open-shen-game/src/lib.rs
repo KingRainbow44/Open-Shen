@@ -303,12 +303,15 @@ impl GameServer {
         if let Err(error) = saver.await {
             error!("saver task failed: {error}");
         }
+
         if let Err(error) = save_events.await {
             error!("save events task failed: {error}");
         }
+
         if let Err(error) = evictor.await {
             error!("group script eviction task failed: {error}");
         }
+
         if let Err(error) = clock.await {
             error!("region clock task failed: {error}");
         }
@@ -389,6 +392,7 @@ async fn load_pack(
     let groups = preset::group_load_config(&game.groups);
     let areas = preset::pack_areas(&game.world);
     let world_spawns = game.world.world_spawns;
+
     tokio::task::spawn_blocking(move || {
         let pack = PackDir::open(&resources)?;
         let data = ResourcePack::load_from(&pack, &areas)?;

@@ -209,6 +209,7 @@ pub fn run<'a>(
             OpOutcome::Handoff => return (cursor, RunStop::Relay(op)),
         }
     }
+
     (cursor, RunStop::Done)
 }
 
@@ -224,13 +225,16 @@ pub fn apply(
     if kind.is_some_and(OfflineOpKind::is_handoff) {
         return OpOutcome::Handoff;
     }
+
     let Some(handler) = kind.and_then(|kind| table.get(&kind)) else {
         return rejected(format!("no handler for kind {}", row.kind));
     };
+
     let op = match OfflineOp::decode(&row.payload) {
         Ok(op) => op,
         Err(error) => return rejected(format!("payload does not decode: {error}")),
     };
+
     let payload_kind = op.op.as_ref().map(OfflineOpKind::of);
     if payload_kind != kind {
         return rejected(format!(
@@ -238,6 +242,7 @@ pub fn apply(
             row.kind
         ));
     }
+
     match handler(world, player, &op) {
         Ok(()) => OpOutcome::Applied,
         Err(OfflineOpRejected(reason)) => rejected(reason),
@@ -438,6 +443,7 @@ async fn park(
         created_at: row.created_at.0,
         ..ParkOfflineOpReq::default()
     };
+
     let route = env.broker.route(&dbgate::OFFLINE_OP_PARK);
     let reply = env
         .broker
@@ -457,11 +463,13 @@ async fn park(
             false
         }
     };
+
     let settled = if parked {
         Settled::Parked
     } else {
         Settled::Held("park")
     };
+
     let (seq, kind) = (row.seq, row.kind);
     if let Err(error) = world
         .run(move |cx| after_stop(cx, player, uid, seq, kind, settled))
@@ -494,6 +502,7 @@ async fn relay(
             Settled::Held("relay")
         }
     };
+
     let (seq, kind) = (row.seq, row.kind);
     if let Err(error) = world
         .run(move |cx| after_stop(cx, player, uid, seq, kind, settled))
@@ -515,6 +524,7 @@ fn after_stop(
     if cx.world.resource::<PlayerIndex>().get(uid) != Some(player) {
         return debug!("{uid} left before its stop answered; its next login lists the op again");
     }
+
     driver_mut(cx.world, player).parking = false;
     let kind = kind_label(kind);
     match settled {
@@ -582,6 +592,7 @@ pub fn apply_through(
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return Err(OfflineApplyError::NotHere(uid));
     };
+
     let cursor = cursor_of(cx.world, player);
     let queued = cx.world.get::<OfflineOpDriver>(player);
     let known = queued
@@ -590,6 +601,7 @@ pub fn apply_through(
     if upto <= known {
         return Ok(());
     }
+
     match pushed {
         Some((seq, op)) if seq == upto && known.0.checked_add(1) == Some(seq.0) => {
             let kind = op.op.as_ref().map_or(0, |op| OfflineOpKind::of(op) as u32);
@@ -701,12 +713,14 @@ pub(crate) fn grant_items(
     let Some(offline_op::Op::GrantItems(grant_op)) = &op.op else {
         return Err(OfflineOpRejected("not a grant".to_owned()));
     };
+
     let Ok(reason) = i32::try_from(grant_op.reason) else {
         return Err(OfflineOpRejected(format!(
             "reason {} is out of range",
             grant_op.reason
         )));
     };
+
     let items: Vec<ItemCount> = grant_op
         .items
         .iter()
@@ -719,20 +733,24 @@ pub(crate) fn grant_items(
         ItemLimitType::GM => limit,
         _ => ItemLimitType::NONE,
     };
+
     // No exceed notify: the player never asked for this grant, and the op parks instead.
     let reason = ActionReason {
         is_show_check_add_item_exceed_limit_notify: false,
         ..ActionReason::limited(ActionReasonType(reason), grant_limit)
     };
+
     if let Err(retcode) = check_grant(world, player, &items, reason) {
         return Err(OfflineOpRejected(format!(
             "bag check refused with retcode {}",
             retcode.0
         )));
     }
+
     // The claim checked the caps; one filled since must not cut what already left the mail.
     count_output(world, player, &items, limit);
     grant(world, player, &items, reason);
+
     Ok(())
 }
 
@@ -745,20 +763,24 @@ pub(crate) fn charge_back(
     let Some(offline_op::Op::ChargeBack(charge)) = &op.op else {
         return Err(OfflineOpRejected("not a charge back".to_owned()));
     };
+
     let Some(currency) = Currency::from_item(ItemId(charge.currency)) else {
         return Err(OfflineOpRejected(format!(
             "item {} is no currency",
             charge.currency
         )));
     };
+
     if currency.debt_prop().is_none() {
         let error = ChargeBackError::NoDebt(currency);
         return Err(OfflineOpRejected(error.to_string()));
     }
+
     // A zero amount is skipped, so no prop notify goes out.
     if charge.amount == 0 {
         return Ok(());
     }
+
     item::charge_back(world, player, currency, charge.amount)
         .map_err(|error| OfflineOpRejected(error.to_string()))
 }
@@ -859,13 +881,16 @@ pub(crate) mod tests {
         let Some(offline_op::Op::GrantItems(grant)) = &op.op else {
             return Err(OfflineOpRejected("not a grant".to_owned()));
         };
+
         if grant.reason == REFUSED {
             return Err(OfflineOpRejected("bag full".to_owned()));
         }
+
         let count: u32 = grant.items.iter().map(|item| item.count).sum();
         let mut entity = world.entity_mut(player);
         let total = entity.get::<Granted>().map_or(0, |granted| granted.0);
         entity.insert(Granted(total + count));
+
         Ok(())
     }
 
@@ -1371,6 +1396,7 @@ pub(crate) mod tests {
         let park = request.message.clone();
         let reply = ParkOfflineOpRsp { retcode: retcode.0, ..ParkOfflineOpRsp::default() };
         request.reply(&reply).await.unwrap();
+
         park
     }
 

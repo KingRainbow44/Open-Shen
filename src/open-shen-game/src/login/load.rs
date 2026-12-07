@@ -42,6 +42,7 @@ pub(crate) async fn load(
     let Some(entry) = waits.get(uid) else {
         return from_dbgate(broker, uid, context).await;
     };
+
     let mut loaded = match &entry.envelope {
         Some(envelope) => LoadedPlayer {
             envelope: envelope.clone(),
@@ -53,6 +54,7 @@ pub(crate) async fn load(
         },
         None => from_dbgate(broker, uid, context).await?,
     };
+
     loaded.from_wait = Some(entry.version);
 
     match entry.coverage {
@@ -128,6 +130,7 @@ async fn block_pages(
             after_block_id: after,
             ..LoadBlocksReq::default()
         };
+
         let rsp = broker.request(&route, &request, context).await?;
         if rsp.retcode != Retcode::SUCC.0 {
             return Err(LoginError::LoadRefused(rsp.retcode));
@@ -137,6 +140,7 @@ async fn block_pages(
         if rsp.next_block_id == 0 {
             return Ok(rows);
         }
+
         after = rsp.next_block_id;
     }
 }

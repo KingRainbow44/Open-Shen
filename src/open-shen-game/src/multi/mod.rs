@@ -111,6 +111,7 @@ impl ServerCalls {
         let partition = partition_of(&self.broker, key, &context).await?;
         let route = self.broker.route_part(rpc, partition.0);
         let reply = self.broker.request(&route, request, &context).await;
+
         reply.map_err(|error| error.to_string())
     }
 
@@ -124,6 +125,7 @@ impl ServerCalls {
         let context = Context::for_player(caller);
         let route = self.broker.route_part(rpc, PartitionMap::REGION.0);
         let reply = self.broker.request(&route, request, &context).await;
+
         reply.map_err(|error| error.to_string())
     }
 
@@ -137,6 +139,7 @@ impl ServerCalls {
         let context = Context::for_player(caller);
         let route = self.broker.topic_part(topic, PartitionMap::REGION.0);
         let sent = self.broker.publish(&route, message, &context).await;
+
         sent.map_err(|error| error.to_string())
     }
 
@@ -165,6 +168,7 @@ impl ServerCalls {
         let partition = partition_of(&self.broker, key, &context).await?;
         let route = self.broker.topic_part(topic, partition.0);
         let sent = self.broker.publish(&route, message, &context).await;
+
         sent.map_err(|error| error.to_string())
     }
 
@@ -190,6 +194,7 @@ pub(crate) async fn partition_of(
         kind: u32::from(ServiceKind::Multi as u8),
         ..ListServersReq::default()
     };
+
     let route = broker.route(&node::SERVER_LIST);
     let listed = broker.request(&route, &request, context).await;
     let rsp = listed.map_err(|error| format!("node did not list the multis: {error}"))?;
@@ -198,6 +203,7 @@ pub(crate) async fn partition_of(
     }
 
     let map = PartitionMap::from_servers(&rsp.servers);
+
     map.map(|map| map.of_key(key))
         .ok_or_else(|| "no multi registered a partition count".to_owned())
 }

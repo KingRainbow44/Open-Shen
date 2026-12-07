@@ -222,6 +222,7 @@ fn reenter(
         error!("player {} got no peer back: {error}", uid.0);
         return;
     }
+
     if matches!(
         reason,
         LeaveReason::GraceExpired | LeaveReason::Disconnect(_)
@@ -229,9 +230,11 @@ fn reenter(
         cx.world.entity_mut(player).insert(HeldAgain);
         return detach_and_hold(cx, uid);
     }
+
     if !in_scene {
         return;
     }
+
     let relogin = LoginEnter { kind: LoginEnterKind::Relogin };
     if let Err(retcode) = begin_login_enter(cx.world, player, relogin) {
         error!(
@@ -269,6 +272,7 @@ fn wait_entry(
         Some(_) => BlockCoverage::Every,
         None => BlockCoverage::Unacked,
     };
+
     let mut player = None;
     let mut blocks = held.unwrap_or_default();
     for job in jobs {
@@ -287,10 +291,12 @@ fn wait_entry(
             _ => {}
         }
     }
+
     let saving = blocks.values().any(|waiting| !waiting.acked);
     if player.is_none() && !saving {
         return None;
     }
+
     let (version, envelope) = match player {
         Some((version, envelope)) => (version, Some(envelope)),
         None => (DataVersion(0), None),
@@ -318,6 +324,7 @@ fn owner_blocks(
     if cx.key() != big {
         return None;
     }
+
     let store = cx.world.get_resource::<BlockStore>()?;
 
     let mut held = BTreeMap::new();
@@ -329,6 +336,7 @@ fn owner_blocks(
         };
         held.insert(block, waiting);
     }
+
     Some(held)
 }
 
@@ -529,6 +537,7 @@ pub(crate) fn on_force_exit(
 ) -> PlayerForceExitRsp {
     let uid = ctx.uid;
     defer(world, move |cx| force_exit(cx, uid));
+
     PlayerForceExitRsp::default()
 }
 

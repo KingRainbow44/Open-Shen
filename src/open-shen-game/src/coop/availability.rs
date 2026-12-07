@@ -105,6 +105,7 @@ mod tests {
             if let Some(data) = data {
                 world.insert_resource(GameData(Arc::new(data)));
             }
+
             let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
             let react = registry.build_react();
 
@@ -114,6 +115,7 @@ mod tests {
         fn logged_in() -> Self {
             let mut host = Self::placed(testing::registry(), None);
             host.login();
+
             host
         }
 
@@ -169,6 +171,7 @@ mod tests {
             }],
             ..sub
         };
+
         let main = MainQuestRow { id: MainQuestId(901), ..MainQuestRow::default() };
         let quests = QuestTables::new(
             Table::from_rows("mains", vec![main]).unwrap(),
@@ -254,6 +257,7 @@ mod tests {
             refuse_quest_banned_apply: true,
             ..CoopTimes::default()
         };
+
         host.world.insert_resource(times);
         let refused = Err(Retcode::MP_QUEST_BLOCK_MP);
         assert_eq!(guest_can_apply(&host.world, host.player, GUEST), refused);

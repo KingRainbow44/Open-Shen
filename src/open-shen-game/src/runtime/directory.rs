@@ -213,8 +213,10 @@ impl WorldHandle {
                 resume_unwind(payload);
             }
         });
+
         let sent = self.tx.send(WorldInput::Run(call)).await;
         sent.map_err(|_| WorldError::Gone(key))?;
+
         answer.await.unwrap_or(Err(WorldError::Gone(key)))
     }
 
@@ -331,6 +333,7 @@ impl WorldDirectory {
         if unlist && handed_out.is_some() {
             worlds.remove(&key);
         }
+
         unlist
     }
 

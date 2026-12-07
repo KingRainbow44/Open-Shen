@@ -128,11 +128,13 @@ mod tests {
         for &(rank, name) in registrations {
             registrar.login_notify(rank, hook(name));
         }
+
         let registry = registrar.finish().unwrap();
         let mut world = World::new();
         world.init_resource::<Order>();
         let player = world.spawn_empty().id();
         registry.run_login_burst(&mut world, player);
+
         world.remove_resource::<Order>().unwrap().0
     }
 

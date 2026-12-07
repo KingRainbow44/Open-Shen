@@ -131,6 +131,7 @@ impl PlayerLocator {
         if entries.get(&uid)?.world.id() != world {
             return None;
         }
+
         entries.remove(&uid)
     }
 
@@ -333,6 +334,7 @@ impl LoginService {
     fn uid_lock(&self, uid: Uid) -> Arc<tokio::sync::Mutex<()>> {
         let mut locks = lock(&self.uid_locks);
         locks.retain(|_, held| Arc::strong_count(held) > 1);
+
         locks.entry(uid).or_default().clone()
     }
 
@@ -372,7 +374,9 @@ impl LoginService {
         if holds.get(&uid).is_none_or(|&(held, _)| held != id) {
             return false;
         }
+
         holds.remove(&uid);
+
         true
     }
 
@@ -413,7 +417,9 @@ impl LoginService {
         if transfers.get(&uid).is_none_or(|(held, _)| *held != id) {
             return false;
         }
+
         transfers.remove(&uid);
+
         true
     }
 
@@ -498,6 +504,7 @@ pub fn on_session_open(
         epoch,
         transfer: open.transfer.as_ref().and_then(Target::from_proto),
     };
+
     let context = login_context(trace, opened.uid);
     if env.login.stopping.is_cancelled() {
         env.sessions
@@ -580,6 +587,7 @@ pub fn on_frame(env: &RuntimeEnv, key: SessionKey, client_seq: ClientSeq, packet
     else {
         return;
     };
+
     if attempt.frames.try_send((client_seq, packet)).is_err() {
         debug!(
             "frame from session {} logging in dropped",
@@ -663,6 +671,7 @@ mod tests {
             created_at: UnixMillis(0),
             account_updated_at: Default::default(),
         };
+
         env.login.locator.insert(Uid(10001), entry);
 
         assert!(
@@ -736,6 +745,7 @@ mod tests {
             login_epoch: 8,
             ..TunnelSessionOpen::default()
         };
+
         on_session_open(&harness.env, harness.gate.reused_session(7), open, None);
 
         let committed = harness.env.login.committed_attempts();
@@ -764,6 +774,7 @@ mod tests {
             session: session.clone(),
             target: Target::Player(HOST),
         };
+
         env.login
             .begin_transfer(GUEST, pending(), env.sessions.clone());
         coop.pass(20).await;

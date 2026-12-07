@@ -137,6 +137,7 @@ fn overflow_outgoing(
     for mail in &mut mails {
         template_expiry_and_star(data, mail);
     }
+
     mails
 }
 

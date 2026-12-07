@@ -424,11 +424,13 @@ fn rfc3339_millis<'de, D: Deserializer<'de>>(
     let Some(text) = Option::<String>::deserialize(deserializer)? else {
         return Ok(None);
     };
+
     let anchor: jiff::Timestamp = text
         .parse()
         .map_err(|error| D::Error::custom(format!("rotate_anchor {text:?}: {error}")))?;
     let millis = u64::try_from(anchor.as_millisecond())
         .map_err(|_| D::Error::custom(format!("rotate_anchor {text:?} is before 1970")))?;
+
     Ok(Some(UnixMillis(millis)))
 }
 
@@ -845,6 +847,7 @@ fn read_hotfix(doc: &ConfigDoc) -> Result<Vec<HotfixConfig>, ConfigError> {
         key: "hotfix",
         detail,
     })?;
+
     Ok(hotfix)
 }
 
@@ -960,10 +963,12 @@ fn check_mail(section: &MailSection) -> Result<(), ConfigError> {
             let detail = |detail| format!("entry {index}: {detail}");
             check_mail_text(text).map_err(|error| invalid("first_login", detail(error)))?;
         }
+
         if mail.text.is_some() == mail.template.is_some() {
             let detail = format!("entry {index} needs exactly one of text and template");
             return Err(invalid("first_login", detail));
         }
+
         if mail.items.len() > MAX_ATTACHMENTS {
             let detail = format!("entry {index} carries {} items, over 50", mail.items.len());
             return Err(invalid("first_login", detail));
@@ -1064,6 +1069,7 @@ mod tests {
             let activity = load(&section).unwrap().game.activity;
             assert!(!activity.retired_page_stand_in, "{key}");
         }
+
         assert!(load("[game.activity]\nunknown = true\n").is_err());
     }
 
@@ -1205,6 +1211,7 @@ mod tests {
                 "{url}: {error}"
             );
         }
+
         for url in ["http://audit.local/check", "https://audit.local/check"] {
             assert!(load(&format!("[game.audit]\nurl = \"{url}\"\n")).is_ok());
         }
@@ -1351,7 +1358,7 @@ check_every_ms = 5000
     }
 
     #[test]
-    fn the_coop_section_defaults_to_the_official_windows_with_the_run_out_refusal_on() {
+    fn the_coop_section_defaults_to_the_stock_windows_with_the_run_out_refusal_on() {
         let coop = load("").unwrap().game.coop;
         assert_eq!(coop.applying_window_ms, 10_000);
         assert_eq!(coop.apply_ttl_ms, 15_000);
@@ -1383,10 +1390,12 @@ check_every_ms = 5000
             Err(ConfigError::Invalid { path, key, .. }) => (path, key),
             other => panic!("expected an invalid team section, got {other:?}"),
         };
+
         for formal in [0, 3, 5] {
             let odd = refused(&format!("[game.player.teams]\ndefault_teams = {formal}\n"));
             assert_eq!(odd, ("game.player.teams".into(), "default_teams"));
         }
+
         let short = refused("[game.player.teams]\nmax_teams = 3\n");
         assert_eq!(short, ("game.player.teams".into(), "max_teams"));
         assert!(load("[game.player.teams]\ndefault_teams = 4\nmax_teams = 4\n").is_ok());
@@ -1441,6 +1450,7 @@ check_every_ms = 5000
                 ("t".repeat(title), "c".repeat(content), "s".repeat(sender));
             format!("{{ title = \"{title}\", content = \"{content}\", sender = \"{sender}\" }}")
         };
+
         let overflow = |text: String| format!("[game.mail]\noverflow = {text}\n");
         let first_login = |text: String| format!("[[game.mail.first_login]]\ntext = {text}\n");
 
@@ -1452,7 +1462,7 @@ check_every_ms = 5000
     }
 
     #[test]
-    fn login_save_defaults_are_the_official_values() {
+    fn login_save_defaults_hold_the_stock_values() {
         let config = load("").unwrap();
         let login_save = config.game.login_save;
         assert_eq!(login_save.reconnect_grace(), Duration::from_secs(120));

@@ -151,6 +151,7 @@ fn born_as(
     set_born_data(world, player, avatar_id, nickname)?;
     world.entity_mut(player).remove::<AwaitingBornData>();
     defer(world, move |cx| save_now(cx, uid));
+
     Ok(())
 }
 
@@ -204,6 +205,7 @@ pub(crate) mod tests {
         let built = crate::GameBuilder::stock().assemble().unwrap();
         let (registry, offline_ops) = (built.registry, built.offline_ops);
         let login_save = LoginSaveConfig::default();
+
         Harness::start(registry, login_save, pack, preset, offline_ops).await
     }
 
@@ -220,6 +222,7 @@ pub(crate) mod tests {
                         stored_data_version: saved.1,
                         ..SavePlayerRsp::default()
                     };
+
                     request.reply(&reply).await.unwrap();
                     last = Some(saved);
                 }
@@ -241,6 +244,7 @@ pub(crate) mod tests {
             .gate
             .kinds_until(7, MessageKind::PlayerLoginRsp)
             .await;
+
         kinds
     }
 
@@ -255,12 +259,14 @@ pub(crate) mod tests {
             nick_name: "Traveler".to_owned(),
             ..SetPlayerBornDataReq::default()
         };
+
         harness.gate.send_packet(7, req.into(), seq);
         let last = MessageKind::SetPlayerBornDataRsp;
         let (kinds, rsp, seq) = harness.gate.kinds_until(7, last).await;
         let Packet::SetPlayerBornDataRsp(rsp) = rsp else {
             unreachable!("kinds_until stops at the response");
         };
+
         (kinds, rsp.retcode, seq)
     }
 
@@ -386,6 +392,7 @@ pub(crate) mod tests {
         let config = ResourcesConfig { path: root.clone() };
         let pack = ResourcePack::load_from(&PackDir::open(&config).unwrap(), &Area::ALL).unwrap();
         fs::remove_dir_all(&root).unwrap();
+
         pack
     }
 
@@ -399,6 +406,7 @@ pub(crate) mod tests {
             nick_name: "Traveler".to_owned(),
             ..SetPlayerBornDataReq::default()
         };
+
         harness.gate.send_packet(7, req.into(), 2);
         let last = MessageKind::SetPlayerBornDataRsp;
         let packets = harness.gate.packets_until(7, last).await;
@@ -412,9 +420,11 @@ pub(crate) mod tests {
         ] {
             assert!(!kinds[..data_at].contains(&early), "{kinds:?}");
         }
+
         let Packet::PlayerDataNotify(data) = &packets[data_at] else {
             unreachable!("found by its kind");
         };
+
         let resin = &data.prop_map[&PlayerProp::Resin.id()];
         assert_eq!(resin.val, 200);
         harness.shutdown().await;
@@ -496,6 +506,7 @@ pub(crate) mod tests {
             );
             socket.write_all(reply.as_bytes()).await.unwrap();
         });
+
         (url, received, release)
     }
 
@@ -514,6 +525,7 @@ pub(crate) mod tests {
             nick_name: "Traveler".to_owned(),
             ..SetPlayerBornDataReq::default()
         };
+
         harness.gate.send_packet(7, req.into(), 2);
         received.await.unwrap();
         let last = MessageKind::SetPlayerBornDataRsp;
@@ -525,6 +537,7 @@ pub(crate) mod tests {
         let Packet::SetPlayerBornDataRsp(rsp) = rsp else {
             unreachable!("kinds_until stops at the response");
         };
+
         assert_eq!((rsp.retcode, seq), (Retcode::SUCC.0, 2));
         assert!(kinds.contains(&MessageKind::PlayerEnterSceneNotify));
         assert_eq!(avatars(&harness).await, 1);
