@@ -36,7 +36,7 @@ const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 const ACCEPTED_CAPACITY: usize = 16;
 pub const DEFAULT_MAX_HANDSHAKES: usize = 64;
 
-/// `[game.tunnel]`.
+/// The `[game.tunnel]` settings.
 ///
 /// `listen = "mem"` serves the all-in-one binary's in-process tunnels.
 #[derive(Clone, Debug, Deserialize)]

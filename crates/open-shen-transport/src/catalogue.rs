@@ -189,10 +189,10 @@ pub mod multi {
         PartitionRpc::new(MULTI, "mail.update");
     pub const MAIL_CLAIM: PartitionRpc<ClaimMailsReq, ClaimMailsRsp> =
         PartitionRpc::new(MULTI, "mail.claim");
-    /// Partition 0 only.
+    /// Served by partition 0 only.
     pub const MAIL_GLOBAL_SEND: PartitionRpc<SendGlobalMailReq, SendGlobalMailRsp> =
         PartitionRpc::new(MULTI, "mail.global.send");
-    /// Partition 0 only.
+    /// Served by partition 0 only.
     pub const MAIL_GLOBAL_REVOKE: PartitionRpc<RevokeGlobalMailReq, RevokeGlobalMailRsp> =
         PartitionRpc::new(MULTI, "mail.global.revoke");
     /// Fan-out to every mail partition, which reloads the global mail list.
@@ -245,29 +245,29 @@ pub mod multi {
     /// Player-keyed, by the uid the op is queued for.
     pub const OFFLINE_OP_ADD: PartitionRpc<AddOfflineOpReq, AddOfflineOpRsp> =
         PartitionRpc::new(MULTI, "offline_op.add");
-    /// Partition 0 only.
+    /// Served by partition 0 only.
     pub const ACTIVITY_GLOBAL_GET: PartitionRpc<GetGlobalActivityReq, GetGlobalActivityRsp> =
         PartitionRpc::new(MULTI, "activity.global.get");
-    /// Partition 0 only.
+    /// Served by partition 0 only.
     ///
     /// Multi sets each entry's origin to operator.
     pub const ACTIVITY_CALENDAR_SET: PartitionRpc<SetCalendarEntriesReq, SetCalendarEntriesRsp> =
         PartitionRpc::new(MULTI, "activity.calendar.set");
-    /// Partition 0 only.
+    /// Served by partition 0 only.
     pub const ACTIVITY_CALENDAR_REMOVE: PartitionRpc<
         RemoveCalendarEntriesReq,
         RemoveCalendarEntriesRsp,
     > = PartitionRpc::new(MULTI, "activity.calendar.remove");
-    /// Partition 0 only.
+    /// Served by partition 0 only.
     pub const BLUEPRINT_PUBLISH: PartitionRpc<PublishBlueprintReq, PublishBlueprintRsp> =
         PartitionRpc::new(MULTI, "blueprint.publish");
-    /// Partition 0 only.
+    /// Served by partition 0 only.
     pub const BLUEPRINT_LOOKUP: PartitionRpc<LookupBlueprintReq, LookupBlueprintRsp> =
         PartitionRpc::new(MULTI, "blueprint.lookup");
-    /// Partition 0 only.
+    /// Served by partition 0 only.
     pub const BLUEPRINT_DELETE: PartitionRpc<DeleteBlueprintReq, DeleteBlueprintRsp> =
         PartitionRpc::new(MULTI, "blueprint.delete");
-    /// Partition 0 only.
+    /// Served by partition 0 only.
     pub const BLUEPRINT_UPDATE: PartitionRpc<UpdateBlueprintReq, UpdateBlueprintRsp> =
         PartitionRpc::new(MULTI, "blueprint.update");
     /// Partition 0 only, like every `mp` and `match` subject.
@@ -346,11 +346,11 @@ pub mod node {
     pub const SERVER_LIST: Rpc<ListServersReq, ListServersRsp> = Rpc::new(NODE, "server.list");
     pub const SERVER_UNREACHABLE: Topic<ServerUnreachableNotify> =
         Topic::new(NODE, "server.unreachable");
-    /// Fan-out.
+    /// Fanned out to every subscriber.
     ///
     /// Every other node topic is served by the node queue group.
     pub const SERVER_CHANGED: Topic<ServerChangedNotify> = Topic::new(NODE, "server.changed");
-    /// Fan-out.
+    /// Fanned out to every subscriber.
     pub const STARTED: Topic<NodeStartedNotify> = Topic::new(NODE, "started");
     pub const LOGIN_BEGIN: Rpc<LoginBeginReq, LoginBeginRsp> = Rpc::new(NODE, "login.begin");
     pub const LOGIN_COMMIT: Rpc<LoginCommitReq, LoginCommitRsp> = Rpc::new(NODE, "login.commit");
@@ -406,7 +406,7 @@ pub mod sdk {
         Rpc::new(SDK, "authkey.verify");
     pub const SETTING_LIST: Rpc<ListSettingsReq, ListSettingsRsp> = Rpc::new(SDK, "setting.list");
     pub const SETTING_PUT: Rpc<PutSettingReq, PutSettingRsp> = Rpc::new(SDK, "setting.put");
-    /// Fan-out.
+    /// Fanned out to every subscriber.
     pub const SETTING_CHANGED: Topic<SettingChangedNotify> = Topic::new(SDK, "setting.changed");
     pub const AUDIT_APPEND: Rpc<AppendAuditReq, AppendAuditRsp> = Rpc::new(SDK, "audit.append");
     pub const AUDIT_LIST: Rpc<ListAuditReq, ListAuditRsp> = Rpc::new(SDK, "audit.list");

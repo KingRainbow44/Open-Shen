@@ -65,7 +65,7 @@ pub struct Tunnel {
     pub rx: TunnelRx,
 }
 
-/// Ends after `TunnelEvent::Lost`.
+/// The receiving half of a tunnel, ending after `TunnelEvent::Lost`.
 ///
 /// Dropping it closes the tunnel.
 pub struct TunnelRx(mpsc::Receiver<TunnelEvent>);
@@ -107,7 +107,7 @@ impl TxInner {
         self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// First reason wins.
+    /// Records why the tunnel was lost, the first reason winning.
     ///
     /// Stops the connection task.
     pub(crate) fn lose(&self, reason: LostReason) -> LostReason {
@@ -179,7 +179,7 @@ impl TunnelTx {
         &self.inner.peer
     }
 
-    /// Never awaits.
+    /// Queues a batch without awaiting.
     ///
     /// Fails with Stalled once the queued bytes pass the budget.
     pub fn send(&self, mut batch: OutboundBatch) -> Result<(), TunnelError> {
@@ -355,7 +355,7 @@ impl OutboundBatch {
 
 #[derive(Debug)]
 pub enum TunnelEvent {
-    /// Game side.
+    /// A session the gate opened, seen on the game side.
     Opened {
         session: SessionId,
         open: TunnelSessionOpen,
@@ -373,7 +373,7 @@ pub enum TunnelEvent {
         /// Game side: the gate's KCP round trip, on the packets it is stamped on.
         rtt_ms: Option<u32>,
     },
-    /// Gate side.
+    /// A frame fanned out to several sessions, seen on the gate side.
     Fanout {
         sessions: Arc<[SessionId]>,
         kind: MessageKind,
@@ -384,7 +384,7 @@ pub enum TunnelEvent {
         session: SessionId,
         reason: CloseReason,
     },
-    /// Gate side.
+    /// A session transfer notice, seen on the gate side.
     Transfer {
         session: SessionId,
         transfer: TunnelSessionTransfer,

@@ -83,7 +83,7 @@ impl fmt::Display for TunnelEndpoint {
     }
 }
 
-/// `<host>:<port>`.
+/// Parses a `<host>:<port>` endpoint.
 ///
 /// A numeric last label is a mistyped IP, refused rather than looked up.
 fn host_endpoint(text: &str) -> Option<TunnelEndpoint> {
@@ -120,7 +120,7 @@ impl TunnelEndpoint {
         }
     }
 
-    /// Gate side.
+    /// Dials the endpoint from the gate side.
     ///
     /// `pin` is the certificate fingerprint a `tcp:` endpoint must present.
     pub(crate) async fn dial(
@@ -157,7 +157,7 @@ impl TunnelEndpoint {
         }
     }
 
-    /// Game side.
+    /// Binds the endpoint on the game side.
     ///
     /// `identity` serves the TLS of a `tcp:` endpoint.
     pub(crate) async fn bind(

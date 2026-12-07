@@ -36,7 +36,7 @@ impl Subject {
         Self::build(format!("{scope}.{kind}.{server}.{operation}"))
     }
 
-    /// `ServiceKind::Multi` only.
+    /// Builds a partitioned subject, for `ServiceKind::Multi` only.
     ///
     /// Any other kind is `SubjectError::NotPartitioned`.
     pub fn partition(
@@ -121,7 +121,7 @@ pub enum SubjectError {
     BadPartition(String),
 }
 
-/// A token.
+/// A queue group name, a token on the wire.
 ///
 /// `QueueGroup::service(kind)` is the default group, named after the service.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
