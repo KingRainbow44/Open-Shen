@@ -73,9 +73,7 @@ pub fn record(world: &mut World, player: Entity, input: CodexInput) {
     });
 }
 
-/// Records past the validity check.
-///
-/// True when the entry is new.
+/// Records past the validity check, true when the entry is new.
 fn unlock(
     world: &mut World,
     player: Entity,

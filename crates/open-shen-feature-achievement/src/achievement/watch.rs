@@ -210,9 +210,7 @@ pub fn status_code(world: &World, player: Entity, id: AchievementId) -> Option<u
     Some(entry.map_or(unfinished, |entry| entry.status.code()))
 }
 
-/// One `AchievementUpdateNotify` naming each id.
-///
-/// Nothing when `ids` is empty.
+/// One `AchievementUpdateNotify` naming each id, Nothing when `ids` is empty.
 pub(crate) fn send_update(world: &mut World, player: Entity, ids: &[AchievementId]) {
     if ids.is_empty() {
         return;
