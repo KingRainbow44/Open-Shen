@@ -156,6 +156,7 @@ impl Harness {
     pub(crate) fn run(&mut self, step: impl FnOnce(&mut World, Entity)) -> Vec<Outbound> {
         step(&mut self.world, self.player);
         self.settle();
+
         self.sent()
     }
 

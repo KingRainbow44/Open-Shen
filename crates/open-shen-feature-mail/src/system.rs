@@ -45,6 +45,7 @@ pub(crate) fn on_first_login(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let mails = world.resource::<MailSettings>().first_login.clone();
     for mail in mails {
         request(world, SendMail { to: uid, mail });
@@ -169,9 +170,11 @@ mod tests {
             first_login: vec![welcome("Welcome", &[line(201, 1600)]), welcome("Tips", &[])],
             ..MailSettings::default()
         };
+
         let mut harness = Harness::with_preset(move |world| {
             world.insert_resource(settings.clone());
         });
+
         harness.pushed();
 
         harness.first_login();
@@ -228,6 +231,7 @@ mod tests {
         let [mail] = &mails[..] else {
             panic!("one mail expected, got {mails:?}");
         };
+
         assert_eq!(counted(&mail.items), [(11101, 2), (201, 3)]);
     }
 
@@ -258,6 +262,7 @@ mod tests {
             overflow_by_reason: BTreeMap::from([(ActionReasonType::GACHA, by_reason)]),
             ..MailSettings::default()
         };
+
         let named = SendOverflowMail {
             mail_config_id: 6,
             ..overflow(&[line(201, 1)], ActionReasonType::GACHA)

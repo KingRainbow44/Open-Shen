@@ -109,6 +109,7 @@ impl MailboxCache {
             .count();
         let unread = inbox.iter().filter(|mail| !mail.is_read).count();
         let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+
         (count(unclaimed), count(unread))
     }
 
@@ -135,6 +136,7 @@ impl MailboxCache {
         } else {
             (Vec::new(), Vec::new())
         };
+
         self.fetched = true;
 
         self.mails.clear();

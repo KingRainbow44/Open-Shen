@@ -103,6 +103,7 @@ pub fn on_mails_updated(
                 let rsp = DelMailRsp { retcode: retcode.0, ..DelMailRsp::default() };
                 world.resource_mut::<Outbox>().respond(&ctx, rsp);
             }
+
             return;
         }
     };
