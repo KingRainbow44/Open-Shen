@@ -13,6 +13,7 @@ use tracing::debug;
 use crate::cache::{CacheState, CachedMail, Collected, MailboxCache, Waiting, pages};
 use crate::intent::{FetchMailbox, MailOp};
 
+/// Mails per page; a stand-in for the server's own batch limit.
 const PAGE_SIZE: usize = 100;
 
 /// Multi's answer to an update: the ids it changed or deleted, and the changed mails as stored.
