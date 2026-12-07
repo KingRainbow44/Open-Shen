@@ -16,7 +16,7 @@ mod watchers;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 
-/// The game's burst ranks; a test pins them to its table.
+/// The game's burst ranks, which a test pins to its table.
 const RANK_COOK: LoginRank = LoginRank(1300);
 const RANK_FORGE: LoginRank = LoginRank(2100);
 const RANK_COMBINE: LoginRank = LoginRank(4300);

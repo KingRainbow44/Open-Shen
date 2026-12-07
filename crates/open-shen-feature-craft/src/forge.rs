@@ -39,7 +39,7 @@ pub struct ForgeQueues {
     pub timer: Option<TimerId>,
 }
 
-/// Times in unix seconds; `finished` only moves on a sync.
+/// Times in unix seconds, where `finished` only moves on a sync.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ForgeQueue {
     pub forge_id: u32,

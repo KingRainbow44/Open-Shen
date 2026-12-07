@@ -34,7 +34,7 @@ const ESCOFFIER: AvatarId = AvatarId(10000112);
 pub(crate) const COOK_DROP_PARAM: &str = "CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM";
 const HOUR_MS: i64 = 3_600_000;
 
-/// `[game.craft]`; a 0 cap refuses every Escoffier cook until the real weekly cap is known.
+/// `[game.craft]`, where a 0 cap refuses every Escoffier cook until the real weekly cap is known.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CookRules {
     pub escoffier_weekly_cap: u32,
@@ -47,10 +47,10 @@ pub(crate) struct EscoffierCooks {
     pub(crate) cooks: u32,
 }
 
-/// Recipes unlocked or cooked, with proficiency; a default recipe is unlocked without an entry.
+/// Recipes unlocked or cooked, with proficiency, where a default recipe needs no entry.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Cooking {
-    /// The client shows it; nothing in 3.4 raises it.
+    /// The client shows it, and nothing in 3.4 raises it.
     pub grade: u32,
     pub recipes: BTreeMap<u32, u32>,
 }
@@ -80,7 +80,7 @@ impl Cooking {
     }
 }
 
-/// Once per recipe learned; the seam hands it to the quests.
+/// Once per recipe learned, handed to the quests by the seam.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecipeUnlocked {
     pub uid: Uid,
@@ -89,7 +89,7 @@ pub struct RecipeUnlocked {
 
 impl Event for RecipeUnlocked {}
 
-/// Assumed: a dish cooked at a quest pot, the 7.2 request's pot gadget; the seam hands it on.
+/// Assumed: a dish cooked at a quest pot, the 7.2 request's pot gadget, handed on by the seam.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FoodCooked {
     pub uid: Uid,
