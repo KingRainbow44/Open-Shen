@@ -189,9 +189,7 @@ fn respond(world: &mut World, ctx: &HandlerCtx, retcode: Retcode) {
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
-/// The last `pull_num` lines, oldest first.
-///
-/// `from_sequence` is ignored.
+/// The last `pull_num` lines, oldest first, ignoring `from_sequence`.
 pub(crate) fn on_pull_private_chat(world: &mut World, ctx: &HandlerCtx, req: PullPrivateChatReq) {
     let count = req.pull_num.min(MAX_PULL);
     let peer = Uid(req.target_uid);

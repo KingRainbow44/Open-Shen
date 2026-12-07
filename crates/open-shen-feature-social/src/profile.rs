@@ -65,9 +65,7 @@ pub fn brief(world: &World, player: Entity) -> PlayerBrief {
     }
 }
 
-/// Display order.
-///
-/// An avatar the roster hides (the pack lacks it) is left out.
+/// Display order, leaving out an avatar the roster hides (the pack lacks it).
 fn show_avatars(world: &World, player: Entity, ids: &[AvatarId]) -> Vec<ShowAvatar> {
     let mut shown = Vec::with_capacity(ids.len());
     for &avatar_id in ids {

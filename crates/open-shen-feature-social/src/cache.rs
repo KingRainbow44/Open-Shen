@@ -62,9 +62,7 @@ pub fn blacklist(world: &World, player: Entity) -> Vec<Uid> {
     ready(world, player).map_or_else(Vec::new, |cache| cache.blacklist.iter().copied().collect())
 }
 
-/// The cache when it may refuse a request locally.
-///
-/// Otherwise multi checks alone.
+/// The cache when it may refuse a request locally, else multi checks alone.
 pub(crate) fn ready(world: &World, player: Entity) -> Option<&SocialCache> {
     let cache = world.get::<SocialCache>(player)?;
     (cache.state == CacheState::Ready).then_some(cache)

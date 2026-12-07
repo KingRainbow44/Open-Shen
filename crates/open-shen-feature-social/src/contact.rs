@@ -7,7 +7,7 @@ use open_shen_proto::game::chat_info::Content;
 use open_shen_proto::game::{ChatInfo, PrivateChatNotify};
 use open_shen_types::{AvatarId, Uid, UnixMillis};
 
-/// Below dbgate's `first_uid`, so no player can hold it; Grasscutter's `SERVER_CONSOLE_UID`.
+/// Below dbgate's `first_uid`, so no player can hold it.
 pub const SERVER_CONTACT_UID: Uid = Uid(99);
 
 const HISTORY_LINES: usize = 100;

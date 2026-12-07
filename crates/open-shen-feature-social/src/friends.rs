@@ -241,9 +241,7 @@ pub(crate) fn on_deal_add_friend(world: &mut World, ctx: &HandlerCtx, req: DealA
     call::call(world, ctx, SocialRequest::Deal { from, deal });
 }
 
-/// The accepter gets `DealAddFriendRsp` alone.
-///
-/// The asker gets the notify.
+/// The accepter gets `DealAddFriendRsp` alone, the asker gets the notify.
 pub(crate) fn on_dealt(
     world: &mut World,
     player: Entity,
@@ -330,9 +328,7 @@ pub(crate) fn on_add_blacklist(world: &mut World, ctx: &HandlerCtx, req: AddBlac
     call::call(world, ctx, SocialRequest::Block { other });
 }
 
-/// Multi ended any friendship and dropped the asks both ways.
-///
-/// The brief fills the response.
+/// Multi ended any friendship and dropped the asks both ways, the brief fills the response.
 pub(crate) fn on_blocked(
     world: &mut World,
     player: Entity,
@@ -632,9 +628,7 @@ pub(crate) fn on_get_beyond_player_social_info(
     GetBeyondPlayerSocialInfoRsp { param: req.param, ..Default::default() }
 }
 
-/// Reports go nowhere yet.
-///
-/// The log keeps them.
+/// Reports go nowhere yet, the log keeps them.
 pub(crate) fn on_player_report(
     _: &mut World,
     ctx: &HandlerCtx,
