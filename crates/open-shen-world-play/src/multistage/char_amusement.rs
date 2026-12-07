@@ -1,4 +1,4 @@
-//! Official `CharAmusementMultistagePlay` and the `CharAmusementDungeonContext` it reads.
+//! The char amusement play and the dungeon context it reads.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -22,19 +22,19 @@ use crate::error::PlayError;
 use crate::events::{CharAmusementEnded, CharAmusementTeamSwitch};
 use crate::gallery::StopReason;
 
-/// Official `data::MultistageStageType` codes the kind reads.
+/// `MultistageStageType` codes the kind reads.
 pub const IDLE: u32 = 3;
 pub const GALLERY: u32 = 11;
 pub const PREVIEW: u32 = 12;
 
-/// Official `CharAmusementTrialAvatarInfo`: `TrialAvatarExcelConfigData` ids for one player.
+/// `TrialAvatarExcelConfigData` ids for one player.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TrialSlot {
     pub trial_ids: Vec<u32>,
     pub created: bool,
 }
 
-/// Official `CharAmusementDungeonContext`, on the dungeon's scene from its entry.
+/// The dungeon context, on the dungeon's scene from its entry.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct CharAmusementContext {
     pub stage_id: u32,
@@ -42,18 +42,19 @@ pub struct CharAmusementContext {
     pub level_index: usize,
     /// One per team uid.
     pub slots: BTreeMap<Uid, TrialSlot>,
-    /// Official `match_id`, set by `onGeneralMatchSucc` alone; 0 for a draft or GM entry.
+    /// Set by a general match alone; 0 for a draft or GM entry.
     pub match_id: u32,
     assigned: bool,
 }
 
 impl CharAmusementContext {
-    /// Official `init` without a GM list; a random stage's pool is server-only.
+    /// Builds the context without a GM list; a random stage's pool is server-only.
     pub fn new(tables: &CharAmusementTables, stage_id: u32, team: &BTreeSet<Uid>) -> Option<Self> {
         let stage = tables.stages.get(stage_id)?;
         if stage.level_list.is_empty() {
             return None;
         }
+
         Some(Self {
             stage_id,
             level_ids: stage.level_list.clone(),
@@ -67,18 +68,20 @@ impl CharAmusementContext {
         })
     }
 
-    /// Official `checkAndSetNextLevel`.
+    /// Moves to the next level; false when there is none.
     pub fn next_level(&mut self) -> bool {
         let next = self.level_index + 1;
         if next >= self.level_ids.len() {
             return false;
         }
+
         self.level_index = next;
         self.assigned = false;
+
         true
     }
 
-    /// Official `randomAssignTrialAvatar`: once per level.
+    /// Assigns the trial avatars, once per level.
     pub fn assign_trial_avatars(
         &mut self,
         tables: &CharAmusementTables,
@@ -121,15 +124,19 @@ pub fn insert_context(world: &mut World, scene: Entity, stage_id: u32) -> bool {
     else {
         return false;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().char_amusement;
     let Some(mut context) = CharAmusementContext::new(tables, stage_id, &team) else {
         return false;
     };
+
     if !context.assign_trial_avatars(tables, &mut world.resource_mut::<WorldRng>()) {
         return false;
     }
+
     world.entity_mut(scene).insert(context);
+
     true
 }
 
@@ -145,14 +152,14 @@ pub struct CharAmusementPlay {
     pub score: u32,
     /// Avatar ids of each uid's trial avatars.
     pub avatars: BTreeMap<Uid, Vec<u32>>,
-    /// The last gallery stop's; official reads it only for its logs.
+    /// The last gallery stop's; read only for logs.
     pub stop_reason: StopReason,
-    /// Official `match_id_`, the context's.
+    /// The context's match id.
     pub match_id: u32,
     preview_entered: BTreeSet<Uid>,
 }
 
-/// Official `updatePlayerAvatarVecByDungeonContext`.
+/// Each team uid's trial avatars for the context's level.
 fn avatars_of(world: &World, context: &CharAmusementContext) -> BTreeMap<Uid, Vec<u32>> {
     let data = world.resource::<GameData>().0.clone();
     let trials = &data.avatar().trials;
@@ -160,6 +167,7 @@ fn avatars_of(world: &World, context: &CharAmusementContext) -> BTreeMap<Uid, Ve
         let rows = slot.trial_ids.iter().filter_map(|id| trials.get(*id));
         rows.map(|row| row.avatar_id().0).collect()
     };
+
     context
         .slots
         .iter()
@@ -171,7 +179,7 @@ fn scene_of(world: &World, play: Entity) -> Option<Entity> {
     world.get::<MultistagePlay>(play).map(|held| held.scene)
 }
 
-/// Official `initByDungeonContext`; without a context the play stays empty.
+/// Without a context the play stays empty.
 pub(super) fn init(world: &mut World, play: Entity) {
     let context = scene_of(world, play).and_then(|scene| world.get::<CharAmusementContext>(scene));
     let mut held = CharAmusementPlay::default();
@@ -182,16 +190,17 @@ pub(super) fn init(world: &mut World, play: Entity) {
             .filter_map(|id| levels.get(*id).map(|row| row.gallery_id))
             .collect();
         held.avatars = avatars_of(world, &context);
-        // The slots are the dungeon's team, official `getTeamUidSet`.
+        // The slots are the dungeon's team.
         held.team = context.slots.keys().copied().collect();
         held.level_ids = context.level_ids;
         held.stage_id = context.stage_id;
         held.match_id = context.match_id;
     }
+
     world.entity_mut(play).insert(held);
 }
 
-/// Official `initStage`; only the two counted stages read their table.
+/// Only the two counted stages read their table.
 pub(super) fn init_stage(
     world: &mut World,
     play: Entity,
@@ -223,12 +232,14 @@ pub(super) fn on_stage_start(world: &mut World, play: Entity) {
     else {
         return;
     };
+
     let Some(preview_index) = world
         .get::<CharAmusementPlay>(play)
         .map(|held| held.preview_index)
     else {
         return;
     };
+
     match stage_type {
         PREVIEW if preview_index != 1 => next_preview_level(world, play),
         GALLERY => {
@@ -241,14 +252,16 @@ pub(super) fn on_stage_start(world: &mut World, play: Entity) {
     }
 }
 
-/// Official `onPreviewStageStart`: the context moves on only when the level gets its avatars.
+/// The context moves on only when the level gets its avatars.
 fn next_preview_level(world: &mut World, play: Entity) {
     let Some(scene) = scene_of(world, play) else {
         return;
     };
+
     let Some(mut context) = world.get::<CharAmusementContext>(scene).cloned() else {
         return;
     };
+
     let team = world
         .get::<CharAmusementPlay>(play)
         .map(|held| held.team.clone())
@@ -259,9 +272,11 @@ fn next_preview_level(world: &mut World, play: Entity) {
     if !context.next_level() {
         return;
     }
+
     if !context.assign_trial_avatars(tables, &mut world.resource_mut::<WorldRng>()) {
         return;
     }
+
     let avatars = avatars_of(world, &context);
     world.entity_mut(scene).insert(context);
     if let Some(mut held) = world.get_mut::<CharAmusementPlay>(play) {
@@ -273,11 +288,13 @@ pub(super) fn on_stage_end(world: &mut World, play: Entity) {
     let Some(stage) = world.get::<MultistagePlay>(play) else {
         return;
     };
+
     let (stage_type, scene, begin_s) = (stage.stage_type, stage.scene, stage.begin_s);
     let now_s = crate::gallery::scene_s(world, scene);
     let Some(mut held) = world.get_mut::<CharAmusementPlay>(play) else {
         return;
     };
+
     match stage_type {
         PREVIEW => held.preview_entered.clear(),
         GALLERY if begin_s <= now_s => held.cost_times_s.push(now_s - begin_s),
@@ -289,6 +306,7 @@ pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
     let Some(held) = world.get::<CharAmusementPlay>(play) else {
         return;
     };
+
     let level = held.preview_index.checked_sub(1);
     let level_id = level.and_then(|index| held.level_ids.get(index as usize));
     let avatar_info_list = (held.avatars.iter())
@@ -306,6 +324,7 @@ pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
         stage_id: held.stage_id,
         ..CharAmusementInfo::default()
     };
+
     info.detail = Some(Detail::CharAmusementInfo(detail));
 }
 
@@ -315,21 +334,23 @@ pub fn gallery_ids(world: &World, play: Entity) -> Option<Vec<u32>> {
         .map(|held| held.gallery_ids.clone())
 }
 
-/// Official `addGalleryScore`.
+/// Adds to the gallery score.
 pub fn add_score(world: &mut World, play: Entity, score: u32) -> bool {
     let Some(mut held) = world.get_mut::<CharAmusementPlay>(play) else {
         return false;
     };
     held.score = held.score.saturating_add(score);
+
     true
 }
 
-/// Official `onEnd`: each scene player's activity hears the stage, the result and the cost.
+/// Each scene player's activity hears the stage, the result and the cost.
 pub(super) fn on_end(world: &mut World, play: Entity, success: bool) {
     let (Some(scene), Some(held)) = (scene_of(world, play), world.get::<CharAmusementPlay>(play))
     else {
         return;
     };
+
     let stage_id = held.stage_id;
     let cost_time_s: u32 = if success {
         held.cost_times_s.iter().sum()
@@ -343,11 +364,12 @@ pub(super) fn on_end(world: &mut World, play: Entity, success: bool) {
     }
 }
 
-/// Official `CharAmusementCommonGallery::onStop`: the scene's first char amusement play.
+/// The scene's first char amusement play.
 pub(crate) fn on_gallery_stop(world: &mut World, scene: Entity, reason: StopReason) {
     let Some(plays) = world.get::<SceneMultistagePlays>(scene) else {
         return;
     };
+
     let first = plays
         .0
         .values()
@@ -358,18 +380,21 @@ pub(crate) fn on_gallery_stop(world: &mut World, scene: Entity, reason: StopReas
     }
 }
 
-/// Official `switchTeam`; past its checks the seam lends each team uid's trial avatars.
+/// Switches the preview team; past its checks the seam lends each team uid's trial avatars.
 pub fn switch_team(world: &mut World, play: Entity, preview_index: u32) -> Result<(), PlayError> {
     let refused = |why| Err(PlayError::MultistageRefused(why));
     let Some(stage) = world.get::<MultistagePlay>(play) else {
         return refused("no play");
     };
+
     let Some(held) = world.get::<CharAmusementPlay>(play) else {
         return refused("not a char amusement play");
     };
+
     if held.preview_index != preview_index || stage.stage_type != PREVIEW || preview_index == 1 {
         return refused("not the running preview stage past the first");
     }
+
     if world.get::<CharAmusementContext>(stage.scene).is_none() {
         return refused("no dungeon context");
     }
@@ -378,7 +403,9 @@ pub fn switch_team(world: &mut World, play: Entity, preview_index: u32) -> Resul
         scene: stage.scene,
         uids: held.team.iter().copied().collect(),
     };
+
     emit(world, switched);
+
     Ok(())
 }
 
@@ -386,9 +413,11 @@ fn char_amusement_plays(world: &World, scene_id: SceneId) -> Vec<Entity> {
     let Some(scene) = scene_entity(world, scene_id) else {
         return Vec::new();
     };
+
     let Some(plays) = world.get::<SceneMultistagePlays>(scene) else {
         return Vec::new();
     };
+
     plays
         .0
         .values()
@@ -397,31 +426,36 @@ fn char_amusement_plays(world: &World, scene_id: SceneId) -> Vec<Entity> {
         .collect()
 }
 
-/// Official `tryTriggerAllPlayerEnterEvent`.
+/// Triggers the enter event once every player is in.
 fn try_all_entered(world: &mut World, play: Entity) {
     let Some(stage) = world.get::<MultistagePlay>(play) else {
         return;
     };
+
     let Some(held) = world.get::<CharAmusementPlay>(play) else {
         return;
     };
+
     if stage.stage_type != PREVIEW || held.preview_entered != held.team {
         return;
     }
+
     let Some(group) = find_group(world, stage.scene, stage.group) else {
         return;
     };
+
     let evt = ScriptEvent {
         param1: stage.play_index.into(),
         param2: stage.stage_type.into(),
         source_name: stage.stage_name.clone(),
         ..ScriptEvent::default()
     };
+
     let kind = EventType::CharAmusementDungeonAllPlayerEnter;
     raise(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 }
 
-/// Official `onPostEnterScene`, a same-scene transfer included.
+/// A same-scene transfer counts as entering.
 pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) {
     for play in char_amusement_plays(world, event.scene_id) {
         let stage_type = world
@@ -430,17 +464,20 @@ pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) 
         let Some(mut held) = world.get_mut::<CharAmusementPlay>(play) else {
             continue;
         };
+
         if !held.team.contains(&event.uid) {
             continue;
         }
+
         if stage_type == Some(PREVIEW) && held.preview_entered.insert(event.uid) {
             try_all_entered(world, play);
         }
+
         super::notify_player(world, play, event.uid);
     }
 }
 
-/// Official `onLeaveScene`'s `doMatchPunish`: a matched play's leaver is banned while one stays.
+/// A matched play's leaver is banned while one stays.
 pub fn force_quit_match(world: &World, player: Entity) -> Option<u32> {
     let uid = world.get::<PlayerUid>(player)?.0;
     let scene_id = world.get::<ScenePresence>(player)?.scene_id;
@@ -452,7 +489,7 @@ pub fn force_quit_match(world: &World, player: Entity) -> Option<u32> {
         .map(|held| held.match_id)
 }
 
-/// Official `onLeaveScene`.
+/// Updates the plays of the scene a player left.
 pub(crate) fn on_left_scene(world: &mut World, event: &LeftScene) {
     for play in char_amusement_plays(world, event.scene_id) {
         let stage_type = world
@@ -461,6 +498,7 @@ pub(crate) fn on_left_scene(world: &mut World, event: &LeftScene) {
         let Some(mut held) = world.get_mut::<CharAmusementPlay>(play) else {
             continue;
         };
+
         held.team.remove(&event.uid);
         held.avatars.remove(&event.uid);
         let had_entered = held.preview_entered.remove(&event.uid);
@@ -468,6 +506,7 @@ pub(crate) fn on_left_scene(world: &mut World, event: &LeftScene) {
         if stage_type == Some(PREVIEW) && others_entered && !had_entered {
             try_all_entered(world, play);
         }
+
         super::notify_stage(world, play);
     }
 }
@@ -555,6 +594,7 @@ mod tests {
         .unwrap();
         harness.drain();
         harness.sequence();
+
         (harness, play)
     }
 
@@ -611,6 +651,7 @@ mod tests {
         let Some(Detail::CharAmusementInfo(detail)) = info.detail else {
             panic!("no char amusement info");
         };
+
         assert_eq!(
             (detail.preview_stage_index, detail.level_id, detail.stage_id),
             (2, 11, 1)
@@ -678,6 +719,7 @@ mod tests {
             success: true,
             cost_time_s: 9,
         };
+
         assert_eq!(harness.events::<CharAmusementEnded>(), [ended]);
     }
 
@@ -695,6 +737,7 @@ mod tests {
             success: false,
             cost_time_s: 0,
         };
+
         assert_eq!(harness.events::<CharAmusementEnded>(), [ended]);
     }
 

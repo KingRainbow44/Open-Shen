@@ -1,4 +1,4 @@
-//! Official `FoundationComp` and the tower hooks of the chess and Irodori chess plays.
+//! Foundations and the tower hooks of the chess and Irodori chess plays.
 
 use std::collections::BTreeMap;
 
@@ -43,7 +43,7 @@ pub struct Foundation {
     pub only_op_uid: Option<Uid>,
     pub tower_id: u32,
     pub gear: Option<Entity>,
-    /// Official `last_rotate_scene_time_ms_`, kept through demolishes like official's.
+    /// Kept through demolishes.
     pub last_rotate_ms: u64,
 }
 
@@ -59,7 +59,7 @@ struct Gear {
 /// Speed in degrees a second, then the angle added to the tower's yaw.
 const MECHANICUS_ROTATION_PARAM: &str = "CONST_VALUE_MECHANICUS_ROTATION_PARAM";
 
-/// Official `MOD_REFUND_BY_COST`'s factor is in ten-thousandths.
+/// The refund-by-cost factor is in ten-thousandths.
 const REFUND_FACTOR_SCALE: i32 = 10_000;
 
 /// One request, for its check pass and then for real.
@@ -71,7 +71,7 @@ struct Op {
     check_only: bool,
 }
 
-/// Official `FoundationComp`'s construction; one with a play tells its viewers.
+/// Attaches a foundation to the gadget; one with a play tells its viewers.
 pub fn attach(world: &mut World, gadget: Entity, point_config_id: u32, play: Option<Entity>) {
     let foundation = Foundation {
         point_config_id,
@@ -106,7 +106,7 @@ pub(crate) fn on_foundation_req(
     }
 }
 
-/// 039's `InfoHooks::entity`: official `toClient` fills nothing without a play.
+/// Fills nothing without a play.
 pub(crate) fn foundation_content(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(foundation) = foundation_info(world, entity) else {
         return;
@@ -116,7 +116,7 @@ pub(crate) fn foundation_content(world: &World, entity: Entity, info: &mut Scene
     }
 }
 
-/// Official `onFoundationReq`: its own checks, then `interactCheck` and `interact`.
+/// Runs the foundation's own checks, then `interactCheck` and `interact`.
 fn operate(world: &mut World, ctx: &HandlerCtx, req: &FoundationReq) -> Result<(), Retcode> {
     let scene = world
         .get::<ScenePresence>(ctx.player)
@@ -135,12 +135,15 @@ fn operate(world: &mut World, ctx: &HandlerCtx, req: &FoundationReq) -> Result<(
     let (Some(from), Some(to)) = (position(world, avatar), position(world, gadget)) else {
         return Err(Retcode::FAIL);
     };
+
     if from.distance(to) > reach {
         return Err(Retcode::DISTANCE_LONG);
     }
+
     if world.get::<Foundation>(gadget).is_none() {
         return Err(Retcode::ENTITY_NOT_EXIST);
     }
+
     free_dead_gear(world, gadget);
 
     let mut op = Op {
@@ -150,8 +153,10 @@ fn operate(world: &mut World, ctx: &HandlerCtx, req: &FoundationReq) -> Result<(
         tower_id: req.building_id,
         check_only: true,
     };
+
     interact(world, &mut op, req.op_type)?;
     op.check_only = false;
+
     interact(world, &mut op, req.op_type)
 }
 
@@ -161,7 +166,7 @@ fn position(world: &World, entity: Entity) -> Option<Vec3> {
         .map(|transform| transform.pos)
 }
 
-/// Official `procInteract`; the real pass tells the viewers whatever it answers.
+/// The real pass tells the viewers whatever it answers.
 fn interact(world: &mut World, op: &mut Op, kind: FoundationOpType) -> Result<(), Retcode> {
     let held = world
         .get::<Foundation>(op.gadget)
@@ -171,6 +176,7 @@ fn interact(world: &mut World, op: &mut Op, kind: FoundationOpType) -> Result<()
     if !in_scene || held.only_op_uid.is_some_and(|only| only != op.uid) {
         return Err(Retcode::GADGET_FOUNDATION_UNAUTHORIZED);
     }
+
     match (kind, locker(world, op.gadget, &held)) {
         (FoundationOpType::LOCK, Some(_)) => return Err(Retcode::GADGET_FOUNDATION_DUPLICATE_LOCK),
         (FoundationOpType::LOCK, None) => {}
@@ -180,6 +186,7 @@ fn interact(world: &mut World, op: &mut Op, kind: FoundationOpType) -> Result<()
         }
         _ => {}
     }
+
     op.group = world
         .get::<FromGroup>(op.gadget)
         .map(|from| from.group)
@@ -203,28 +210,34 @@ fn interact(world: &mut World, op: &mut Op, kind: FoundationOpType) -> Result<()
     if !op.check_only {
         broadcast(world, op.gadget);
     }
+
     result
 }
 
-/// Official `procBuild` over the play's `checkBuildTower`.
+/// Builds a tower after the play's check.
 fn build(world: &mut World, op: &Op, held: &Foundation) -> Result<(), Retcode> {
     if held.status != FoundationStatus::INIT {
         return Err(Retcode::GADGET_FOUNDATION_NOT_IN_INIT_STATE);
     }
+
     let play = tower_play(world, held)?;
     let gear = gear(world, play, op.tower_id).ok_or(Retcode::NOT_FOUND_CONFIG)?;
     if banned(world, play, op.tower_id) {
         return Err(Retcode::NOT_FOUND_CONFIG);
     }
+
     if single_limit_reached(world, play, op.tower_id, &gear) {
         return Err(Retcode::GADGET_FOUNDATION_REACH_SINGLE_GEAR_LIMIT);
     }
+
     if count_towers(world, play, None) >= total_limit(world, play) {
         return Err(Retcode::GADGET_FOUNDATION_REACH_DUNGEON_GEAR_LIMIT);
     }
+
     if points(world, play, op.uid) < gear.cost {
         return Err(Retcode::GADGET_FOUNDATION_BILDING_POINT_NOT_ENOUGHT);
     }
+
     if op.check_only {
         return Ok(());
     }
@@ -232,11 +245,12 @@ fn build(world: &mut World, op: &Op, held: &Foundation) -> Result<(), Retcode> {
     create_gear(world, op, play, &gear)
 }
 
-/// Official `procDemolish` over the play's `checkDemolishTower`.
+/// Demolishes a tower after the play's check.
 fn demolish(world: &mut World, op: &Op, held: &Foundation) -> Result<(), Retcode> {
     if held.status != FoundationStatus::BUILT {
         return Err(Retcode::GADGET_FOUNDATION_NOT_IN_BUILT_STATE);
     }
+
     let play = tower_play(world, held)?;
     let gear = gear(world, play, held.tower_id).ok_or(Retcode::NOT_FOUND_CONFIG)?;
     if op.check_only {
@@ -246,46 +260,54 @@ fn demolish(world: &mut World, op: &Op, held: &Foundation) -> Result<(), Retcode
     demolish_gear(world, op, play, &gear)
 }
 
-/// Official `procRebuild` over the play's `checkRebuildTower`: the refund pays toward the cost.
+/// Rebuilds a tower after the play's check: the refund pays toward the cost.
 fn rebuild(world: &mut World, op: &Op, held: &Foundation) -> Result<(), Retcode> {
     if held.status != FoundationStatus::BUILT {
         return Err(Retcode::GADGET_FOUNDATION_NOT_IN_BUILT_STATE);
     }
+
     let play = tower_play(world, held)?;
     let new = gear(world, play, op.tower_id).ok_or(Retcode::NOT_FOUND_CONFIG)?;
     let old = gear(world, play, held.tower_id).ok_or(Retcode::NOT_FOUND_CONFIG)?;
     if banned(world, play, op.tower_id) {
         return Err(Retcode::NOT_FOUND_CONFIG);
     }
+
     let other_gadget = new.gadget_id != old.gadget_id;
     if other_gadget && single_limit_reached(world, play, op.tower_id, &new) {
         return Err(Retcode::GADGET_FOUNDATION_REACH_SINGLE_GEAR_LIMIT);
     }
+
     if count_towers(world, play, None) > total_limit(world, play) {
         return Err(Retcode::GADGET_FOUNDATION_REACH_DUNGEON_GEAR_LIMIT);
     }
+
     let short = new.cost > old.refund && points(world, play, op.uid) < new.cost - old.refund;
     if short {
         return Err(Retcode::GADGET_FOUNDATION_BILDING_POINT_NOT_ENOUGHT);
     }
+
     if op.check_only {
         return Ok(());
     }
 
     demolish_gear(world, op, play, &old)?;
+
     create_gear(world, op, play, &new)
 }
 
-/// Official `procRotate` and `rotateBuildingGagdet`: one turn at a time, even on the check pass.
+/// One turn at a time, even on the check pass.
 fn rotate(world: &mut World, op: &Op, held: &Foundation) -> Result<(), Retcode> {
     if held.status != FoundationStatus::BUILT {
         return Err(Retcode::GADGET_FOUNDATION_NOT_IN_BUILT_STATE);
     }
+
     let play = tower_play(world, held)?;
     let gear = gear(world, play, held.tower_id).ok_or(Retcode::NOT_FOUND_CONFIG)?;
     if !gear.enable_rotate {
         return Err(Retcode::GADGET_FOUNDATION_ROTAION_DISABLED);
     }
+
     let tower = live_gear(world, held)
         .filter(|tower| world.get::<Platform>(*tower).is_some())
         .ok_or(Retcode::FAIL)?;
@@ -296,10 +318,12 @@ fn rotate(world: &mut World, op: &Op, held: &Foundation) -> Result<(), Retcode> 
     } else {
         f64::from((angle / degrees_per_s).abs()) * 1000.0
     };
+
     let now = scene_time_ms(world, op.gadget);
     if held.last_rotate_ms as f64 + turn_ms > now as f64 {
         return Err(Retcode::GADGET_FOUNDATION_ROTATION_ON_GOING);
     }
+
     if op.check_only {
         return Ok(());
     }
@@ -308,13 +332,15 @@ fn rotate(world: &mut World, op: &Op, held: &Foundation) -> Result<(), Retcode> 
         warn!("foundation gear {tower} not turned: {error}");
         return Err(Retcode::FAIL);
     }
+
     update(world, op.gadget, |foundation| {
         foundation.last_rotate_ms = now
     });
+
     Ok(())
 }
 
-/// Official `getMechanicusRotation1Speed` and `getMechanicusRotation1Angle`; the slots are a guess.
+/// The mechanicus rotation speed and angle; the const slots are a guess.
 fn mechanicus_rotation(world: &World) -> (f32, f32) {
     let consts = &world.resource::<GameData>().0.item().const_values;
     let slot = |index: usize| {
@@ -334,7 +360,7 @@ fn scene_time_ms(world: &World, gadget: Entity) -> u64 {
         .map_or(0, PausableClock::now_ms)
 }
 
-/// Official `createBuildingGadget`, but the points go only once the gear stands on the point.
+/// Creates the gear gadget; the points go only once the gear stands on the point.
 fn create_gear(world: &mut World, op: &Op, play: Entity, gear: &Gear) -> Result<(), Retcode> {
     let cost = i32::try_from(gear.cost).map_err(|_| Retcode::FAIL)?;
     let point_config_id = world
@@ -356,6 +382,7 @@ fn create_gear(world: &mut World, op: &Op, play: Entity, gear: &Gear) -> Result<
         warn!("foundation gear {} not created: {error}", gear.gadget_id);
         Retcode::FAIL
     })?;
+
     if spend(world, play, op.uid, -cost).is_err() {
         remove_gear(world, op.gadget, entity, HpReason::SubGear);
         return Err(Retcode::FAIL);
@@ -368,10 +395,11 @@ fn create_gear(world: &mut World, op: &Op, play: Entity, gear: &Gear) -> Result<
         foundation.only_op_uid = Some(uid);
         foundation.status = FoundationStatus::BUILT;
     });
+
     Ok(())
 }
 
-/// Official `demolishBuildingGadget`: a gear already gone only frees the foundation.
+/// A gear already gone only frees the foundation.
 fn demolish_gear(world: &mut World, op: &Op, play: Entity, gear: &Gear) -> Result<(), Retcode> {
     let alive = world
         .get::<Foundation>(op.gadget)
@@ -386,11 +414,12 @@ fn demolish_gear(world: &mut World, op: &Op, play: Entity, gear: &Gear) -> Resul
     refund(world, play, op.uid, gear.refund).map_err(|_| Retcode::FAIL)
 }
 
-/// Official `randomKillGears`: `count` random towers of the play die, their foundations freed.
+/// `count` random towers of the play die, their foundations freed.
 pub(super) fn kill_random_gears(world: &mut World, play: Entity, count: u32) {
     let Some(mut foundations) = world.try_query::<(Entity, &Foundation)>() else {
         return;
     };
+
     let mut built: Vec<(u32, Entity, Entity)> = foundations
         .iter(world)
         .filter(|(_, held)| held.play == Some(play))
@@ -402,6 +431,7 @@ pub(super) fn kill_random_gears(world: &mut World, play: Entity, count: u32) {
         if built.is_empty() {
             break;
         }
+
         let len = u32::try_from(built.len()).unwrap_or(u32::MAX);
         let at = world.resource_mut::<WorldRng>().below(len) as usize;
         let (_, gadget, gear) = built.swap_remove(at);
@@ -410,14 +440,16 @@ pub(super) fn kill_random_gears(world: &mut World, play: Entity, count: u32) {
     }
 }
 
-/// Official `procFoundationOnDie`: a gear dead by anything but a demolish frees its foundation.
+/// A gear dead by anything but a demolish frees its foundation.
 pub(crate) fn on_gear_died(world: &mut World, died: &CreatureDied) {
     if died.reason == HpReason::SubGear {
         return;
     }
+
     let Some(mut foundations) = world.try_query::<(Entity, &Foundation)>() else {
         return;
     };
+
     let gadget = foundations
         .iter(world)
         .find(|(_, held)| held.gear == Some(died.entity))
@@ -482,7 +514,7 @@ fn reset(foundation: &mut Foundation) {
     foundation.status = FoundationStatus::INIT;
 }
 
-/// Official keeps the locker as a weak pointer: one gone from the scene holds no lock.
+/// The locking uid; one gone from the scene holds no lock.
 fn locker(world: &World, gadget: Entity, held: &Foundation) -> Option<Uid> {
     held.locked_by
         .filter(|uid| scene_uids(world, gadget).contains(uid))
@@ -494,7 +526,7 @@ fn update(world: &mut World, gadget: Entity, change: impl FnOnce(&mut Foundation
     }
 }
 
-/// Official `getTowerDefensePlayBasePtr`: 860 without one, as a mechanicus foundation.
+/// 860 without one, as a mechanicus foundation.
 fn tower_play(world: &World, held: &Foundation) -> Result<Entity, Retcode> {
     held.play
         .filter(|play| world.get::<MultistagePlay>(*play).is_some())
@@ -513,6 +545,7 @@ fn gear(world: &World, play: Entity, tower_id: u32) -> Option<Gear> {
             refund: row.demolition_refund,
         });
     }
+
     world.get::<IrodoriChessPlay>(play)?;
     let row = data.activity().irodori_chess.gears.get(tower_id)?;
     let cost = row.build_cost.unwrap_or(0);
@@ -524,6 +557,7 @@ fn gear(world: &World, play: Entity, tower_id: u32) -> Option<Gear> {
         Some(factor) => refund_by_cost(cost, factor),
         None => row.demolition_refund.unwrap_or(0),
     };
+
     Some(Gear {
         gadget_id: row.gadget_id,
         init_level: row.init_level,
@@ -533,14 +567,15 @@ fn gear(world: &World, play: Entity, tower_id: u32) -> Option<Gear> {
     })
 }
 
-/// Official `getTowerRefund` under the card, in its doubles: the cost times the factor, at most it.
+/// The cost times the factor, at most the cost.
 fn refund_by_cost(cost: u32, factor: i32) -> u32 {
     let ratio = f64::from(factor) * (1.0 / f64::from(REFUND_FACTOR_SCALE));
     let refund = f64::from(cost) * ratio;
+
     refund.min(f64::from(cost)) as u32
 }
 
-/// The entry cards' effects of one kind, extras too, as official `initCardsEffect` starts them.
+/// The entry cards' effects of one kind, extras too.
 fn irodori_effects(
     world: &World,
     play: Entity,
@@ -564,15 +599,18 @@ fn irodori_effects(
         .filter(move |effect| effect.effect_type == kind && effect.effect_param1 > 0)
 }
 
-/// Official chess `isTowerBanned`: banned off a dungeon too; Irodori bans nothing.
+/// Chess bans a tower off a dungeon too; Irodori bans nothing.
 fn banned(world: &World, play: Entity, tower_id: u32) -> bool {
     if world.get::<ChessPlay>(play).is_none() {
         return false;
     }
+
     let Some(dungeon_id) = dungeon_id(world, play) else {
         return true;
     };
+
     let data = &world.resource::<GameData>().0;
+
     data.activity()
         .chess
         .gears
@@ -593,6 +631,7 @@ fn single_limit_reached(world: &World, play: Entity, tower_id: u32, gear: &Gear)
             .map_or(0, |row| row.build_limit);
         return limit != 0 && limit <= built;
     }
+
     let added: u32 = irodori_effects(world, play, IrodoriChessCardEffectType::AddTargetGearNum)
         .filter(|effect| effect.target_type == IrodoriChessCardTarget::Gadgets)
         .filter(|effect| effect.target_param_list.contains(&gear.gadget_id))
@@ -602,6 +641,7 @@ fn single_limit_reached(world: &World, play: Entity, tower_id: u32, gear: &Gear)
         let own = map.single_gear_limits.get(&tower_id).copied().unwrap_or(0);
         own.saturating_add(added)
     });
+
     built >= limit
 }
 
@@ -612,24 +652,28 @@ fn total_limit(world: &World, play: Entity) -> u32 {
         let map = dungeon_id(world, play).and_then(|id| data.activity().chess.map_of_dungeon(id));
         return map.map_or(0, |map| map.build_gear_limit);
     }
+
     irodori_map(world, play).map_or(0, |map| map.all_gear_limits.unwrap_or(u32::MAX))
 }
 
-/// Official `countTowerNum`: the play's foundations holding a gear, of one gadget or any.
+/// The play's foundations holding a gear, of one gadget or any.
 pub(super) fn count_towers(world: &World, play: Entity, gadget_id: Option<u32>) -> u32 {
     let Some(mut foundations) = world.try_query::<&Foundation>() else {
         return 0;
     };
+
     let gear_gadget = |held: &Foundation| {
         let gear = world.get::<Gadget>(live_gear(world, held)?)?;
         Some(gear.gadget_id.0)
     };
+
     let counted = foundations
         .iter(world)
         .filter(|held| held.play == Some(play))
         .filter_map(gear_gadget)
         .filter(|gadget| gadget_id.is_none_or(|wanted| wanted == *gadget))
         .count();
+
     u32::try_from(counted).unwrap_or(u32::MAX)
 }
 
@@ -666,16 +710,17 @@ fn spend(world: &mut World, play: Entity, uid: Uid, delta: i32) -> Result<(), Re
     }
 }
 
-/// Official `tryAddTowerRefundPoints`; chess's skips the co-op factor.
+/// Pays the refund points; chess's skips the co-op factor.
 fn refund(world: &mut World, play: Entity, uid: Uid, refund: u32) -> Result<(), Retcode> {
     if world.get::<ChessPlay>(play).is_some() {
         return chess::refund_points(world, play, uid, refund);
     }
     let delta = i32::try_from(refund).map_err(|_| Retcode::FAIL)?;
+
     irodori_chess::add_building_points(world, play, delta)
 }
 
-/// Official `fillTowerGadgetParam`'s values, none below 0; chess adds every tower's (gadget 0).
+/// The tower values, none below 0; chess adds every tower's (gadget 0).
 fn tower_values(world: &World, play: Entity, gadget_id: u32) -> BTreeMap<String, f32> {
     let mut values: BTreeMap<String, f32> = BTreeMap::new();
     let mut add = |more: Option<&BTreeMap<String, f32>>| {
@@ -683,6 +728,7 @@ fn tower_values(world: &World, play: Entity, gadget_id: u32) -> BTreeMap<String,
             *values.entry(key.clone()).or_default() += value;
         }
     };
+
     if let Some(chess) = world.get::<ChessPlay>(play) {
         add(chess.cards.server_global_values.get(&0));
         add(chess.cards.server_global_values.get(&gadget_id));
@@ -693,6 +739,7 @@ fn tower_values(world: &World, play: Entity, gadget_id: u32) -> BTreeMap<String,
     for value in values.values_mut() {
         *value = value.max(0.0);
     }
+
     values
 }
 
@@ -703,6 +750,7 @@ fn point_pose(world: &World, group: Entity, point_config_id: u32) -> Option<(Vec
         .points
         .iter()
         .find(|point| point.config_id.0 == point_config_id)?;
+
     Some((point.pos, point.rot))
 }
 
@@ -713,7 +761,7 @@ fn scene_uids(world: &World, gadget: Entity) -> Vec<Uid> {
         .unwrap_or_default()
 }
 
-/// Official `toClient`, nothing once the play is gone; a foundation whose gear left shows init.
+/// Nothing once the play is gone; a foundation whose gear left shows init.
 fn foundation_info(world: &World, gadget: Entity) -> Option<FoundationInfo> {
     let mut held = world.get::<Foundation>(gadget)?.clone();
     tower_play(world, &held).ok()?;
@@ -725,6 +773,7 @@ fn foundation_info(world: &World, gadget: Entity) -> Option<FoundationInfo> {
         Some(uid) => vec![uid.0],
         None => scene_uids(world, gadget).iter().map(|uid| uid.0).collect(),
     };
+
     Some(FoundationInfo {
         status: held.status,
         uid_list,
@@ -734,14 +783,16 @@ fn foundation_info(world: &World, gadget: Entity) -> Option<FoundationInfo> {
     })
 }
 
-/// Official `broadcastFoundationInfo`, to the gadget's viewers; nothing without a play.
+/// Sends the info to the gadget's viewers; nothing without a play.
 fn broadcast(world: &mut World, gadget: Entity) {
     let Some(info) = foundation_info(world, gadget) else {
         return;
     };
+
     let Some(in_scene) = world.get::<InScene>(gadget) else {
         return;
     };
+
     let notify = FoundationNotify {
         info: Some(info),
         gadget_entity_id: in_scene.id.raw(),
@@ -752,7 +803,7 @@ fn broadcast(world: &mut World, gadget: Entity) {
     send(world, Recipient::Players(viewers), notify);
 }
 
-/// The gear as official's `GadgetParam`: the point's config id, its pose and the gear's level.
+/// The gear's gadget script: the point's config id, its pose and the gear's level.
 fn gear_script(config_id: ConfigId, gear: &Gear, pos: Vec3, rot: Vec3) -> GadgetScript {
     GadgetScript {
         config_id,
@@ -838,6 +889,7 @@ mod tests {
         let scene = harness.scene();
         let players = BTreeSet::from([OWNER]);
         let world = &mut harness.world;
+
         multistage::init(world, scene, CONTROL_GROUP, 1, kind, players, params).unwrap()
     }
 
@@ -846,6 +898,7 @@ mod tests {
         harness.load_control_group();
         make_dungeon(harness, &[OWNER]);
         let rounds = BTreeMap::from([("rounds".to_owned(), 3)]);
+
         init_play(harness, CHESS, &rounds)
     }
 
@@ -855,6 +908,7 @@ mod tests {
         let scene = harness.scene();
         let context = IrodoriChessContext { card_ids, level_id: 1, is_hard_map: false };
         harness.world.entity_mut(scene).insert(context);
+
         init_play(harness, IRODORI_CHESS, &BTreeMap::new())
     }
 
@@ -873,6 +927,7 @@ mod tests {
         attach(&mut harness.world, gadget, MECHANICUS_POINTS[index], play);
         harness.settle();
         stand_at(harness, OWNER, BORN_POINTS[0]);
+
         gadget
     }
 
@@ -928,6 +983,7 @@ mod tests {
     fn gear_on(harness: &Harness, point: u32) -> Option<Entity> {
         let scene = harness.scene();
         let group = open_shen_world_group::find_group(&harness.world, scene, CONTROL_GROUP)?;
+
         member(&harness.world, group, MemberKind::Gadget, ConfigId(point))
     }
 
@@ -942,6 +998,7 @@ mod tests {
         refresh(&mut props, &sources);
 
         entry.insert((props, Life::ALIVE, HpGuards::default()));
+
         gear
     }
 
@@ -1198,6 +1255,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(info)) = info.entity else {
             panic!("not a gadget");
         };
+
         assert!(info.content.is_none());
     }
 
@@ -1230,9 +1288,11 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(info)) = info.entity else {
             panic!("not a gadget");
         };
+
         let Some(scene_gadget_info::Content::FoundationInfo(foundation)) = info.content else {
             panic!("no foundation info: {:?}", info.content);
         };
+
         assert_eq!(foundation.status, FoundationStatus::INIT);
         assert_eq!(
             (foundation.locked_by_uid, foundation.uid_list),
@@ -1308,9 +1368,11 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(info)) = info.entity else {
             panic!("not a gadget");
         };
+
         let Some(scene_gadget_info::Content::FoundationInfo(info)) = info.content else {
             panic!("no foundation info");
         };
+
         assert_eq!(
             (info.status, info.current_building_id),
             (FoundationStatus::INIT, 0)
@@ -1405,6 +1467,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(info)) = info.entity else {
             panic!("not a gadget");
         };
+
         assert!(info.content.is_none());
     }
 
@@ -1416,6 +1479,7 @@ mod tests {
         for gadget in &gadgets[..2] {
             locked_build(&mut harness, *gadget, CHESS_GEARS[0]);
         }
+
         multistage::end(&mut harness.world, play, true);
         harness.settle();
 
@@ -1436,6 +1500,7 @@ mod tests {
         for gadget in gadgets {
             locked_build(&mut harness, gadget, CHESS_GEARS[0]);
         }
+
         harness.drain();
 
         kill_random_gears(&mut harness.world, play, 1);

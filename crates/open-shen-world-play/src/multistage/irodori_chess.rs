@@ -1,4 +1,4 @@
-//! Official `IrodoriChessMultistagePlay` and its `IrodoriTowerDefensePlay`, without cards or gears.
+//! The Irodori chess play and its tower defense half, without cards or gears.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,14 +21,14 @@ use tracing::warn;
 use super::{MultistagePlay, SceneMultistagePlays, take_ended};
 use crate::error::PlayError;
 
-/// Official `data::MultistageStageType` codes of the Irodori chess stages.
+/// `MultistageStageType` codes of the Irodori chess stages.
 pub const BUILD: u32 = 9;
 pub const KILL: u32 = 10;
 
-/// Official `regValueSetters`' only key.
+/// The only key a script may set.
 pub(super) const VALUE_KEYS: [&str; 1] = ["left_monsters"];
 
-/// Official `IrodoriChessDungeonContext`, on the dungeon scene its entry set it for.
+/// The dungeon context, on the dungeon scene its entry set it for.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct IrodoriChessContext {
     pub card_ids: BTreeSet<u32>,
@@ -46,7 +46,7 @@ pub struct IrodoriChessPlay {
     pub exits: Vec<u32>,
     pub context: IrodoriChessContext,
     pub left_monsters: u32,
-    /// Official `max_monsters_`, the most `left_monsters` ever held.
+    /// The most `left_monsters` ever held.
     pub max_monsters: u32,
     /// By tower gadget id, the values `AddIrodoriChessTowerServerGlobalValue` added.
     pub tower_values: BTreeMap<u32, BTreeMap<String, f32>>,
@@ -71,12 +71,13 @@ impl Default for IrodoriChessRecord {
 #[derive(Component, Clone, Debug)]
 struct EndedIrodoriChess(IrodoriChessPlay);
 
-/// Official `IrodoriTowerDefensePlay::init`.
+/// Builds the play from the dungeon context.
 pub(super) fn new(world: &World, scene: Entity) -> Result<IrodoriChessPlay, PlayError> {
     let refused = |why| Err(PlayError::MultistageRefused(why));
     let Some(dungeon) = world.get::<DungeonScene>(scene) else {
         return refused("Irodori chess needs a dungeon scene");
     };
+
     let data = &world.resource::<GameData>().0;
     let Some(map) = data
         .activity()
@@ -85,10 +86,12 @@ pub(super) fn new(world: &World, scene: Entity) -> Result<IrodoriChessPlay, Play
     else {
         return refused("the dungeon has no Irodori chess map");
     };
+
     let mut team = dungeon.team.iter();
     let (Some(player), None) = (team.next(), team.next()) else {
         return refused("Irodori chess needs a team of one");
     };
+
     let Some(context) = world.get::<IrodoriChessContext>(scene) else {
         return refused("the dungeon was not entered as Irodori chess");
     };
@@ -104,7 +107,7 @@ pub(super) fn new(world: &World, scene: Entity) -> Result<IrodoriChessPlay, Play
     })
 }
 
-/// Official `onMonsterDie`: every kill of the scene counts, its `kill_score` into the settle.
+/// Every kill of the scene counts, its `kill_score` into the settle.
 pub(crate) fn on_monster_died(world: &mut World, died: &MonsterDied) {
     for play in irodori_plays(world, died.scene) {
         let Some(mut held) = world.get_mut::<IrodoriChessPlay>(play) else {
@@ -135,7 +138,7 @@ pub(super) fn on_end(world: &mut World, play: Entity, scene: Entity) {
     }
 }
 
-/// Official `onDungeonSettle`, every result: the settle notify to each settled player.
+/// Sends the settle notify to each settled player, on every result.
 pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
     let ended = take_ended::<EndedIrodoriChess>(world, settled.scene);
     let running = irodori_plays(world, settled.scene).into_iter().next();
@@ -144,6 +147,7 @@ pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
     let Some(held) = held else {
         return;
     };
+
     let scene_time_ms = world
         .get::<PausableClock>(settled.scene)
         .map_or(0, PausableClock::now_ms);
@@ -163,15 +167,17 @@ pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
             kill_monster_num: held.kill_monsters,
             ..InBattleIrodoriChessSettleInfo::default()
         };
+
         let notify = MultistagePlaySettleNotify {
             detail: Some(SettleDetail::IrodoriChessSettleInfo(info)),
             ..MultistagePlaySettleNotify::default()
         };
+
         send(world, Recipient::Player(settle.uid), notify);
     }
 }
 
-/// Official `initStage`: only the build and kill stages.
+/// Only the build and kill stages.
 pub(super) fn init_stage(stage_type: u32) -> Result<(), PlayError> {
     match stage_type {
         BUILD | KILL => Ok(()),
@@ -181,7 +187,7 @@ pub(super) fn init_stage(stage_type: u32) -> Result<(), PlayError> {
     }
 }
 
-/// Official `setLeftMonsters`; its `IrodoriChessLeftMonsterNotify` has no command to send.
+/// Sets the left monsters; its `IrodoriChessLeftMonsterNotify` has no command to send.
 pub(super) fn set_value(
     world: &mut World,
     play: Entity,
@@ -200,11 +206,12 @@ pub(super) fn set_value(
     Ok(())
 }
 
-/// Official `toClient`'s `irodori_chess_info`, without the settle score or entrance details.
+/// Fills the client's `irodori_chess_info`, without the settle score or entrance details.
 pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
     let Some(held) = world.get::<IrodoriChessPlay>(play) else {
         return;
     };
+
     let mystery_info = IrodoriChessMysteryInfo {
         entrance_point_id_list: held.entrances.clone(),
         exit_point_id_list: held.exits.clone(),
@@ -227,7 +234,7 @@ pub fn building_points(world: &World, play: Entity) -> u32 {
         .map_or(0, |held| held.building_points)
 }
 
-/// Official `addBuildingPoints` or `subBuildingPoints`; the player off the scene passes unchanged.
+/// Adds or subtracts building points; the player off the scene passes unchanged.
 pub fn add_building_points(world: &mut World, play: Entity, delta: i32) -> Result<(), Retcode> {
     let player = world
         .get::<IrodoriChessPlay>(play)
@@ -241,6 +248,7 @@ pub fn add_building_points(world: &mut World, play: Entity, delta: i32) -> Resul
         warn!("Irodori chess player {player:?} is not in the scene");
         return Ok(());
     }
+
     let mut held = world
         .get_mut::<IrodoriChessPlay>(play)
         .ok_or(Retcode::FAIL)?;
@@ -253,12 +261,13 @@ pub fn add_building_points(world: &mut World, play: Entity, delta: i32) -> Resul
             .checked_add(delta.unsigned_abs())
             .ok_or(Retcode::FAIL)
     };
+
     held.building_points = changed?;
 
     Ok(())
 }
 
-/// Official `getSelectedCards`: the entry's cards.
+/// The entry's cards.
 pub fn selected_cards(world: &World, play: Entity) -> Vec<u32> {
     world
         .get::<IrodoriChessPlay>(play)
@@ -266,7 +275,7 @@ pub fn selected_cards(world: &World, play: Entity) -> Vec<u32> {
         .unwrap_or_default()
 }
 
-/// Official `killTowerByScript`: only a tower gadget dies.
+/// Only a tower gadget dies.
 pub fn destroy_tower(world: &mut World, gadget: Entity) -> Result<(), PlayError> {
     let gadget_id = world
         .get::<Gadget>(gadget)
@@ -298,7 +307,7 @@ pub fn add_tower_values(
     } else {
         return refused("not an Irodori chess tower");
     };
-    // Official refuses keys outside its ability strings; lacking that table, only the empty key.
+    // Keys outside the ability strings are refused; lacking that table, only the empty key.
     if values.keys().any(|key| key_hash(key).0.0 == 0) {
         return refused("a tower value key hashes to 0");
     }
@@ -351,6 +360,7 @@ mod tests {
     fn init(harness: &mut Harness) -> Result<Entity, PlayError> {
         let scene = harness.scene();
         let players = BTreeSet::from([OWNER]);
+
         multistage::init(
             &mut harness.world,
             scene,
@@ -367,6 +377,7 @@ mod tests {
         make_dungeon(harness, &[OWNER]);
         let scene = harness.scene();
         harness.world.entity_mut(scene).insert(context());
+
         init(harness).unwrap()
     }
 
@@ -402,7 +413,7 @@ mod tests {
     }
 
     #[test]
-    fn building_points_add_subtract_and_answer_officials_codes() {
+    fn building_points_add_subtract_and_answer_refusal_codes() {
         let mut harness = Harness::new();
         let play = play(&mut harness);
         let world = &mut harness.world;
@@ -467,6 +478,7 @@ mod tests {
         let Some(InfoDetail::IrodoriChessInfo(irodori)) = info.detail else {
             panic!("no irodori_chess_info");
         };
+
         assert_eq!(irodori.building_points, IRODORI_POINTS);
         assert_eq!(irodori.selected_card_id_list, [7, 9]);
         let mystery = irodori.mystery_info.unwrap();
@@ -563,6 +575,7 @@ mod tests {
         let Some(SettleDetail::IrodoriChessSettleInfo(info)) = sent[0].1.detail.clone() else {
             panic!("no irodori_chess_settle_info");
         };
+
         info
     }
 
@@ -585,6 +598,7 @@ mod tests {
         let record = |_: &mut World, uid, context: &IrodoriChessContext, score| {
             (uid == OWNER && context.level_id == 1 && score == 30).then_some(true)
         };
+
         harness
             .world
             .insert_resource(IrodoriChessRecord { settle: record });

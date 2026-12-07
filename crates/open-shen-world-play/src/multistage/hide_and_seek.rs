@@ -1,4 +1,4 @@
-//! Official `HideAndSeekMultistagePlay`, started by the scene half of `initHideAndSeekPlay`.
+//! The hide and seek play, started by the scene half of the play setup.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
@@ -10,7 +10,7 @@ use open_shen_proto::game::{
     HideAndSeekStageInfo, HideAndSeekStageType, HideAndSeekV4PlayerBattleInfo,
     HideAndSeekV4StageInfo, MultistagePlayInfo,
 };
-use open_shen_resources::{HideAndSeekCamp, HideAndSeekSlot, HideAndSeekTables};
+use open_shen_resources::{HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSlot, HideAndSeekTables};
 use open_shen_types::{ConfigId, GroupId, SceneId, Uid};
 use open_shen_world_group::dynamic::{Unload, register_dynamic_group, unregister_dynamic_group};
 use open_shen_world_group::find_or_load_group;
@@ -25,7 +25,7 @@ use crate::error::PlayError;
 use crate::events::{Disappearance, HideAndSeekDisappeared, HideAndSeekEnded, HideAndSeekEntered};
 use crate::gallery::{self, GalleryId, StopReason};
 
-/// Official `proto::HideAndSeekStageType`; a new play sits at `Game` until its first stage.
+/// The stage types; a new play sits at `Game` until its first stage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HideAndSeekStage {
     Prepare = 0,
@@ -37,7 +37,7 @@ pub enum HideAndSeekStage {
 }
 
 impl HideAndSeekStage {
-    /// Official `initStage`'s step; none past `Settle`.
+    /// The next stage; none past `Settle`.
     const fn next(self) -> Option<Self> {
         match self {
             Self::Game => Some(Self::Prepare),
@@ -75,7 +75,7 @@ impl HideAndSeekStage {
 /// The 7.2 client's `MULTISTAGE_PLAY_TYPE_HIDE_AND_SEEK_V4`: its pick page reads nothing else.
 const V4_PLAY_TYPE: u32 = 16;
 
-/// Official `onSetHideAndSeekReady`: what is left of the stage once every player is ready.
+/// What is left of the stage once every player is ready.
 const READY_CUT_S: u32 = 5;
 
 /// The gate's name for the 7.2 manifest, the one client whose page reads only the v4 info.
@@ -85,7 +85,7 @@ const V72_PROTOCOL: &str = "v72";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum InfoShape {
     V4,
-    /// Official 3.4 `hide_and_seek_info` under play type 3.
+    /// The 3.4 `hide_and_seek_info` under play type 3.
     Classic,
 }
 
@@ -101,7 +101,7 @@ impl InfoShape {
     }
 }
 
-/// Official `hunter_slot_skill_map_` and `hider_slot_skill_map_`, in `PERSONAL` slot order.
+/// The hunter's and the hider's picked skills, in `PERSONAL` slot order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PickedSkills {
     pub hunter: [Option<u32>; 3],
@@ -125,7 +125,7 @@ impl PickedSkills {
         }
     }
 
-    /// Official's merge: each slot `picked` names replaces the held one.
+    /// Merges: each slot `picked` names replaces the held one.
     fn take(&mut self, picked: Self) {
         let slots = self.hunter.iter_mut().chain(&mut self.prey);
         for (held, new) in slots.zip(picked.hunter.into_iter().chain(picked.prey)) {
@@ -139,6 +139,7 @@ impl PickedSkills {
     fn shown(&self, tables: &HideAndSeekTables, camp: HideAndSeekCamp) -> Vec<u32> {
         let held = self.camp(camp).copied().unwrap_or_default();
         let slots = held.into_iter().zip(HideAndSeekSlot::PERSONAL);
+
         slots
             .map(|(held, slot)| held.or_else(|| tables.v4_default_skill(camp, slot)))
             .map(|skill| skill.unwrap_or(0))
@@ -146,12 +147,12 @@ impl PickedSkills {
     }
 }
 
-/// What official `initHideAndSeekPlay` hands `createPlay`; only a match id records the score.
+/// What starting a play needs; only a match id records the score.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HideAndSeekStart {
     pub map_id: u32,
     pub activity_id: u32,
-    /// Registers the map's group, as official's world owner does.
+    /// Registers the map's group.
     pub owner: Uid,
     pub hunter: Uid,
     pub players: BTreeSet<Uid>,
@@ -167,22 +168,22 @@ pub struct HideAndSeekPlay {
     pub hunter: Uid,
     /// Born order: the hunter takes transport point 0, the hiders 1.. in uid order.
     pub hiders: BTreeMap<Uid, u32>,
-    /// Official `enter_uid_set_`: players whose transfer into the scene finished.
+    /// Players whose transfer into the scene finished.
     pub entered: BTreeSet<Uid>,
     pub stage: HideAndSeekStage,
-    /// Official `ready_uid_set_`.
+    /// Players ready for the next stage.
     pub ready: BTreeSet<Uid>,
-    /// 7.2 v4 skill ids; custom, official keeps them in each player's activity.
+    /// 7.2 v4 skill ids, kept here rather than in each player's activity.
     pub skills: BTreeMap<Uid, PickedSkills>,
-    /// Official `match_id_`, from the start.
+    /// The match id from the start.
     pub match_id: u32,
-    /// Official `punish_uid_set_`: each banned once per play.
+    /// Each banned once per play.
     pub punished: BTreeSet<Uid>,
-    /// Official `seek_start_time_`, unix seconds; 0 before the seek.
+    /// Unix seconds the seek started; 0 before the seek.
     seek_start_s: u32,
-    /// Official `player_disconnect_map_`: unix seconds of each unreturned disconnect.
+    /// Unix seconds of each unreturned disconnect.
     disconnected: BTreeMap<Uid, u32>,
-    /// Official `player_disappear_map_`: seconds of the seek each returned player missed.
+    /// Seconds of the seek each returned player missed.
     away_s: BTreeMap<Uid, u32>,
     /// Seconds of the prepare, pick, hide, seek and settle stages.
     durations: [u32; 5],
@@ -192,12 +193,12 @@ pub struct HideAndSeekPlay {
 }
 
 impl HideAndSeekPlay {
-    /// Official `is_record_score_`, which no GM start here asks for.
+    /// Whether the score is recorded, which no GM start here asks for.
     pub fn records_score(&self) -> bool {
         self.match_id != 0
     }
 
-    /// Official `getPreyUidvec`.
+    /// The entered players but the hunter.
     pub fn prey_uids(&self) -> Vec<Uid> {
         self.entered
             .iter()
@@ -206,7 +207,7 @@ impl HideAndSeekPlay {
             .collect()
     }
 
-    /// Official `getPlayerCamp`.
+    /// The camp of a player; `None` for one outside the play.
     pub fn camp(&self, uid: Uid) -> Option<HideAndSeekCamp> {
         if uid == self.hunter {
             Some(HideAndSeekCamp::Hunter)
@@ -217,11 +218,12 @@ impl HideAndSeekPlay {
         }
     }
 
-    /// Official `updatePlayerDisappear`: the seek time a returning player missed.
+    /// The seek time a returning player missed.
     fn count_away(&mut self, uid: Uid, now_s: u32) {
         let Some(since_s) = self.disconnected.remove(&uid) else {
             return;
         };
+
         if self.seek_start_s == 0 {
             return;
         }
@@ -240,7 +242,7 @@ impl HideAndSeekPlay {
     }
 }
 
-/// Official `initHideAndSeekPlay` from the group registration on, then its first stage.
+/// Starts the play from the group registration on, then its first stage.
 pub fn start(
     world: &mut World,
     play_index: u32,
@@ -279,7 +281,7 @@ fn spawn_play(
     scene: Entity,
     play_index: u32,
     start: &HideAndSeekStart,
-    map: &open_shen_resources::HideAndSeekMapRow,
+    map: &HideAndSeekMapRow,
 ) -> Result<Entity, PlayError> {
     let group = map.group_id;
     if find_or_load_group(world, scene, group).is_none() {
@@ -333,12 +335,12 @@ fn spawn_play(
     Ok(play)
 }
 
-/// Official `setSceneTeamSingeAvatar(true)`: each player's next entry fields one avatar.
+/// Each player's next entry fields one avatar.
 fn enter_single_avatar(world: &mut World) {
     world.insert_resource(SingleAvatarMode(true));
 }
 
-/// Official `setSceneTeamSingeAvatar(false)`; custom: fields grow back, no end transfer is built.
+/// Fields grow back to full teams; no end transfer is built.
 fn leave_single_avatar(world: &mut World) {
     world.insert_resource(SingleAvatarMode(false));
     let players: Vec<Entity> = world
@@ -355,13 +357,13 @@ fn leave_single_avatar(world: &mut World) {
     }
 }
 
-/// Official `findPlay<HideAndSeekMultistagePlay>(group, play_index)`.
+/// The hide and seek play at `play_index` of `group`.
 pub fn find(world: &World, scene: Entity, group: GroupId, play_index: u32) -> Option<Entity> {
     super::find(world, scene, group, play_index)
         .filter(|play| world.get::<HideAndSeekPlay>(*play).is_some())
 }
 
-/// The scene's play running `gallery_id`, official's gallery-held group and play index lookup.
+/// The scene's play running `gallery_id`.
 pub(crate) fn of_gallery(world: &World, scene: Entity, gallery_id: GalleryId) -> Option<Entity> {
     let plays = world.get::<SceneMultistagePlays>(scene)?;
     plays.0.values().copied().find(|play| {
@@ -371,28 +373,30 @@ pub(crate) fn of_gallery(world: &World, scene: Entity, gallery_id: GalleryId) ->
     })
 }
 
-/// Official `onSelectHideAndSeekAvatar`'s check: an avatar is picked only in the pick stage.
+/// An avatar is picked only in the pick stage.
 pub fn picking(world: &World, play: Entity) -> bool {
     world
         .get::<HideAndSeekPlay>(play)
         .is_some_and(|held| held.stage == HideAndSeekStage::Pick)
 }
 
-/// Official `onSelectHideAndSeekAvatar`'s notify, once the team holds the picked avatar.
+/// Sets the picked avatar once the team holds it.
 pub fn set_avatar(world: &mut World, play: Entity, uid: Uid, avatar_id: u32, costume_id: u32) {
     let Some(scene) = world.get::<MultistagePlay>(play).map(|base| base.scene) else {
         return;
     };
+
     let notify = HideAndSeekPlayerSetAvatarNotify {
         avatar_id,
         uid: uid.0,
         costume_id,
         ..HideAndSeekPlayerSetAvatarNotify::default()
     };
+
     send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
-/// Official `onSetHideAndSeekReady`: the scene hears each new ready, the last cuts the stage.
+/// The scene hears each new ready, the last cuts the stage.
 pub fn set_ready(world: &mut World, play: Entity, uid: Uid) -> Result<(), PlayError> {
     let base = world
         .get::<MultistagePlay>(play)
@@ -402,6 +406,7 @@ pub fn set_ready(world: &mut World, play: Entity, uid: Uid) -> Result<(), PlayEr
             "not in the hide and seek play",
         ));
     }
+
     let (scene, players) = (base.scene, base.players.len());
 
     let mut held = world
@@ -410,6 +415,7 @@ pub fn set_ready(world: &mut World, play: Entity, uid: Uid) -> Result<(), PlayEr
     if !held.ready.insert(uid) {
         return Ok(());
     }
+
     let all_ready = held.ready.len() == players;
     let notify = HideAndSeekPlayerReadyNotify {
         uid_list: held.ready.iter().map(|uid| uid.0).collect(),
@@ -424,7 +430,7 @@ pub fn set_ready(world: &mut World, play: Entity, uid: Uid) -> Result<(), PlayEr
     Ok(())
 }
 
-/// Official `onHideAndSeekSelectSkillReq` on 7.2 v4 ids: the hunter's three, then the hider's.
+/// Picks skills by 7.2 v4 ids: the hunter's three, then the hider's.
 pub fn select_skills(
     world: &mut World,
     play: Entity,
@@ -454,7 +460,7 @@ pub fn select_skills(
     Ok(answer)
 }
 
-/// Official's sort into each camp's slots; another camp's skill is skipped.
+/// Sorts the picks into each camp's slots; another camp's skill is skipped.
 fn sort_picks(tables: &HideAndSeekTables, skill_ids: &[u32]) -> Result<PickedSkills, PlayError> {
     let mut picked = PickedSkills::default();
     for &id in skill_ids {
@@ -468,6 +474,7 @@ fn sort_picks(tables: &HideAndSeekTables, skill_ids: &[u32]) -> Result<PickedSki
         let (Some(slots), Some(slot)) = (picked.camp_mut(skill.skill_category), slot) else {
             continue;
         };
+
         if slots[slot].replace(id).is_some() {
             return Err(PlayError::MultistageRefused(
                 "two hide and seek skills for one slot",
@@ -484,6 +491,7 @@ fn cut_stage(world: &mut World, play: Entity, scene: Entity) {
     let Some(base) = world.get::<MultistagePlay>(play) else {
         return;
     };
+
     let cut_s = now_s.saturating_sub(base.begin_s) + READY_CUT_S;
     if base.duration_s <= cut_s {
         return;
@@ -493,10 +501,11 @@ fn cut_stage(world: &mut World, play: Entity, scene: Entity) {
     if let Some(mut base) = world.get_mut::<MultistagePlay>(play) {
         base.duration_s = cut_s;
     }
+
     super::notify_stage(world, play);
 }
 
-/// Official `initStage`: the next own stage, with its map duration.
+/// The next own stage, with its map duration.
 pub(super) fn init_stage(
     world: &mut World,
     play: Entity,
@@ -521,14 +530,16 @@ pub(super) fn stage_code(world: &World, play: Entity) -> Option<u32> {
         .map(|held| held.stage as u32)
 }
 
-/// Official `onStageStart`.
+/// Runs the stage's start effects.
 pub(super) fn on_stage_start(world: &mut World, play: Entity) {
     let Some(held) = world.get::<HideAndSeekPlay>(play).cloned() else {
         return;
     };
+
     let Some(base) = world.get::<MultistagePlay>(play) else {
         return;
     };
+
     let (scene, group, players) = (base.scene, base.group, base.players.clone());
     match held.stage {
         HideAndSeekStage::Prepare => {
@@ -555,7 +566,7 @@ pub(super) fn on_stage_start(world: &mut World, play: Entity) {
     }
 }
 
-/// Official `transferPlayer`: to the group point at `transportPointList[born index]`.
+/// To the group point at `transportPointList[born index]`.
 fn transfer_to_born(
     world: &mut World,
     scene: Entity,
@@ -585,14 +596,16 @@ fn scene_id_of(world: &World, scene: Entity) -> Option<SceneId> {
     world.get::<SceneRoot>(scene).map(|root| root.id)
 }
 
-/// Official `onStageEnd`: only a success moves on.
+/// Ends the stage; only a success moves on.
 pub(super) fn on_stage_end(world: &mut World, play: Entity, success: bool) {
     let Some(held) = world.get::<HideAndSeekPlay>(play) else {
         return;
     };
+
     if !success {
         return;
     }
+
     let can_continue = held.entered.len() > 1 && held.entered.contains(&held.hunter);
     let stage = held.stage;
     match stage {
@@ -617,42 +630,48 @@ fn next_stage(world: &mut World, play: Entity) {
     }
 }
 
-/// Official `tryEndHideAndSeekGallery`.
+/// Ends the play's gallery.
 fn stop_gallery(world: &mut World, play: Entity) {
     let Some(held) = world.get::<HideAndSeekPlay>(play) else {
         return;
     };
+
     let Some(scene) = world.get::<MultistagePlay>(play).map(|base| base.scene) else {
         return;
     };
+
     if let Some(running) = gallery::find(world, scene, held.gallery_id) {
         gallery::stop(world, running, StopReason::None, false);
     }
 }
 
-/// Official `onEnd`.
+/// Ends the play.
 pub(super) fn on_end(world: &mut World, play: Entity) {
     stop_gallery(world, play);
     leave_single_avatar(world);
     let Some(held) = world.get::<HideAndSeekPlay>(play) else {
         return;
     };
+
     let owner = held.owner;
     let Some(base) = world.get::<MultistagePlay>(play) else {
         return;
     };
+
     let (scene, group, play_index) = (base.scene, base.group, base.play_index);
     if let Some(scene_id) = scene_id_of(world, scene) {
         unregister_dynamic_group(world, owner, scene_id, group, Unload::Now);
     }
+
     emit(world, HideAndSeekEnded { owner, play_index });
 }
 
-/// Custom: official `onGroupRemove` only calls `onClear`; this also frees the owner's activity.
+/// Clears the play and also frees the owner's activity.
 pub(super) fn on_drop(world: &mut World, play: Entity) {
     let Some(owner) = world.get::<HideAndSeekPlay>(play).map(|held| held.owner) else {
         return;
     };
+
     let Some(play_index) = world
         .get::<MultistagePlay>(play)
         .map(|base| base.play_index)
@@ -664,11 +683,12 @@ pub(super) fn on_drop(world: &mut World, play: Entity) {
     emit(world, HideAndSeekEnded { owner, play_index });
 }
 
-/// Official `toClient`; the 7.2 client reads the v4 info with its own play and stage types.
+/// The 7.2 client reads the v4 info with its own play and stage types.
 pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo, shape: InfoShape) {
     let Some(held) = world.get::<HideAndSeekPlay>(play) else {
         return;
     };
+
     let battle_info_map = battle_info_map(world, play, held, shape);
     if shape == InfoShape::Classic {
         let detail = HideAndSeekStageInfo {
@@ -695,12 +715,13 @@ pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo, s
         battle_info_map,
         ..HideAndSeekV4StageInfo::default()
     };
+
     info.play_type = V4_PLAY_TYPE;
     info.stage_type = held.stage.v4_stage_type();
     info.detail = Some(Detail::HideAndSeekV4Info(detail));
 }
 
-/// Official `fillInBattleInfo`: the hunter's, then each hider's; empty for one off the scene.
+/// The hunter's, then each hider's; empty for one off the scene.
 fn battle_info_map(
     world: &World,
     play: Entity,
@@ -727,7 +748,7 @@ fn battle_info_map(
     infos
 }
 
-/// Official `fill{Hunter,Hider}BattleInfo`; the 3.4 info shows each slot's 3.4 default.
+/// The 3.4 info shows each slot's 3.4 default.
 fn battle_info(
     world: &World,
     held: &HideAndSeekPlay,
@@ -780,7 +801,7 @@ fn classic_battle_info(info: HideAndSeekV4PlayerBattleInfo) -> HideAndSeekPlayer
     }
 }
 
-/// Official `LeaveWorldReason` past `NONE`.
+/// The reasons a player leaves the world, past `NONE`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LeaveWorldReason {
     Logout,
@@ -788,7 +809,7 @@ pub enum LeaveWorldReason {
     KickByOwner,
 }
 
-/// Official `onPlayerLeaveWorld`'s `tryPunishQuitPlayer`: whom an entered player's leave bans.
+/// Whom an entered player's leave bans.
 pub fn quit_punish(world: &mut World, uid: Uid, reason: LeaveWorldReason) -> Option<(Uid, u32)> {
     let mut plays = world.query::<(Entity, &HideAndSeekPlay)>();
     let (play, held) = plays
@@ -802,15 +823,17 @@ pub fn quit_punish(world: &mut World, uid: Uid, reason: LeaveWorldReason) -> Opt
         LeaveWorldReason::KickByOwner => held.owner,
         LeaveWorldReason::Logout | LeaveWorldReason::BackMyWorld => uid,
     };
+
     let match_id = held.match_id;
-    // Official marks the target punished only once `findOnlinePlayer` finds it.
+    // The target is marked punished only once it is found online.
     world.resource::<PlayerIndex>().get(target)?;
 
     let mut held = world.get_mut::<HideAndSeekPlay>(play)?;
+
     held.punished.insert(target).then_some((target, match_id))
 }
 
-/// Official `onPlayerDisconnect`: the time a play's player lost its connection.
+/// The time a play's player lost its connection.
 pub fn on_disconnect(world: &mut World, uid: Uid) {
     let now_s = now_s(world);
     let mut plays = world.query::<&mut HideAndSeekPlay>();
@@ -826,14 +849,16 @@ fn now_s(world: &World) -> u32 {
     u32::try_from(now.0 / 1000).unwrap_or(u32::MAX)
 }
 
-/// Official `doPlayerDisappearPunish`'s pick of a matched play; the game seam bans them.
+/// Picks the players of a matched play; the game seam bans them.
 fn report_disappeared(world: &mut World, play: Entity) {
     let Some(held) = world.get::<HideAndSeekPlay>(play) else {
         return;
     };
+
     let Some(base) = world.get::<MultistagePlay>(play) else {
         return;
     };
+
     if !held.records_score() {
         return;
     }
@@ -844,15 +869,18 @@ fn report_disappeared(world: &mut World, play: Entity) {
         if !on_scene.contains(uid) || held.punished.contains(uid) {
             continue;
         }
+
         if held.disconnected.contains_key(uid) {
             players.push((*uid, Disappearance::Disconnected));
             continue;
         }
+
         match held.away_s.get(uid) {
             Some(&secs) if secs > 0 => players.push((*uid, Disappearance::Away { secs })),
             _ => {}
         }
     }
+
     if players.is_empty() {
         return;
     }
@@ -862,31 +890,37 @@ fn report_disappeared(world: &mut World, play: Entity) {
         match_id: held.match_id,
         players,
     };
+
     emit(world, disappeared);
 }
 
-/// Official `onPostEnterScene`, a same-scene transfer included.
+/// A same-scene transfer counts as entering.
 pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) {
     let Some(scene) = scene_entity(world, event.scene_id) else {
         return;
     };
+
     let Some(plays) = world.get::<SceneMultistagePlays>(scene) else {
         return;
     };
+
     let plays: Vec<Entity> = plays.0.values().copied().collect();
     let now_s = now_s(world);
     for play in plays {
         let Some(mut held) = world.get_mut::<HideAndSeekPlay>(play) else {
             continue;
         };
+
         let Some(camp) = held.camp(event.uid) else {
             continue;
         };
+
         held.count_away(event.uid, now_s);
         if held.entered.contains(&event.uid) {
             super::notify_stage(world, play);
             continue;
         }
+
         if matches!(held.stage, HideAndSeekStage::Hide | HideAndSeekStage::Seek) {
             warn!(
                 "hide and seek player {} entered late, not counted",
@@ -894,12 +928,14 @@ pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) 
             );
             continue;
         }
+
         held.entered.insert(event.uid);
         let entered = HideAndSeekEntered {
             uid: event.uid,
             activity_id: held.activity_id,
             camp,
         };
+
         emit(world, entered);
         super::notify_stage(world, play);
     }
@@ -951,7 +987,7 @@ mod tests {
         sent.last().unwrap().1.info.clone().unwrap()
     }
 
-    /// Group 9 neither registered nor loaded: official's forced unload.
+    /// Group 9 neither registered nor loaded, as a forced unload leaves it.
     fn assert_group_released(harness: &Harness) {
         let scene = harness.scene();
         let dynamic = harness.world.resource::<DynamicGroups>();
@@ -1001,6 +1037,7 @@ mod tests {
             match_id: 1001,
             ..round(OWNER, &[OWNER, GUEST, THIRD])
         };
+
         start(&mut harness.world, 1, matched).unwrap();
         harness.settle();
         harness.arrive(OWNER);
@@ -1102,6 +1139,7 @@ mod tests {
                 (GUEST, Disappearance::Away { secs: 70 }),
             ],
         };
+
         assert_eq!(harness.events::<HideAndSeekDisappeared>(), [disappeared]);
     }
 
@@ -1128,6 +1166,7 @@ mod tests {
             match_id: 1001,
             players: vec![(GUEST, Disappearance::Away { secs: 20 })],
         };
+
         assert_eq!(harness.events::<HideAndSeekDisappeared>(), [disappeared]);
     }
 
@@ -1181,6 +1220,7 @@ mod tests {
         let Some(Detail::HideAndSeekV4Info(detail)) = info.detail else {
             panic!("a hide and seek play fills the v4 info");
         };
+
         assert_eq!(detail.hunter_uid, GUEST.0);
         assert_eq!(
             (detail.map_id, detail.hider_uid_list),
@@ -1207,17 +1247,20 @@ mod tests {
         let Some(Detail::HideAndSeekV4Info(detail)) = info.detail else {
             panic!("a hide and seek play fills the v4 info");
         };
+
         let hunter = HideAndSeekV4PlayerBattleInfo {
             skill_list: V4_HUNTER_SKILLS.to_vec(),
             avatar_id: 10000001,
             costume_id: 201,
             ..HideAndSeekV4PlayerBattleInfo::default()
         };
+
         let hider = HideAndSeekV4PlayerBattleInfo {
             skill_list: V4_PREY_SKILLS.to_vec(),
             avatar_id: 10000001,
             ..HideAndSeekV4PlayerBattleInfo::default()
         };
+
         let expected = BTreeMap::from([
             (OWNER.0, hider),
             (GUEST.0, hunter),
@@ -1326,7 +1369,7 @@ mod tests {
         assert_group_released(&harness);
     }
 
-    /// Group 9 still registered and loaded: official's `onGroupRemove` only clears the play.
+    /// Group 9 still registered and loaded: removing the group only clears the play.
     fn assert_group_held(harness: &Harness) {
         let scene = harness.scene();
         let dynamic = harness.world.resource::<DynamicGroups>();
@@ -1470,6 +1513,7 @@ mod tests {
         harness.advance(Duration::from_secs(10));
         assert_eq!(held(harness, play).stage, HideAndSeekStage::Pick);
         harness.drain();
+
         play
     }
 
@@ -1487,8 +1531,10 @@ mod tests {
         let code = |family: &str, name: &str| {
             let mut codes = open_shen_proto::client_codes("v72").iter();
             let found = codes.find(|code| code.family == family && code.name == name);
+
             found.map(|code| code.code)
         };
+
         let stage = |name| code("multistage_stage_type", name);
 
         assert_eq!(
@@ -1616,6 +1662,7 @@ mod tests {
             costume_id: 7,
             ..HideAndSeekPlayerSetAvatarNotify::default()
         };
+
         assert_eq!(sent, [(everyone, expected)]);
     }
 
@@ -1631,6 +1678,7 @@ mod tests {
             hunter: [Some(3), None, None],
             prey: [Some(9), None, None],
         };
+
         assert_eq!(
             held(&harness, play).skills,
             BTreeMap::from([(GUEST, picked)])
@@ -1708,6 +1756,7 @@ mod tests {
             let found = sent.iter().find(|(to, _)| *to == Recipient::Player(uid));
             found.unwrap().1.info.clone().unwrap()
         };
+
         let (newer, older) = (to(OWNER), to(GUEST));
         assert_eq!((newer.play_type, newer.stage_type), (16, 36));
         assert!(matches!(newer.detail, Some(Detail::HideAndSeekV4Info(_))));
@@ -1718,6 +1767,7 @@ mod tests {
         let Some(Detail::HideAndSeekInfo(detail)) = older.detail else {
             panic!("an older client reads the 3.4 info");
         };
+
         assert_eq!(detail.stage_type, HideAndSeekStageType(0));
         assert_eq!((detail.hunter_uid, detail.map_id), (GUEST.0, HIDE_MAP));
         assert_eq!(detail.hider_uid_list, [OWNER.0]);
