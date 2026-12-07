@@ -14,11 +14,11 @@ use crate::names::{
 pub(crate) enum Role {
     /// Structs, base codec, `MessageKind` for `command` messages.
     Base,
-    /// Structs and one codec used by base and every version; unknown fields re-emitted.
+    /// Structs and one codec used by base and every version, with unknown fields re-emitted.
     Shared,
-    /// Structs and one codec; unknown fields re-emitted.
+    /// Structs and one codec, with unknown fields re-emitted.
     Internal,
-    /// `open_shen.common`, imported by an internal build; emitted by the common crate.
+    /// `open_shen.common`, imported by an internal build, which the common crate emits.
     Common,
 }
 

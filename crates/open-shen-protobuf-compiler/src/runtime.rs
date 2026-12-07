@@ -29,7 +29,7 @@ pub struct LoadOutcome {
 pub struct LoadReport {
     /// What a build's report file would list for these files.
     pub warnings: Vec<Diagnostic>,
-    /// Version fields with no base counterpart; they land in `unknown_fields`.
+    /// Version fields with no base counterpart, which land in `unknown_fields`.
     pub unpaired_fields: usize,
 }
 

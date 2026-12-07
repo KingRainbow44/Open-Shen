@@ -12,15 +12,15 @@ use crate::names::strip_marker;
 
 /// One version's wire numbers for the base IR.
 pub(crate) struct Numbering {
-    /// Paired base messages only; a message missing here is absent in the version.
+    /// Paired base messages only, so a message missing here is absent in the version.
     pub(crate) messages: HashMap<MessageId, MessageNumbers>,
     pub(crate) cmd_ids: BTreeMap<MessageId, u16>,
-    /// Version fields with no base counterpart; they land in `unknown_fields`.
+    /// Version fields with no base counterpart, which land in `unknown_fields`.
     pub(crate) unpaired_fields: usize,
 }
 
 pub(crate) struct MessageNumbers {
-    /// Parallel to `MessageIr::fields`; None is absent in this version.
+    /// Parallel to `MessageIr::fields`, where None is absent in this version.
     pub(crate) fields: Vec<Option<WireField>>,
 }
 
