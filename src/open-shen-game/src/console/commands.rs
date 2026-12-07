@@ -5,6 +5,8 @@ use std::ops::RangeInclusive;
 use open_shen_ecs::prelude::{
     Entity, GameData, ObjectGuid, PlayerUid, Recipient, WallClock, World, emit, send,
 };
+#[cfg(feature = "feature-activity")]
+use open_shen_feature_activity::{ActivityDungeon, DungeonStart};
 use open_shen_player_core::avatar::{
     AddNotify, AvatarCore, ObtainOutcome, by_id, count, obtain, set_level_by_gm,
     unlock_constellations,
@@ -21,7 +23,7 @@ use open_shen_player_quest::talk::on_talk;
 use open_shen_proto::game::{ActionReasonType, ClientReconnectNotify};
 #[cfg(feature = "feature-gcg")]
 use open_shen_proto::game::{GCGDiceSideType, GCGLevelType};
-use open_shen_resources::{Lang, NameKind};
+use open_shen_resources::{Lang, NameKind, ResourcePack};
 use open_shen_transport::admin::{
     AdminOp, AnnounceOp, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp, OnlineCountOp,
     ProductKind, QuestAction, QuestOp, SendMailOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp,
@@ -30,9 +32,15 @@ use open_shen_transport::admin::{
 #[cfg(feature = "feature-gcg")]
 use open_shen_transport::proto::{GcgGmDice, GcgGmHand, GcgGmHp, GcgGmReq, gcg_gm_req};
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
+#[cfg(feature = "feature-widget")]
+use open_shen_types::MonsterId;
+#[cfg(feature = "feature-gcg")]
+use open_shen_types::Uid;
 use open_shen_types::{
     AvatarId, EntityId, Guid, ItemCount, ItemId, MainQuestId, PointId, SceneId, TalkId,
 };
+#[cfg(feature = "feature-activity")]
+use open_shen_types::{DungeonId, Retcode};
 use open_shen_world_ability::PlayerTrainCalled;
 use open_shen_world_gadget::on_weather_change;
 use open_shen_world_scene::enter::ScenePresence;
@@ -54,7 +62,7 @@ pub(super) const SPAWN_COUNT: RangeInclusive<u32> = 1..=50;
 pub(super) const MONSTER_LEVEL: RangeInclusive<u32> = 1..=200;
 pub(super) const SPAWN_AHEAD_M: RangeInclusive<u32> = 0..=100;
 
-/// The client's prop names carry it; `prop` takes a name with or without it.
+/// The client's prop names carry it, and `prop` takes a name with or without it.
 const PROP_PREFIX: &str = "PROP_";
 
 pub fn stock() -> Vec<CommandSpec> {
@@ -718,6 +726,7 @@ fn open_state(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
         let rows = &data.avatar().open_states;
         let states = rows.iter().map(|row| (OpenStateId(row.id), 1));
         open_state::set_many(world, player, states);
+
         return Ok(vec![format!("opened {} open states", rows.len())]);
     }
 
@@ -729,26 +738,29 @@ fn open_state(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
     let id = id.parse().map_err(|_| usage())?;
     let value = value.parse().map_err(|_| usage())?;
     open_state::set(world, player, OpenStateId(id), value);
+
     Ok(vec![format!("set open state {id} to {value}")])
 }
 
-/// Official GM `RECONNECT`: the client logs out and back in by itself.
+/// Makes the client log out and back in by itself.
 fn relog(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     if !args.is_empty() {
         return Err("usage: relog".to_owned());
     }
+
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     send(
         world,
         Recipient::Player(uid),
         ClientReconnectNotify::default(),
     );
+
     Ok(vec![format!("sent {uid} back to log in")])
 }
 
 const CHATBAN_USAGE: &str = "chatban <seconds> | chatban off";
 
-/// Official operator `ServerBlockPlayerChatNotify`: `off` is its `is_unlock`.
+/// Blocks the player's chat for `secs` seconds, or lifts the block with `off`.
 fn chat_ban(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let usage = || format!("usage: {CHATBAN_USAGE}");
     let [arg] = args else {
@@ -760,6 +772,7 @@ fn chat_ban(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<St
         world.entity_mut(player).insert(ChatBlock::default());
         return Ok(vec![format!("lifted the chat ban of {uid}")]);
     }
+
     let secs: u32 = arg
         .parse()
         .ok()
@@ -774,7 +787,9 @@ fn chat_ban(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<St
 
 const QUEST_BLOCK_USAGE: &str = "questblock unlock|normal";
 
-/// Official GM `QUEST BLOCK UNLOCK|NORMAL`; the unlock lasts until `normal` or a relog.
+/// Lets co-op past the player's blocking quests, or restores the block.
+///
+/// The unlock lasts until `normal` or a relog.
 fn quest_block(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let usage = || format!("usage: {QUEST_BLOCK_USAGE}");
     let [mode] = args else {
@@ -788,12 +803,14 @@ fn quest_block(world: &mut World, player: Entity, args: &[String]) -> Result<Vec
             "co-op of {uid} now ignores its blocking quests"
         )]);
     }
+
     if mode.eq_ignore_ascii_case("normal") {
         normal_quest_block(world, player);
         return Ok(vec![format!(
             "co-op of {uid} honours its blocking quests again"
         )]);
     }
+
     Err(usage())
 }
 
@@ -812,6 +829,7 @@ pub(super) fn talk(
     if !finish.eq_ignore_ascii_case("finish") {
         return Err(usage());
     }
+
     let talk = talk.parse().map(TalkId).map_err(|_| usage())?;
 
     let data = world.resource::<GameData>().0.clone();
@@ -844,7 +862,7 @@ fn train(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Strin
 
 const ABYSSWAR_USAGE: &str = "abysswar start <level|region> <id>";
 
-/// The start the 1864 and 1708 handlers make, with none of their checks.
+/// Starts the Abyss war as its start requests do, with none of their checks.
 fn abyss_war(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let (map, id) = abyss_war_arg(args)?;
 
@@ -884,10 +902,13 @@ enum DailyTaskAction {
     ResetVar(Option<u32>),
 }
 
-/// Official GM `DAILYTASK CLEAR` then `ADD`, and `RESETVAR`; `claim` is Katheryne's score talk.
+/// Replaces the daily tasks, claims the score reward or resets the task vars.
+///
+/// `claim` is Katheryne's score talk.
 fn daily_task(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let action = daily_task_arg(args)?;
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+
     match action {
         DailyTaskAction::Set(ids) => {
             set_by_gm(world, player, &ids).map_err(|error| error.to_string())?;
@@ -926,6 +947,7 @@ fn daily_task_arg(args: &[String]) -> Result<DailyTaskAction, String> {
     if action.eq_ignore_ascii_case("claim") && ids.is_empty() {
         return Ok(DailyTaskAction::Claim);
     }
+
     if action.eq_ignore_ascii_case("resetvar") {
         return match ids {
             [] => Ok(DailyTaskAction::ResetVar(None)),
@@ -936,6 +958,7 @@ fn daily_task_arg(args: &[String]) -> Result<DailyTaskAction, String> {
             _ => Err(usage()),
         };
     }
+
     if !action.eq_ignore_ascii_case("set") || ids.is_empty() {
         return Err(usage());
     }
@@ -968,7 +991,7 @@ fn daily_arg(args: &[String]) -> Result<(), String> {
 const CLOCK_USAGE: &str = "clock <hour>[:<minute>]";
 const MINUTES_PER_HOUR: u32 = 60;
 
-/// Official GM `PLAYER CHANGE_GAME_TIME`: forward to the next such minute, even when locked.
+/// Moves the game clock forward to the next such minute of the day, even when locked.
 fn clock(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let minute_of_day = clock_minute(args)?;
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
@@ -996,6 +1019,7 @@ fn clock_minute(args: &[String]) -> Result<u32, String> {
     let (Ok(hour), Ok(minute)) = (hour.parse::<u32>(), minute.parse::<u32>()) else {
         return Err(usage());
     };
+
     if hour >= MINUTES_PER_DAY / MINUTES_PER_HOUR || minute >= MINUTES_PER_HOUR {
         return Err(usage());
     }
@@ -1015,15 +1039,21 @@ fn avatar(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
     }
 }
 
-/// Official GM `AVATAR ADD`: an owned id is refused, not turned into constellation items.
-fn avatar_add(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let data = world.resource::<GameData>().0.clone();
-    // The world never learns the caller's language, so names are English.
-    let names = Names {
+/// The world never learns the caller's language, so names are English.
+fn english_names(data: &ResourcePack) -> Names<'_> {
+    Names {
         index: data.names(),
         lang: Lang::En,
         quests: data.quest(),
-    };
+    }
+}
+
+/// Adds an avatar to the roster.
+///
+/// An owned id is refused, not turned into constellation items.
+fn avatar_add(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let data = world.resource::<GameData>().0.clone();
+    let names = english_names(&data);
     let id = ArgReader::new(&args[1..])
         .id("avatar_id", NameKind::Avatar, &names)
         .map_err(|error| error.to_string())?;
@@ -1048,21 +1078,19 @@ fn avatar_add(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
     }
 }
 
-/// Official GM `BREAK` then `LEVEL` on an owned avatar, free; `args` is `<avatar_id> <level>`.
+/// Breaks through and levels an owned avatar for free.
+///
+/// `args` is `<avatar_id> <level>`.
 fn avatar_level(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let data = world.resource::<GameData>().0.clone();
-    // The world never learns the caller's language, so names are English.
-    let names = Names {
-        index: data.names(),
-        lang: Lang::En,
-        quests: data.quest(),
-    };
+    let names = english_names(&data);
     let mut reader = ArgReader::new(args);
     let id = reader
         .id("avatar_id", NameKind::Avatar, &names)
         .map(AvatarId)
         .map_err(|error| error.to_string())?;
     let level = reader.u32("level").map_err(|error| error.to_string())?;
+
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     let avatar = by_id(world, player, id).ok_or_else(|| format!("{uid} has no avatar {}", id.0))?;
 
@@ -1072,6 +1100,7 @@ fn avatar_level(world: &mut World, player: Entity, args: &[String]) -> Result<Ve
     let promote_level = world
         .get::<AvatarCore>(avatar)
         .map_or(0, |core| core.promote_level);
+
     Ok(vec![format!(
         "avatar {} of {uid} is level {level}, promote level {promote_level}",
         id.0
@@ -1080,19 +1109,15 @@ fn avatar_level(world: &mut World, player: Entity, args: &[String]) -> Result<Ve
 
 const TALENT_USAGE: &str = "talent unlock <avatar_id> <count>";
 
-/// The constellation count a talent line may ask for; a 7.2 skill depot lists six talents.
+/// The constellation count a talent line may ask for: a 7.2 skill depot lists six talents.
 const MAX_CONSTELLATIONS: u32 = 6;
 
-/// Official GM `TALENT UNLOCK <talent_id>` on each of the current depot's first `count` talents.
+/// Unlocks the first `count` talents of the avatar's current skill depot.
 fn talent(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let data = world.resource::<GameData>().0.clone();
-    // The world never learns the caller's language, so names are English.
-    let names = Names {
-        index: data.names(),
-        lang: Lang::En,
-        quests: data.quest(),
-    };
+    let names = english_names(&data);
     let (id, count) = talent_args(args, &names)?;
+
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     let avatar = by_id(world, player, id).ok_or_else(|| format!("{uid} has no avatar {}", id.0))?;
 
@@ -1148,7 +1173,9 @@ fn team(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String
     Ok(vec![format!("set the team of {uid} to {}", ids.join(" "))])
 }
 
-/// The owned avatars' guids, in the order given; the first one leads.
+/// The owned avatars' guids, in the order given.
+///
+/// The first one leads the team.
 fn team_guids(world: &World, player: Entity, ids: &[String]) -> Result<Vec<Guid>, String> {
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     let mut guids = Vec::with_capacity(ids.len());
@@ -1160,6 +1187,7 @@ fn team_guids(world: &World, player: Entity, ids: &[String]) -> Result<Vec<Guid>
         let guid = guid.ok_or_else(|| format!("{uid} has no avatar {id}"))?;
         guids.push(guid.0);
     }
+
     Ok(guids)
 }
 
@@ -1168,7 +1196,7 @@ const GROUP_LINK_USAGE: &str = "grouplink register <bundle_id> <activity_id> \
     | grouplink unregister <bundle_id> [force] | grouplink activate|finish <bundle_id> \
     | grouplink clear";
 
-/// Official GM `GROUP_LINK`; the bundles are the world owner's, so only in the target's own world.
+/// Edits the group link bundles, which are the world owner's, so only in the target's own world.
 #[cfg(feature = "feature-exploration")]
 fn group_link(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use open_shen_ecs::prelude::WorldOwner;
@@ -1182,6 +1210,7 @@ fn group_link(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
     {
         return Err(format!("{uid} is not in their own world"));
     }
+
     let [verb, rest @ ..] = args else {
         return Err(usage());
     };
@@ -1211,6 +1240,7 @@ fn group_link(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
         ("finish", [bundle]) => ("finished", group_link::finish(world, player, id(bundle)?)),
         _ => return Err(usage()),
     };
+
     let bundle = &rest[0];
     if ok {
         Ok(vec![format!("{done} bundle {bundle}")])
@@ -1222,12 +1252,13 @@ fn group_link(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
 #[cfg(feature = "feature-exploration")]
 const AREA_EXPLORE_USAGE: &str = "areaexplore <area_id> <points>|<percent>%";
 
-/// Official GM `AREA_EXPLORE`; the client reads the points when a panel asks for them.
+/// Sets an area's explore points, which the client reads when a panel asks for them.
 #[cfg(feature = "feature-exploration")]
 fn area_explore(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let (area, to) = area_explore_arg(args)?;
     let points = open_shen_feature_exploration::explore::set_points_by_gm(world, player, area, to)
         .map_err(|error| error.to_string())?;
+
     Ok(vec![format!("area {area} set to {points} explore points")])
 }
 
@@ -1246,6 +1277,7 @@ fn area_explore_arg(
         Some(percent) => GmExplore::Percent(percent.parse().map_err(|_| usage())?),
         None => GmExplore::Points(amount.parse().map_err(|_| usage())?),
     };
+
     Ok((area, to))
 }
 
@@ -1264,6 +1296,7 @@ fn check_gacha_args(reader: &mut ArgReader<'_>) -> Result<(), ArgError> {
 #[cfg(feature = "feature-gacha")]
 fn gacha_line(env: &RuntimeEnv, _: &[String]) -> Result<Vec<String>, String> {
     let (rows, worlds) = crate::seam::gacha::reload(env)?;
+
     Ok(vec![format!(
         "reloaded {rows} gacha banner rows into {worlds} worlds"
     )])
@@ -1280,8 +1313,8 @@ const AVATAR_NET_TAGS: [u32; 3] = [1001, 1002, 1003];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum WidgetOp {
     ClearCooldowns,
-    Catch(open_shen_types::MonsterId),
-    Net(open_shen_types::MonsterId),
+    Catch(MonsterId),
+    Net(MonsterId),
 }
 
 /// For a cooldown left by a rewound clock, or a catch tested without Linnea's arrow.
@@ -1290,6 +1323,7 @@ fn widget(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
     match widget_arg(args)? {
         WidgetOp::ClearCooldowns => {
             let cleared = open_shen_feature_widget::cooldown::clear(world, player);
+
             Ok(vec![format!("cleared {cleared} widget cooldown groups")])
         }
         WidgetOp::Catch(id) => avatar_catch(world, player, id),
@@ -1302,7 +1336,7 @@ fn widget(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
 fn avatar_catch(
     world: &mut World,
     player: Entity,
-    monster: open_shen_types::MonsterId,
+    monster: MonsterId,
 ) -> Result<Vec<String>, String> {
     use open_shen_world_ability::AvatarCaptureRequested;
     use open_shen_world_scene::team::current_avatar;
@@ -1327,13 +1361,9 @@ fn avatar_catch(
     Ok(vec![format!("{uid} caught monster {monster}")])
 }
 
-/// The slotted net's `WidgetCaptureAnimalReq`, as the client sends it once its net hits the monster.
+/// The slotted net's `WidgetCaptureAnimalReq`, as the client sends it once the net hits.
 #[cfg(feature = "feature-widget")]
-fn net_catch(
-    world: &mut World,
-    player: Entity,
-    monster: open_shen_types::MonsterId,
-) -> Result<Vec<String>, String> {
+fn net_catch(world: &mut World, player: Entity, monster: MonsterId) -> Result<Vec<String>, String> {
     use open_shen_feature_widget::slot::WidgetSlots;
     use open_shen_proto::game::WidgetCaptureAnimalReq;
     use open_shen_world_scene::ids::InScene;
@@ -1347,6 +1377,7 @@ fn net_catch(
     let target = nearest_in_view(world, player, avatar, monster)
         .ok_or_else(|| format!("no monster {monster} in view"))?;
     let entity_id = world.get::<InScene>(target).ok_or("the monster left")?.id;
+
     let req = WidgetCaptureAnimalReq {
         entity_id: entity_id.raw(),
         material_id: material.0,
@@ -1365,7 +1396,7 @@ fn nearest_in_view(
     world: &World,
     player: Entity,
     avatar: Entity,
-    monster: open_shen_types::MonsterId,
+    monster: MonsterId,
 ) -> Option<Entity> {
     use open_shen_world_gadget::monster::Monster;
     use open_shen_world_scene::aoi::PlayerView;
@@ -1397,14 +1428,14 @@ fn widget_arg(args: &[String]) -> Result<WidgetOp, String> {
             if monster == 0 {
                 return Err(usage());
             }
-            Ok(WidgetOp::Catch(open_shen_types::MonsterId(monster)))
+            Ok(WidgetOp::Catch(MonsterId(monster)))
         }
         [action, monster] if action.eq_ignore_ascii_case("net") => {
             let monster: u32 = monster.parse().map_err(|_| usage())?;
             if monster == 0 {
                 return Err(usage());
             }
-            Ok(WidgetOp::Net(open_shen_types::MonsterId(monster)))
+            Ok(WidgetOp::Net(MonsterId(monster)))
         }
         _ => Err(usage()),
     }
@@ -1469,12 +1500,14 @@ fn gcg(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>
     }
 }
 
-/// Official GM `TOKEN`, `KILL`, `DICE` and `HAND` in the target's duel; refusals are only logged.
+/// Sends a GM change to the target's running duel.
+///
+/// Refusals are only logged.
 #[cfg(feature = "feature-gcg")]
 fn gcg_change(
     world: &mut World,
     player: Entity,
-    uid: open_shen_types::Uid,
+    uid: Uid,
     change: gcg_gm_req::Change,
 ) -> Result<Vec<String>, String> {
     let active = world
@@ -1490,17 +1523,20 @@ fn gcg_change(
     };
 
     crate::multi::gcg::gm_duel(world, uid, request);
+
     Ok(vec![format!(
         "sent the change to duel {duel_id}; a refusal shows in the server log"
     )])
 }
 
-/// For a weekly guest check that cannot wait on the roll; the next Monday's reset rolls again.
+/// Pins the weekly guests, for a check that cannot wait on the roll.
+///
+/// The next Monday's reset rolls again.
 #[cfg(feature = "feature-gcg")]
 fn gcg_week(
     world: &mut World,
     player: Entity,
-    uid: open_shen_types::Uid,
+    uid: Uid,
     ids: &[u32],
 ) -> Result<Vec<String>, String> {
     let unlocked = open_shen_feature_gcg::week::pin_guests(world, player, uid, ids)
@@ -1512,18 +1548,19 @@ fn gcg_week(
     } else {
         unlocked.join(", ")
     };
+
     Ok(vec![format!(
         "pinned {} weekly guests, unlocked now: {unlocked}",
         ids.len()
     )])
 }
 
-/// Official GM `GCG_GROWTH LEVEL`, so a weekly guest can be pinned at a lower level's duel.
+/// Sets the Invokation level, so a weekly guest can be pinned at a lower level's duel.
 #[cfg(feature = "feature-gcg")]
 fn gcg_level(
     world: &mut World,
     player: Entity,
-    uid: open_shen_types::Uid,
+    uid: Uid,
     level: u32,
 ) -> Result<Vec<String>, String> {
     if !open_shen_feature_gcg::progress::gm_set_level(world, player, uid, level) {
@@ -1537,7 +1574,7 @@ fn gcg_level(
 fn gcg_deck(
     world: &mut World,
     player: Entity,
-    uid: open_shen_types::Uid,
+    uid: Uid,
     characters: &[u32],
     cards: &[u32],
 ) -> Result<Vec<String>, String> {
@@ -1546,6 +1583,7 @@ fn gcg_deck(
 
     let cards: Vec<String> = set.cards.iter().map(|card| card.0.to_string()).collect();
     let valid = if set.valid { "valid" } else { "not valid" };
+
     Ok(vec![format!(
         "deck {} set and active ({valid}), {} cards given: {}",
         set.slot.0,
@@ -1554,12 +1592,14 @@ fn gcg_deck(
     )])
 }
 
-/// For a boss or other level whose cat or board the tester cannot reach; a boss needs no config.
+/// Starts a duel for a level the tester cannot reach by its cat or board.
+///
+/// A boss needs no config.
 #[cfg(feature = "feature-gcg")]
 fn gcg_duel(
     world: &mut World,
     player: Entity,
-    uid: open_shen_types::Uid,
+    uid: Uid,
     level_type: GCGLevelType,
     level_id: u32,
     config_id: Option<u32>,
@@ -1577,6 +1617,7 @@ fn gcg_duel(
     };
 
     start_by_console(world, player, uid, level_type, level_id, config_id);
+
     Ok(vec![format!(
         "sent the duel start of level {level_id} (config {config_id}); a refusal shows on the client"
     )])
@@ -1629,12 +1670,14 @@ fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
     if action.eq_ignore_ascii_case("week") {
         return ids(rest).map(GcgOp::Week);
     }
+
     if action.eq_ignore_ascii_case("level") {
         return match ids(rest)?[..] {
             [level] => Ok(GcgOp::Level(level)),
             _ => Err(usage()),
         };
     }
+
     if action.eq_ignore_ascii_case("duel") {
         let (level_type, numbers) = rest.split_first().ok_or_else(usage)?;
         let level_type = gcg_level_type(level_type).ok_or_else(usage)?;
@@ -1646,27 +1689,33 @@ fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
             _ => Err(usage()),
         };
     }
+
     if action.eq_ignore_ascii_case("hp") {
         return match ids(rest)?[..] {
             [card, hp] => Ok(GcgOp::Hp { card, hp }),
             _ => Err(usage()),
         };
     }
+
     if action.eq_ignore_ascii_case("dice") {
         let faces: Option<Vec<u32>> = rest.iter().map(|name| gcg_die(name)).collect();
         return faces.map(GcgOp::Dice).ok_or_else(usage);
     }
+
     if action.eq_ignore_ascii_case("hand") {
         return match ids(rest)?[..] {
             [card_id] => Ok(GcgOp::Hand(card_id)),
             _ => Err(usage()),
         };
     }
+
     if !action.eq_ignore_ascii_case("deck") {
         return Err(usage());
     }
+
     let (characters, cards) = rest.split_first().ok_or_else(usage)?;
     let characters: Vec<String> = characters.split(',').map(str::to_owned).collect();
+
     Ok(GcgOp::Deck { characters: ids(&characters)?, cards: ids(cards)? })
 }
 
@@ -1680,7 +1729,7 @@ enum HomeOp {
     Level(u32),
 }
 
-/// Official GM `HOME UNLOCK_MODULE` (no module row check) and `HOME LEVEL` (the player's home).
+/// Unlocks a home module without a module row check, or sets the player's home trust rank.
 #[cfg(feature = "feature-home")]
 fn home(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use open_shen_feature_home::unlock::unlock_module;
@@ -1695,9 +1744,11 @@ fn home(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String
             if data.home().levels.get(level).is_none() {
                 return Err(format!("no trust rank {level}"));
             }
+
             let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
             crate::seam::home::set_level_by_gm(world, player, level)
                 .map_err(|retcode| format!("trust rank {level} refused: {retcode:?}"))?;
+
             Ok(vec![format!(
                 "trust rank {level} set on {uid}'s copy; an unloaded home is started first, \
                  a failure there is only logged"
@@ -1727,14 +1778,16 @@ fn home_arg(args: &[String]) -> Result<HomeOp, String> {
 const WEATHER_USAGE: &str =
     "weather sunny|cloudy|rain|thunderstorm|snow|mist|desert [forecasts] | weather clear";
 
-/// Official GM `WEATHER` with exact names; its count also takes that many forecasts.
+/// Forces a climate by its exact name.
+///
+/// The count also forces that many forecasts.
 fn weather(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let (climate, count) = weather_args(args)?;
     let area =
         force_climate(world, player, climate).ok_or("the player stands in no weather area")?;
     let forecasts = climate.map_or(0, |climate| force_forecast(world, player, climate, count));
 
-    // Not official (GM leaves env animals be), so a forced climate moves them too.
+    // A forced climate moves the env animals too.
     if let Some(scene) = world
         .get::<ScenePresence>(player)
         .map(|presence| presence.scene)
@@ -1765,6 +1818,7 @@ fn weather_args(args: &[String]) -> Result<(Option<ClimateType>, usize), String>
         [count] => count.parse().map_err(|_| usage())?,
         _ => return Err(usage()),
     };
+
     if word.eq_ignore_ascii_case("clear") && rest.is_empty() {
         return Ok((None, 0));
     }
@@ -1779,12 +1833,15 @@ fn weather_args(args: &[String]) -> Result<(Option<ClimateType>, usize), String>
 
 const LOCKPOINT_USAGE: &str = "lockpoint <scene_id> <point_id...>";
 
-/// Undoes `unlockmap` on the listed points; a quest's own unlock still opens them again.
+/// Undoes `unlockmap` on the listed points.
+///
+/// A quest's own unlock still opens them again.
 fn lock_point(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let usage = || format!("usage: {LOCKPOINT_USAGE}");
     let Some((scene, points)) = args.split_first().filter(|(_, points)| !points.is_empty()) else {
         return Err(usage());
     };
+
     let scene = scene.parse().map(SceneId).map_err(|_| usage())?;
     let mut points = points
         .iter()
@@ -1822,21 +1879,24 @@ fn act_dungeon(world: &mut World, player: Entity, args: &[String]) -> Result<Vec
         Some((dungeon, Some(fungus))) => start_plot(world, player, dungeon, fungus),
         None => start_of(world, player, act_dungeon_arg(args)?)?,
     };
+
     let start = start.map_err(|retcode| format!("the activity refused: {retcode:?}"))?;
     let dungeon = start.dungeon_id.0;
     crate::seam::enter_activity_dungeon(world, player, start, PointId(0))
         .map_err(|retcode| format!("cannot enter dungeon {dungeon}: {retcode:?}"))?;
+
     Ok(vec![format!("entering dungeon {dungeon}")])
 }
 
-/// The effigy, slab, char amusement, chess and Irodori chess starts; no fungus or mist trial.
+/// The effigy, slab, char amusement, chess and Irodori chess starts.
+///
+/// No fungus or mist trial.
 #[cfg(feature = "feature-activity")]
 fn start_of(
     world: &World,
     player: Entity,
-    request: open_shen_feature_activity::ActivityDungeon,
-) -> Result<Result<open_shen_feature_activity::DungeonStart, open_shen_types::Retcode>, String> {
-    use open_shen_feature_activity::ActivityDungeon;
+    request: ActivityDungeon,
+) -> Result<Result<DungeonStart, Retcode>, String> {
     use open_shen_feature_activity::chess::start_chess;
     use open_shen_feature_activity::dungeon_context::{
         start_char_amusement, start_effigy, start_effigy_v2, start_slab_loop,
@@ -1871,14 +1931,17 @@ fn start_of(
             return Err(format!("usage: {ACTDUNGEON_USAGE}"));
         }
     };
+
     Ok(start)
 }
 
 /// The dungeon and, for a plot dungeon, the picked fungus.
 #[cfg(feature = "feature-activity")]
-type FungusDungeonArg = (open_shen_types::DungeonId, Option<Vec<u32>>);
+type FungusDungeonArg = (DungeonId, Option<Vec<u32>>);
 
-/// `fungus <dungeon_id>` or `fungusplot <dungeon_id> <fungus_id...>`; `None` for another kind.
+/// `fungus <dungeon_id>` or `fungusplot <dungeon_id> <fungus_id...>`.
+///
+/// `None` for another kind.
 #[cfg(feature = "feature-activity")]
 fn fungus_dungeon_arg(args: &[String]) -> Result<Option<FungusDungeonArg>, String> {
     let plot = match args
@@ -1890,9 +1953,10 @@ fn fungus_dungeon_arg(args: &[String]) -> Result<Option<FungusDungeonArg>, Strin
         Some("fungusplot") => true,
         _ => return Ok(None),
     };
+
     let text = |error: ArgError| error.to_string();
     let mut reader = ArgReader::new(&args[1..]);
-    let dungeon = open_shen_types::DungeonId(reader.u32("dungeon_id").map_err(text)?);
+    let dungeon = DungeonId(reader.u32("dungeon_id").map_err(text)?);
     if !plot {
         reader.finish().map_err(text)?;
         return Ok(Some((dungeon, None)));
@@ -1902,6 +1966,7 @@ fn fungus_dungeon_arg(args: &[String]) -> Result<Option<FungusDungeonArg>, Strin
     while reader.has_more() {
         fungus.push(reader.u32("fungus_id").map_err(text)?);
     }
+
     Ok(Some((dungeon, Some(fungus))))
 }
 
@@ -1978,7 +2043,7 @@ enum FungusAction {
     Cultivate { cultivate_id: u32, step: u32 },
 }
 
-/// Official GM `FUNGUS_FIGHTER` `CAPTURE` and `CULTIVATE`.
+/// Captures a fungus, or cultivates a cultivate row to a step.
 #[cfg(feature = "feature-activity")]
 fn fungus(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use open_shen_feature_activity::fungus_fighter::{capture_by_gm, cultivate_by_gm};
@@ -2000,23 +2065,25 @@ fn fungus(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
 }
 
 #[cfg(feature = "feature-activity")]
+fn u32_arg(arg: &String, what: &'static str) -> Result<u32, String> {
+    let mut reader = ArgReader::new(std::slice::from_ref(arg));
+    reader.u32(what).map_err(|error| error.to_string())
+}
+
+#[cfg(feature = "feature-activity")]
 fn fungus_arg(args: &[String]) -> Result<FungusAction, String> {
     let usage = || format!("usage: {FUNGUS_USAGE}");
     let Some((action, rest)) = args.split_first() else {
         return Err(usage());
     };
-    let number = |arg: &String, what| {
-        let mut reader = ArgReader::new(std::slice::from_ref(arg));
-        reader.u32(what).map_err(|error| error.to_string())
-    };
 
     match (action.to_ascii_lowercase().as_str(), rest) {
         ("capture", [fungus_id]) => {
-            Ok(FungusAction::Capture { fungus_id: number(fungus_id, "fungus_id")? })
+            Ok(FungusAction::Capture { fungus_id: u32_arg(fungus_id, "fungus_id")? })
         }
         ("cultivate", [cultivate_id, step]) => Ok(FungusAction::Cultivate {
-            cultivate_id: number(cultivate_id, "cultivate_id")?,
-            step: number(step, "step")?,
+            cultivate_id: u32_arg(cultivate_id, "cultivate_id")?,
+            step: u32_arg(step, "step")?,
         }),
         _ => Err(usage()),
     }
@@ -2025,7 +2092,7 @@ fn fungus_arg(args: &[String]) -> Result<FungusAction, String> {
 #[cfg(feature = "feature-activity")]
 const IRODORI_USAGE: &str = "irodori flowerfinish <theme_id>";
 
-/// Official GM `IRODORI FLOWER_FINISH`.
+/// Finishes a flower theme.
 #[cfg(feature = "feature-activity")]
 fn irodori(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use open_shen_feature_activity::irodori::finish_flower_theme_by_gm;
@@ -2033,6 +2100,7 @@ fn irodori(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Str
     let theme = irodori_arg(args)?;
     let finished = finish_flower_theme_by_gm(world, player, theme);
     finished.map_err(|retcode| format!("flower theme {theme} refused: {retcode:?}"))?;
+
     Ok(vec![format!("finished flower theme {theme}")])
 }
 
@@ -2062,7 +2130,9 @@ enum ActivityAction {
     SetScoreLimit { activity_id: u32, limit: u32 },
 }
 
-/// `score` is ours, over `add_score`; `setscorelimit` is official GM `ACTIVITY SETSCORELIMIT`.
+/// Adds to an activity's score, or sets its score limit.
+///
+/// `score` goes over `add_score`.
 #[cfg(feature = "feature-activity")]
 fn activity(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use open_shen_feature_activity::ids::ActivityId;
@@ -2090,6 +2160,7 @@ fn activity(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<St
     };
 
     let line = reply.map_err(|retcode| format!("activity {id} refused: {retcode:?}"))?;
+
     Ok(vec![line])
 }
 
@@ -2099,19 +2170,15 @@ fn activity_arg(args: &[String]) -> Result<ActivityAction, String> {
     let [action, activity_id, value] = args else {
         return Err(usage());
     };
-    let number = |arg: &String, what| {
-        let mut reader = ArgReader::new(std::slice::from_ref(arg));
-        reader.u32(what).map_err(|error| error.to_string())
-    };
 
     match action.to_ascii_lowercase().as_str() {
         "score" => Ok(ActivityAction::Score {
-            activity_id: number(activity_id, "activity_id")?,
-            amount: number(value, "amount")?,
+            activity_id: u32_arg(activity_id, "activity_id")?,
+            amount: u32_arg(value, "amount")?,
         }),
         "setscorelimit" => Ok(ActivityAction::SetScoreLimit {
-            activity_id: number(activity_id, "activity_id")?,
-            limit: number(value, "limit")?,
+            activity_id: u32_arg(activity_id, "activity_id")?,
+            limit: u32_arg(value, "limit")?,
         }),
         _ => Err(usage()),
     }
@@ -2128,7 +2195,7 @@ enum ChessAction {
     Level { level: u32 },
 }
 
-/// Official GM `CHESS` `FINISH_MAP`, `CLEAR_FINISHED_MAP` and `SET_LEVEL`.
+/// Finishes a chess map, clears the finished maps or sets the chess level.
 #[cfg(feature = "feature-activity")]
 fn chess(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use open_shen_feature_activity::chess::{
@@ -2146,6 +2213,7 @@ fn chess(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Strin
             .map(|()| format!("chess level set to {level}"))
             .map_err(|retcode| format!("chess level {level} refused: {retcode:?}")),
     };
+
     reply.map(|line| vec![line])
 }
 
@@ -2155,15 +2223,13 @@ fn chess_arg(args: &[String]) -> Result<ChessAction, String> {
     let Some((action, rest)) = args.split_first() else {
         return Err(usage());
     };
-    let number = |arg: &String, what| {
-        let mut reader = ArgReader::new(std::slice::from_ref(arg));
-        reader.u32(what).map_err(|error| error.to_string())
-    };
 
     match (action.to_ascii_lowercase().as_str(), rest) {
-        ("finishmap", [map_id]) => Ok(ChessAction::FinishMap { map_id: number(map_id, "map_id")? }),
+        ("finishmap", [map_id]) => {
+            Ok(ChessAction::FinishMap { map_id: u32_arg(map_id, "map_id")? })
+        }
         ("clearmap", []) => Ok(ChessAction::ClearMap),
-        ("level", [level]) => Ok(ChessAction::Level { level: number(level, "level")? }),
+        ("level", [level]) => Ok(ChessAction::Level { level: u32_arg(level, "level")? }),
         _ => Err(usage()),
     }
 }
@@ -2216,7 +2282,9 @@ enum ScenePlayAction {
     Battle(u32, crate::seam::scene_play::GmBattle),
 }
 
-/// Official GM `SCENEPLAY`; `open` runs its `CREATE`, `ACTIVATE` and `OPEN` together.
+/// Opens or closes a scene play, or settles its battle.
+///
+/// `open` creates, activates and opens it in one go.
 #[cfg(feature = "world-play")]
 fn scene_play(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use crate::seam::scene_play::{OpenEvent, battle_by_gm, close_by_gm, open_by_gm};
@@ -2268,6 +2336,7 @@ fn scene_play_arg(args: &[String]) -> Result<ScenePlayAction, String> {
         }
         _ => return Err(usage()),
     };
+
     Ok(action)
 }
 
@@ -2284,7 +2353,7 @@ enum MpPlayAction {
     Match(u32),
 }
 
-/// Official GM `MPPLAY` `OPEN`, `CLOSE`, `CLEAR` and `MATCH`.
+/// Opens or closes an mp play, clears every one, or forces a match.
 #[cfg(feature = "world-play")]
 fn mp_play(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use open_shen_feature_match::mp_play_battle::force_match_by_gm;
@@ -2327,6 +2396,7 @@ fn mp_play_arg(args: &[String]) -> Result<MpPlayAction, String> {
     if action == "clear" && rest.is_empty() {
         return Ok(MpPlayAction::Clear);
     }
+
     let [play_id] = rest else {
         return Err(usage());
     };
@@ -2352,7 +2422,9 @@ enum GalleryAction {
     Stop(u32),
 }
 
-/// Official GM `GALLERY` in the player's scene; `start` runs its `INIT` and `START` together.
+/// Starts or stops a gallery in the player's scene.
+///
+/// `start` initialises and starts it in one go.
 #[cfg(feature = "world-play")]
 fn gallery(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use open_shen_world_play::{GalleryId, StopReason, gallery};
@@ -2404,7 +2476,7 @@ const HIDEANDSEEK_USAGE: &str = "hideandseek start <map_id> | hideandseek match 
 #[derive(Debug, PartialEq, Eq)]
 enum HideAndSeekAction {
     Start(u32),
-    /// Ours: the world's players as a match's team, so the play carries the match id.
+    /// The world's players as a match's team, so the play carries the match id.
     Match {
         map_id: u32,
         match_id: u32,
@@ -2413,7 +2485,7 @@ enum HideAndSeekAction {
     End,
 }
 
-/// Official GM `HIDE_AND_SEEK` `START`, `END_STAGE` (a success) and `END`.
+/// Starts a hide and seek play, ends its stage as a success, or ends it.
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 fn hide_and_seek(
     world: &mut World,
@@ -2436,6 +2508,7 @@ fn hide_and_seek(
             "hide and seek play {index} started on map {map_id} for match {match_id}"
         )]);
     }
+
     if let HideAndSeekAction::Start(map_id) = action {
         let index = start_hide_and_seek(world, player, map_id)
             .map_err(|retcode| format!("hide and seek refused: {retcode:?}"))?;
@@ -2443,17 +2516,21 @@ fn hide_and_seek(
             "hide and seek play {index} started on map {map_id}"
         )]);
     }
+
     let play = running_play(world, player).ok_or("no hide and seek play is running")?;
     if action == HideAndSeekAction::EndStage {
         multistage::end_stage(world, play, true);
         return Ok(vec!["hide and seek stage ended".to_owned()]);
     }
+
     let stage = world.get::<HideAndSeekPlay>(play).map(|held| held.stage);
-    // Official `handleExceptionQuitSettle` leaves a settling play to finish on its own.
+    // A settling play finishes on its own.
     if stage == Some(HideAndSeekStage::Settle) {
         return Ok(vec!["hide and seek play is settling".to_owned()]);
     }
+
     multistage::end(world, play, false);
+
     Ok(vec!["hide and seek play ended".to_owned()])
 }
 
@@ -2484,7 +2561,7 @@ fn hide_and_seek_arg(args: &[String]) -> Result<HideAndSeekAction, String> {
 #[cfg(feature = "feature-activity")]
 const RANKEDMATCH_USAGE: &str = "rankedmatch finish <gallery_id> <score>";
 
-/// Ours: reports a won level of the ranked match play naming the gallery, as its settle would.
+/// Reports a won level of the ranked match play naming the gallery, as its settle would.
 #[cfg(feature = "feature-activity")]
 fn ranked_match(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use open_shen_feature_activity::play_level::ranked_match_settled;
@@ -2498,6 +2575,7 @@ fn ranked_match(world: &mut World, player: Entity, args: &[String]) -> Result<Ve
         .ok_or_else(|| format!("no ranked match level names gallery {gallery_id}"))?;
 
     ranked_match_settled(world, player, gallery_id, true, score, 0);
+
     Ok(vec![format!("won {play} level {level} with {score}")])
 }
 
@@ -2515,13 +2593,12 @@ fn ranked_match_arg(args: &[String]) -> Result<(u32, u32), String> {
     let text = |error: ArgError| error.to_string();
     let gallery_id = reader.u32("gallery_id").map_err(text)?;
     let score = reader.u32("score").map_err(text)?;
+
     Ok((gallery_id, score))
 }
 
 #[cfg(feature = "feature-activity")]
-fn act_dungeon_arg(args: &[String]) -> Result<open_shen_feature_activity::ActivityDungeon, String> {
-    use open_shen_feature_activity::ActivityDungeon;
-
+fn act_dungeon_arg(args: &[String]) -> Result<ActivityDungeon, String> {
     let usage = || format!("usage: {ACTDUNGEON_USAGE}");
     let text = |error: ArgError| error.to_string();
     let mut reader = ArgReader::new(args);
@@ -2535,16 +2612,20 @@ fn act_dungeon_arg(args: &[String]) -> Result<open_shen_feature_activity::Activi
     ) {
         return Err(usage());
     }
+
     let is_hard_map = kind == "irodori" && reader.flag("hard");
     let id = reader.u32("id").map_err(text)?;
+
     if kind == "amusement" {
         reader.finish().map_err(text)?;
         return Ok(ActivityDungeon::CharAmusement { stage_id: id });
     }
+
     if kind == "chess" {
         reader.finish().map_err(text)?;
         return Ok(ActivityDungeon::Chess { map_id: id });
     }
+
     if kind == "irodori" {
         let mut card_ids = std::collections::BTreeSet::new();
         while reader.has_more() {
@@ -2552,6 +2633,7 @@ fn act_dungeon_arg(args: &[String]) -> Result<open_shen_feature_activity::Activi
         }
         return Ok(ActivityDungeon::IrodoriChess { level_id: id, is_hard_map, card_ids });
     }
+
     let difficulty = reader.u32("difficulty").map_err(text)?;
     if kind == "effigy2" {
         let skill_no = reader.opt_u32("skill_no", 0, 0..=u32::MAX).map_err(text)?;
@@ -2563,6 +2645,7 @@ fn act_dungeon_arg(args: &[String]) -> Result<open_shen_feature_activity::Activi
     while reader.has_more() {
         conditions.push(reader.u32("condition_id").map_err(text)?);
     }
+
     Ok(match kind.as_str() {
         "effigy" => ActivityDungeon::Effigy { challenge_id: id, difficulty, conditions },
         _ => ActivityDungeon::SlabLoop { dungeon_index: id, difficulty, conditions },
@@ -2611,17 +2694,20 @@ fn spawn(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgErro
             max: i64::from(*SPAWN_AHEAD_M.end()),
         });
     }
+
     let (kind, name_kind, what) = match args.word("monster or gadget")? {
         "monster" => (SpawnKind::MONSTER, NameKind::Monster, "monster_id"),
         "gadget" => (SpawnKind::GADGET, NameKind::Gadget, "gadget_id"),
         other => return Err(ArgError::UnknownChoice(other.to_owned())),
     };
+
     let id = args.id(what, name_kind, names)?;
     let count = args.opt_u32("count", 1, SPAWN_COUNT)?;
     let level = match kind {
         SpawnKind::MONSTER => args.opt_u32("level", 1, MONSTER_LEVEL)?,
         _ => 0,
     };
+
     let mut affixes = Vec::new();
     while kind == SpawnKind::MONSTER && args.has_more() {
         affixes.push(args.u32("affix_id")?);
@@ -2678,6 +2764,7 @@ fn quest(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgErro
         "finish-parent" => QuestAction::FINISH_PARENT,
         other => return Err(ArgError::UnknownChoice(other.to_owned())),
     };
+
     let quest_id = match action {
         QuestAction::CLEAR | QuestAction::FINISH_PARENT => {
             args.id("main_id", NameKind::Quest, names)?
@@ -2700,6 +2787,7 @@ fn recharge(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError
         "battle-pass" => ProductKind::BATTLE_PASS,
         other => return Err(ArgError::UnknownChoice(other.to_owned())),
     };
+
     let config_id = match kind {
         ProductKind::BATTLE_PASS => 0,
         _ => args.u32("config_id")?,
@@ -2736,6 +2824,7 @@ fn announce(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError
     if length == 0 {
         return Err(ArgError::Missing("text"));
     }
+
     within("text length", length, ANNOUNCE_CHARS)?;
 
     Ok(op(admin_op::Op::Announce(AnnounceOp {
@@ -2787,6 +2876,7 @@ fn permission(args: &mut ArgReader<'_>) -> Result<AccountCall, ArgError> {
         "set" => {
             let account_id = args.u32("account_id")?;
             let permissions = args.word("permissions")?.to_owned();
+
             Ok(AccountCall::Set(SetPermissionsReq {
                 account_id,
                 permissions,
@@ -2796,6 +2886,7 @@ fn permission(args: &mut ArgReader<'_>) -> Result<AccountCall, ArgError> {
         "replace" => {
             let from = args.word("from")?.to_owned();
             let to = args.word("to")?.to_owned();
+
             Ok(AccountCall::Replace(ReplacePermissionsReq {
                 from,
                 to,
@@ -2835,6 +2926,7 @@ fn report_args(reader: &mut ArgReader<'_>) -> Result<ReportArgs, ArgError> {
         reader.flag("json"),
         reader.flag("main"),
     );
+
     if !live {
         return Err(ArgError::Missing("--live"));
     }
@@ -2856,6 +2948,7 @@ fn quest_report_line(env: &RuntimeEnv, args: &[String]) -> Result<Vec<String>, S
     let mut reader = ArgReader::new(args);
     let parsed = report_args(&mut reader).and_then(|parsed| reader.finish().map(|()| parsed));
     let parsed = parsed.map_err(|error| error.to_string())?;
+
     quest_report(env, parsed.json, parsed.main)
 }
 
@@ -2877,8 +2970,10 @@ pub(crate) fn quest_report(
     if json {
         return Ok(vec![render_json(&report)]);
     }
+
     let mut text = String::new();
     render_text(&report, &mut text);
+
     Ok(text.lines().map(str::to_owned).collect())
 }
 
@@ -2888,6 +2983,7 @@ fn only(mut report: QuestReport, main: MainQuestId) -> QuestReport {
     if let Some(failed) = &mut report.failed_execs {
         failed.retain(|(id, _), _| *id == main);
     }
+
     report.mains = 1;
     report.startable = u32::from(report.blocked.is_empty());
     let reasons = report.blocked.iter().flat_map(|(_, reasons)| reasons);
@@ -3872,10 +3968,10 @@ mod tests {
 
         assert_eq!(parse("clearcd"), Ok(WidgetOp::ClearCooldowns));
         assert_eq!(parse("CLEARCD"), Ok(WidgetOp::ClearCooldowns));
-        let caught = Ok(WidgetOp::Catch(open_shen_types::MonsterId(28021403)));
+        let caught = Ok(WidgetOp::Catch(MonsterId(28021403)));
         assert_eq!(parse("catch 28021403"), caught);
         assert_eq!(parse("Catch 28021403"), caught);
-        let net = Ok(WidgetOp::Net(open_shen_types::MonsterId(28050101)));
+        let net = Ok(WidgetOp::Net(MonsterId(28050101)));
         assert_eq!(parse("net 28050101"), net);
         assert_eq!(parse("NET 28050101"), net);
         let usage = Err(format!("usage: {WIDGET_USAGE}"));

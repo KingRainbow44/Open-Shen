@@ -36,6 +36,7 @@ impl CommandRegistry {
                 }
             }
         }
+
         Ok(Self { specs, by_name })
     }
 
@@ -70,14 +71,17 @@ fn check(spec: &CommandSpec) -> Result<(), CommandError> {
     if !is_valid_name(spec.name) {
         return Err(CommandError::BadName(spec.name));
     }
+
     if let Some(alias) = spec.aliases.iter().find(|alias| !is_valid_alias(alias)) {
         return Err(CommandError::BadName(alias));
     }
+
     match (spec.node, &spec.kind) {
         (Some(node), _) => check_node(node)?,
         (None, SpecKind::Builtin(_)) => {}
         (None, _) => return Err(CommandError::MissingNode(spec.name)),
     }
+
     match (&spec.kind, spec.target) {
         (SpecKind::Custom(_), TargetRule::None) => Err(CommandError::CustomNeedsTarget(spec.name)),
         (

@@ -86,7 +86,9 @@ pub enum ExecError {
     },
 }
 
-/// Runs one online op; the caller already resolved `player` in this world.
+/// Runs one online op.
+///
+/// The caller already resolved `player` in this world.
 pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<String>, ExecError> {
     match &op.op {
         Some(admin_op::Op::GrantItems(op)) => give(world, player, op),
@@ -115,7 +117,7 @@ pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<Strin
     }
 }
 
-/// Official `PlayerGmComp` pairs every GM reason with `ITEM_LIMIT_GM`: no caps, no total.
+/// Every GM reason carries `ItemLimitType::GM`: no caps, no total.
 const GM_REASON: ActionReason = ActionReason::limited(ActionReasonType::GM, ItemLimitType::GM);
 
 /// The bag check first, so a refused grant adds nothing.
@@ -123,12 +125,14 @@ fn give(world: &mut World, player: Entity, op: &GrantItemsOp) -> Result<Vec<Stri
     let items: Vec<ItemCount> = op.items.iter().cloned().map(ItemCount::from).collect();
     check_grant(world, player, &items, GM_REASON)
         .map_err(|retcode| ExecError::Rejected(Retcode(retcode.0)))?;
+
     let report = grant(world, player, &items, GM_REASON);
 
     let uid = world
         .get::<PlayerUid>(player)
         .map(|uid| uid.0)
         .unwrap_or_default();
+
     Ok(gave(&items, &report.lost, uid))
 }
 
@@ -161,7 +165,7 @@ fn gave(items: &[ItemCount], lost: &[ItemCount], uid: Uid) -> Vec<String> {
     lines
 }
 
-/// Official GM `GOTO` keeps the avatar's facing.
+/// Keeps the avatar's facing.
 fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<String>, ExecError> {
     let presence = *world
         .get::<ScenePresence>(player)
@@ -170,12 +174,14 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
         0 => presence.scene_id,
         id => SceneId(id),
     };
+
     let pos = Vec3 { x: op.x, y: op.y, z: op.z };
     let rot = world
         .get::<PlayerLocation>(player)
         .map(|location| location.rot);
     let dest = TransferDest::Pos { scene_id, pos, rot };
     let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
+
     if let Ok(Resolved::OtherWorld(cross)) = resolve(world, player, &dest)
         && !reachable(uid, &cross)
     {
@@ -188,6 +194,7 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
             "scene {scene_id} is in the {world_of} of {owner}, which a teleport cannot reach"
         )));
     }
+
     begin_transfer_replacing(world, player, dest, TransferReason::Gm)
         .map_err(ExecError::Rejected)?;
 
@@ -197,7 +204,9 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
     )])
 }
 
-/// At the player's position or `ahead_m` before it, `count` times; a failure despawns the rest.
+/// Spawns at the player's position or `ahead_m` before it, `count` times.
+///
+/// A failure despawns the rest.
 fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>, ExecError> {
     within("count", op.count, SPAWN_COUNT)?;
     within("ahead", op.ahead_m, SPAWN_AHEAD_M)?;
@@ -217,6 +226,7 @@ fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>,
         .copied()
         .unwrap_or_default();
     let at = ahead(at, op.ahead_m);
+
     let mut spawned = Vec::new();
     for index in 0..op.count {
         match spawn_one(world, presence.scene, owner, at, op) {
@@ -237,6 +247,7 @@ fn ahead(mut at: PlayerLocation, metres: u32) -> PlayerLocation {
     let metres = metres as f32;
     at.pos.x += yaw.sin() * metres;
     at.pos.z += yaw.cos() * metres;
+
     at
 }
 
@@ -298,6 +309,7 @@ fn spawn_one(
             if let Some(vehicle) = spawn_owned_vehicle(world, scene, owner, at, GadgetId(op.id)) {
                 return vehicle;
             }
+
             let gadget = GadgetSpawn {
                 entity: None,
                 scene,
@@ -319,7 +331,9 @@ fn spawn_one(
     spawned.map_err(|error: SpawnError| error.to_string())
 }
 
-/// Official `createPlayerVehicle`, as `CreateVehicleReq` makes it; `None` for any other gadget.
+/// Spawns the vehicle `CreateVehicleReq` would make for the player.
+///
+/// `None` for any other gadget.
 fn spawn_owned_vehicle(
     world: &mut World,
     scene: Entity,
@@ -369,7 +383,9 @@ fn stored(value: i64) -> u32 {
     u32::try_from(value).expect("checked against `settable_bounds`")
 }
 
-/// Up through the GM grant, which repays a debt first, down through a payment; a debt prop is set.
+/// Moves the currency to `value`: up through the GM grant, down through a payment.
+///
+/// The grant repays a debt first. A debt prop is set directly.
 fn set_currency(
     world: &mut World,
     player: Entity,
@@ -380,6 +396,7 @@ fn set_currency(
         set_debt(world, player, currency, value);
         return Ok(());
     }
+
     let currency = Currency::from_prop(prop).expect("a currency prop names a currency or a debt");
     let item = currency.item_id();
     let held = count(world, player, item);
@@ -398,19 +415,24 @@ fn set_currency(
     Ok(())
 }
 
-/// Persist stamina moves as official GM `STAMINA` does, under the limit; nothing caps temporary.
+/// Moves persistent stamina under the limit.
+///
+/// Nothing caps temporary stamina.
 fn set_stamina(world: &mut World, player: Entity, prop: PlayerProp, value: u32) {
     if prop == PlayerProp::CurTemporaryStamina {
         set_temporary_stamina(world, player, StaminaValue(value));
         return;
     }
+
     let held = props::prop(world, player, prop);
     let delta = (i64::from(value) - held).clamp(i64::from(i32::MIN), i64::from(i32::MAX));
     let delta = i32::try_from(delta).expect("clamped to the i32 range");
+
     let Some(avatar) = current_avatar(world, player) else {
         change_stamina(world, player, delta, StaminaReason::Gm);
         return;
     };
+
     change_avatar_stamina(world, player, avatar, delta, StaminaReason::Gm, false);
 }
 
@@ -425,7 +447,9 @@ fn godmode(world: &mut World, player: Entity, op: &GodmodeOp) -> Result<Vec<Stri
     Ok(vec!["godmode off".to_owned()])
 }
 
-/// Official GM `QUEST ACCEPT`, `FINISH`, `CLEAR FATHER`, `FINISH FATHER`; finishes run as normal.
+/// Accepts or finishes a quest, or clears or finishes its main quest.
+///
+/// Finishes run as normal.
 fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>, ExecError> {
     let quest = QuestId(op.quest_id);
     let refused = |error: QuestError| ExecError::QuestRefused(error.to_string());
@@ -445,6 +469,7 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
                     "quest {quest} is a rewind step whose accept conds fail: a relog or rollback drops it"
                 ));
             }
+
             Ok(lines)
         }
 
@@ -454,6 +479,7 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
                 return Err(refused(QuestError::NotLive(quest)));
             }
             force_finish(world, player, quest).map_err(|_| refused(QuestError::NotLive(quest)))?;
+
             Ok(vec![format!("finished quest {quest}")])
         }
 
@@ -483,6 +509,7 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
             } else {
                 format!("main quest {main} did not finish: a step refused its accept or finish")
             };
+
             Ok(vec![line])
         }
 
@@ -492,7 +519,7 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
     }
 }
 
-/// Official GM `REVIVE`: every field avatar of the player alive, then refilled under `ADD_GM`.
+/// Revives every dead field avatar, then refills each under `HpReason::AddGm`.
 fn heal_team(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError> {
     let team = on_field(world, player);
     for &avatar in &team {
@@ -509,7 +536,7 @@ fn heal_team(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError
     Ok(vec![format!("healed {} avatars", team.len())])
 }
 
-/// Official GM `unlockAllPointByGm` less quest doors, `unlockAllAreaByGm` per scene; map areas.
+/// Unlocks the points (less quest doors) and areas of every scene, then the map areas.
 fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError> {
     let data = world.resource::<GameData>().0.clone();
     let (mut points, mut areas) = (0, 0);
@@ -520,6 +547,7 @@ fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<String>, ExecErro
         areas += unlocked.areas.len();
         events.extend(unlocked.events());
     }
+
     queue_map_events(world, player, events);
 
     let map_areas = open_all(world, player);
@@ -550,6 +578,7 @@ fn schedule_map_batch(world: &mut World, player: Entity) {
         callback: emit_map_batch,
         payload: 0,
     };
+
     if let Err(error) = schedule(world, spec) {
         warn!("unlockmap event timer not scheduled: {error}");
     }
@@ -560,6 +589,7 @@ fn emit_map_batch(world: &mut World, fired: Fired) {
     let Some(mut pending) = world.get_mut::<PendingMapEvents>(player) else {
         return;
     };
+
     let take = pending.0.len().min(MAP_EVENT_BATCH);
     let batch: Vec<_> = pending.0.drain(..take).collect();
     let done = pending.0.is_empty();
@@ -594,6 +624,7 @@ fn recharge(
             ));
         }
     };
+
     grant_product(world, player, product).map_err(ExecError::Rejected)?;
 
     let uid = world
@@ -747,7 +778,7 @@ mod tests {
     }
 
     #[test]
-    fn a_give_skips_the_lifetime_item_limit_as_official_gm_does() {
+    fn a_give_skips_the_lifetime_item_limit() {
         let keepsake = ItemId(101_501);
         let row = MaterialRow {
             id: keepsake,

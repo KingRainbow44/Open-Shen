@@ -26,7 +26,9 @@ pub(super) fn parse(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, 
     })
 }
 
-/// Unix millis of an RFC 3339 instant; one before 1970 is refused, as `UnixMillis` holds none.
+/// Unix millis of an RFC 3339 instant.
+///
+/// One before 1970 is refused, as `UnixMillis` holds none.
 fn instant_ms(word: &str) -> Result<u64, ArgError> {
     let bad = || ArgError::BadFormat {
         what: "time",

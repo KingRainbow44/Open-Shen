@@ -36,7 +36,7 @@ pub(super) const RAND_TASK_USAGE: &str = "randtask <rand_task_id>";
 
 const GM_REVISE_LEVEL: u32 = 0;
 
-/// Official GM `GROUP_SUITE ADD_EXTRA`: only a group loaded in the player's scene.
+/// Adds an extra suite to a group loaded in the player's scene.
 pub(super) fn suite(
     world: &mut World,
     player: Entity,
@@ -55,7 +55,7 @@ pub(super) fn suite(
     Ok(vec![format!("added suite {suite} to group {}", group_id.0)])
 }
 
-/// Official GM `DYNAMICGROUP REG`: a `dynamic_load` group of the player's scene, held by them.
+/// Registers a `dynamic_load` group of the player's scene, held by the player.
 pub(super) fn dynamic_group(
     world: &mut World,
     player: Entity,
@@ -163,7 +163,7 @@ pub(super) fn group(
     )])
 }
 
-/// No official twin: a loaded common chest's tag, for a tag with no `Server/ChestDrop` row.
+/// Sets a loaded common chest's drop tag, for a tag with no `Server/ChestDrop` row.
 fn drop_tag(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let DropTagArgs { group: group_id, config, tag, level } = drop_tag_args(args)?;
     let scene = world
@@ -186,7 +186,7 @@ fn drop_tag(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<St
     Ok(vec![reply])
 }
 
-/// Official GM `GROUP SETVAR`: a declared variable, raising its `VARIABLE_CHANGE`.
+/// Sets a variable the group's script declares, raising its `VARIABLE_CHANGE`.
 fn set_var(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let SetVarArgs { group: group_id, name, value } = set_var_args(args)?;
     let scene = world
@@ -204,7 +204,7 @@ fn set_var(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Str
     )])
 }
 
-/// Official GM `GROUP UNLOAD` then `GROUP LOAD`: the group saved, then loaded from its save.
+/// Saves the group, then loads it again from that save.
 fn reload(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let group_id = reload_args(args)?;
     let scene = world
@@ -225,7 +225,7 @@ fn reload(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
     Ok(vec![format!("reloaded group {}", group_id.0)])
 }
 
-/// Official GM `GROUP REFRESH <group_id> <suite>`: script `RefreshGroup`'s path to that suite.
+/// Sends the group to a suite by the path script `RefreshGroup` takes.
 fn refresh_suite(
     world: &mut World,
     player: Entity,
@@ -258,7 +258,7 @@ fn refresh_suite(
     )])
 }
 
-/// `SelectWorktopOptionReq`'s path with every check; official GM `WORKTOP_SELECT` skips reach.
+/// Selects a worktop option along `SelectWorktopOptionReq`'s path, reach check included.
 pub(super) fn worktop(
     world: &mut World,
     player: Entity,
@@ -291,7 +291,9 @@ pub(super) fn worktop(
     )])
 }
 
-/// The one worktop of `scene` with that config id; several are listed for the caller to pick.
+/// The one worktop of `scene` with that config id.
+///
+/// Several are listed for the caller to pick.
 fn worktop_by_config(
     world: &mut World,
     scene: Entity,
@@ -319,7 +321,9 @@ fn worktop_by_config(
     }
 }
 
-/// Official GM `LEVEL_TAG CHANGE` without its cooldown check; the tags are the owner's.
+/// Changes the level tag without the cooldown check.
+///
+/// The tags are the world owner's.
 pub(super) fn level_tag(
     world: &mut World,
     player: Entity,
@@ -346,7 +350,7 @@ pub(super) fn level_tag(
     Ok(vec![format!("changed level tag to {tag}")])
 }
 
-/// Official GM `DUNGEON <id>`: the dungeon entry with no entrance point.
+/// Enters the dungeon without an entrance point.
 pub(super) fn dungeon(
     world: &mut World,
     player: Entity,
@@ -358,7 +362,7 @@ pub(super) fn dungeon(
     Ok(vec![format!("entering dungeon {id}")])
 }
 
-/// No official twin: the host's lobby for a dungeon the 7.2 client offers none for.
+/// Forms the host's lobby for a dungeon the 7.2 client offers none for.
 pub(super) fn dungeon_team(
     world: &mut World,
     player: Entity,
@@ -372,7 +376,7 @@ pub(super) fn dungeon_team(
     )])
 }
 
-/// Official GM `RANDTASK TRYCREATE`: the scene's tasks cleared, then this one nearby.
+/// Clears the scene's tasks, then spawns this one nearby.
 pub(super) fn rand_task(
     world: &mut World,
     player: Entity,

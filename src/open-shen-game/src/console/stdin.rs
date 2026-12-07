@@ -8,7 +8,9 @@ use tracing::{debug, info, warn};
 use super::{ConsoleHandle, TargetChange};
 use crate::{GameConfig, GameError, GameServer};
 
-/// Reads lines until EOF or `shutdown`; the remembered target lives for the process.
+/// Reads lines until EOF or `shutdown`.
+///
+/// The remembered target lives for the process.
 pub async fn run_stdin(handle: ConsoleHandle, shutdown: CancellationToken) {
     let mut lines = read_lines();
     let mut target = None;

@@ -86,11 +86,13 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
     let Some(target) = resolve_target(found.rule(), &mut line.args, &input) else {
         return invalid(ArgError::Missing("@uid"), usage);
     };
+
     let (command, node) = found.guard();
     let Some(node) = command_node(node) else {
         let error = format!("command {command} has the bad permission node {node}");
         return LineResult::Invalid { error, usage };
     };
+
     let refused = required(&node, &input.caller, target)
         .into_iter()
         .find(|node| !input.permissions.allows(node));
@@ -149,7 +151,9 @@ pub fn required(
     vec![node.clone(), others]
 }
 
-/// Lines a finished request prints; an error is one line, "error: ...".
+/// Lines a finished request prints.
+///
+/// An error is one line, "error: ...".
 pub fn render(result: Result<AdminOutcome, AdminError>) -> Vec<String> {
     match result {
         Ok(outcome) if outcome.lines.is_empty() => vec!["ok".to_owned()],
@@ -185,7 +189,9 @@ impl<'a> Found<'a> {
         }
     }
 
-    /// The canonical name and its node; only a builtin has none, and builtins never get here.
+    /// The canonical name and its node.
+    ///
+    /// Only a builtin has none, and builtins never get here.
     fn guard(self) -> (&'a str, &'a str) {
         match self {
             Self::Local(spec) => (spec.name, spec.node.unwrap_or_default()),
@@ -194,7 +200,9 @@ impl<'a> Found<'a> {
     }
 }
 
-/// Takes a targeted command's `@uid` out of `args`; `None` if no `@uid`, remembered or own uid.
+/// Takes a targeted command's `@uid` out of `args`.
+///
+/// `None` if there is no `@uid`, remembered target or own uid.
 fn resolve_target(
     rule: TargetRule,
     args: &mut Vec<String>,
@@ -246,6 +254,7 @@ fn at_uid(word: &str) -> Option<Uid> {
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
+
     digits.parse().ok().map(Uid)
 }
 
@@ -253,6 +262,7 @@ fn parse(parser: OpParser, args: &[String], names: &Names<'_>) -> Result<AdminOp
     let mut reader = ArgReader::new(args);
     let op = parser(&mut reader, names)?;
     reader.finish()?;
+
     Ok(op)
 }
 
@@ -263,6 +273,7 @@ fn read_all<T>(
     let mut reader = ArgReader::new(args);
     let value = read(&mut reader)?;
     reader.finish()?;
+
     Ok(value)
 }
 
@@ -298,7 +309,9 @@ fn not_a_uid(word: &str) -> ArgError {
     ArgError::NotANumber { what: "uid", got: word.to_owned() }
 }
 
-/// Nodes another plan's code checks, not a command's; `help` lists the ones the caller holds.
+/// Nodes another plan's code checks, not a command's.
+///
+/// `help` lists the ones the caller holds.
 const OTHER_NODES: &[(&str, &str)] = &[
     #[cfg(feature = "feature-widget")]
     (
@@ -309,8 +322,6 @@ const OTHER_NODES: &[(&str, &str)] = &[
 
 /// `help`: every command the caller may run, or one command's usage.
 fn help(registry: &CommandRegistry, input: &LineInput<'_>, args: &[String]) -> LineResult {
-    let allowed =
-        |node: &str| PermissionNode::parse(node).is_ok_and(|node| input.permissions.allows(&node));
     if let [name] = args {
         let lines = match (registry.get(name), input.remote.get(name)) {
             (Some(spec), _) => vec![spec.usage.to_owned(), spec.summary.to_owned()],
@@ -320,6 +331,8 @@ fn help(registry: &CommandRegistry, input: &LineInput<'_>, args: &[String]) -> L
         return LineResult::Reply(lines);
     }
 
+    let allowed =
+        |node: &str| PermissionNode::parse(node).is_ok_and(|node| input.permissions.allows(&node));
     let mut lines: Vec<String> = registry
         .visible_to(allowed)
         .map(|spec| format!("{}  {}", spec.usage, spec.summary))
@@ -329,6 +342,7 @@ fn help(registry: &CommandRegistry, input: &LineInput<'_>, args: &[String]) -> L
             lines.push(info.usage.clone());
         }
     }
+
     let held: Vec<String> = OTHER_NODES
         .iter()
         .filter(|(node, _)| allowed(node))

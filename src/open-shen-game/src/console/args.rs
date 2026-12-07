@@ -58,9 +58,10 @@ pub fn tokenize(line: &str) -> Result<Vec<String>, ArgError> {
     let mut words = Vec::new();
     let mut word: Option<String> = None;
     let mut quoted = false;
+
     let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
+    while let Some(character) = chars.next() {
+        match character {
             '\\' if chars.peek() == Some(&'"') => {
                 chars.next();
                 word.get_or_insert_default().push('"');
@@ -69,14 +70,17 @@ pub fn tokenize(line: &str) -> Result<Vec<String>, ArgError> {
                 quoted = !quoted;
                 word.get_or_insert_default();
             }
-            c if c.is_ascii_whitespace() && !quoted => words.extend(word.take()),
-            c => word.get_or_insert_default().push(c),
+            _ if character.is_ascii_whitespace() && !quoted => words.extend(word.take()),
+            _ => word.get_or_insert_default().push(character),
         }
     }
+
     if quoted {
         return Err(ArgError::UnclosedQuote);
     }
+
     words.extend(word);
+
     Ok(words)
 }
 
@@ -119,6 +123,7 @@ impl<'a> ArgReader<'a> {
                 max: (*range.end()).into(),
             });
         }
+
         Ok(value)
     }
 
@@ -146,10 +151,13 @@ impl<'a> ArgReader<'a> {
         if is_decimal(word) {
             return number(what, word);
         }
+
         lookup(what, kind, names, word, |id| id.to_string())
     }
 
-    /// A sub quest id, or a main quest title as its first sub quest; `finish` refuses a title.
+    /// A sub quest id, or a main quest title as its first sub quest.
+    ///
+    /// `finish` refuses a title.
     pub fn quest(&mut self, action: QuestAction, names: &Names<'_>) -> Result<u32, ArgError> {
         let what = "quest_id";
         let word = self.word(what)?;
@@ -162,10 +170,12 @@ impl<'a> ArgReader<'a> {
             None => format!("main {main}"),
         };
         let main = lookup(what, NameKind::Quest, names, word, shown)?;
+
         let subs = names.quests.subs_of(MainQuestId(main));
         let Some(first) = subs.first() else {
             return Err(ArgError::UnknownName { what, name: word.to_owned() });
         };
+
         if action == QuestAction::FINISH {
             return Err(ArgError::MainQuestName {
                 name: word.to_owned(),
@@ -185,6 +195,7 @@ impl<'a> ArgReader<'a> {
             index += 1;
             index <= at || word.strip_prefix("--") != Some(name)
         });
+
         self.args.len() < before
     }
 

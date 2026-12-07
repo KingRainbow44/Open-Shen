@@ -24,25 +24,26 @@ const KILL_USAGE: &str = "usage: kill self|<entity_id>|config <config_id>|gadget
 /// Which monsters `killall` kills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KillScope {
-    /// Official GM `GROUP KILL_ALL_MONSTER all`, and `KILL MONSTER ALL` in a dungeon.
+    /// Every monster of the scene: `killall all`, and `killall` in a dungeon.
     Scene,
-    /// Official GM `GROUP KILL_ALL_MONSTER <group_id>`.
+    /// Every monster of one group: `killall <group_id>`.
     Group(GroupId),
-    /// Official GM `KILL MONSTER ALL` outside a dungeon: those in this player's view.
+    /// The monsters in this player's view: `killall` outside a dungeon.
     SeenBy(Entity),
 }
 
-/// Official GM `KILL MONSTER ALL`, or `GROUP KILL_ALL_MONSTER` given an argument.
+/// Kills the monsters `killall` selects: the scene's, a group's or those the player sees.
 pub(super) fn kill_all(
     world: &mut World,
     player: Entity,
     args: &[String],
 ) -> Result<Vec<String>, String> {
-    // Official `KILL MONSTER ALL FORCE`: limbo stops `SUB_GM` but never a kill-self.
+    // `force` kills as a kill-self: limbo stops `SubGm` but never that.
     let (args, reason) = match args {
         [rest @ .., last] if last.eq_ignore_ascii_case("force") => (rest, HpReason::SubKillSelf),
         _ => (args, HpReason::SubGm),
     };
+
     let chosen = match args {
         [] => None,
         [word] if word.eq_ignore_ascii_case("all") => Some(KillScope::Scene),
@@ -52,6 +53,7 @@ pub(super) fn kill_all(
         }
         _ => return Err(KILL_ALL_USAGE.to_owned()),
     };
+
     let presence = world
         .get::<ScenePresence>(player)
         .ok_or("the player is in no scene")?;
@@ -67,7 +69,9 @@ pub(super) fn kill_all(
     Ok(vec![format!("killed {killed} monsters")])
 }
 
-/// `killall`'s kill, public for the group test; returns how many died.
+/// `killall`'s kill, public for the group test.
+///
+/// Returns how many died.
 pub fn kill_monsters(
     world: &mut World,
     scene: Entity,
@@ -115,7 +119,7 @@ pub fn kill_monsters(
     killed
 }
 
-/// Official `ENERGY INFINITE ON`'s fill, given to the whole field team and not kept full.
+/// Fills the energy of the whole field team once, without keeping it full.
 pub(super) fn energy(
     world: &mut World,
     player: Entity,
@@ -136,7 +140,9 @@ pub(super) fn energy(
     Ok(vec![format!("filled the energy of {} avatars", team.len())])
 }
 
-/// Sets each living field avatar to `percent` of its max HP, at least 1; the dead stay down.
+/// Sets each living field avatar to `percent` of its max HP, at least 1.
+///
+/// The dead stay down.
 pub(super) fn hp(
     world: &mut World,
     player: Entity,
@@ -177,7 +183,7 @@ enum KillTarget {
     OfGadget(GadgetId),
 }
 
-/// Official GM `KILL SELF`, `KILL ENTITY` or `KILL GADGET`; `config` kills one member of a config.
+/// Kills the team, one entity, a config's one member or the first gadget of an id.
 pub(super) fn kill_creature(
     world: &mut World,
     player: Entity,
@@ -219,7 +225,9 @@ fn kill_target(args: &[String]) -> Result<KillTarget, String> {
     target.ok_or_else(|| KILL_USAGE.to_owned())
 }
 
-/// The one living monster, or gadget with HP, of group config `config`; several are listed.
+/// The one living monster, or gadget with HP, of group config `config`.
+///
+/// Several are listed for the caller to pick.
 fn member_of_config(
     world: &mut World,
     player: Entity,
@@ -303,7 +311,7 @@ fn kill_one(
     Ok(vec![format!("killed entity {id}")])
 }
 
-/// Official GM `KILL GADGET`: only the first living gadget of `gadget_id`, by entity id.
+/// Kills the living gadget of `gadget_id` with the lowest entity id, one a call.
 fn kill_first_gadget(
     world: &mut World,
     player: Entity,
@@ -314,7 +322,7 @@ fn kill_first_gadget(
         .ok_or("the player is in no scene")?
         .scene;
 
-    // Official walks an unordered map and stops at its first match; ours is the lowest id.
+    // The lowest entity id, so the pick is the same every call.
     let mut gadgets = world.query::<(Entity, &Gadget, &InScene, Option<&Life>)>();
     let first = gadgets
         .iter(world)
@@ -334,7 +342,7 @@ fn kill_first_gadget(
     kill_one(world, player, target, id)
 }
 
-/// A real wipe at 0 HP; official GM `KILL SELF` keeps HP, so a dungeon team just slips back.
+/// A real wipe at 0 HP: a team left with HP would just slip back in a dungeon.
 fn kill_team(world: &mut World, player: Entity) -> Result<Vec<String>, String> {
     let current = current_avatar(world, player)
         .filter(|current| world.get::<InScene>(*current).is_some())
@@ -346,6 +354,7 @@ fn kill_team(world: &mut World, player: Entity) -> Result<Vec<String>, String> {
         .filter(|avatar| *avatar != current)
         .collect();
     field.push(current);
+
     for avatar in field {
         let hp = world
             .get::<FightProps>(avatar)
@@ -360,6 +369,7 @@ fn kill_team(world: &mut World, player: Entity) -> Result<Vec<String>, String> {
     if !all_avatars_dead(world, player) {
         return Err("godmode kept the field team alive".to_owned());
     }
+
     Ok(vec!["the field team is down".to_owned()])
 }
 
