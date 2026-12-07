@@ -359,26 +359,7 @@ fn reload_now(world: &mut World, scene: Entity) {
         return;
     };
 
-    let positions: Vec<Vec2> = {
-        let mut reloads = world.resource_mut::<GroupReload>();
-        let record = reloads.0.entry(scene).or_default();
-        record.requested = false;
-
-        record.last_pos.values().copied().collect()
-    };
-
-    let overlays = world.get_resource::<OverlayGroups>().cloned();
-    let overlay = overlays
-        .as_ref()
-        .and_then(|overlays| overlays.0.get(&groups.scene.scene));
-    let mut candidates = BTreeSet::new();
-    for pos in positions {
-        candidates.extend(groups.load_mesh.groups_at(pos));
-        if let Some(overlay) = overlay {
-            candidates.extend(overlay.load_mesh.groups_at(pos));
-        }
-    }
-
+    let candidates = reload_candidates(world, scene, &groups);
     let loaded: BTreeSet<GroupId> = world
         .resource::<GroupIndex>()
         .of_scene(scene)
@@ -411,6 +392,31 @@ fn reload_now(world: &mut World, scene: Entity) {
             debug!("group {id} not loaded: {error}");
         }
     }
+}
+
+/// Clears the scene's reload request, then lists the groups whose load mesh covers a player.
+fn reload_candidates(world: &mut World, scene: Entity, groups: &SceneGroups) -> BTreeSet<GroupId> {
+    let positions: Vec<Vec2> = {
+        let mut reloads = world.resource_mut::<GroupReload>();
+        let record = reloads.0.entry(scene).or_default();
+        record.requested = false;
+
+        record.last_pos.values().copied().collect()
+    };
+
+    let overlays = world.get_resource::<OverlayGroups>().cloned();
+    let overlay = overlays
+        .as_ref()
+        .and_then(|overlays| overlays.0.get(&groups.scene.scene));
+    let mut candidates = BTreeSet::new();
+    for pos in positions {
+        candidates.extend(groups.load_mesh.groups_at(pos));
+        if let Some(overlay) = overlay {
+            candidates.extend(overlay.load_mesh.groups_at(pos));
+        }
+    }
+
+    candidates
 }
 
 pub(crate) fn on_reload_scene(world: &mut World, reload: &ReloadScene) {
@@ -1345,13 +1351,7 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
         error!("group {}: save on unload failed: {error}", key.group);
     }
 
-    let members: Vec<Entity> = world
-        .get::<GroupMembers>(group)
-        .map(|members| members.0.values().copied().collect())
-        .unwrap_or_default();
-    for member in members {
-        remove_member(world, member, RemoveMode::Silent);
-    }
+    remove_members(world, group);
 
     let viewers = active_viewers(world, key.scene);
     if has_npcs && !viewers.is_empty() {
@@ -1376,6 +1376,17 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
     debug!("group {} of scene {scene_id} unloaded", key.group);
     if wanted_again(world, key, scene_id) {
         reload_scene(world, key.scene);
+    }
+}
+
+/// Removes every member of the group without a refresh.
+fn remove_members(world: &mut World, group: Entity) {
+    let members: Vec<Entity> = world
+        .get::<GroupMembers>(group)
+        .map(|members| members.0.values().copied().collect())
+        .unwrap_or_default();
+    for member in members {
+        remove_member(world, member, RemoveMode::Silent);
     }
 }
 
