@@ -185,9 +185,7 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     }
 }
 
-/// Moves every wall group's use back by `back`.
-///
-/// Returns the groups moved.
+/// Moves every wall group's use back by `back`, returning the groups moved.
 fn rewind(cd: &mut Cooldowns, tables: &WidgetTables, back: Duration) -> Vec<CdGroupId> {
     let mut moved = Vec::new();
     for (&group, entry) in cd.groups.iter_mut() {
@@ -265,9 +263,7 @@ pub fn start_and_notify(world: &mut World, player: Entity, group: CdGroupId, out
     send_to(world, player, notify);
 }
 
-/// Drops every group, anchor and bonfire cooldown.
-///
-/// Returns how many groups were cooling.
+/// Drops every group, anchor and bonfire cooldown, returning how many groups were cooling.
 pub fn clear(world: &mut World, player: Entity) -> usize {
     let mut entity = world.entity_mut(player);
     let groups = entity

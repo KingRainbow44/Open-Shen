@@ -23,7 +23,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::TreasureHuntV4)
 };
 
-/// The open exec is server-only; `openDay` stands in.
+/// The open exec is server-only, so `openDay` stands in.
 fn register_open_regions(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(day) = record_day(world, player, activity) else {
         return;
@@ -49,7 +49,7 @@ fn region_groups(tables: &ActivityTables, day: u32) -> Vec<GroupId> {
     open.map(|region| region.chest_group_id).collect()
 }
 
-/// Records an opened chest of the active region; opening all its chests finishes it.
+/// Records an opened chest, finishing the active region once all its chests are open.
 pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, config_id: ConfigId) {
     let opening = opening_of_type(world, player, NewActivityType::TreasureHuntV4);
     let Some((activity, schedule)) = opening else {

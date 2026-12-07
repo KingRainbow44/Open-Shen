@@ -20,9 +20,7 @@ use crate::info::secs;
 use crate::proto::{OpActivitiesCompBin, OpActivityRecordBin};
 use crate::{send_to, sign_in};
 
-/// The game's burst rank.
-///
-/// A test pins it to its table.
+/// Login burst rank, pinned to the rank table by a test.
 pub(crate) const RANK_OP_ACTIVITY: LoginRank = LoginRank(4900);
 
 /// The refresh and op activity timers, both started at 60 s.
@@ -493,8 +491,9 @@ mod tests {
         }
     }
 
-    /// 201 holds 1001 (blossom 1, level 50) and 1005 (`FIGHT` x2); 202 holds 1006 (`FIGHT` x3,
-    /// level 40); 203 holds only 1007, a bonus of another dungeon.
+    /// 201 holds 1001 (blossom 1, level 50) and 1005 (`FIGHT` x2).
+    ///
+    /// 202 holds 1006 (`FIGHT` x3, level 40), and 203 only 1007, a bonus of another dungeon.
     fn bonus_tables(ops: Vec<ActivityScheduleRow>) -> ActivityTables {
         let activity = |op_activity_id, bonus_list| OpActivityRow {
             op_activity_id,

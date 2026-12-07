@@ -19,7 +19,7 @@ pub struct AnchorPoint {
 /// A detector's hint circle: the gather point it found, by group and config id.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DetectorHint {
-    /// The 7.2 client files the circle under this scene's map; 0 for a hint saved before it.
+    /// The 7.2 client files the circle under this scene's map, 0 for a hint saved before it.
     pub scene: SceneId,
     pub centre: Vec3,
     pub group: u32,
@@ -41,11 +41,11 @@ pub struct WidgetState {
     pub backgrounds: BTreeSet<ItemId>,
     pub shield: u32,
     pub next_widget_id: u32,
-    /// Attach ability group widgets whose second group is on; unsaved.
+    /// Attach ability group widgets whose second group is on, unsaved.
     pub attached_groups: BTreeSet<ItemId>,
     /// Capture widgets a shared cooldown armed, by skill flag.
     pub capture_skill: BTreeSet<ItemId>,
-    /// A quick use allows one tree request; unsaved.
+    /// A quick use allows one tree request, unsaved.
     pub hit_tree_armed: bool,
     pub avatar_nets: AvatarNets,
 }

@@ -50,7 +50,7 @@ pub struct PathStart {
     pub avatar_ids: Vec<AvatarId>,
     pub assist_uid: u32,
     pub assist_avatar_id: u32,
-    /// The assisting friend's brief; `None` refuses any assist.
+    /// The assisting friend's brief, where `None` refuses any assist.
     pub assist_brief: Option<FriendBrief>,
 }
 
@@ -1239,7 +1239,7 @@ mod tests {
         }
     }
 
-    /// Starts `path_id` with avatars 0 and 2 and the friend's `LENT`; the start's retcode.
+    /// Starts `path_id` with avatars 0 and 2 and the friend's `LENT`, returning the retcode.
     fn send_assisted(harness: &mut Harness, path_id: u32, briefs: Vec<FriendBrief>) -> i32 {
         let req = ExpeditionStartReq {
             path_id,

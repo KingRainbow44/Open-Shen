@@ -22,7 +22,7 @@ pub const SKILL_CAPTURE_OVER_LIMIT: Retcode = Retcode(14780);
 pub struct NetParam {
     pub avatar: AvatarId,
     pub per_week: u32,
-    /// Quest animals of 76189 to 76191; agent: they cost no net, so those quests always finish.
+    /// Quest animals of 76189 to 76191 cost no net, so those quests always finish.
     pub free: Vec<MonsterId>,
 }
 

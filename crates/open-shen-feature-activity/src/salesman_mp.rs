@@ -199,7 +199,7 @@ fn is_opening(world: &World, player: Entity, activity: ActivityId) -> bool {
     record.is_some_and(|record| record.is_opening(now))
 }
 
-/// The owner's day reward, else the player's own; 0 for none.
+/// The owner's day reward, else the player's own, 0 for none.
 fn owner_reward(world: &mut World, player: Entity, activity: ActivityId) -> Result<u32, Retcode> {
     let owner = guest_of(world, player)?;
     let owner = owner.filter(|&owner| is_opening(world, owner, activity));
@@ -614,7 +614,9 @@ mod tests {
         }
     }
 
-    /// Schedule 1's row of three days, each costing two `HERB`, its drop once ever; `None`: no row.
+    /// Schedule 1's row of three days, each costing two `HERB`, its drop once ever.
+    ///
+    /// `None` is no row.
     fn pack(special_reward: Option<SalesmanSpecialReward>) -> ResourcePack {
         let mut tables = activity_tables();
         let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();

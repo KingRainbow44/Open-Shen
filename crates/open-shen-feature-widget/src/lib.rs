@@ -32,9 +32,7 @@ use open_shen_types::{ItemId, Uid};
 
 use crate::use_plan::WidgetEffect;
 
-/// The game's burst ranks.
-///
-/// A test pins them to its table.
+/// Login burst ranks, pinned to the rank table by a test.
 const RANK_WIDGET: LoginRank = LoginRank(4000);
 const RANK_FIREWORKS: LoginRank = LoginRank(6000);
 

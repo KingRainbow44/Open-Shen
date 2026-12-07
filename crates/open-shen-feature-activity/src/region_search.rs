@@ -29,7 +29,9 @@ pub struct CloseRegionSearch {
 
 impl Intent for CloseRegionSearch {}
 
-/// The group link's answers; until the seam installs them no play or search is finished.
+/// The group link's answers.
+///
+/// Until the seam installs them no play or search is finished.
 #[derive(Resource, Clone, Copy)]
 pub struct RegionSearchFinishReads {
     pub play: fn(&World, Entity, u32) -> bool,

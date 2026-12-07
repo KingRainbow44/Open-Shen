@@ -104,7 +104,7 @@ fn in_range(range: &[i32], value: i32) -> bool {
     matches!(range, [min, max] if (*min..=*max).contains(&value))
 }
 
-/// A material with a fireworks row is a fireworks material; 7.2's sets match.
+/// A material with a fireworks row is a fireworks material, as 7.2's sets match.
 fn owns_fireworks(world: &World, player: Entity, data: &ResourcePack, id: u32) -> bool {
     let material = ItemId(id);
     data.widget().fireworks(material).is_some() && item::count(world, player, material) > 0

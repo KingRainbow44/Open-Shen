@@ -57,7 +57,7 @@ pub struct CardRoomDone {
 pub struct CardsDrawn {
     /// `None` when the roll failed after replacing a store offer, which is still closed.
     pub cards: Option<Vec<u32>>,
-    /// A store offer this draw replaced; its room is done.
+    /// A store offer this draw replaced, its room being done.
     pub replaced: Option<CardRoomDone>,
 }
 
@@ -70,7 +70,7 @@ pub struct CardPicked {
 /// The run's effect accumulators, rebuilt from its picked cards and curses.
 #[derive(Default)]
 struct Totals {
-    /// Only the static combat sums are recovered; the dynamic values are saved live.
+    /// Only the static combat sums are recovered, the dynamic values being saved live.
     team: BTreeMap<String, f32>,
     noheal: Vec<(String, f32)>,
     rune_free: u32,
@@ -328,6 +328,8 @@ pub fn refresh_cards(world: &mut World, player: Entity) -> Result<Vec<u32>, Retc
     cards.ok_or(Retcode::FAIL)
 }
 
+/// Picks one of the offered cards.
+///
 /// 7.2 and the base schema give its request no id.
 pub fn select_card(world: &mut World, player: Entity, card_id: u32) -> Result<CardPicked, Retcode> {
     let (activity, mut detail) = roguelike_detail(world, player).ok_or(Retcode::FAIL)?;
@@ -384,6 +386,8 @@ pub fn select_card(world: &mut World, player: Entity, card_id: u32) -> Result<Ca
     Ok(CardPicked { room, values })
 }
 
+/// Gives up the offered cards.
+///
 /// Its request has no id either.
 pub fn give_up_cards(world: &mut World, player: Entity) -> Result<CardRoomDone, Retcode> {
     let (activity, mut detail) = roguelike_detail(world, player).ok_or(Retcode::FAIL)?;
@@ -510,6 +514,8 @@ pub fn team_value_changed(world: &mut World, player: Entity, key: &str, value: f
     crate::send_to(world, player, effects);
 }
 
+/// Marks cards and curses viewed in the running level.
+///
 /// 7.2 and the base schema give its request no id.
 pub fn view_effects(
     world: &mut World,
@@ -563,7 +569,7 @@ fn report_picks(world: &mut World, player: Entity, card_type: u32, count: u32, p
     watcher::report_with(world, player, kind, &(card_type, count, picks), pick_step);
 }
 
-/// P0 the type, p1 1 to count the settle's total instead.
+/// `param[0]` the type, `param[1]` 1 to count the settle's total instead.
 fn pick_step(
     config: &WatcherConfig,
     &(card_type, count, picks): &(u32, u32, Picks),
@@ -802,7 +808,7 @@ fn roll_card(
     Some(card)
 }
 
-/// A curse below its stack limit, by weight; false for none.
+/// A curse below its stack limit, by weight, and false for none.
 fn trigger_from_pool(
     rng: &mut WorldRng,
     tables: &RoguelikeTables,

@@ -62,13 +62,11 @@ impl Intent for EnterRoguelikeNextLevel {}
 /// The crystal link's snapshot type here is `AVATAR_SNAPSHOT_TYPE_NONE`, so runs take this.
 pub const SNAPSHOT: SnapshotKind = SnapshotKind::ROGUE_ACTIVITY;
 
-/// Runtime only, on the player while it stands in a run's level.
-///
-/// The game seam keeps it.
+/// Runtime only, kept by the game seam on the player while in a run's level.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct InRoguelikeLevel;
 
-/// Four each at most.
+/// At most four per side.
 const MAX_TEAM_SIDE: usize = 4;
 
 /// Selects avatars and enters the init dungeon at level 1.
@@ -514,31 +512,31 @@ fn report_run_end(world: &mut World, player: Entity, end: &RunEnd) {
     }
 }
 
-/// Stage p0 passed, no spring used.
+/// Stage `param[0]` passed, no spring used.
 fn no_spring_step(config: &WatcherConfig, end: &RunEnd) -> Option<Step> {
     (config.param(0) == Some(end.stage_id) && !end.used_spring).then_some(Step::Add(1))
 }
 
-/// Stage p0 passed with every level's fights won.
+/// Stage `param[0]` passed with every level's fights won.
 fn all_fights_step(config: &WatcherConfig, end: &RunEnd) -> Option<Step> {
     (config.param(0) == Some(end.stage_id) && end.all_fights).then_some(Step::Add(1))
 }
 
-/// At most p0 elements, stage p1.
+/// At most `param[0]` elements, stage `param[1]`.
 fn element_num_step(config: &WatcherConfig, end: &RunEnd) -> Option<Step> {
     let fits = config.param(0).is_some_and(|most| end.elements <= most);
 
     (config.param(1) == Some(end.stage_id) && fits).then_some(Step::Add(1))
 }
 
-/// Stage p1 passed with at most p0 avatars.
+/// Stage `param[1]` passed with at most `param[0]` avatars.
 fn avatar_num_step(config: &WatcherConfig, end: &RunEnd) -> Option<Step> {
     let fits = config.param(0).is_some_and(|most| end.avatars <= most);
 
     (config.param(1) == Some(end.stage_id) && fits).then_some(Step::Add(1))
 }
 
-/// Stage p0 passed with no copy of the run dead.
+/// Stage `param[0]` passed with no copy of the run dead.
 fn no_dead_step(config: &WatcherConfig, end: &RunEnd) -> Option<Step> {
     (config.param(0) == Some(end.stage_id) && !end.any_dead).then_some(Step::Add(1))
 }
@@ -550,9 +548,9 @@ struct Kills {
     at_run_end: bool,
 }
 
-/// Stage p0 (0 any).
+/// Stage `param[0]`, where 0 is any.
 ///
-/// P1 adds each kill, else run count.
+/// `param[1]` adds each kill, else run count.
 fn kill_step(config: &WatcherConfig, kills: &Kills) -> Option<Step> {
     let stage = config.param(0).unwrap_or(0);
     if stage != 0 && stage != kills.stage_id {
@@ -649,7 +647,7 @@ fn clear_runtime(stage: &mut RoguelikeStageBin) {
     stage.chosen_card_types.clear();
 }
 
-/// Ascending, each once.
+/// Adds each rune to `unlocked` once, keeping it ascending.
 pub(crate) fn unlock_runes(unlocked: &mut Vec<u32>, runes: &[u32]) {
     for &rune in runes {
         if let Err(at) = unlocked.binary_search(&rune) {

@@ -23,7 +23,7 @@ pub(crate) const fn watcher_id(id: AchievementId) -> WatcherId {
 #[derive(Resource, Debug, Default)]
 pub(crate) struct StageWatchers {
     watcher_of: HashMap<AchievementId, AchievementId>,
-    /// Ascending; a root with no matching stage lists itself alone.
+    /// Ascending, a root with no matching stage listing itself alone.
     by_watcher: HashMap<AchievementId, Vec<AchievementId>>,
 }
 
@@ -167,9 +167,7 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     send_update(world, player, &updated);
 }
 
-/// An achievement finished or had its reward taken.
-///
-/// The seam hands it to the quests.
+/// An achievement finished or had its reward taken, handed to the quests by the seam.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AchievementMoved {
     pub uid: Uid,

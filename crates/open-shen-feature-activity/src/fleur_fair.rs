@@ -1,4 +1,4 @@
-//! The dungeon unlock, its sections, the minigames and the detail.
+//! Fleur fair activity: its dungeon, sections and minigames.
 
 use std::collections::BTreeMap;
 
@@ -490,7 +490,7 @@ pub fn replay_point(
     ))
 }
 
-/// The latest dungeon section id of the player's opening fleur fair; 0 without one.
+/// The latest dungeon section id of the player's opening fleur fair, or 0 without one.
 pub fn latest_dungeon_section(world: &World, player: Entity) -> u32 {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::FleurFair) else {
         return 0;

@@ -247,7 +247,7 @@ pub fn create_robot(world: &mut World, player: Entity) -> Result<u32, Retcode> {
     Ok(robot)
 }
 
-/// Takes a reward; `GachaActivityTakeRewardReq` (base 621).
+/// Takes a reward on `GachaActivityTakeRewardReq` (base 621).
 pub fn take_reward(
     world: &mut World,
     player: Entity,
@@ -320,9 +320,7 @@ pub(crate) fn on_take_reward(
     }
 }
 
-/// Resets a stage.
-///
-/// `GachaActivityResetReq` (no 7.2 command id).
+/// Resets a stage on `GachaActivityResetReq`, which has no 7.2 command id.
 pub fn reset_stage(world: &mut World, player: Entity, stage_id: u32) -> Result<(), Retcode> {
     let (activity, mut detail) = opening(world, player)?;
     let tables = tables(world);
@@ -350,7 +348,7 @@ pub fn reset_stage(world: &mut World, player: Entity, stage_id: u32) -> Result<(
 
 /// Changes the item stage.
 ///
-/// `GachaActivityNextStageReq` (no 7.2 command id).
+/// Moves on to the next stage on `GachaActivityNextStageReq`, which has no 7.2 command id.
 pub fn next_stage(world: &mut World, player: Entity) -> Result<u32, Retcode> {
     change_stage(world, player, Made::Nothing)?;
     let (_, detail) = opening(world, player)?;

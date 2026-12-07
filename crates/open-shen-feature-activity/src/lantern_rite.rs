@@ -151,9 +151,7 @@ pub(crate) fn on_update_bundle_mark(
     }
 }
 
-/// Marked right after the registers.
-///
-/// The queue runs ours, so this follows them.
+/// Marked right after the registers, which the queue runs first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct MarkOpenedStage {
     uid: Uid,

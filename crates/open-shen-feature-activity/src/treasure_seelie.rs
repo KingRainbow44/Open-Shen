@@ -26,7 +26,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::TreasureSeelie)
 };
 
-/// Regions open and their groups load by server-only execs; `openDay` stands in.
+/// Regions open and their groups load by server-only execs, so `openDay` stands in.
 fn register_open_regions(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(schedule) = schedule_of(world, player, activity) else {
         return;
@@ -126,7 +126,7 @@ fn active_region<'a>(
         .min_by_key(|region| region.open_day)
 }
 
-/// P0 the activity, p1 the schedule, p2 the region.
+/// `param[0]` the activity, `param[1]` the schedule, `param[2]` the region.
 fn done_region(
     config: &WatcherConfig,
     &(activity, schedule, region): &(ActivityId, ActivityScheduleId, u32),

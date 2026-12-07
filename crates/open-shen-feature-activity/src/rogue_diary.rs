@@ -1,4 +1,4 @@
-//! Rogue diary up to a play's progress: stages, records, the start, the detail.
+//! Rogue diary activity state before a play starts.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::activity_info::Detail;
@@ -173,6 +173,8 @@ pub fn start_play(
     Ok(())
 }
 
+/// Starts a rogue diary stage at a difficulty.
+///
 /// The 7.2 client has no command id for it.
 pub(crate) fn on_start_play(
     world: &mut World,

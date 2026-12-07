@@ -175,7 +175,7 @@ pub(crate) const HILICHURL: u32 = 5024;
 pub(crate) const CRYSTAL_LINK: u32 = 5067;
 const AVATAR: AvatarId = AvatarId(10_000_021);
 const AVATAR_WEAPON: ItemId = ItemId(11_301);
-/// A `DIG`; group 7's bundle is `STAGE_BUNDLE`, its hint group placed at `DIG_HINT_POS`.
+/// A `DIG`, group 7's bundle being `STAGE_BUNDLE` and its hint group placed at `DIG_HINT_POS`.
 pub(crate) const DIG: u32 = 5049;
 pub(crate) const DIG_BUNDLE: u32 = STAGE_BUNDLE;
 pub(crate) const DIG_HINT_POS: Vec3 = Vec3::new(10.0, 0.0, 20.0);
@@ -613,9 +613,7 @@ fn winter_camp_tables() -> WinterCampTables {
     }
 }
 
-/// Defaults hunter 11, 3, 5 (indexes 111, 103, 105) and prey 7, 9, 10 (none).
-///
-/// V4 31 names 4.
+/// Defaults hunter 11, 3, 5 (indexes 111, 103, 105) and prey 7, 9, 10 (none), and V4 31 names 4.
 fn hide_and_seek_tables() -> HideAndSeekTables {
     use HideAndSeekCamp::{Hunter, Prey};
     use HideAndSeekSlot::{Common, Skill1, Skill2};

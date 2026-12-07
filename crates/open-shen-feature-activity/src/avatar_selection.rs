@@ -9,7 +9,7 @@ use open_shen_types::{ItemCount, ItemLimitType, Retcode, RewardId};
 use crate::ids::{ActivityCondId, ActivityId};
 use crate::record::{Activities, CondState};
 
-/// The checks in order, then the cost, the pick and the reward.
+/// Picks an avatar card for an activity, returning the retcode.
 pub(crate) fn select_avatar_card(
     world: &mut World,
     player: Entity,

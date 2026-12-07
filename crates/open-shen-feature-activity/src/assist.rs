@@ -21,9 +21,7 @@ pub struct ShownAvatar {
 }
 
 impl FriendBrief {
-    /// Assists read the showcase.
-    ///
-    /// A level of 0 counts as not shown.
+    /// Assists read the showcase, where a level of 0 counts as not shown.
     pub fn shown(&self, avatar_id: u32) -> Option<ShownAvatar> {
         let mut shown = self.avatars.iter().copied();
 

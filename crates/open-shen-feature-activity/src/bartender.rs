@@ -134,9 +134,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     unlock_default_formulas(world, player, activity);
 }
 
-/// Locks or unlocks the bar's room scene.
-///
-/// The seam runs it.
+/// Locks or unlocks the bar's room scene, run by the seam.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LockRoomScene {
     pub uid: Uid,
@@ -473,9 +471,7 @@ fn level_order(
     Ok(tables.meet_order(&offered, formula, req.cup_type))
 }
 
-/// An order's first delivery scores.
-///
-/// The last one settles.
+/// An order's first delivery scores and the last one settles.
 fn complete_level_order(world: &mut World, player: Entity, order_id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().bartender;
@@ -503,7 +499,7 @@ fn complete_level_order(world: &mut World, player: Entity, order_id: u32) {
     }
 }
 
-/// No command id names its request, so no handler calls it yet.
+/// Starts a bartender level, returning its duration and its shuffled orders.
 pub fn start_level(
     world: &mut World,
     player: Entity,
@@ -552,8 +548,6 @@ pub fn start_level(
 }
 
 /// The running level ends unsettled.
-///
-/// No handler calls it yet.
 pub fn cancel_level(world: &mut World, player: Entity, level_id: u32) -> Result<(), Retcode> {
     open_record(world, player)?;
     running(world, player, level_id)?;
@@ -563,8 +557,6 @@ pub fn cancel_level(world: &mut World, player: Entity, level_id: u32) -> Result<
 }
 
 /// The running level settles early.
-///
-/// No handler calls it yet.
 pub fn finish_level(world: &mut World, player: Entity, level_id: u32) -> Result<(), Retcode> {
     open_record(world, player)?;
     running(world, player, level_id)?;

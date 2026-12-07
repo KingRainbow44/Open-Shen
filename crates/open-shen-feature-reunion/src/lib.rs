@@ -13,12 +13,12 @@ use open_shen_player_watcher::WatcherProgressed;
 pub use config::PrivilegeKind;
 pub use record::Reunion;
 
-/// The component's index.
-///
-/// A test pins it to the game's table.
+/// Login burst rank, pinned to the rank table by a test.
 const RANK_REUNION: LoginRank = LoginRank(4500);
 
-/// The world's answers; until the seam installs them every login is a fresh one.
+/// The world's answers.
+///
+/// Until the seam installs them every login is a fresh one.
 #[derive(Resource, Clone, Copy)]
 pub struct ReunionReads {
     /// A held player taken back.

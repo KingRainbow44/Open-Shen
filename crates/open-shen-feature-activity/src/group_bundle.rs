@@ -57,9 +57,7 @@ pub struct ShowGroupBundleMark {
 
 impl Intent for ShowGroupBundleMark {}
 
-/// Activates or deactivates a group bundle.
-///
-/// The seam runs the plays'.
+/// Activates or deactivates a group bundle, run by the seam for the plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActivateGroupBundle {
     pub uid: Uid,
@@ -69,7 +67,9 @@ pub struct ActivateGroupBundle {
 
 impl Intent for ActivateGroupBundle {}
 
-/// The group link's answers; until the seam installs them no bundle is held or finished.
+/// The group link's answers.
+///
+/// Until the seam installs them no bundle is held or finished.
 #[derive(Resource, Clone, Copy)]
 pub struct GroupBundleReads {
     /// A replaced schedule's bundle reads unheld until its queued settle drops it.
@@ -80,9 +80,9 @@ pub struct GroupBundleReads {
     pub is_relogin: fn(&World, Entity) -> bool,
     /// Where the bundle's hint group stands.
     pub hint_pos: fn(&World, u32) -> Option<Vec3>,
-    /// The player's location in their scene; None without a world.
+    /// The player's location in their scene, None without a world.
     pub player_pos: fn(&World, Entity) -> Option<Vec3>,
-    /// Hint group variable in the main scene, loaded as `Scene::findGroup` does; None if not found.
+    /// Hint group variable in the main scene, None if not found.
     pub hint_group_var: fn(&mut World, Entity, u32, &str) -> Option<i64>,
     /// Unregisters the bundle in place, unlike the script's `UnregisterGroupBundle`.
     pub unregister_now: fn(&mut World, Entity, u32),
@@ -178,9 +178,7 @@ mod tests {
     use crate::record::CondState;
     use crate::testing::*;
 
-    /// No row needs it.
-    ///
-    /// `register` asks only the reads.
+    /// A bundle no row names, so `register` asks only the reads.
     const BUNDLE: u32 = 50_490_401;
 
     fn register_banner(harness: &mut Harness) {

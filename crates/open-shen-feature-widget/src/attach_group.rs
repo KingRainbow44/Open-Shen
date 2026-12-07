@@ -85,7 +85,9 @@ fn slotted_toggle(world: &World, player: Entity) -> Option<WidgetConfig> {
         .then_some(config)
 }
 
-/// Takes the group off, on a vehicle and a scene entry; it always tells.
+/// Takes the group off, on a vehicle and a scene entry.
+///
+/// It always tells the client.
 pub fn take_off(world: &mut World, player: Entity) -> Option<WidgetEffect> {
     let config = slotted_toggle(world, player)?;
     let effect = clear(world, player, &config);

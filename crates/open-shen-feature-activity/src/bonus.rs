@@ -1,4 +1,4 @@
-//! Bonus activities: their records, tags, finish and claim.
+//! Bonus activities: records, tags, finishing and claiming.
 
 use std::collections::BTreeMap;
 
@@ -77,7 +77,9 @@ fn revert_and_notify(world: &mut World, player: Entity) {
     }
 }
 
-/// Moves the records as `check` allows and keeps each unfinished one's watcher; whether any moved.
+/// Moves the records as `check` allows, keeping each unfinished one's watcher.
+///
+/// Answers whether any record moved.
 fn update(world: &mut World, player: Entity, check: Check) -> bool {
     let level = world.get::<PlayerLevel>(player).map_or(0, |level| level.0);
     let now = world.resource::<WallClock>().now();
@@ -394,8 +396,9 @@ mod tests {
 
     const GOLDEN: &[u8] = b"\x0a\x06\x08\xd1\x86\x03\x10\x04\x0a\x06\x08\xd2\x86\x03\x10\x02";
 
-    /// `ABYSS` opens at level 10 and takes one gacha, `QUEST` at 40 and four; both pay 5 gems.
-    /// `ABYSS` has a window from `begin` to `end`.
+    /// `ABYSS` opens at level 10 and takes one gacha, `QUEST` at 40 and four.
+    ///
+    /// Both pay 5 gems, and `ABYSS` has a window from `begin` to `end`.
     fn bonus_tables(begin: u64, end: u64) -> OpActivityTables {
         let row = |id, level| BonusActivityRow {
             id,

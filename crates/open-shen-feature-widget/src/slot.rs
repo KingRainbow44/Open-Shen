@@ -42,7 +42,7 @@ impl WidgetSlots {
     }
 }
 
-/// One `WidgetSlotChangeNotify`; `material` is the widget that took or left the slot.
+/// One `WidgetSlotChangeNotify`, `material` being the widget that took or left the slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SlotChange {
     pub tag: SlotTag,
@@ -270,7 +270,7 @@ fn take_off(
     attach_group::clear(world, player, &config)
 }
 
-/// `is_active` is the attached widget's.
+/// The slot change notify, `is_active` being the attached widget's.
 ///
 /// A detach sends material 0, active.
 pub(crate) fn change_notify(change: SlotChange, is_active: bool) -> WidgetSlotChangeNotify {

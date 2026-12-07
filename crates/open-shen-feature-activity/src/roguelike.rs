@@ -1,4 +1,4 @@
-//! Stages, runes, shikigami, coins and the detail.
+//! Roguelike activity: the saved progress its dungeon runs read and write.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -151,7 +151,7 @@ pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId
     send_info(world, player, activity);
 }
 
-/// Equips a rune, refused inside a level but not for a left run (agent pick).
+/// Equips a rune, refused inside a level but not for a left run.
 pub fn equip_runes(world: &mut World, player: Entity, runes: &[u32]) -> Result<(), Retcode> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::RoguelikeDungeon)
         .ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -184,6 +184,8 @@ pub fn equip_runes(world: &mut World, player: Entity, runes: &[u32]) -> Result<(
     Ok(())
 }
 
+/// Equips the chosen runes, echoing the list back on success.
+///
 /// The 7.2 client has no command id for it.
 pub(crate) fn on_equip_rune(
     world: &mut World,
@@ -255,7 +257,7 @@ pub fn upgrade_shikigami(
     Ok(level)
 }
 
-/// The shikigami upgrade watcher: corrects the progress to the level of group p0.
+/// The shikigami upgrade watcher: corrects the progress to the level of group `param[0]`.
 fn shikigami_step(config: &WatcherConfig, &(group_id, level): &(u32, u32)) -> Option<Step> {
     (config.param(0) == Some(group_id)).then_some(Step::Set(level))
 }

@@ -59,11 +59,11 @@ pub struct RoundEnd {
     pub reason: GalleryStopReason,
     /// Whether the dungeon result is set: it already settled or was cancelled.
     pub dungeon_settled: bool,
-    /// The team's skill value; `None` keeps the run's.
+    /// The team's skill value, where `None` keeps the run's.
     pub skill_count: Option<u32>,
     /// The defended gadget's hp over its max, in percent.
     pub gadget_life_percentage: u32,
-    /// Each alive fungus's hp over its max, in percent; a fungus missing keeps its last.
+    /// Each alive fungus's hp over its max in percent, a missing fungus keeping its last.
     pub hp_percentages: BTreeMap<EntityId, f32>,
 }
 
@@ -73,7 +73,7 @@ pub enum RoundOutcome {
     Unsettled,
     /// The last round won: the seam settles the dungeon a success, then sends the notify.
     Won(FungusFighterTrainingGallerySettleNotify),
-    /// The seam jumps the player to `point` of `group`; 0 is no transfer point.
+    /// The seam jumps the player to `point` of `group`, where 0 is no transfer point.
     NextRound { group: GroupId, point: u32 },
     /// The seam settles the dungeon a failure.
     Lost,

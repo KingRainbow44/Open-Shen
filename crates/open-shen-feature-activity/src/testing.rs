@@ -130,7 +130,7 @@ pub(crate) const SUMMER: u32 = 2014;
 pub(crate) const MIST_TRIAL: u32 = 5022;
 /// Schedule 1's mist trial dungeon.
 pub(crate) const MIST_TRIAL_DUNGEON: DungeonId = DungeonId(7100);
-/// Day 1; lends `MIST_TRIAL_PICKS`, `MIST_TRIAL_OTHER_SCHEDULE` and `MIST_TRIAL_NO_TRIAL`.
+/// Day 1, lending `MIST_TRIAL_PICKS`, `MIST_TRIAL_OTHER_SCHEDULE` and `MIST_TRIAL_NO_TRIAL`.
 pub(crate) const MIST_TRIAL_LEVEL: u32 = 16;
 /// Day 3, schedule 1, on dungeon 7102.
 pub(crate) const MIST_TRIAL_LATE_LEVEL: u32 = 17;
@@ -156,7 +156,7 @@ pub(crate) const MIST_TRIAL_SUCCESS: u32 = 10_701_029;
 /// Two shortest time ids on dungeon 7102.
 pub(crate) const MIST_TRIAL_TWIN_SHORTEST: [u32; 2] = [10_701_005, 10_701_009];
 pub(crate) const WATCHER: u32 = 15_072_001;
-/// Auto-grant; moves only on `AUTO_PARAM`.
+/// Auto-grant, moving only on `AUTO_PARAM`.
 pub(crate) const AUTO_WATCHER: u32 = 15_072_002;
 pub(crate) const DISUSED_WATCHER: u32 = 15_072_003;
 /// Pays one `MARKET_QUEST_ITEM` and three `GEM`.
@@ -193,9 +193,7 @@ pub(crate) const EMPTY_SERIES: u32 = 11602;
 pub(crate) const SUMMER_GUIDE: u32 = 11_401_108;
 /// `SUMMER`'s series without `refreshEachTime`.
 pub(crate) const SUMMER_BOAT_GUIDE: u32 = 11_405_108;
-/// Names `NURSERY_SHARED` and `SUMMER_SHARED`.
-///
-/// Tag 3 groups write it.
+/// Names `NURSERY_SHARED` and `SUMMER_SHARED`, written by tag 3 groups.
 pub(crate) const SHARED_KEY: &str = "is_hunter";
 pub(crate) const NURSERY_SHARED: u32 = 11_601_136;
 pub(crate) const SUMMER_SHARED: u32 = 11_401_136;
@@ -447,7 +445,7 @@ pub(crate) const POOL_A: u32 = 15_007;
 pub(crate) const POOL_B: u32 = 15_008;
 pub(crate) const AFFIX_A: u32 = 5014;
 pub(crate) const AFFIX_B: u32 = 5016;
-/// Day 1; skill `V2_SKILL`.
+/// Day 1, skill `V2_SKILL`.
 pub(crate) const V2_LEVEL: u32 = 1;
 /// Day 3.
 pub(crate) const V2_LATE_LEVEL: u32 = 2;
@@ -514,7 +512,7 @@ pub(crate) const SLAB_GREEN_BUFF_TWO: u32 = 51;
 /// Grades 400 and 1000, each paying `FIVE_GEMS`.
 pub(crate) const SLAB_SCORE_REWARD: u32 = 1;
 pub(crate) const SLAB_HIGH_SCORE_REWARD: u32 = 2;
-/// `CONST_VALUE_CHANNELLER_SLAB_MP_BUFF_ENERGY_LIMIT`; the single limit is 1000.
+/// `CONST_VALUE_CHANNELLER_SLAB_MP_BUFF_ENERGY_LIMIT`, where the single limit is 1000.
 pub(crate) const SLAB_MP_ENERGY_LIMIT: u32 = 230;
 /// A `useOnGain` material naming slab buff 1, which has no buff row.
 pub(crate) const ROWLESS_BUFF_MATERIAL: ItemId = ItemId(200_201);
@@ -657,8 +655,9 @@ pub(crate) const LOOP_STAGE_OPEN_DAY: u32 = 3;
 pub(crate) const ONEOFF_DUNGEON: DungeonId = DungeonId(7201);
 pub(crate) const ONEOFF_REWARD: RewardId = RewardId(3_015_101);
 
-/// An `ARENA_CHALLENGE` on schedule 1: arena 1's two normal levels and its extra level 4, arena
-/// 2's level 1 from day 2, arena 3's lone extra level.
+/// An `ARENA_CHALLENGE` on schedule 1: arena 1's two normal levels and its extra level 4.
+///
+/// Arena 2's level 1 opens from day 2 and arena 3 has a lone extra level.
 pub(crate) const ARENA: u32 = 5034;
 pub(crate) const ARENA_GALLERY: u32 = 5006;
 pub(crate) const ARENA_SECOND_GALLERY: u32 = 5002;
@@ -709,7 +708,7 @@ pub(crate) const CHESS_HARD_SCORE_WATCHER: u32 = 12_012_220;
 /// Theme `n`'s is `n` past the one before it.
 pub(crate) const FLOWER_SHELF: u32 = 70_290_313;
 pub(crate) const FUNGUS: u32 = 2017;
-/// A `TRIAL_AVATAR`; schedule 1 lists `TRIAL_INDEXES` paying `FIVE_GEMS` and `WATCHER_REWARD`.
+/// A `TRIAL_AVATAR`, schedule 1 listing `TRIAL_INDEXES` paying `FIVE_GEMS` and `WATCHER_REWARD`.
 pub(crate) const TRIAL_AVATAR: u32 = 5002;
 /// A `GEAR` on 7.2's id 5082: level 1 opens on day 1, level 2 on day 2.
 pub(crate) const GEAR: u32 = 5082;
@@ -752,9 +751,7 @@ pub(crate) const TRIAL_OTHER_INDEX: u32 = 3;
 pub(crate) const TRIAL_OTHER_DUNGEON: DungeonId = DungeonId(6145);
 /// Index 1's lent team: its row lists `MIST_TRIAL_TRIALS`, and its `trialAvatarId` 1002 leads.
 pub(crate) const TRIAL_TEAM: [u32; 2] = [1002, 1001];
-/// Camp 1's `taskId`, counted once fungus 1, 5, 9 and 11 are all held.
-///
-/// Camp 3 has none.
+/// Camp 1's `taskId`, counted once fungus 1, 5, 9 and 11 are all held, and camp 3 has none.
 pub(crate) const FUNGUS_CAMP_TASK: u32 = 4_008_106;
 /// Cultivate row 1's `taskId`, of fungus 1.
 ///
@@ -890,8 +887,9 @@ pub(crate) const DELIVERY_PARENTS: [MainQuestId; 3] = [
 ];
 /// A `TRIGGER_FINISH_DAILY_DELIVERY_NUM` watcher of the delivery, to 9.
 pub(crate) const DELIVERY_FINISH_WATCHER: u32 = 5_006_901;
-/// A `SUMMER_TIME` with six float signals on `SIGNAL_GROUPS`, odd ids on the first: zone 1 in
-/// order 1 to 4, zone 2 holding 6 then 5.
+/// A `SUMMER_TIME` with six float signals on `SIGNAL_GROUPS`, odd ids on the first.
+///
+/// Zone 1 runs in order 1 to 4 and zone 2 holds 6 then 5.
 pub(crate) const SUMMER_TIME: u32 = 2005;
 pub(crate) const SIGNAL_GROUPS: [GroupId; 2] = [GroupId(144_004_071), GroupId(144_004_072)];
 /// Zone 1's transfer anchor, its last signal.
@@ -2277,7 +2275,7 @@ fn expedition_paths() -> Vec<ExpeditionPathRow> {
 
 /// Easy: 12 hours, coef 0.3, one a day.
 ///
-/// Hard: 10 hours, coef 0.5, two a day; both 2 to 3 avatars.
+/// Hard: 10 hours, coef 0.5, two a day, and both take 2 to 3 avatars.
 fn expedition_difficulties() -> Vec<ExpeditionDifficultyRow> {
     let difficulty = |id, need_hours, coef, refresh_count| ExpeditionDifficultyRow {
         id,
@@ -2410,9 +2408,7 @@ fn arena_challenges() -> Vec<ArenaChallengeRow> {
     ]
 }
 
-/// Theme 4 unlocks on day 9, the rest on day 1.
-///
-/// Theme 5 has no group row.
+/// Theme 4 unlocks on day 9, the rest on day 1, and theme 5 has no group row.
 fn flower_themes() -> Vec<IrodoriFlowerThemeRow> {
     let theme = |theme_id| IrodoriFlowerThemeRow {
         theme_id,
@@ -2423,8 +2419,9 @@ fn flower_themes() -> Vec<IrodoriFlowerThemeRow> {
     (1..=5).map(theme).collect()
 }
 
-/// Theme 1 scans gadgets 701 to 703 (2 to 3), theme 2 from day 2 monsters 801 and 802 (1 to 2);
-/// line 212 has no row.
+/// Theme 1 scans gadgets 701 to 703 (2 to 3), theme 2 from day 2 monsters 801 and 802 (1 to 2).
+///
+/// Line 212 has no row.
 fn poetry_tables() -> IrodoriPoetryTables {
     let scan =
         |index_id_list: Vec<u32>, line_id| IrodoriPoetryScanConfig { index_id_list, line_id };
@@ -2597,7 +2594,7 @@ fn delivery_tables() -> DeliveryTables {
 
 /// Stage 1: two land bundles, a sea one and a carriage.
 ///
-/// 2: a land one and an escort; 3: a boss.
+/// Stage 2 has a land one and an escort, stage 3 a boss.
 fn salvage_tables() -> SalvageTables {
     let [first_land, second_land, late_land] = SALVAGE_LAND;
     let stage = |stage_id: u32, land: &[u32], sea: &[u32]| SalvageStageRow {
@@ -3253,7 +3250,7 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
 
 /// Schedule 1's overall row.
 ///
-/// Levels 9 and 1 on scene 51008, level 2 elsewhere; 1 lends nothing.
+/// Levels 9 and 1 on scene 51008, level 2 elsewhere, and 1 lends nothing.
 fn char_amusement_tables() -> CharAmusementTables {
     let level = |level_id, gallery_id, trials: &[u32]| CharAmusementLevelRow {
         level_id,
@@ -3334,9 +3331,7 @@ fn chess_tables() -> ChessTables {
     }
 }
 
-/// Dungeon 5311 on 51008 among a fight dungeon on the same scene.
-///
-/// Gallery 1001 on scene 3.
+/// Dungeon 5311 on 51008 among a fight dungeon on the same scene, and gallery 1001 on scene 3.
 fn dungeon_tables() -> DungeonTables {
     let gallery = |id, scene_id| GalleryRow {
         id,
@@ -4159,7 +4154,7 @@ pub(crate) struct Caught {
     pub relogin: bool,
     pub hint_places: BTreeMap<u32, Vec3>,
     pub player_pos: Option<Vec3>,
-    /// Each bundle's hint group variable; a bundle missing here has its group unloaded.
+    /// Each bundle's hint group variable, a missing bundle having its group unloaded.
     pub hint_vars: BTreeMap<u32, i64>,
     /// What `RegionSearchFinishReads` answers, standing in for the group link's plays.
     pub finished_plays: BTreeSet<u32>,
@@ -4780,7 +4775,7 @@ impl Harness {
         bundles.map(|intent| intent.bundle_id).collect()
     }
 
-    /// What the group link's `finish` leaves: bundle not held, finished under `activity`, announced.
+    /// What `finish` leaves: bundle not held, finished under `activity`, announced.
     pub(crate) fn finish_bundle(&mut self, activity: u32, bundle_id: u32) {
         let mut caught = self.world.resource_mut::<Caught>();
         caught.held.remove(&bundle_id);
@@ -4790,7 +4785,7 @@ impl Harness {
         self.settle();
     }
 
-    /// What the group link's progress leaves: search finished, play too when `play_done`, announced.
+    /// What the link's progress leaves: search done, play too when `play_done`, announced.
     pub(crate) fn finish_region_search(&mut self, play_id: u32, search_id: u32, play_done: bool) {
         let mut caught = self.world.resource_mut::<Caught>();
         caught.finished_searches.insert((play_id, search_id));

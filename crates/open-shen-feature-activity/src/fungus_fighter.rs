@@ -519,9 +519,7 @@ fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
     send_info(world, player, activity);
 }
 
-/// Each camp's bundle is registered by a server-only exec.
-///
-/// Its `unlockDay` stands in.
+/// Each camp's bundle is registered by a server-only exec, `unlockDay` standing in.
 fn register_open_camps(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
@@ -654,9 +652,7 @@ pub(crate) fn opening_content(world: &World, player: Entity) -> Result<ActivityI
     Ok(activity)
 }
 
-/// Camps and stages open by server-only execs.
-///
-/// The row's day stands in.
+/// Camps and stages open by server-only execs, the row's day standing in.
 fn is_open(world: &World, schedule: ActivityScheduleId, unlock_day: u32) -> bool {
     schedule_day_index(world, schedule).is_some_and(|day| day >= unlock_day)
 }

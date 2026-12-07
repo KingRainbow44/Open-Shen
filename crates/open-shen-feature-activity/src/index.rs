@@ -189,9 +189,7 @@ mod tests {
     const CONDS: [u32; 2] = [50_490_401, 50_490_402];
     /// Listed by `GROUP` but with no cond row.
     const ROWLESS_COND: u32 = 50_490_499;
-    /// No group of that id.
-    ///
-    /// A cond row of its own.
+    /// A cond with no group of that id, and a cond row of its own.
     const BARE_COND: u32 = 2_003_001;
     /// Paired with `ACTIVITY` by a blossom refresh row only.
     const BLOSSOM_COND: u32 = 50_490_601;

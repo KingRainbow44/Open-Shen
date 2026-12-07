@@ -28,9 +28,7 @@ pub use save::{ACHIEVEMENTS, CODEX};
 
 pub const PLUGIN: Plugin = Plugin { name: "feature-achievement", api: 1, build };
 
-/// The game's burst ranks.
-///
-/// A test pins them to its table.
+/// Login burst ranks, pinned to the rank table by a test.
 const RANK_ACHIEVEMENT: LoginRank = LoginRank(3400);
 const RANK_CODEX: LoginRank = LoginRank(3500);
 

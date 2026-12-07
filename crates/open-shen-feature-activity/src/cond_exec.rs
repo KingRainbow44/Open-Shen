@@ -151,7 +151,7 @@ pub(crate) enum CondAction {
     },
     /// `WhenOutOfRange` is `UNREGISTER_GROUP_BUNDLE`, `Now` is `UNLOAD_GROUP_BUNDLE`.
     UnregisterBundles(Vec<u32>, GroupUnload),
-    /// The record's activity and schedule; `Now` for a non-zero param.
+    /// The record's activity and schedule, `Now` for a non-zero param.
     UnregisterActivityBundles(GroupUnload),
     /// `GivingExcelConfigData` ids.
     ActivateGivings(Vec<u32>),
@@ -161,7 +161,7 @@ pub(crate) enum CondAction {
         cond: ActivityCondId,
         state: CondActive,
     },
-    /// `OPERATE_SCENE_TAG_VEC`'s tags in param order; each tag's row names its scene.
+    /// `OPERATE_SCENE_TAG_VEC`'s tags in param order, each tag's row naming its scene.
     SceneTags(Vec<(TagOp, u32)>),
     NotifyBanner,
     /// The main world without a scene param.
@@ -1014,9 +1014,7 @@ fn set_point(world: &mut World, player: Entity, scene: SceneId, point: PointId, 
     }
 }
 
-/// `SEND_MAIL`: once per record unless its reward is refused.
-///
-/// The end time parsed from its string.
+/// `SEND_MAIL`: once per record unless its reward is refused, its end time parsed from a string.
 fn send_notify_mail(
     world: &mut World,
     uid: Uid,

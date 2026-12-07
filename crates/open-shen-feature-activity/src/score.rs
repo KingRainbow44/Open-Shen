@@ -14,7 +14,7 @@ use crate::info::send_info;
 use crate::record::{Activities, ActivityRecord};
 use crate::watcher;
 
-/// Nothing past the limit, 0 before one is set; returns the add.
+/// Adds to an open record's score up to its limit, 0 before one is set, returning the amount added.
 pub fn add_score(world: &mut World, player: Entity, activity: ActivityId, amount: u32) -> u32 {
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return 0;

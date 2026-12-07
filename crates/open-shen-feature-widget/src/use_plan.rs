@@ -31,7 +31,7 @@ pub enum WidgetEffect {
         lasting: Option<Duration>,
         max_in_scene: u32,
         max_by_player: u32,
-        /// The anchor point the gadget stands for; `apply_use` fills it once the anchor is placed.
+        /// The anchor point the gadget stands for, filled by `apply_use` once the anchor is placed.
         anchor: Option<u32>,
     },
     FindGatherPoint {
@@ -43,7 +43,7 @@ pub enum WidgetEffect {
     DetectNearby {
         material: ItemId,
         gadget: Option<GadgetId>,
-        /// What the 7.2 client's own detection found; `None` leaves the group to the script.
+        /// What the 7.2 client's own detection found, where `None` leaves the group to the script.
         found: Option<bool>,
     },
     DetectTreasureSpots {
@@ -52,7 +52,7 @@ pub enum WidgetEffect {
     ScanEntity {
         entity_id: u32,
     },
-    /// To the current avatar; the seam picks it.
+    /// To the current avatar, which the seam picks.
     AttachAbility {
         group: String,
         scope: AbilityScope,
@@ -78,7 +78,7 @@ pub enum WidgetEffect {
         rot: Vec3,
         retract: Retract,
     },
-    /// The client's entity id; the seam checks it names the player's own widget gadget.
+    /// The client's entity id, which the seam checks names the player's own widget gadget.
     RetractGadget {
         entity_id: u32,
     },
@@ -97,7 +97,7 @@ pub enum Retract {
     Nothing,
 }
 
-/// `WidgetCreatorOpType`; a create happens on 0, which the proto names `NONE`.
+/// `WidgetCreatorOpType`, where a create happens on 0, which the proto names `NONE`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CreatorOp {
     Create,
@@ -216,7 +216,7 @@ struct AnchorPlacement {
     rot: Vec3,
 }
 
-/// Slot, use checks, kind, cooldown, param, then the item.
+/// The quick use request of the slotted widget.
 pub fn check_quick_use(
     world: &World,
     player: Entity,

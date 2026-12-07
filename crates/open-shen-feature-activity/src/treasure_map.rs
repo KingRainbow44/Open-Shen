@@ -1,4 +1,4 @@
-//! The drawn spots, regions, tokens, bonus spots and detector.
+//! Treasure map activity: its drawn spots, bonus spots and detector.
 
 use std::collections::BTreeMap;
 
@@ -291,7 +291,7 @@ pub fn on_challenge_finished(
 
     grant_drop(world, player, bonus.reward_id);
     unregister(world, player, vec![group], GroupUnload::WhenOutOfRange);
-    // The bonus challenge notify has no 7.2 command.
+    // Resends the info: the bonus challenge notify has no 7.2 command.
     send_info(world, player, activity);
 }
 

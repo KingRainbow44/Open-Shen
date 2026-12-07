@@ -80,9 +80,7 @@ pub fn level_galleries(world: &World, activity: ActivityId) -> Vec<u32> {
     levels.map(|level| level.gallery_id).collect()
 }
 
-/// The settle on the owner.
-///
-/// The seam passes its world check.
+/// The settle on the owner, after the seam's world check.
 pub fn gallery_settled(
     world: &mut World,
     player: Entity,

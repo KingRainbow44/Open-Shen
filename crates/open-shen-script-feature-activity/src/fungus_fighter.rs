@@ -71,7 +71,7 @@ fn training_params(cx: &mut ScriptCx, (): ()) -> Result<TrainingParams, ScriptEr
     Ok(TrainingParams(params))
 }
 
-/// `{rand_index = n, monster_pool_list = {...}}`, the pool appended; both or nothing.
+/// `{rand_index = n, monster_pool_list = {...}}`, the pool appended, both or nothing.
 fn set_training_params(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let (_, mut context) = context(cx, TRAINING)?;
     let bad = |name, message: String| ScriptError::BadArgument { name, message };

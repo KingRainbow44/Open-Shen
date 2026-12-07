@@ -177,7 +177,7 @@ pub enum FloatSignalRefusal {
     /// No summer time is opening, or its content is closed.
     Closed,
     NoSignal,
-    /// The signal has no `relative_order`; only the 3.4 data carries one.
+    /// The signal has no `relative_order`, which only the 3.4 data carries.
     NoOrder,
 }
 
@@ -355,9 +355,7 @@ fn unregister_signal_groups(world: &mut World, player: Entity, _: ActivityId) {
     unregister(world, player, groups, GroupUnload::Now);
 }
 
-/// Several signals share a group.
-///
-/// Each group once, ascending.
+/// The groups of the signals, each once and ascending.
 fn signal_groups(tables: &ActivityTables) -> Vec<GroupId> {
     let signals = tables.summer_time_float_signals.iter();
     let groups: BTreeSet<GroupId> = signals.map(|signal| signal.group_id).collect();

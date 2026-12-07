@@ -564,7 +564,7 @@ fn set_reliquary(world: &mut World, player: Entity, reliquary_id: u32) -> Result
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReliquaryClaim {
     pub dungeon_id: DungeonId,
-    /// `None` without a pack row; the claim then pays the domain statue's drop.
+    /// `None` without a pack row, so the claim pays the domain statue's drop.
     pub drops: Option<LeyLineReliquaryDropRow>,
 }
 

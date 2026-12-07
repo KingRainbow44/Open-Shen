@@ -29,7 +29,9 @@ pub struct ActivityKind {
     pub on_settle: fn(&mut World, Entity, ActivityId),
     /// Login of an opening record, after the login's refresh.
     pub on_login: fn(&mut World, Entity, ActivityId),
-    /// Whether the kind's detail has its content closed; a login then adds no groups or watchers.
+    /// Whether the kind's detail has its content closed.
+    ///
+    /// A login then adds no groups or watchers.
     pub content_closed: fn(&World, Entity, ActivityId) -> bool,
     /// Content closed: the common close closed the record, before its info goes out.
     pub on_content_closed: fn(&mut World, Entity, ActivityId),
@@ -43,7 +45,7 @@ pub struct ActivityKind {
     pub on_general_reward_taken: fn(&mut World, Entity, ActivityId, GroupId, GadgetId),
     /// Asked for a cond type the base does not know.
     pub cond: fn(&World, Entity, ActivityId, &ActivityCondItem) -> Option<bool>,
-    /// A cond exec only the kind runs; false when it has none.
+    /// A cond exec only the kind runs, false when it has none.
     pub on_exec: fn(&mut World, Entity, ActivityId, NewActivityActionType) -> bool,
     pub on_play: fn(&mut World, Entity, ActivityId, &PlaySettle),
     /// After the finished set takes the watcher, before the conds.
@@ -55,7 +57,9 @@ pub struct ActivityKind {
     pub listed_watchers: fn(&World, Entity, ActivityId) -> Vec<u32>,
     /// The record's activity coins by virtual item id.
     pub coins: fn(&World, Entity, ActivityId) -> BTreeMap<u32, u32>,
-    /// The snapshot kind of the avatars it lends; the base removes them at settle and drop.
+    /// The snapshot kind of the avatars it lends.
+    ///
+    /// The base removes them at settle and drop.
     pub lends: Option<SnapshotKind>,
 }
 

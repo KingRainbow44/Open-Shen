@@ -1,4 +1,4 @@
-//! Limited-time activities: the calendar copy, records, conds, watchers, scores and kinds.
+//! Limited-time activities, player side.
 
 pub mod ability_group;
 mod activity_coin;
@@ -173,9 +173,7 @@ pub const PLUGIN: Plugin = Plugin { name: "feature-activity", api: 1, build };
 /// The default world main scene id, the big world.
 pub(crate) const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
-/// The game's burst rank.
-///
-/// A test pins it to its table.
+/// Login burst rank, pinned to the rank table by a test.
 const RANK_ACTIVITY: LoginRank = LoginRank(2300);
 
 fn build(r: &mut Registrar) {

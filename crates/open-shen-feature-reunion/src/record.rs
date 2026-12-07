@@ -31,7 +31,7 @@ const DAY: Duration = Duration::from_secs(86_400);
 pub struct Reunion {
     /// 0 before the first activation.
     pub last_activate: UnixMillis,
-    /// When a reunion last unlocked the Reunion Gifts; 0 before the first.
+    /// When a reunion last unlocked the Reunion Gifts, 0 before the first.
     pub last_gift_activate: UnixMillis,
     pub active: Option<Active>,
 }
@@ -82,7 +82,7 @@ pub struct Mission {
     pub finished: BTreeSet<u32>,
     pub taken: BTreeSet<u32>,
     pub score: u32,
-    /// By breakpoint index; a missing entry is not taken.
+    /// By breakpoint index, where a missing entry is not taken.
     pub taken_rewards: Vec<bool>,
 }
 
@@ -98,7 +98,7 @@ pub struct Privilege {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Absence {
     pub level: u32,
-    /// Stands in for the last logout; 0 on a first login.
+    /// Stands in for the last logout, 0 on a first login.
     pub last_login: UnixMillis,
     pub now: UnixMillis,
 }
@@ -177,7 +177,9 @@ pub(crate) fn open_day_start(last_activate: UnixMillis, day: u32, daily: DailyRu
 }
 
 impl Active {
-    /// Activates; the caller runs the sign-in, watchers and privilege that follow.
+    /// Activates the reunion.
+    ///
+    /// The caller runs the sign-in, watchers and privilege that follow.
     pub(crate) fn start(schedule: &ReunionScheduleRow, now: UnixMillis, rules: Rules) -> Self {
         Self {
             schedule_id: schedule.id,

@@ -1,4 +1,4 @@
-//! The card game PvE kinds' details, their bests kept by feature-gcg, and their reward watchers.
+//! Card game PvE activity kinds and their reward watchers.
 
 use std::collections::BTreeMap;
 
@@ -30,7 +30,9 @@ pub(crate) const PUZZLE_KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::GcgPvePuzzle)
 };
 
-/// The seam's answer; until it installs one no challenge or stage has a best.
+/// The seam's answer.
+///
+/// Until it installs one no challenge or stage has a best.
 #[derive(Resource, Clone, Copy)]
 pub struct GcgPveReads {
     /// The best win of each challenge of the schedule.

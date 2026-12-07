@@ -12,7 +12,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Returns nothing; a call that fails returns nothing too.
+/// Returns nothing, and so does a call that fails.
 struct Nil;
 
 impl Ret for Nil {

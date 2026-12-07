@@ -45,7 +45,9 @@ pub struct ScenePlayOpened {
 
 impl Event for ScenePlayOpened {}
 
-/// The mp play's scene play records; until the seam installs them no play is activated.
+/// The mp play's scene play records.
+///
+/// Until the seam installs them no play is activated.
 #[derive(Resource, Clone, Copy)]
 pub struct ScenePlayReads {
     /// An open play reads false.
@@ -58,7 +60,9 @@ impl Default for ScenePlayReads {
     }
 }
 
-/// The mp play's mp play records; until the seam installs them no play has a target.
+/// The mp play's mp play records.
+///
+/// Until the seam installs them no play has a target.
 #[derive(Resource, Clone, Copy)]
 pub struct MpPlayReads {
     /// Zero for an entry without one.

@@ -261,9 +261,7 @@ fn dungeon_id(cx: &ScriptCx) -> Result<DungeonId, ScriptError> {
     Ok(instance.def.id)
 }
 
-/// An array of ids.
-///
-/// An empty one is refused too.
+/// An array of ids, where an empty one is refused too.
 fn pool_ids(pools: Value) -> Result<Vec<u32>, ScriptError> {
     let bad = |message: String| ScriptError::BadArgument { name: "pool_list", message };
     let Value::Table(pools) = pools else {

@@ -26,9 +26,7 @@ use crate::op::{is_open, same_day};
 use crate::proto::{H5ActivitiesCompBin, H5ActivityBin};
 use crate::send_to;
 
-/// The H5 activity component is the 55th built.
-///
-/// A test pins it to the game's table.
+/// Login burst rank, pinned to the rank table by a test.
 pub(crate) const RANK_H5_ACTIVITY: LoginRank = LoginRank(5500);
 
 /// No timer is armed for a change a day or more away.

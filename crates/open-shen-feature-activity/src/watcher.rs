@@ -119,7 +119,9 @@ fn finish(world: &mut World, player: Entity, activity: ActivityId, watcher_id: W
     send_watcher(world, player, activity, id);
 }
 
-/// Takes the watcher reward, then the conds `NOT_TAKE_ALL_WATCHER` reads; no watcher notify.
+/// Takes the watcher reward, then the conds `NOT_TAKE_ALL_WATCHER` reads.
+///
+/// Sends no watcher notify.
 pub(crate) fn take_watcher_reward(
     world: &mut World,
     player: Entity,
@@ -298,7 +300,7 @@ fn mark_finished(world: &mut World, player: Entity, activity: ActivityId, ids: &
     }
 }
 
-/// P0 the id, stepped by what the write added.
+/// `param[0]` the id, stepped by what the write added.
 fn accumulable_value(config: &WatcherConfig, change: &ExhibitionChange) -> Option<Step> {
     let added = change.after - change.before;
     (config.param(0) == Some(change.id.0)).then_some(Step::Add(added))
@@ -315,7 +317,7 @@ fn accumulable_value_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     (held != 0).then_some(Step::Add(held))
 }
 
-/// P0 the activity, while its record is opening.
+/// `param[0]` the activity, while its record is opening.
 fn score_exceed_value(
     cx: &Cx,
     config: &WatcherConfig,
@@ -345,7 +347,7 @@ fn opening_score(cx: &Cx, activity: ActivityId) -> Option<u32> {
     record.is_opening(now).then_some(record.score)
 }
 
-/// P0 the id, once per crossing of p1.
+/// `param[0]` the id, once per crossing of `param[1]`.
 fn replaceable_settle_num(config: &WatcherConfig, change: &ExhibitionChange) -> Option<Step> {
     if config.param(0) != Some(change.id.0) {
         return None;

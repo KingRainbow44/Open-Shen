@@ -16,7 +16,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// `{config_id, difficulty_id}`; no Aster activity check.
+/// `{config_id, difficulty_id}`, with no Aster activity check.
 fn create_mid_reward_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let uid = cx.frame.owner_uid;

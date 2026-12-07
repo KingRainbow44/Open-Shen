@@ -1,6 +1,6 @@
 use open_shen_types::{ConfigId, GroupId, ItemId, MainQuestId, MonsterId, SceneId};
 
-/// `define.proto` `CodexType`; saved by code: never renumber.
+/// `define.proto` `CodexType`, saved by code, so never renumber.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u8)]
 pub enum CodexType {

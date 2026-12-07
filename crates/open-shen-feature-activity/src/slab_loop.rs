@@ -486,7 +486,7 @@ struct LoopTotal {
     total: u32,
 }
 
-/// Corrects the progress to the total, once p0 is the activity and p1 its schedule.
+/// Corrects the progress to the total, `param[0]` the activity and `param[1]` its schedule.
 fn loop_total_step(config: &WatcherConfig, done: &LoopTotal) -> Option<Step> {
     let params = [config.param(0), config.param(1)];
     let wanted = [Some(done.activity), Some(done.schedule)];

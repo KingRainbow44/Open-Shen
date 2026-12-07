@@ -82,7 +82,7 @@ fn set_cell_state(cx: &mut ScriptCx, (group_id, state): (u32, u32)) -> Result<i6
     Ok(0)
 }
 
-/// `EVENT_ROGUE_CELL_STATE_CHANGE`; a group not loaded misses it.
+/// `EVENT_ROGUE_CELL_STATE_CHANGE`, which a group not loaded misses.
 fn raise_state_change(world: &mut World, scene: Entity, uid: Uid, event: CellStateEvent) {
     let Some(group) = find_group(world, scene, GroupId(event.group_id)) else {
         return debug!("roguelike room group {} is not loaded", event.group_id);

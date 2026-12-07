@@ -1,4 +1,4 @@
-//! Chess without its play: map unlocks, finished maps, exp, level and detail.
+//! Chess activity without its play: map unlocks, levels and detail.
 
 use std::collections::BTreeMap;
 
@@ -210,7 +210,7 @@ pub fn on_dungeon_settle(
     });
 }
 
-/// The tower count watcher on a won map: map at least p0, at most p1 towers.
+/// The tower count watcher on a won map: map at least `param[0]`, at most `param[1]` towers.
 fn tower_count_step(config: &WatcherConfig, &(map_id, tower_count): &(u32, u32)) -> Option<Step> {
     let within = map_id >= config.param(0)? && tower_count <= config.param(1)?;
     within.then_some(Step::Add(1))
@@ -353,12 +353,12 @@ fn remain_exp(tables: &ChessTables, detail: &ChessDetailBin, day: u32) -> u32 {
     available.saturating_sub(obtained)
 }
 
-/// One step for each level-up to p0 or above.
+/// One step for each level-up to `param[0]` or above.
 fn reach_level(config: &WatcherConfig, &level: &u32) -> Option<Step> {
     (level >= config.param(0).unwrap_or(0)).then_some(Step::Add(1))
 }
 
-/// GM's -1 without an opening chess; `start_chess` answers `ACTIVITY_CLOSE`.
+/// GM's -1 without an opening chess, where `start_chess` answers `ACTIVITY_CLOSE`.
 fn opening_chess(world: &World, player: Entity) -> Result<ActivityId, Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::Chess);
     opening.map(|(activity, _)| activity).ok_or(Retcode::FAIL)

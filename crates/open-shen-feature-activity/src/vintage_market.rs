@@ -1,4 +1,4 @@
-//! Vintage market: bargains, coins, deliveries, npc events and dividends.
+//! Vintage market content: bargains, deliveries and dividends.
 
 use std::collections::{BTreeMap, BTreeSet};
 

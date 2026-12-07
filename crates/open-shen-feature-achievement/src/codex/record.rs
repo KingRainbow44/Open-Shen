@@ -1,4 +1,4 @@
-//! Codex records and their callers: unlocks, kill counts, weapon promote levels, backfill.
+//! Codex records and what updates them.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
@@ -173,8 +173,6 @@ pub(crate) fn backfill(world: &mut World, player: Entity) {
 }
 
 /// Each data fix runs once.
-///
-/// The codex has one so far.
 pub(crate) fn fix_data(world: &mut World, player: Entity) {
     let version = world
         .get::<Codex>(player)

@@ -40,7 +40,9 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::WinterCamp)
 };
 
-/// The seam's answers; until it installs them every group reads as having no gadgets.
+/// The seam's answers.
+///
+/// Until it installs them every group reads as having no gadgets.
 #[derive(Resource, Clone, Copy)]
 pub struct WinterCampReads {
     /// The gadgets the group's script lists.
@@ -311,7 +313,7 @@ fn check_used_item_limit(
     Ok(())
 }
 
-/// The snowmen of at least p0 parts, never lowered.
+/// The snowmen of at least `param[0]` parts, never lowered.
 fn snowman_step(config: &WatcherConfig, detail: &WinterCampDetailBin) -> Option<Step> {
     let node_num = config.param(0).unwrap_or(0);
     let size = |snowman: &&WinterCampSnowmanBin| {

@@ -1,4 +1,4 @@
-//! Dungeon contexts: effigy, slab, char amusement, mist trial, chess, trial avatar, crystal link, spray.
+//! Dungeon contexts of the activities that run their own dungeons.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -51,11 +51,11 @@ pub enum ActivityDungeon {
         level_id: u32,
         lends: Vec<MistTrialLend>,
     },
-    /// None is set; it carries the console's stand-in for `EnterChessDungeonReq`.
+    /// None is set, carrying the console's stand-in for `EnterChessDungeonReq`.
     Chess {
         map_id: u32,
     },
-    /// World-play's `IrodoriChessContext` holds it on the scene; the cards stand in.
+    /// World-play's `IrodoriChessContext` holds it on the scene, so the cards stand in.
     IrodoriChess {
         level_id: u32,
         is_hard_map: bool,

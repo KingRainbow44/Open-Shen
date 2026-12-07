@@ -41,7 +41,7 @@ const MAX_ONSTAGE: usize = 4;
 pub struct CellStateEvent {
     pub group_id: u32,
     pub state: u32,
-    /// The normal room's pool, or the elite pool of the started difficulty; else 0.
+    /// The normal room's pool, or the elite pool of the started difficulty, else 0.
     pub pool: u32,
 }
 
@@ -357,7 +357,7 @@ pub fn change_cell_state(
     Ok(())
 }
 
-/// The player's room and the explored set; also between two levels.
+/// The player's room and the explored set, also between two levels.
 pub fn enter_cell(world: &mut World, player: Entity, group_id: u32) -> Result<(), Retcode> {
     let (activity, mut detail) = roguelike_detail(world, player).ok_or(Retcode::FAIL)?;
     let data = world.resource::<GameData>().0.clone();
@@ -717,7 +717,7 @@ pub fn switch_avatar(
 /// The copies to heal and the room's `FINISH`, left to the seam.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpringHeal {
-    /// Onstage then backstage; a copy a curse keeps from healing is left out.
+    /// Onstage then backstage, leaving out a copy a curse keeps from healing.
     pub copies: Vec<Guid>,
     /// The recover cell HP ratio, as a share of max HP.
     pub ratio: f32,

@@ -5,9 +5,7 @@ use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_resources::{ActivityTables, WatcherTriggerType};
 use open_shen_types::DungeonId;
 
-/// A teach level below this is refused.
-///
-/// The rule without a row.
+/// A teach level below this is refused, as when the rule has no row.
 const TEACH_DIFFICULT_LEVEL_MIN: u32 = 1000;
 
 /// The mechanicus play's settle for one of its players.
@@ -49,7 +47,7 @@ fn kill_monster_step(_: &WatcherConfig, &kill_monsters: &u32) -> Option<Step> {
     (kill_monsters > 0).then_some(Step::Add(kill_monsters))
 }
 
-/// A won dungeon of difficulty level p0.
+/// A won dungeon of difficulty level `param[0]`.
 fn difficult_eq_step(config: &WatcherConfig, &level: &u32) -> Option<Step> {
     (config.param(0)? == level).then_some(Step::Add(1))
 }

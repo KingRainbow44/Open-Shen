@@ -1,4 +1,4 @@
-//! Channeller slab buff schemes: wearing, energy, assists and ability groups.
+//! Channeller slab buff schemes worn by the team.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -281,7 +281,7 @@ fn adjust(world: &World, player: Entity, saved: &mut ChannellerSlabDetailBin, mo
     }
 }
 
-/// The scheme buff id set of the opening slab; empty without one.
+/// The scheme buff id set of the opening slab, empty without one.
 pub fn scheme_buffs(world: &World, player: Entity, mode: SchemeMode) -> Vec<u32> {
     let opening = opening_of_type(world, player, NewActivityType::ChannelerSlab);
     let saved = opening.and_then(|(activity, _)| read_detail(world, player, activity));
@@ -315,7 +315,7 @@ pub fn scheme_ability_groups(world: &World, player: Entity, mode: SchemeMode) ->
 pub struct SlabLoopScheme {
     pub buffs: Vec<u32>,
     pub ability_groups: Vec<String>,
-    /// Who got the groups; they are added once per player and dungeon.
+    /// Who got the groups, which are added once per player and dungeon.
     pub granted: BTreeSet<Uid>,
 }
 

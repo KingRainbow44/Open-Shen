@@ -1,4 +1,4 @@
-//! Flower shelves, poetry, chess cards and entry, master levels.
+//! Irodori activity: flower and poetry themes, chess cards and master levels.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -626,7 +626,7 @@ pub(crate) fn install_refresh(world: &mut World) {
     watcher::set_leaf_refresh(world, kind, chess_score_now);
 }
 
-/// P0 the level, p1 1 for hard, p2 the score.
+/// `param[0]` the level, `param[1]` 1 for hard, `param[2]` the score.
 fn chess_score_step(
     config: &WatcherConfig,
     &(level_id, is_hard_map, best): &(u32, bool, u32),

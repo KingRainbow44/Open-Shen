@@ -31,7 +31,7 @@ impl Event for RoguelikeRoomsChanged {}
 pub struct RoomGadget {
     pub cell_id: u32,
     pub kind: RogueGadgetType,
-    /// A door's side of its room; `None` for an operator.
+    /// A door's side of its room, `None` for an operator.
     pub dir: Option<RogueGadgetDir>,
     pub gadget_id: u32,
     pub pos: Vec3,
@@ -50,7 +50,7 @@ pub struct RoomOperator {
     pub cell_state: u32,
 }
 
-/// Every door and operator of the player's running level; empty outside one.
+/// Every door and operator of the player's running level, empty outside one.
 pub fn room_gadgets(world: &World, player: Entity) -> Vec<RoomGadget> {
     let Some((_, detail)) = roguelike_detail(world, player) else {
         return Vec::new();

@@ -680,7 +680,7 @@ fn mission_info(world: &World, player: Entity, active: &Active) -> ReunionMissio
     }
 }
 
-/// Checks then grants the reward ids; 0 pays nothing.
+/// Checks then grants the reward ids, where 0 pays nothing.
 fn grant_rewards(
     world: &mut World,
     player: Entity,
@@ -791,7 +791,7 @@ pub(crate) fn on_take_sign_in(
     }
 }
 
-/// 7.2's sign-in claims every claimable day; 3.4 claims one.
+/// 7.2's sign-in claims every claimable day, where 3.4 claims one.
 pub(crate) fn on_take_all_sign_in(
     world: &mut World,
     ctx: &HandlerCtx,

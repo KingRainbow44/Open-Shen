@@ -24,14 +24,10 @@ use crate::op::{is_open, same_day};
 use crate::proto::{SignInRecordBin, SignInsCompBin};
 use crate::{ActivityRules, bonus, send_to};
 
-/// The op activity type of a sign-in.
-///
-/// 2 is a bonus activity.
+/// The op activity type of a sign-in, where 2 is a bonus activity.
 const SIGN_IN_TAG: u32 = 1;
 
-/// The game's burst rank.
-///
-/// A test pins it to its table.
+/// Login burst rank, pinned to the rank table by a test.
 pub(crate) const RANK_SIGN_IN: LoginRank = LoginRank(2700);
 
 /// A new one has signed no day.

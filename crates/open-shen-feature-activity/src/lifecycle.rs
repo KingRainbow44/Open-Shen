@@ -56,7 +56,9 @@ pub enum Sends {
     Schedule,
 }
 
-/// Brings one player's records in line with the calendar at `now`; returns what changed.
+/// Brings one player's records in line with the calendar at `now`.
+///
+/// Returns what changed.
 pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends) -> Refreshed {
     let calendar = world.resource::<ActivityCalendar>();
     // Before the first calendar lands, every record would settle and lose its progress.
@@ -570,7 +572,7 @@ pub fn on_group_bundle_finished(world: &mut World, uid: Uid, bundle_id: u32) {
     recheck(world, uid);
 }
 
-/// The cond refresh.
+/// Rechecks every cond once a region search finished.
 pub fn on_region_search_finished(world: &mut World, uid: Uid) {
     recheck(world, uid);
 }
@@ -602,7 +604,7 @@ pub(crate) fn on_quest_state_changed(world: &mut World, event: &QuestStateChange
     }
 }
 
-/// A quest moved since the last react pass; runtime only.
+/// A quest moved since the last react pass, runtime only.
 #[derive(Component)]
 pub(crate) struct QuestRecheck;
 

@@ -75,8 +75,7 @@ fn set_searching_target(cx: &mut ScriptCx, config_id: u32) -> Result<i64, Script
     Ok(0)
 }
 
-/// No dig scanner gadget exists to destroy, and its notify has no
-/// command.
+/// No dig scanner gadget exists to destroy, and its notify has no command.
 fn retract_all_widgets(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     opening(cx)?;
     debug!("dig widgets retracted, none held; `DigActivityMarkPointChangeNotify` not sent");

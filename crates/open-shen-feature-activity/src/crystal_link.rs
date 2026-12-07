@@ -1,4 +1,4 @@
-//! Two teams through one level, their buffs, kills and settle.
+//! Crystal link activity: two teams playing one level.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -96,9 +96,7 @@ impl CrystalLinkRun {
         sum(&self.scores)
     }
 
-    /// A monster kill past its lookups: the fighting team scores.
-    ///
-    /// The new total back.
+    /// A monster kill past its lookups: the fighting team scores, returning the new total.
     pub fn add_kill(&mut self, score: u32, elite: bool) -> u32 {
         let index = self.team_index();
         self.scores[index] = self.scores[index].saturating_add(score);
@@ -149,7 +147,7 @@ pub struct SetUpCrystalLinkTeam {
 
 impl Intent for SetUpCrystalLinkTeam {}
 
-/// A closed record of each of the schedule's levels; then the due opens.
+/// A closed record of each of the schedule's levels, then the due opens.
 fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(schedule) = schedule_of(world, player, activity) else {
         return;
@@ -218,9 +216,7 @@ fn open_due_levels(world: &mut World, player: Entity, activity: ActivityId) -> b
     opened
 }
 
-/// The day an `OPEN_CRYSTAL_LINK_LEVEL` exec opens `level`.
-///
-/// Without one its `openDay`.
+/// The day an `OPEN_CRYSTAL_LINK_LEVEL` exec opens `level`, else its `openDay`.
 fn open_day(execs: &[ActivityDayExec], level: &CrystalLinkLevelRow) -> u32 {
     let opens_level = |exec: &&ActivityDayExec| {
         let param = exec.param.first().map(|param| param.trim().parse());

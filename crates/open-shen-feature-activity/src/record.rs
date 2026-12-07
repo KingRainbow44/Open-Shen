@@ -44,11 +44,11 @@ pub struct ActivityRecord {
     pub banner: BannerState,
     pub start_world_level: u32,
     pub selected_avatar_reward: Option<u32>,
-    /// The kind's own bytes; the base never reads them.
+    /// The kind's own bytes, which the base never reads.
     pub detail: Vec<u8>,
     /// The cond state map, set by quest execs and `MODIFY_ACTIVITY_COND_DEFAULT`.
     pub cond_overrides: BTreeMap<ActivityCondId, CondActive>,
-    /// Recorded push tips ids; all `START`, as 7.2 has no request that reads one.
+    /// Recorded push tips ids, all `START` as 7.2 has no request that reads one.
     pub push_tips: BTreeSet<u32>,
     /// Key to count, read by quest `ACTIVITY_TRIGGER_UPDATE`.
     pub quest_contents: BTreeMap<u32, u32>,

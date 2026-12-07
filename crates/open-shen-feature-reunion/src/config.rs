@@ -1,4 +1,4 @@
-//! What the pack says about a reunion: its constants, its schedule, its watchers and privileges.
+//! Reunion rows from the pack, in the shape the player side reads.
 
 use std::collections::BTreeSet;
 
@@ -58,7 +58,7 @@ impl GiftRules {
     }
 }
 
-/// The only row; several mean none.
+/// The only row, where several mean none.
 pub(crate) fn current_schedule(tables: &ReunionTables) -> Option<&ReunionScheduleRow> {
     let mut rows = tables.schedules.iter();
     let only = rows.next()?;
@@ -72,9 +72,9 @@ pub(crate) fn current_schedule(tables: &ReunionTables) -> Option<&ReunionSchedul
 /// What a privilege doubles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PrivilegeKind {
-    /// A domain's Petrified Tree; the sub type is the dungeon's type name.
+    /// A domain's Petrified Tree, the sub type being the dungeon's type name.
     Dungeon,
-    /// A ley line blossom; the sub type is the chest's refresh type name.
+    /// A ley line blossom, the sub type being the chest's refresh type name.
     Blossom,
 }
 
@@ -87,7 +87,7 @@ impl PrivilegeKind {
     }
 }
 
-/// `lower <= level < upper` in any range; none is any.
+/// `lower <= level < upper` in any range, where none is any.
 pub(crate) fn level_in_range(range: &str, level: u32) -> bool {
     let mut ranges = range.split(';').filter(|part| !part.trim().is_empty());
     let mut any = false;

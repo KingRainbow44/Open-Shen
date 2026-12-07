@@ -52,9 +52,7 @@ impl ScheduleDays {
         begin_secs_by_open_day(open_day, self.begin, self.rules)
     }
 
-    /// Stages open by server-only execs.
-    ///
-    /// The row's `openDay` stands in.
+    /// Stages open by server-only execs, the row's `openDay` standing in.
     fn is_open(&self, open_day: u32) -> bool {
         open_day <= self.day
     }
@@ -99,9 +97,7 @@ fn opens_between(slab: &SlabTables, activity: ActivityId, after: u32, day: u32) 
     stage || opens(loop_preview.open_day) || loop_dungeon
 }
 
-/// Stages open by server-only execs.
-///
-/// The stage's chapter `openDay` stands in.
+/// Stages open by server-only execs, the stage's chapter `openDay` standing in.
 fn register_open_camps(world: &mut World, player: Entity, activity: ActivityId) {
     let day = day_index(world, player, activity);
     let detail =
@@ -202,7 +198,7 @@ fn report_finish_all_camp(world: &mut World, player: Entity, activity: ActivityI
     watcher::report_with(world, player, kind, &done, finish_all_camp_step);
 }
 
-/// Corrects the progress to the verdict, once p0 is the activity and p1 its schedule.
+/// Corrects the progress to the verdict, `param[0]` the activity and `param[1]` its schedule.
 fn finish_all_camp_step(config: &WatcherConfig, done: &FinishAllCamp) -> Option<Step> {
     let params = [config.param(0), config.param(1)];
     let wanted = [Some(done.activity), Some(done.schedule)];

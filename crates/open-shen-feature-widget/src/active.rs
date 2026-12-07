@@ -29,7 +29,9 @@ pub struct WidgetPlace {
     pub regions: BTreeSet<(GroupId, ConfigId)>,
 }
 
-/// The seam installs the world's read; until then no player has a place.
+/// The seam installs the world's read.
+///
+/// Until then no player has a place.
 #[derive(Resource, Clone, Copy)]
 pub struct WidgetPlaceRead(pub fn(&World, Entity) -> Option<WidgetPlace>);
 

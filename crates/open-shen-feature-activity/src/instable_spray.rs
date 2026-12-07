@@ -1,4 +1,4 @@
-//! Instable spray activity and its gallery's state: stages, the entry, rounds and settle.
+//! Instable spray activity and its gallery's run state.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -111,7 +111,7 @@ impl InstableSprayLevel {
         Some(self.shown_score())
     }
 
-    /// Only a buff of the last roll the level lists; false otherwise.
+    /// True only for a buff of the last roll the level lists.
     pub fn update_buff(&mut self, rolled: &[u32], buff_id: u32, time_s: u32, now_ms: u64) -> bool {
         if !rolled.contains(&buff_id) {
             return false;
@@ -241,9 +241,7 @@ fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> b
     opened
 }
 
-/// The day an `OPEN_INSTABLE_SPRAY_STAGE` exec opens `stage`.
-///
-/// Without one its `openDay`.
+/// The day an `OPEN_INSTABLE_SPRAY_STAGE` exec opens `stage`, else its `openDay`.
 fn open_day(execs: &[ActivityDayExec], stage: &InstableSprayStageRow) -> u32 {
     let opens_stage = |exec: &&ActivityDayExec| {
         let param = exec.param.first().map(|param| param.trim().parse());
@@ -360,7 +358,7 @@ fn member_of(info: &InstableSprayAvatarInfo) -> InstableSprayMember {
     }
 }
 
-/// A trial counts as its base avatar; unknown ones fail.
+/// A trial counts as its base avatar, and unknown ones fail.
 fn check_no_repeats(
     data: &ResourcePack,
     avatars: &[InstableSprayMember],

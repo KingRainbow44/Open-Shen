@@ -34,7 +34,7 @@ pub struct ActivityEntry {
     pub schedule_id: ActivityScheduleId,
     pub begin: UnixMillis,
     pub end: UnixMillis,
-    /// Operator-set; empty opens the entry for everyone, else every item must hold.
+    /// Operator-set: empty opens the entry for everyone, else every item must hold.
     pub open_conds: Vec<ActivityCondItem>,
 }
 
@@ -130,7 +130,7 @@ impl ActivityCalendar {
     }
 }
 
-/// Reset days since the begin, from 1; 0 before it.
+/// Reset days since the begin, from 1, and 0 before it.
 pub fn schedule_day_index(world: &World, schedule: ActivityScheduleId) -> Option<u32> {
     let entry = world.resource::<ActivityCalendar>().schedule(schedule)?;
     let now = world.resource::<WallClock>().now();

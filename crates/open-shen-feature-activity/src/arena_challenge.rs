@@ -166,9 +166,9 @@ pub fn report_level_won(world: &mut World, player: Entity, key: ArenaChallengeKe
     report_with_cx(world, player, kind, &schedule, all_watchers_finished_step);
 }
 
-/// p0 the schedule, p1 its watchers.
+/// `param[0]` the schedule, `param[1]` its watchers.
 ///
-/// An empty p1 means every level row of the schedule.
+/// An empty `param[1]` means every level row of the schedule.
 fn all_watchers_finished_step(
     cx: &Cx,
     config: &WatcherConfig,

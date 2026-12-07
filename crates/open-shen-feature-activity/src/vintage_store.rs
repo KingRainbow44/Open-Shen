@@ -1,4 +1,4 @@
-//! Vintage market store: its execs, rounds, store play, slots and strategies.
+//! Vintage market stores: their rounds and store play.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1030,7 +1030,7 @@ pub(crate) mod tests {
 
     /// Stores 1 and 2 at 100 a attr.
     ///
-    /// Rounds 1 to 3; an attr level's cumulative cost is itself.
+    /// Rounds 1 to 3, and an attr level's cumulative cost is itself.
     fn market_tables() -> VintageMarketTables {
         let attr = VintageStoreAttr { default_value: 100, max_value: 150 };
         let store = |store_id| VintageStoreRow {

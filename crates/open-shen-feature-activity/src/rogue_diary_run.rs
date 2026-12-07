@@ -1,4 +1,4 @@
-//! Rogue diary runtime past the start: draws, the entry, rooms, rounds, repair, settle.
+//! Rogue diary runs: the dungeon from entry through rooms to settle.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -66,9 +66,7 @@ pub struct ChangeRogueDiaryBuffs {
 
 impl Intent for ChangeRogueDiaryBuffs {}
 
-/// The main world scene's monster pools by pool id, in config id order.
-///
-/// The seam fills it.
+/// The main world scene's monster pools by pool id, in config id order, filled by the seam.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct PoolMonsters(pub Arc<BTreeMap<u32, Vec<PoolMonster>>>);
 
@@ -78,7 +76,7 @@ pub struct PoolMonster {
     pub level: u32,
 }
 
-/// Runtime-only fields; present while the run's dungeon is loaded, never saved.
+/// Runtime-only fields, present while the run's dungeon is loaded and never saved.
 #[derive(Component, Clone, Debug, Default)]
 pub struct RogueDiaryRuntime {
     activity: ActivityId,

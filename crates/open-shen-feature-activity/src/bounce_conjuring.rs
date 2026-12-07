@@ -109,7 +109,7 @@ pub(crate) fn install_refresh(world: &mut World) {
     watcher::set_leaf_refresh(world, kind, best_score_now);
 }
 
-/// p0 the gallery, p1 the least total.
+/// `param[0]` the gallery, `param[1]` the least total.
 fn score_step(config: &WatcherConfig, &(gallery_id, total): &(u32, u32)) -> Option<Step> {
     let enough = total >= config.param(1).unwrap_or(0);
     (config.param(0) == Some(gallery_id) && enough).then_some(Step::Add(1))
@@ -144,9 +144,7 @@ fn best_score_of_gallery(world: &World, player: Entity, activity: ActivityId, ga
         .unwrap_or(0)
 }
 
-/// The stage execs add each chapter's watchers on its day.
-///
-/// Its `openDay` stands in.
+/// The stage execs add each chapter's watchers, `openDay` standing in for its day.
 fn add_open_chapter_watchers(world: &mut World, player: Entity, activity: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();

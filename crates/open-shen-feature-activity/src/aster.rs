@@ -1,4 +1,4 @@
-//! Phases, little stages, mid camps, credit, token, special reward.
+//! Aster activity: progress through its phases and the rewards it pays.
 
 use std::time::Duration;
 
@@ -108,9 +108,7 @@ fn on_settle(world: &mut World, player: Entity, activity: ActivityId) {
     remove_phase_watchers(world, player);
 }
 
-/// The little phase takes its first stage.
-///
-/// The phase's watchers last.
+/// The little phase takes its first stage, then adds the phase's watchers.
 fn open_phase(
     world: &mut World,
     player: Entity,
@@ -639,7 +637,7 @@ fn held_by_schedule(world: &World, player: Entity, schedule_id: u32) -> Option<A
         .map(|(id, _)| *id)
 }
 
-/// No command id names it, so no handler calls it yet.
+/// Grants the Aster special reward once every watcher of its preview is finished.
 pub fn take_special_reward(
     world: &mut World,
     player: Entity,

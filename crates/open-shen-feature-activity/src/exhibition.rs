@@ -27,7 +27,9 @@ pub enum SeriesKind {
     Dungeon(DungeonId),
 }
 
-/// The binding crate's answers; until it installs them no player stands in a dungeon.
+/// The binding crate's answers.
+///
+/// Until it installs them no player stands in a dungeon.
 #[derive(Resource, Clone, Copy)]
 pub struct ExhibitionReads {
     pub cur_dungeon: fn(&World, Entity) -> Option<DungeonId>,
