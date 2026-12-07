@@ -40,6 +40,7 @@ pub(super) async fn serve_sdk_with_dispatch(
                 }
             })
     };
+
     let served = served.await;
     if let Err(error) = dispatch_broker.close().await {
         warn!("broker close: {error}");

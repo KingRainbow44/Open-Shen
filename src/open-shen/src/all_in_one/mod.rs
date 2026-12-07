@@ -175,6 +175,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
             return Exit::BadConfig;
         }
     };
+
     let logging = match doc.section_or_default::<LoggingConfig>("logging") {
         Ok(logging) => logging,
         Err(error) => {
@@ -182,6 +183,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
             return Exit::BadConfig;
         }
     };
+
     let _logging = match init_logging(&logging) {
         Ok(guard) => guard,
         Err(error) => {
@@ -189,6 +191,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
             return Exit::BadConfig;
         }
     };
+
     log_config(&doc);
     let (common, servers) = match configure(&mut doc) {
         Ok(configured) => configured,
@@ -197,6 +200,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
             return Exit::BadConfig;
         }
     };
+
     for server in &servers {
         let Some(folder) = database_url(&server.config).and_then(sqlite_folder) else {
             continue;
@@ -207,6 +211,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
             return Exit::Failed;
         }
     }
+
     let exporter = match install_metrics(&common.metrics, PROCESS, &common.server) {
         Ok(exporter) => exporter,
         Err(error) => {
@@ -214,6 +219,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
             return Exit::Failed;
         }
     };
+
     let signal = match ShutdownSignal::install() {
         Ok(signal) => signal,
         Err(error) => {
@@ -221,6 +227,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
             return Exit::Failed;
         }
     };
+
     let shutdown = signal.token();
     let metrics = exporter.map(|exporter| {
         tokio::spawn(async move {
@@ -229,6 +236,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
             }
         })
     });
+
     let budget = shutdown_budget(&common, &servers);
     let bus = InProcessBus::new();
     let mut runner = StageRunner::new();
@@ -241,10 +249,12 @@ async fn start(explicit: Option<&Path>) -> Exit {
     if started.is_err() {
         teardown.cancel();
     }
+
     let outcome = runner.wait(teardown, budget).await;
     if let Some(metrics) = metrics {
         metrics.abort();
     }
+
     match outcome {
         RunOutcome::Clean if started.is_ok() => Exit::Clean,
         _ => Exit::Failed,
@@ -262,6 +272,7 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
             detail: "required by the all-in-one".into(),
         });
     };
+
     if common.server.shutdown_timeout_ms == 0 {
         return Err(ConfigError::Invalid {
             path: "server".into(),
@@ -269,6 +280,7 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
             detail: "0 would abort every stage at once".into(),
         });
     }
+
     default_databases(doc, &region)?;
     default_sdk_pack(doc)?;
     let planned = plan_servers(doc);
@@ -276,6 +288,7 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
         let sections: Vec<&str> = STARTABLE.iter().map(|server| server.kind.label()).collect();
         return Err(ConfigError::MissingSection(sections.join("] or [")));
     }
+
     let mut servers = Vec::new();
     for PlannedServer { kind, stage } in planned {
         servers.push(LoadedServer {
@@ -284,6 +297,7 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
             config: load(doc, kind)?,
         });
     }
+
     merge_dispatch_into_sdk(&mut servers);
     let budget = shutdown_budget(&common, &servers);
     if !budget.world_reserve.is_zero() && budget.total <= budget.world_reserve {
@@ -342,10 +356,12 @@ fn merge_dispatch_into_sdk(servers: &mut Vec<LoadedServer>) {
             .iter()
             .position(|server| server.identity.kind == kind)
     };
+
     let (Some(sdk_at), Some(dispatch_at)) = (at(ServiceKind::Sdk), at(ServiceKind::Dispatch))
     else {
         return;
     };
+
     let dispatch = servers.remove(dispatch_at);
     let sdk = servers.remove(sdk_at);
     let (ServerConfig::Sdk(sdk_config), ServerConfig::Dispatch(dispatch_config)) =
@@ -353,12 +369,14 @@ fn merge_dispatch_into_sdk(servers: &mut Vec<LoadedServer>) {
     else {
         unreachable!("found by their kinds");
     };
+
     let merged = ServerConfig::SdkWithDispatch(sdk_config, dispatch.identity, dispatch_config);
     let server = LoadedServer {
         stage: sdk.stage,
         identity: sdk.identity,
         config: merged,
     };
+
     servers.insert(sdk_at, server);
 }
 
@@ -369,12 +387,14 @@ fn force_settings(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
     for backend in BROKER_BACKENDS {
         overridden |= doc.remove(backend)?.is_some();
     }
+
     if overridden {
         warn!(
             "broker.kind and its hub or nats table are ignored: the all-in-one runs every server \
              on its in-process broker"
         );
     }
+
     if doc.has("sdk") && doc.has("dispatch") && doc.has("sdk.http.listen") {
         let sdk: toml::Value = doc.section("sdk.http.listen")?;
         if !doc.has("dispatch.http.listen") {
@@ -388,6 +408,7 @@ fn force_settings(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
             );
         }
     }
+
     if doc.has("game") {
         let listen = doc.set("game.tunnel.listen", MEM_TUNNEL)?;
         let advertise = doc.remove("game.tunnel.advertise")?;
@@ -407,6 +428,7 @@ fn default_databases(doc: &mut ConfigDoc, region: &Region) -> Result<(), ConfigE
         let url = format!("sqlite://{DATA_DIR}/region-{}.db", region.as_str());
         doc.set("dbgate.database.url", url)?;
     }
+
     if doc.has("sdk") && !doc.has("sdk.database.url") {
         doc.set(
             "sdk.database.url",
@@ -445,6 +467,7 @@ fn sqlite_folder(url: &str) -> Option<PathBuf> {
     if file == ":memory:" || query.split('&').any(|pair| pair == "mode=memory") {
         return None;
     }
+
     // sqlx percent-decodes the file name, so `%20` is a space on disk.
     let file = percent_decode_str(file).decode_utf8().ok()?;
     let folder = Path::new(&*file).parent()?;
@@ -561,6 +584,7 @@ fn starting(server: LoadedServer, bus: &InProcessBus, config: &BrokerConfig) -> 
         }
         _ => None,
     };
+
     let span = info_span!("server", kind = kind.label(), id);
     let run = move |token| -> ServerFuture {
         let run = async move {
@@ -622,10 +646,12 @@ async fn answers_ping(
     if target.kind.is_global() {
         return true;
     }
+
     let prober = Identity {
         incarnation: Incarnation::random(),
         ..target.clone()
     };
+
     let prober = Broker::in_process(bus, prober, config);
     let deadline = Instant::now() + timeout;
     let answered = loop {
@@ -638,6 +664,7 @@ async fn answers_ping(
         }
         sleep(PING_RETRY.min(left)).await;
     };
+
     if let Err(error) = prober.close().await {
         warn!("broker close: {error}");
     }

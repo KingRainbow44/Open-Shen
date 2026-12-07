@@ -162,6 +162,7 @@ fn shutdown_bounds(config: &str) -> [Duration; 2] {
         Some(Value::Table(game)) => game,
         _ => Table::new(),
     };
+
     let tunnel = Table::from_iter([("listen".to_owned(), Value::from("mem"))]);
     game.entry("tunnel").or_insert(Value::Table(tunnel));
     let game: GameSections = Value::Table(game).try_into().unwrap();
@@ -378,6 +379,7 @@ fn the_caddyfile_routes_every_dispatch_path() {
             "{path} is not sent to dispatch"
         );
     }
+
     let dispatch = listen_port(COMPOSE_CONFIG, &["dispatch", "http"]);
     let sdk = listen_port(COMPOSE_CONFIG, &["sdk", "http"]);
     let upstreams: Vec<&str> = CADDYFILE.lines().map(str::trim).collect();
@@ -470,6 +472,7 @@ fn the_dockerignore_keeps_the_committed_keys_and_excludes_databases() {
     for excluded in ["**/*.db", "/keys"] {
         assert!(patterns.contains(&excluded), "{excluded} is not ignored");
     }
+
     let keys: Vec<&&str> = patterns.iter().filter(|p| p.contains("keys")).collect();
     assert_eq!(
         keys,
@@ -490,6 +493,7 @@ fn the_image_workflow_builds_resources_dockerfile_on_version_tags() {
     ] {
         assert!(lines.contains(&expected), "{expected}");
     }
+
     assert!(!IMAGE_WORKFLOW.contains("pull_request") && !IMAGE_WORKFLOW.contains("branches"));
     assert_actions_pinned(&lines);
 }
@@ -504,6 +508,7 @@ fn the_release_workflow_attaches_the_quick_start_archives_on_version_tags() {
     ] {
         assert!(lines.contains(&expected), "{expected}");
     }
+
     assert!(!RELEASE_WORKFLOW.contains("pull_request") && !RELEASE_WORKFLOW.contains("branches"));
 
     for archive in RELEASE_ARCHIVES {
@@ -514,5 +519,6 @@ fn the_release_workflow_attaches_the_quick_start_archives_on_version_tags() {
             "quick start names {archive}"
         );
     }
+
     assert_actions_pinned(&lines);
 }
