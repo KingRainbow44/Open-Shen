@@ -150,7 +150,9 @@ pub(crate) fn on_report(
     }
 }
 
-/// Toggles a background widget; its ability group follows through `ApplyWidgetEffect`.
+/// Toggles a background widget.
+///
+/// Its ability group follows through `ApplyWidgetEffect`.
 pub fn change_background(
     world: &mut World,
     player: Entity,

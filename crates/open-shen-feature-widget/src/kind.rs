@@ -133,7 +133,9 @@ fn class_core(name: &str) -> Option<&str> {
         .or_else(|| name.strip_prefix("ConfigWidget"))
 }
 
-/// The recovered `$type` first, else the legacy one; two that disagree leave the row unusable.
+/// The recovered `$type` first, else the legacy one.
+///
+/// Two that disagree leave the row unusable.
 pub fn kind_of(row: &WidgetRow) -> Option<WidgetKind> {
     let recovered = kind_of_type(&row.type_name);
     let legacy = row.legacy_type.as_deref().and_then(kind_of_type);

@@ -11,7 +11,9 @@ use crate::kind::{WidgetKind, kind_of};
 use crate::slot::{WidgetSlots, check_usable};
 use crate::state::WidgetState;
 
-/// The widget's non-zero capture tags the monster also has; empty for no capture widget.
+/// The widget's non-zero capture tags the monster also has.
+///
+/// Empty for no capture widget.
 pub fn match_tags(data: &ResourcePack, material: ItemId, monster: MonsterId) -> BTreeSet<u32> {
     let Some(row) = data.widget().widget(material) else {
         return BTreeSet::new();

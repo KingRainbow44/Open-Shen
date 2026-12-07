@@ -35,7 +35,9 @@ pub struct GatherAnswer {
     pub data: Option<OneoffGatherPointDetectorData>,
 }
 
-/// The one-off gather point detector's quick use past the cooldown; only a find pays.
+/// The one-off gather point detector's quick use past the cooldown.
+///
+/// Only a find pays.
 pub fn apply_gather_search(
     world: &mut World,
     player: Entity,

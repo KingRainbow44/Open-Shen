@@ -71,7 +71,9 @@ pub fn next_usable(state: &WidgetState, config: &WidgetConfig) -> UnixMillis {
     UnixMillis(last.0 + config.cooldown.as_millis() as u64)
 }
 
-/// 7.2's cooldown list; the client looks each key up as a material and skips a miss.
+/// 7.2's cooldown list.
+///
+/// The client looks each key up as a material and skips a miss.
 pub(crate) fn usable_time_list(state: &WidgetState, config: &WidgetConfig) -> Vec<Uint32Pair> {
     let pair = Uint32Pair {
         key: config.material.0,
@@ -104,7 +106,9 @@ pub fn place(
     anchor
 }
 
-/// Drops every anchor point past its end; true when any went.
+/// Drops every anchor point past its end.
+///
+/// True when any went.
 pub fn expire(state: &mut WidgetState, now: UnixMillis) -> bool {
     let before = state.anchors.len();
     state.anchors.retain(|anchor| anchor.end > now);
@@ -185,7 +189,9 @@ pub fn notify(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// Login drops expired anchor points silently; the burst carries the rest.
+/// Login drops expired anchor points silently.
+///
+/// The burst carries the rest.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     let now = world.resource::<WallClock>().now();
     if let Some(mut state) = world.get_mut::<WidgetState>(player) {
@@ -199,7 +205,9 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     arm_expiry(world, player);
 }
 
-/// How long until the earliest live anchor point ends; `None` when none is live.
+/// How long until the earliest live anchor point ends.
+///
+/// `None` when none is live.
 pub fn next_expiry(anchors: &[AnchorPoint], now: UnixMillis) -> Option<Duration> {
     let next = anchors
         .iter()

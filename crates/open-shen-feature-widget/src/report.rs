@@ -18,7 +18,9 @@ use crate::slot::WidgetSlots;
 use crate::state::{DetectorHint, WidgetState};
 use crate::use_plan::on_detect_failed;
 
-/// The world's answer to `FindGatherPoint` or `FindSkyCrystal`; `None` is a miss.
+/// The world's answer to `FindGatherPoint` or `FindSkyCrystal`.
+///
+/// `None` is a miss.
 pub fn on_gather_hint(
     world: &mut World,
     player: Entity,
@@ -79,7 +81,9 @@ pub fn on_gather_collected(world: &mut World, player: Entity, group: u32, config
     }
 }
 
-/// The client report of the material's own kind; other kinds' flags are ignored.
+/// The client report of the material's own kind.
+///
+/// Other kinds' flags are ignored.
 pub fn report(world: &mut World, player: Entity, req: &WidgetReportReq) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let material = ItemId(req.material_id);
@@ -175,7 +179,9 @@ pub(crate) fn spend(state: &mut WidgetState, material: ItemId) {
     }
 }
 
-/// The quick use's `client_collector_data`; `None` for no collector.
+/// The quick use's `client_collector_data`.
+///
+/// `None` for no collector.
 pub fn collector_data(
     world: &World,
     player: Entity,

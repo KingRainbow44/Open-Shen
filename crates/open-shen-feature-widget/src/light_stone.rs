@@ -37,7 +37,9 @@ pub fn group_effect(
     }
 }
 
-/// `group_effect` of the light stone on the action panel; `None` with none there.
+/// `group_effect` of the light stone on the action panel.
+///
+/// `None` with none there.
 pub fn slotted_group_effect(
     world: &World,
     player: Entity,

@@ -39,7 +39,9 @@ impl Default for WidgetPlaceRead {
     }
 }
 
-/// A resident widget always is; an activity one needs its active row and a matching place.
+/// A resident widget always is.
+///
+/// An activity one needs its active row and a matching place.
 pub fn is_active(world: &World, player: Entity, data: &ResourcePack, material: ItemId) -> bool {
     let Some(row) = data.widget().widget(material) else {
         return false;

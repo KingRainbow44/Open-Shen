@@ -31,7 +31,9 @@ const ADD_PACK: &str = "CONST_VALUE_MIRACLE_RING_ITEM_ADD_PACK";
 /// The random drop chance's resolution, a chance in ten thousand.
 const PROB_SCALE: u32 = 10_000;
 
-/// Saved: the reward time and the delivered tags; the placed ring and use are not.
+/// Saved: the reward time and the delivered tags.
+///
+/// The placed ring and use are not.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct MiracleRing {
     pub last_take_reward_s: u32,
@@ -206,7 +208,9 @@ pub fn check_deliver<'a>(
     Ok(rules)
 }
 
-/// The check of an owned guid in a delivery; a reliquary waits for its value lookup.
+/// The check of an owned guid in a delivery.
+///
+/// A reliquary waits for its value lookup.
 pub fn check_food_equip(
     pack: &ResourcePack,
     item: ItemId,
@@ -226,7 +230,9 @@ pub fn check_food_equip(
     Ok(item)
 }
 
-/// A delivery up to the stock check; each weapon is its guid's lookup.
+/// A delivery up to the stock check.
+///
+/// Each weapon is its guid's lookup.
 pub fn value_delivery(
     pack: &ResourcePack,
     rules: &RingRules,
@@ -418,7 +424,9 @@ fn tag_counts(
     tags
 }
 
-/// The item types the reward split knows; any other fails it.
+/// The item types the reward split knows.
+///
+/// Any other fails it.
 fn reward_type(pack: &ResourcePack, item: ItemId) -> Option<ItemType> {
     if pack.weapon().weapons.contains(item) {
         return Some(ItemType::Weapon);

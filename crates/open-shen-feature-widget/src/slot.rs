@@ -256,7 +256,9 @@ fn take_off(
     attach_group::clear(world, player, &config)
 }
 
-/// `is_active` is the attached widget's; a detach sends material 0, active.
+/// `is_active` is the attached widget's.
+///
+/// A detach sends material 0, active.
 pub(crate) fn change_notify(change: SlotChange, is_active: bool) -> WidgetSlotChangeNotify {
     let (material, is_active) = match change.op {
         WidgetSlotOp::DETACH => (ItemId(0), true),

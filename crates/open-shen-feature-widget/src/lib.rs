@@ -32,7 +32,9 @@ use open_shen_types::{ItemId, Uid};
 
 use crate::use_plan::WidgetEffect;
 
-/// The game's burst ranks; a test pins them to its table.
+/// The game's burst ranks.
+///
+/// A test pins them to its table.
 const RANK_WIDGET: LoginRank = LoginRank(4000);
 const RANK_FIREWORKS: LoginRank = LoginRank(6000);
 
@@ -66,7 +68,9 @@ pub struct ApplyWidgetEffect {
 
 impl Intent for ApplyWidgetEffect {}
 
-/// The expiry timer dropped some of the player's anchor points; the seam takes their gadgets.
+/// The expiry timer dropped some of the player's anchor points.
+///
+/// The seam takes their gadgets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AnchorPointsExpired {
     pub uid: Uid,

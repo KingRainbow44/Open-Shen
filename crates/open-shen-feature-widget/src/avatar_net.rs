@@ -15,7 +15,9 @@ pub const CAPTURE_PARAM: &str = "CONST_VALUE_AVATAR_LINNEA_SKILL_CAPTURE_PARAM";
 /// The 7.2 client's `RET_SKILL_CAPTURE_OVER_LIMIT`, which base `retcode.proto` lacks.
 pub const SKILL_CAPTURE_OVER_LIMIT: Retcode = Retcode(14780);
 
-/// Slots 0, 1 and 4 of `CAPTURE_PARAM`; what slots 2 (200003) and 3 (1004270000) mean is unknown.
+/// Slots 0, 1 and 4 of `CAPTURE_PARAM`.
+///
+/// What slots 2 (200003) and 3 (1004270000) mean is unknown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NetParam {
     pub avatar: AvatarId,
@@ -202,7 +204,9 @@ mod tests {
         }
     }
 
-    /// Checks then spends as the seam does; true when the shot catches.
+    /// Checks then spends as the seam does.
+    ///
+    /// True when the shot catches.
     fn shoot(nets: &mut AvatarNets, monster: MonsterId, now: UnixMillis) -> bool {
         let Ok(catch) = nets.check(&param(), shot(monster), now, rules()) else {
             return false;

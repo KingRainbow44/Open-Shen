@@ -145,7 +145,9 @@ pub fn settle_player(world: &mut World, player: Entity) {
     }
 }
 
-/// Wall stamps keep the cooldown they had left; a game time group's clock was rewound already.
+/// Wall stamps keep the cooldown they had left.
+///
+/// A game time group's clock was rewound already.
 pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     let mut states = world.query::<&mut WidgetState>();
     for mut state in states.iter_mut(world) {
@@ -180,7 +182,9 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     }
 }
 
-/// Moves every wall group's use back by `back`; returns the groups moved.
+/// Moves every wall group's use back by `back`.
+///
+/// Returns the groups moved.
 fn rewind(cd: &mut Cooldowns, tables: &WidgetTables, back: Duration) -> Vec<CdGroupId> {
     let mut moved = Vec::new();
     for (&group, entry) in cd.groups.iter_mut() {
@@ -198,7 +202,9 @@ pub fn start(cd: &mut Cooldowns, group: CdGroupId, now: UnixMillis, outcome: Use
     cd.groups.insert(group, entry);
 }
 
-/// The flag counts only for a holder of `IGNORE_CD_NODE`; anyone else's is logged and dropped.
+/// The flag counts only for a holder of `IGNORE_CD_NODE`.
+///
+/// Anyone else's is logged and dropped.
 pub fn may_ignore(requested: bool, permissions: &PermissionSet) -> bool {
     if !requested {
         return false;
@@ -252,7 +258,9 @@ pub fn start_and_notify(world: &mut World, player: Entity, group: CdGroupId, out
     send_to(world, player, notify);
 }
 
-/// Drops every group, anchor and bonfire cooldown; returns how many groups were cooling.
+/// Drops every group, anchor and bonfire cooldown.
+///
+/// Returns how many groups were cooling.
 pub fn clear(world: &mut World, player: Entity) -> usize {
     let mut entity = world.entity_mut(player);
     let groups = entity

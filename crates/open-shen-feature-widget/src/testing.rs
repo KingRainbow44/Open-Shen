@@ -62,7 +62,9 @@ pub(crate) const FINCH_DROP: DropId = DropId(21330001);
 pub(crate) const FINCH_TRIFLE: ItemId = ItemId(2800);
 pub(crate) const COLLECTOR: ItemId = ItemId(220004);
 pub(crate) const LIGHT_STONE: ItemId = ItemId(220006);
-/// Levels 0 to 2: groups 25, 25, 27, energy caps 1, 3, 4; quick use from 1, the search from 2.
+/// Levels 0 to 2: groups 25, 25, 27, energy caps 1, 3, 4.
+///
+/// Quick use from 1, the search from 2.
 pub(crate) const LIGHT_STONE_CHAIN: u32 = 100003;
 pub(crate) const LIGHT_STONE_ABILITY: &str = "Light_Stone_Play_TeamBuff_Widget";
 pub(crate) const SEELIE: ItemId = ItemId(220014);

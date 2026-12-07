@@ -18,7 +18,9 @@ use crate::slot::{WidgetSlots, check_usable};
 use crate::state::WidgetState;
 use crate::{anchor, attach_group, light_stone, report};
 
-/// What a successful use asks the world for; the seam runs it after `apply_use`.
+/// What a successful use asks the world for.
+///
+/// The seam runs it after `apply_use`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum WidgetEffect {
     None,
@@ -231,7 +233,9 @@ pub fn check_quick_use(
     check_use(world, player, &data, config, param, ignore_cd, cx)
 }
 
-/// The widget do-bag request; every other kind's do-bag use answers `FAIL`.
+/// The widget do-bag request.
+///
+/// Every other kind's do-bag use answers `FAIL`.
 pub fn check_bag_use(
     world: &World,
     player: Entity,
@@ -365,7 +369,9 @@ fn check_anchor_use(
     })
 }
 
-/// The effect a kind's use asks for; a param of the wrong shape is `QUICK_USE_REQ_PARAM_ERROR`.
+/// The effect a kind's use asks for.
+///
+/// A param of the wrong shape is `QUICK_USE_REQ_PARAM_ERROR`.
 pub fn effect_of(
     data: &ResourcePack,
     kind: WidgetKind,
@@ -495,7 +501,9 @@ fn check_consume(
     token.map(Some).map_err(|retcode| Retcode(retcode.0))
 }
 
-/// The generated `USE_WIDGET_*` reasons; other kinds use `PLAYER_USE_ITEM`.
+/// The generated `USE_WIDGET_*` reasons.
+///
+/// Other kinds use `PLAYER_USE_ITEM`.
 fn reason_of(kind: WidgetKind) -> ActionReasonType {
     match kind {
         WidgetKind::AnchorPoint => ActionReasonType::USE_WIDGET_ANCHOR_POINT,
