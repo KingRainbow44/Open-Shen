@@ -2,7 +2,9 @@ use crate::server::{Conv, Token};
 
 pub const HANDSHAKE_LEN: usize = 20;
 
-/// What the client sends in a connect's data word; `Establish` echoes it back.
+/// What the client sends in a connect's data word.
+///
+/// `Establish` echoes it back.
 pub const CONNECT_DATA: u32 = 1_234_567_890;
 
 const CONNECT_MAGIC: (u32, u32) = (0x0000_00ff, 0xffff_ffff);

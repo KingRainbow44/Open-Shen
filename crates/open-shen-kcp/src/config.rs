@@ -16,7 +16,9 @@ pub struct KcpConfig {
     pub wait_snd_check_interval: Duration,
     /// Off lets a session follow its client to a new source address.
     pub pin_peer_address: bool,
-    /// Caps sessions yet to send a segment; at the cap a real client's connect drops too.
+    /// Caps sessions yet to send a segment.
+    ///
+    /// At the cap a real client's connect drops too.
     pub max_pending_sessions: Option<usize>,
     /// At either session cap, closes the oldest non-lingering pending session for the connect.
     pub evict_oldest_pending: bool,

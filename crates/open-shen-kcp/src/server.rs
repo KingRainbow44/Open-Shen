@@ -153,7 +153,9 @@ impl KcpServer {
         }
     }
 
-    /// Queues the message; nothing reaches the wire before the next `update` or `flush`.
+    /// Queues the message.
+    ///
+    /// Nothing reaches the wire before the next `update` or `flush`.
     pub fn send(&mut self, conv: Conv, message: &[u8]) -> Result<(), KcpError> {
         let session = self
             .sessions
@@ -178,7 +180,9 @@ impl KcpServer {
         self.remove(conv, CloseCause::Local(reason));
     }
 
-    /// Closes once every queued segment is acked or `deadline` passes; no `Message` until then.
+    /// Closes once every queued segment is acked or `deadline` passes.
+    ///
+    /// No `Message` until then.
     pub fn close_after_flush(&mut self, conv: Conv, reason: CloseReason, deadline: Instant) {
         if let Some(session) = self.sessions.get_mut(&conv) {
             session.linger = Some(Linger { reason, deadline });
@@ -315,7 +319,9 @@ impl KcpServer {
             .push_back(KcpEvent::Connected { conv, peer: from });
     }
 
-    /// None with `evict_oldest_pending` off; a lingering session keeps its own close reason.
+    /// None with `evict_oldest_pending` off.
+    ///
+    /// A lingering session keeps its own close reason.
     fn oldest_evictable_pending(&self) -> Option<Conv> {
         if !self.config.evict_oldest_pending {
             return None;
@@ -367,7 +373,9 @@ impl KcpServer {
         }
     }
 
-    /// Needs the right conv and token; the source address only counts with `pin_peer_address`.
+    /// Needs the right conv and token.
+    ///
+    /// The source address only counts with `pin_peer_address`.
     fn peer_disconnect(&mut self, from: SocketAddr, conv: u32, token: u32, code: u32) {
         let Some(conv) = Conv::new(conv) else {
             return;
@@ -502,7 +510,9 @@ impl Session {
 }
 
 impl CloseCause {
-    /// The code sent in our disconnect frame; none when the client closed first.
+    /// The code sent in our disconnect frame.
+    ///
+    /// None when the client closed first.
     fn disconnect_reason(self) -> Option<CloseReason> {
         match self {
             Self::Peer { .. } => None,

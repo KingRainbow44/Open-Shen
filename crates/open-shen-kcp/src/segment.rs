@@ -50,7 +50,9 @@ impl Command {
     }
 }
 
-/// One segment's header; `len` and the check word come from the data on encode.
+/// One segment's header.
+///
+/// `len` and the check word come from the data on encode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SegmentHeader {
     pub conv: u32,
