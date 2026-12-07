@@ -19,7 +19,9 @@ const SUITE_FURNITURE: &str = "CONST_VALUE_HOME_SUITE_FURNITURE_ID";
 pub(crate) const TELEPORT_POINT: &str = "TeleportPoint";
 const PAIMON: &str = "Paimon";
 
-/// The 7.2 client's `specialFurnitureType` numbers; 3.4 numbers its first eighteen the same.
+/// The 7.2 client's `specialFurnitureType` numbers.
+///
+/// 3.4 numbers its first eighteen the same.
 const SPECIAL_TYPES: [&str; 20] = [
     "NormalFurnitrue",
     "BlockDependent",

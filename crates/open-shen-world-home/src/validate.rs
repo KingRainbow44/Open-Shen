@@ -513,7 +513,7 @@ fn check_suites_unlocked(
     Ok(())
 }
 
-/// Last in `checkArrangementData`.
+/// Runs last of the arrangement checks.
 fn check_bgm_usable(
     tables: &HomeTables,
     module: &ModuleState,

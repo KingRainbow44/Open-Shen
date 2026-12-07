@@ -14,7 +14,9 @@ use crate::visitors::{HomeRole, role};
 
 const RANDOM_POSITIONS: RangeInclusive<u32> = 1..=100;
 
-/// Summon events by event id; on the root, never saved.
+/// Summon events by event id.
+///
+/// On the root, never saved.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct HomeSummons(pub BTreeMap<u32, SummonEvent>);
 
@@ -57,9 +59,7 @@ impl HomeSummons {
         self.0.remove(&event_id);
     }
 
-    /// The events not over at `now_secs`.
-    ///
-    /// The rest go.
+    /// Drops the events over at `now_secs` and returns the rest.
     pub fn running(&mut self, now_secs: u32) -> Vec<SummonEvent> {
         self.0.retain(|_, event| now_secs <= event.over_secs);
         self.0.values().copied().collect()
@@ -348,7 +348,6 @@ mod tests {
         let mut summons = HomeSummons::default();
         summons.start(event(SUMMON_EVENT, COMPANION, GUID));
         summons.start(event(SECOND_SUMMON_EVENT, SECOND_COMPANION, OTHER_GUID));
-
         summons.start(event(OTHER_SUMMON_EVENT, COMPANION, OTHER_GUID));
 
         let ids: Vec<u32> = summons.0.keys().copied().collect();

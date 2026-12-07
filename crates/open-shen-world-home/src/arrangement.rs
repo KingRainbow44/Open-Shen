@@ -370,132 +370,48 @@ impl BlockArrangement {
             suites: block
                 .furniture_suite_list
                 .iter()
-                .map(|suite| FurnitureSuite {
-                    suite_id: suite.suite_id,
-                    guid: suite.guid,
-                    pos: vector(suite.spawn_pos.as_ref()),
-                    included: suite.included_furniture_index_list.clone(),
-                    allow_summon: suite.is_allow_summon,
-                })
+                .map(suite_from_client)
                 .collect(),
             custom_suites: block
                 .furniture_custom_suite_list
                 .iter()
-                .map(|suite| CustomSuite {
-                    guid: suite.guid,
-                    pos: vector(suite.spawn_pos.as_ref()),
-                    included: suite.included_furniture_index_list.clone(),
-                })
+                .map(custom_suite_from_client)
                 .collect(),
             groups: block
                 .furniture_group_list
                 .iter()
-                .map(|group| FurnitureGroup {
-                    group_furniture_index: group.group_furniture_index,
-                    virtual_furniture: furniture_list(&group.virtual_furniture_list),
-                })
+                .map(group_from_client)
                 .collect(),
-            npcs: block
-                .deploy_npc_list
-                .iter()
-                .map(|npc| PlacedNpc {
-                    avatar_id: AvatarId(npc.avatar_id),
-                    pose: pose(npc.spawn_pos.as_ref(), npc.spawn_rot.as_ref()),
-                    costume_id: npc.costume_id,
-                })
-                .collect(),
+            npcs: block.deploy_npc_list.iter().map(npc_from_client).collect(),
             animals: block
                 .deploy_animal_list
                 .iter()
-                .map(|animal| PlacedAnimal {
-                    furniture_id: ItemId(animal.furniture_id),
-                    pose: pose(animal.spawn_pos.as_ref(), animal.spawn_rot.as_ref()),
-                })
+                .map(animal_from_client)
                 .collect(),
             fields: block.field_list.iter().map(field_from_client).collect(),
             weekend_djinn: Vec::new(),
             dot_patterns: block
                 .dot_pattern_list
                 .iter()
-                .map(|pattern| DotPattern {
-                    data: pattern.data.to_vec(),
-                    width: pattern.width,
-                    height: pattern.height,
-                })
+                .map(pattern_from_client)
                 .collect(),
         }
     }
 
     fn to_client(&self, comfort: u32) -> HomeBlockArrangementInfo {
         HomeBlockArrangementInfo {
-            furniture_group_list: self
-                .groups
-                .iter()
-                .map(|group| HomeFurnitureGroupData {
-                    virtual_furniture_list: group
-                        .virtual_furniture
-                        .iter()
-                        .map(Furniture::client_data)
-                        .collect(),
-                    group_furniture_index: group.group_furniture_index,
-                    ..HomeFurnitureGroupData::default()
-                })
-                .collect(),
+            furniture_group_list: self.groups.iter().map(group_to_client).collect(),
             persistent_furniture_list: self.persistent.iter().map(Furniture::client_data).collect(),
-            furniture_suite_list: self
-                .suites
-                .iter()
-                .map(|suite| HomeFurnitureSuiteData {
-                    included_furniture_index_list: suite.included.clone(),
-                    spawn_pos: Some(to_vector(suite.pos)),
-                    guid: suite.guid,
-                    is_allow_summon: suite.allow_summon,
-                    suite_id: suite.suite_id,
-                    ..HomeFurnitureSuiteData::default()
-                })
-                .collect(),
-            deploy_npc_list: self
-                .npcs
-                .iter()
-                .map(|npc| HomeNpcData {
-                    spawn_rot: Some(to_vector(npc.pose.rot)),
-                    spawn_pos: Some(to_vector(npc.pose.pos)),
-                    avatar_id: npc.avatar_id.0,
-                    costume_id: npc.costume_id,
-                    ..HomeNpcData::default()
-                })
-                .collect(),
-            dot_pattern_list: self
-                .dot_patterns
-                .iter()
-                .map(|pattern| HomeBlockDotPattern {
-                    data: pattern.data.clone(),
-                    width: pattern.width,
-                    height: pattern.height,
-                    ..HomeBlockDotPattern::default()
-                })
-                .collect(),
+            furniture_suite_list: self.suites.iter().map(suite_to_client).collect(),
+            deploy_npc_list: self.npcs.iter().map(npc_to_client).collect(),
+            dot_pattern_list: self.dot_patterns.iter().map(pattern_to_client).collect(),
             furniture_custom_suite_list: self
                 .custom_suites
                 .iter()
-                .map(|suite| HomeFurnitureCustomSuiteData {
-                    spawn_pos: Some(to_vector(suite.pos)),
-                    included_furniture_index_list: suite.included.clone(),
-                    guid: suite.guid,
-                    ..HomeFurnitureCustomSuiteData::default()
-                })
+                .map(custom_suite_to_client)
                 .collect(),
             deploy_furniture_list: self.deployed.iter().map(Furniture::client_data).collect(),
-            deploy_animal_list: self
-                .animals
-                .iter()
-                .map(|animal| HomeAnimalData {
-                    spawn_pos: Some(to_vector(animal.pose.pos)),
-                    spawn_rot: Some(to_vector(animal.pose.rot)),
-                    furniture_id: animal.furniture_id.0,
-                    ..HomeAnimalData::default()
-                })
-                .collect(),
+            deploy_animal_list: self.animals.iter().map(animal_to_client).collect(),
             field_list: self.fields.iter().map(field_to_client).collect(),
             comfort_value: comfort,
             block_id: self.block_id,
@@ -661,11 +577,7 @@ fn store_arrangement(
         .scenes
         .get(&scene_id)
         .ok_or(HomeError::Refused(Retcode::HOME_CLIENT_PARAM_INVALID))?;
-    for (id, block) in &mut proposed.blocks {
-        let before = current.blocks.get(id);
-        block.unlocked = before.is_some_and(|before| before.unlocked);
-        block.weekend_djinn = before.map_or_else(Vec::new, |before| before.weekend_djinn.clone());
-    }
+    keep_server_block_state(&mut proposed, current);
 
     let moved = crate::groups::moved_groups(&tables.furniture_groups, current, &proposed);
     let new_house = proposed
@@ -673,24 +585,7 @@ fn store_arrangement(
         .map(|house| house.furniture_id)
         .filter(|house| current.main_house.map(|old| old.furniture_id) != Some(*house));
 
-    let mut next = module.clone();
-    next.scenes.insert(scene_id, proposed.clone());
-    let old_room = next.room_scene;
-    let mut synced = vec![proposed.clone()];
-    if let Some(house) = new_house {
-        let room = tables
-            .furniture
-            .get(house)
-            .map_or(SceneId(0), |row| row.room_scene_id);
-        let outdoor = tables
-            .levels
-            .get(level)
-            .map_or(0, |row| row.outdoor_unlock_block_count);
-        next.change_room(tables, room, outdoor)?;
-        synced.push(SceneArrangement { scene_id: old_room, ..SceneArrangement::default() });
-        synced.push(next.scenes[&room].clone());
-    }
-
+    let (next, synced) = swap_in(tables, module, level, proposed, new_house)?;
     *module = next;
 
     let comfort_after = module_comfort(tables, module, level);
@@ -709,6 +604,44 @@ fn store_arrangement(
         comfort_before,
         comfort_after: comfort_after.total,
     })
+}
+
+/// The server owns a block's unlock flag and weekend djinn, so the client's copy is dropped.
+fn keep_server_block_state(proposed: &mut SceneArrangement, current: &SceneArrangement) {
+    for (id, block) in &mut proposed.blocks {
+        let before = current.blocks.get(id);
+        block.unlocked = before.is_some_and(|before| before.unlocked);
+        block.weekend_djinn = before.map_or_else(Vec::new, |before| before.weekend_djinn.clone());
+    }
+}
+
+/// The module with the proposed scene in, and the scenes the client must be sent again.
+fn swap_in(
+    tables: &HomeTables,
+    module: &ModuleState,
+    level: u32,
+    proposed: SceneArrangement,
+    new_house: Option<ItemId>,
+) -> Result<(ModuleState, Vec<SceneArrangement>), HomeError> {
+    let mut next = module.clone();
+    next.scenes.insert(proposed.scene_id, proposed.clone());
+    let old_room = next.room_scene;
+    let mut synced = vec![proposed];
+    if let Some(house) = new_house {
+        let room = tables
+            .furniture
+            .get(house)
+            .map_or(SceneId(0), |row| row.room_scene_id);
+        let outdoor = tables
+            .levels
+            .get(level)
+            .map_or(0, |row| row.outdoor_unlock_block_count);
+        next.change_room(tables, room, outdoor)?;
+        synced.push(SceneArrangement { scene_id: old_room, ..SceneArrangement::default() });
+        synced.push(next.scenes[&room].clone());
+    }
+
+    Ok((next, synced))
 }
 
 /// Stamps the edit time, drops the moved groups' records and syncs the root's furniture state.
@@ -791,6 +724,114 @@ fn respawn_new_room(world: &mut World, root: Entity) {
 
 fn furniture_list(list: &[HomeFurnitureData]) -> Vec<Furniture> {
     list.iter().map(Furniture::from_client).collect()
+}
+
+fn suite_from_client(suite: &HomeFurnitureSuiteData) -> FurnitureSuite {
+    FurnitureSuite {
+        suite_id: suite.suite_id,
+        guid: suite.guid,
+        pos: vector(suite.spawn_pos.as_ref()),
+        included: suite.included_furniture_index_list.clone(),
+        allow_summon: suite.is_allow_summon,
+    }
+}
+
+fn suite_to_client(suite: &FurnitureSuite) -> HomeFurnitureSuiteData {
+    HomeFurnitureSuiteData {
+        included_furniture_index_list: suite.included.clone(),
+        spawn_pos: Some(to_vector(suite.pos)),
+        guid: suite.guid,
+        is_allow_summon: suite.allow_summon,
+        suite_id: suite.suite_id,
+        ..HomeFurnitureSuiteData::default()
+    }
+}
+
+fn custom_suite_from_client(suite: &HomeFurnitureCustomSuiteData) -> CustomSuite {
+    CustomSuite {
+        guid: suite.guid,
+        pos: vector(suite.spawn_pos.as_ref()),
+        included: suite.included_furniture_index_list.clone(),
+    }
+}
+
+fn custom_suite_to_client(suite: &CustomSuite) -> HomeFurnitureCustomSuiteData {
+    HomeFurnitureCustomSuiteData {
+        spawn_pos: Some(to_vector(suite.pos)),
+        included_furniture_index_list: suite.included.clone(),
+        guid: suite.guid,
+        ..HomeFurnitureCustomSuiteData::default()
+    }
+}
+
+fn group_from_client(group: &HomeFurnitureGroupData) -> FurnitureGroup {
+    FurnitureGroup {
+        group_furniture_index: group.group_furniture_index,
+        virtual_furniture: furniture_list(&group.virtual_furniture_list),
+    }
+}
+
+fn group_to_client(group: &FurnitureGroup) -> HomeFurnitureGroupData {
+    HomeFurnitureGroupData {
+        virtual_furniture_list: group
+            .virtual_furniture
+            .iter()
+            .map(Furniture::client_data)
+            .collect(),
+        group_furniture_index: group.group_furniture_index,
+        ..HomeFurnitureGroupData::default()
+    }
+}
+
+fn npc_from_client(npc: &HomeNpcData) -> PlacedNpc {
+    PlacedNpc {
+        avatar_id: AvatarId(npc.avatar_id),
+        pose: pose(npc.spawn_pos.as_ref(), npc.spawn_rot.as_ref()),
+        costume_id: npc.costume_id,
+    }
+}
+
+fn npc_to_client(npc: &PlacedNpc) -> HomeNpcData {
+    HomeNpcData {
+        spawn_rot: Some(to_vector(npc.pose.rot)),
+        spawn_pos: Some(to_vector(npc.pose.pos)),
+        avatar_id: npc.avatar_id.0,
+        costume_id: npc.costume_id,
+        ..HomeNpcData::default()
+    }
+}
+
+fn animal_from_client(animal: &HomeAnimalData) -> PlacedAnimal {
+    PlacedAnimal {
+        furniture_id: ItemId(animal.furniture_id),
+        pose: pose(animal.spawn_pos.as_ref(), animal.spawn_rot.as_ref()),
+    }
+}
+
+fn animal_to_client(animal: &PlacedAnimal) -> HomeAnimalData {
+    HomeAnimalData {
+        spawn_pos: Some(to_vector(animal.pose.pos)),
+        spawn_rot: Some(to_vector(animal.pose.rot)),
+        furniture_id: animal.furniture_id.0,
+        ..HomeAnimalData::default()
+    }
+}
+
+fn pattern_from_client(pattern: &HomeBlockDotPattern) -> DotPattern {
+    DotPattern {
+        data: pattern.data.to_vec(),
+        width: pattern.width,
+        height: pattern.height,
+    }
+}
+
+fn pattern_to_client(pattern: &DotPattern) -> HomeBlockDotPattern {
+    HomeBlockDotPattern {
+        data: pattern.data.clone(),
+        width: pattern.width,
+        height: pattern.height,
+        ..HomeBlockDotPattern::default()
+    }
 }
 
 fn field_from_client(field: &HomeBlockFieldData) -> PlacedField {

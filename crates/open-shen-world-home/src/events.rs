@@ -5,7 +5,9 @@ use open_shen_types::{AvatarId, ItemId, SceneId, Uid, UnixMillis};
 
 use crate::shop::DjinnSpot;
 
-/// After an arrangement update applied; feature-home recounts arranged furniture and companions.
+/// After an arrangement update applied.
+///
+/// Feature-home recounts arranged furniture and companions.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HomeArrangementChanged {
     pub owner: Uid,
@@ -68,7 +70,9 @@ pub struct HomeVisitorLeft {
 
 impl Event for HomeVisitorLeft {}
 
-/// After edit mode ended and the card refreshed; the game saves the home on it.
+/// After edit mode ended and the card refreshed.
+///
+/// The game saves the home on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HomeOwnerLeft {
     pub owner: Uid,

@@ -43,7 +43,9 @@ pub struct DjinnSpot {
     pub index: u32,
 }
 
-/// The game's preset copies `[game.daily] timezone` here; the week starts with the daily reset's.
+/// The game's preset copies `[game.daily] timezone` here.
+///
+/// The week starts with the daily reset's.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct HomeWeekClock {
     pub timezone: TimeZone,

@@ -29,7 +29,9 @@ pub struct SubKey {
     pub index: u32,
 }
 
-/// What a crop gadget stands for; `point` is the gather point a harvest takes.
+/// What a crop gadget stands for.
+///
+/// `point` is the gather point a harvest takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct CropSpot {
     sub: SubKey,
@@ -459,7 +461,7 @@ pub(crate) fn on_gathered(world: &mut World, event: &Gathered) {
 
 /// Takes the point from the sub field, emptying it with the last.
 ///
-/// The field's furniture and crop.
+/// Returns the field's furniture, its crop and whether the sub field emptied.
 fn take_point(
     world: &mut World,
     root: Entity,

@@ -27,7 +27,9 @@ use crate::visitors::{HomeRole, role};
 const POINT_FISH_TYPE: &str = "Fish";
 const TANK_TYPE: &str = "Fishtank";
 
-/// A pond piece's fish; they stay while its guid holds the same furniture.
+/// A pond piece's fish.
+///
+/// They stay while its guid holds the same furniture.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Pond {
     pub scene_id: SceneId,
@@ -43,7 +45,9 @@ pub struct HomeFish {
     pub points: BTreeMap<u32, BTreeMap<(SceneId, u32), Vec<ItemId>>>,
 }
 
-/// A checked `HomeUpdateFishFarmingInfoReq`; `needed` is what the owner must hold.
+/// A checked `HomeUpdateFishFarmingInfoReq`.
+///
+/// `needed` is what the owner must hold.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FishPlan {
     module_id: u32,
@@ -52,7 +56,9 @@ pub struct FishPlan {
     pub needed: BTreeMap<ItemId, u32>,
 }
 
-/// A checked `HomeUpdateScenePointFishFarmingInfoReq`; `needed` is what the owner must hold.
+/// A checked `HomeUpdateScenePointFishFarmingInfoReq`.
+///
+/// `needed` is what the owner must hold.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PointFishPlan {
     module_id: u32,
@@ -743,7 +749,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fish_update_is_refused_in_official_order() {
+    fn a_fish_update_is_refused_in_check_order() {
         let pieces = [
             (EXTERIOR, piece(POND, 30)),
             (EXTERIOR, piece(TABLE, 31)),
@@ -934,7 +940,7 @@ mod tests {
     }
 
     #[test]
-    fn a_scene_point_update_is_refused_in_official_order() {
+    fn a_scene_point_update_is_refused_in_check_order() {
         let (mut world, player) = point_world(EXTERIOR, BTreeMap::new(), BTreeMap::new());
         let too_many = vec![FISH; POINT_CAPACITY as usize + 1];
         let code = |world: &World, uid, info: HomeScenePointFishFarmingInfo| {
