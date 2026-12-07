@@ -109,6 +109,7 @@ impl GroupIndex {
             .map(|(key, entity)| (key.group, *entity))
             .collect();
         groups.sort_unstable();
+
         groups
     }
 }
@@ -140,6 +141,7 @@ fn unindex_group(mut world: DeferredWorld, context: HookContext) {
     } else {
         &mut world.resource_mut::<GroupIndex>().into_inner().0
     };
+
     if groups.get(&key) == Some(&context.entity) {
         groups.remove(&key);
     }
@@ -200,10 +202,12 @@ pub(crate) fn on_member_leaving(world: &mut World, entity: Entity) {
     let Some(from) = world.get::<FromGroup>(entity).copied() else {
         return;
     };
+
     let key = (from.kind, from.config_id);
     let Some(mut members) = world.get_mut::<GroupMembers>(from.group) else {
         return;
     };
+
     if members.0.get(&key) != Some(&entity) {
         return;
     }
@@ -218,6 +222,7 @@ pub(crate) fn on_members_entered_view(world: &mut World, uid: Uid, entities: &[E
         let Some(mut viewers) = world.get_mut::<GroupViewers>(group) else {
             continue;
         };
+
         let seen = viewers.0.entry(uid).or_default();
         let first = *seen == 0;
         *seen += count;
@@ -233,13 +238,16 @@ pub(crate) fn on_members_left_view(world: &mut World, uid: Uid, entities: &[Enti
         let Some(mut viewers) = world.get_mut::<GroupViewers>(group) else {
             continue;
         };
+
         let Some(seen) = viewers.0.get_mut(&uid) else {
             continue;
         };
+
         *seen = seen.saturating_sub(count);
         if *seen != 0 {
             continue;
         }
+
         let before = viewers.0.len();
         crate::challenge::on_group_exit_player_view(world, group, uid, before);
         if let Some(mut viewers) = world.get_mut::<GroupViewers>(group) {
@@ -255,6 +263,7 @@ fn groups_of(world: &World, entities: &[Entity]) -> BTreeMap<Entity, u32> {
             *groups.entry(from.group).or_default() += 1;
         }
     }
+
     groups
 }
 
@@ -277,6 +286,7 @@ suites = { { gadgets = { 1 }, rand_weight = 100 } }
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, Vec3::new(150.0, 0.0, 150.0));
@@ -291,6 +301,7 @@ suites = { { gadgets = { 1 }, rand_weight = 100 } }
                 .uids()
                 .collect()
         };
+
         assert_eq!(viewers(&harness), [OWNER]);
         harness.walk(avatar, Vec3::new(1900.0, 0.0, 1900.0));
         assert!(viewers(&harness).is_empty());

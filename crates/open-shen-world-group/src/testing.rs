@@ -123,6 +123,7 @@ const TEST_PLUGIN: Plugin = Plugin {
                     world.resource_mut::<Log>().0.push(line);
                     let state = gadget.state.and_then(|state| u32::try_from(state).ok());
                     test_set_state(world, entity, state.unwrap_or_default());
+
                     true
                 },
                 remove: test_remove,
@@ -132,6 +133,7 @@ const TEST_PLUGIN: Plugin = Plugin {
                 arrival_point: |_, _, index| (index == 2).then_some((40, 41)),
             });
         });
+
         r.on_event(record::<crate::challenge::ChallengeFinished>);
         r.on_event(record::<crate::challenge::ChallengeStarted>);
         r.on_event(record::<crate::challenge::mark::ChallengeMarked>);
@@ -153,6 +155,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
         SpawnSource::Npc(script) => (EntityCategory::Npc, script.pos, "npc"),
         SpawnSource::Region(script) => (EntityCategory::Region, script.pos, "region"),
     };
+
     let scene_spec = SceneSpawnSpec {
         scene: spec.scene,
         category,
@@ -161,6 +164,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
         authority: AuthorityRule::Host,
         id: SpawnId::Allocate,
     };
+
     let spawned = spawn_entities(world, vec![(Some(spec.entity), scene_spec)], MEET)?[0];
     world.entity_mut(spawned).insert(TestMember);
     if let SpawnSource::Gadget(script) = &spec.source {
@@ -172,6 +176,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
         };
         world.entity_mut(spawned).insert(gadget);
     }
+
     let line = format!("spawn {kind} {}", spec.config_id);
     world.resource_mut::<Log>().0.push(line);
     if category == EntityCategory::Gadget {
@@ -182,6 +187,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
         let created = GroupEvent::new(EventType::GadgetCreate, GroupTarget::Group(spec.group), evt);
         raise(world, created);
     }
+
     Ok(spawned)
 }
 
@@ -196,6 +202,7 @@ fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
     if let Some(from) = killed {
         crate::challenge::on_monster_died(world, from);
     }
+
     open_shen_world_scene::entity::despawn_entities(world, &[entity], MISS);
     if let Some(from) = killed {
         on_member_died(world, entity, from, DeathKind::Killed);
@@ -206,9 +213,11 @@ fn test_set_state(world: &mut World, entity: Entity, state: u32) {
     let Some(mut gadget) = world.get_mut::<TestGadget>(entity) else {
         return;
     };
+
     if gadget.state == state {
         return;
     }
+
     gadget.state = state;
     let config = world
         .get::<FromGroup>(entity)
@@ -233,6 +242,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
         path: "probe".into(),
         message: error.to_string(),
     };
+
     let record = lua
         .create_function(|_, (context, tag): (Table, String)| {
             let group: u32 = context.get("group_id")?;
@@ -256,6 +266,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
             host(&context, |world: &mut World| {
                 let group = world.resource::<CurrentCall>().group;
                 let chest = crate::suite::ChestRecords::Keep;
+
                 crate::suite::set_suite(world, group, suite, chest).is_ok()
             })
         })
@@ -275,6 +286,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
             host(&context, |world: &mut World| {
                 let group = world.resource::<CurrentCall>().group;
                 let index = crate::challenge::ChallengeIndex(index);
+
                 crate::challenge::stop(world, group, index, success != 0).is_ok()
             })
         })
@@ -289,6 +301,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
                         crate::challenge::ChallengeIndex(index),
                         crate::challenge::ChallengeId(id),
                     );
+
                     crate::challenge::begin(world, group, index, id, params).is_ok()
                 })
             },
@@ -303,6 +316,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
             })
         })
         .map_err(probe)?;
+
     vm.install_global("FindOrLoad", Value::Function(find_or_load))
 }
 
@@ -342,6 +356,7 @@ impl Default for Setup<'_> {
                 .gadgets
                 .insert(GadgetId(id), RowLevel::Level(VisionLevel::Normal));
         }
+
         Self {
             groups: &[],
             entry_keys: &[],
@@ -384,18 +399,21 @@ fn pack(npc_born: &[(u32, &[u32])]) -> ResourcePack {
         is_default_valid: true,
         ..WeatherRow::default()
     };
+
     let corners = [(0.0, 0.0), (300.0, 0.0), (300.0, 300.0), (0.0, 300.0)];
     let road_points = corners.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec();
     let shape = WeatherAreaShape {
         polygon: AreaPolygon { road_points },
         ..WeatherAreaShape::default()
     };
+
     let areas = [(RAINY_AREA, shape)].into();
     let every_five_minutes = RefreshPolicyRow {
         id: 1,
         refresh_type: RefreshType::Interval,
         time: vec![300],
     };
+
     pack.set_scene(SceneTables {
         refresh_policies: ResourceTable::from_rows(
             "RefreshPolicyExcelConfigData.json",
@@ -408,6 +426,7 @@ fn pack(npc_born: &[(u32, &[u32])]) -> ResourcePack {
         npc_born: [(BIG_WORLD, npc_born_groups(npc_born))].into(),
         ..SceneTables::default()
     });
+
     let source = ConfigAbility {
         name: SOURCE_GROUP_ABILITY.to_owned(),
         hash: AbilityHash::of(SOURCE_GROUP_ABILITY),
@@ -416,14 +435,17 @@ fn pack(npc_born: &[(u32, &[u32])]) -> ResourcePack {
         specials: Default::default(),
         sites: Sites::default(),
     };
+
     pack.set_ability(AbilityTables {
         configs: AbilityConfigs::from_configs("test", [source]).unwrap(),
         ..AbilityTables::default()
     });
+
     pack.set_avatar(AvatarTables {
         ability_groups: ability_groups(),
         ..AvatarTables::default()
     });
+
     pack.set_item(ItemTables::default());
     pack.set_dungeon(DungeonTables {
         challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", challenges())
@@ -432,6 +454,7 @@ fn pack(npc_born: &[(u32, &[u32])]) -> ResourcePack {
             .unwrap(),
         ..DungeonTables::default()
     });
+
     pack
 }
 
@@ -453,6 +476,7 @@ fn ability_groups() -> AbilityGroupTable {
     };
     let team = group("ABILITY_GROUP_TARGET_TEAM", TEAM_GROUP_ABILITY);
     let source = group("ABILITY_GROUP_TARGET_AVATAR", SOURCE_GROUP_ABILITY);
+
     AbilityGroupTable::from_files(vec![
         [
             (TEAM_GROUP.to_owned(), team),
@@ -469,6 +493,7 @@ fn challenges() -> Vec<DungeonChallengeRow> {
         challenge_type: kind.to_owned(),
         ..DungeonChallengeRow::default()
     };
+
     let mut timed = row(1, "CHALLENGE_KILL_COUNT_IN_TIME");
     timed.record_type = "CHALLENGE_RECORD_TYPE_IN_TIME".to_owned();
     let mut settles = row(6, "CHALLENGE_KILL_COUNT");
@@ -481,6 +506,7 @@ fn challenges() -> Vec<DungeonChallengeRow> {
     let mut trans_back = row(16, "CHALLENGE_KILL_COUNT");
     trans_back.interrupt_button_type = "INTERRUPT_BUTTON_TYPE_ALL".to_owned();
     trans_back.is_trans_back_when_interrupt = true;
+
     vec![
         timed,
         row(2, "CHALLENGE_KILL_COUNT"),
@@ -519,6 +545,7 @@ fn challenge_counts() -> Vec<ChallengeCountRow> {
         param_index: 1,
         other_group: None,
     };
+
     let gadget_died = count(ChallengeCountEvent::GadgetDie, 41, None);
     let entered_201 = count(ChallengeCountEvent::GadgetState, 42, Some(201));
     let monster_died = count(ChallengeCountEvent::MonsterDie, 43, None);
@@ -551,6 +578,7 @@ fn sources(setup: &Setup) -> Vec<(String, Vec<u8>)> {
             pos.x, pos.y, pos.z
         ));
     }
+
     block.push('}');
     let mut files = vec![
         ("Scene/3/scene3.lua".to_owned(), SCENE_3.to_owned()),
@@ -566,12 +594,14 @@ fn sources(setup: &Setup) -> Vec<(String, Vec<u8>)> {
         let path = "Scene/3/scene3_vision_type_mutex.lua".to_owned();
         files.push((path, setup.vision_mutex.to_owned()));
     }
+
     for (id, _, source) in setup.groups {
         for scene in [3, 1001] {
             let path = format!("Scene/{scene}/scene{scene}_group{id}.lua");
             files.push((path, (*source).to_owned()));
         }
     }
+
     files
         .into_iter()
         .map(|(path, source)| (path, source.into_bytes()))
@@ -601,6 +631,7 @@ impl Harness {
             data: Arc::new(pack(setup.npc_born)),
             now: START,
         };
+
         let config = setup.config;
         let layout = SceneLayout {
             begin: setup.layout_begin,
@@ -609,6 +640,7 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(table());
             world.insert_resource(inputs.clone());
@@ -620,6 +652,7 @@ impl Harness {
                 [(BIG_WORLD, layout), (DUNGEON, layout)].into(),
             )));
         });
+
         let mut harness = Self {
             world: parts.world,
             registry,
@@ -627,6 +660,7 @@ impl Harness {
             react: parts.react,
             unread: Vec::new(),
         };
+
         harness
             .registry
             .restore_player(
@@ -636,6 +670,7 @@ impl Harness {
                 WorldRole::Owner,
             )
             .unwrap();
+
         harness
     }
 
@@ -674,8 +709,10 @@ impl Harness {
             scene_id: root.id,
             kind: root.kind,
         });
+
         activate_view(&mut self.world, player, None);
         set_anchor(&mut self.world, player, scene, pos);
+
         player
     }
 
@@ -698,6 +735,7 @@ impl Harness {
             authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
         };
+
         let vision =
             open_shen_world_scene::entity::VisionContext { kind: VisionType::MEET, param: 0 };
         let avatar =
@@ -711,6 +749,7 @@ impl Harness {
             CurrentAvatar,
         ));
         activate_view(&mut self.world, player, None);
+
         avatar
     }
 
@@ -724,6 +763,7 @@ impl Harness {
                 .entity_mut(*avatar)
                 .insert((Avatar { avatar_id }, Life::ALIVE, field));
         }
+
         let team = ActiveTeam { avatars: avatars.to_vec(), current: avatars[0] };
         let player = self.player(uid);
         self.world.entity_mut(player).insert(team);
@@ -749,6 +789,7 @@ impl Harness {
         let loaded = load_group(&mut self.world, scene, GroupId(group), GroupOrigin::Block);
         let group = loaded.unwrap();
         self.settle();
+
         group
     }
 
@@ -836,6 +877,7 @@ impl Harness {
             .into_iter()
             .partition(|entry| entry.packet.kind() == M::KIND);
         self.unread = rest;
+
         wanted
             .into_iter()
             .map(|entry: Outbound| {
@@ -863,6 +905,7 @@ impl Harness {
             WorldRole::Owner,
         )
         .unwrap();
+
         (world, owner)
     }
 }

@@ -544,6 +544,7 @@ mod tests {
         for (event, code) in pinned {
             assert_eq!(event.code(), code, "{event:?}");
         }
+
         let mut codes = HashSet::new();
         for event in EventType::ALL {
             assert!(codes.insert(event.code()), "{event:?} repeats a code");

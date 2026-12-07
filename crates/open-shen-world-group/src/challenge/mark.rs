@@ -64,12 +64,15 @@ pub(super) fn raise(world: &mut World, group: Entity, challenge: &Challenge, by:
     let Some(mark) = EventMark::from_code(challenge.event_mark) else {
         return;
     };
+
     if by == MarkedBy::Init && mark.is_time() {
         return;
     }
+
     let Some(group_id) = group_id(world, group) else {
         return;
     };
+
     let owner = world.resource::<WorldOwner>().uid;
     if world.resource::<PlayerIndex>().get(owner).is_none() {
         debug!(
@@ -85,6 +88,7 @@ pub(super) fn raise(world: &mut World, group: Entity, challenge: &Challenge, by:
         MarkedBy::Finish { success, reason } => (success, reason),
         MarkedBy::Init | MarkedBy::Trigger => (false, FinishReason::None),
     };
+
     let marked = ChallengeMarked {
         owner,
         group_id,
@@ -94,6 +98,7 @@ pub(super) fn raise(world: &mut World, group: Entity, challenge: &Challenge, by:
         success,
         reason,
     };
+
     emit(world, marked);
 }
 
@@ -103,6 +108,7 @@ fn values(mark: EventMark, conds: &[Cond], left_s: u32) -> (u32, u32) {
         return (left_s, 0);
     }
     let gathered = EventType::AnyGadgetDie.code();
+
     conds
         .iter()
         .rev()
@@ -124,6 +130,7 @@ mod tests {
             params: vec![event.code(), 0, limit, 1, fired],
         };
         let cx = InitCx { now_ms: 0, is_child: false, guarded_hp: None };
+
         Cond::new(&spec, cx).unwrap()
     }
 

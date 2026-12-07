@@ -37,6 +37,7 @@ pub fn inherit_origin_owner(world: &mut World, entity: Entity, owner: Entity) {
     if world.get::<FromGroup>(entity).is_some() {
         return;
     }
+
     let Some(origin) = origin_owner(world, owner) else {
         return;
     };
@@ -45,6 +46,7 @@ pub fn inherit_origin_owner(world: &mut World, entity: Entity, owner: Entity) {
         warn!("origin {origin:?} holds over {MAX_ORIGIN_SUB_ENTITIES} sub-entities, clearing");
         del_sub_entities(world, origin.group, origin.config_id);
     }
+
     world.entity_mut(entity).insert(origin);
 }
 
@@ -102,6 +104,7 @@ suites = { { regions = { 3 }, rand_weight = 100 } }
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let groups = [harness.load(scene, 7), harness.load(scene, 8)];
+
         (harness, scene, groups)
     }
 
@@ -121,6 +124,7 @@ suites = { { regions = { 3 }, rand_weight = 100 } }
         };
         let spawned = spawn_entities(&mut harness.world, vec![(None, spec)], MISS).unwrap()[0];
         inherit_origin_owner(&mut harness.world, spawned, owner);
+
         spawned
     }
 

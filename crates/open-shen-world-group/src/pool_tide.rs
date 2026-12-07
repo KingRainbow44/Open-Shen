@@ -81,6 +81,7 @@ impl PoolMonsterTide {
         if due {
             self.last_fill_ms = now_ms;
         }
+
         due
     }
 
@@ -141,6 +142,7 @@ pub(crate) struct PoolPlan {
 pub fn load_monster_pools(vm: &mut Vm) -> MonsterPools {
     let pools = vm.load_monster_pools(POOL_SCENE).unwrap_or_default();
     let by_id = pools.into_iter().map(|pool| (pool.pool_id, pool)).collect();
+
     MonsterPools(Arc::new(by_id))
 }
 
@@ -167,6 +169,7 @@ pub(crate) fn pool_candidates(
         else {
             continue;
         };
+
         let point = free.remove(at);
         // A fresh `MonsterParam` leaves out the pool row's drop and guest ban.
         let mut candidate = MonsterScript {
@@ -178,9 +181,11 @@ pub(crate) fn pool_candidates(
             guest_ban_drop: 0,
             ..monster.clone()
         };
+
         if !spec.affix.is_empty() {
             candidate.affix = spec.affix.clone();
         }
+
         candidates.push(candidate);
     }
 
@@ -195,6 +200,7 @@ pub(crate) fn pool_fill_plan(tide: &PoolMonsterTide, taken: &BTreeSet<ConfigId>)
         PoolFill::OnDeath => (below_min, MAX_SPAWNS_PER_FILL),
         PoolFill::OnTimer { count, .. } => (true, usize::try_from(count).unwrap_or(usize::MAX)),
     };
+
     if tide.state != TideState::Running || !open || tide.candidates.is_empty() {
         return plan;
     }
@@ -207,6 +213,7 @@ pub(crate) fn pool_fill_plan(tide: &PoolMonsterTide, taken: &BTreeSet<ConfigId>)
             plan.finish = true;
             break;
         }
+
         let free = (0..count)
             .map(|delta| (plan.next + delta) % count)
             .find(|index| {
@@ -215,6 +222,7 @@ pub(crate) fn pool_fill_plan(tide: &PoolMonsterTide, taken: &BTreeSet<ConfigId>)
         let Some(index) = free else {
             break;
         };
+
         plan.picks.push(index);
         plan.next = (index + 1) % count;
         alive += 1;
@@ -257,9 +265,11 @@ pub fn start_pool_tide(
     if candidates.is_empty() || too_few {
         return Err(GroupError::PoolTooSmall { needed: spec.max_alive, found: candidates.len() });
     }
+
     if tides.0.contains_key(&index) {
         return Err(GroupError::TideExists(group, index));
     }
+
     if spec.fill != PoolFill::OnDeath && world.get::<PoolFillTimer>(group).is_none() {
         schedule(world, fill_timer(world, group)?)?;
         world.entity_mut(group).insert(PoolFillTimer);
@@ -280,9 +290,11 @@ pub fn start_pool_tide(
         next: 0,
         state: TideState::Running,
     };
+
     if let Some(mut tides) = world.get_mut::<PoolMonsterTides>(group) {
         tides.0.insert(index, tide);
     }
+
     fill(world, group, index);
 
     Ok(())
@@ -293,9 +305,11 @@ pub fn finish_pool_tide(world: &mut World, group: Entity, index: u32) {
     let Some(mut tides) = world.get_mut::<PoolMonsterTides>(group) else {
         return;
     };
+
     let Some(tide) = tides.0.get_mut(&index) else {
         return;
     };
+
     if tide.state == TideState::Finished {
         return;
     }
@@ -394,6 +408,7 @@ fn on_fill_timer(world: &mut World, fired: Fired) {
     let Some(mut tides) = world.get_mut::<PoolMonsterTides>(group) else {
         return;
     };
+
     if tides.0.values().all(|tide| tide.fill == PoolFill::OnDeath) {
         cancel(world, fired.id);
         world.entity_mut(group).remove::<PoolFillTimer>();
@@ -418,6 +433,7 @@ pub(crate) fn on_pool_member_died(world: &mut World, group: Entity, member: Enti
     let Some(mut tides) = world.get_mut::<PoolMonsterTides>(group) else {
         return;
     };
+
     let found = tides.0.iter_mut().find_map(|(index, tide)| {
         let (config, (_, id)) = tide
             .alive
@@ -427,11 +443,14 @@ pub(crate) fn on_pool_member_died(world: &mut World, group: Entity, member: Enti
         tide.alive.remove(&config);
         let refill = tide.state == TideState::Running && tide.fill == PoolFill::OnDeath;
         let done = tide.state == TideState::Finished && tide.alive.is_empty();
+
         Some((*index, id, gone(tide), refill, done))
     });
+
     let Some((index, id, gone, refill, done)) = found else {
         return;
     };
+
     if done {
         tides.0.remove(&index);
     }
@@ -462,6 +481,7 @@ fn fill(world: &mut World, group: Entity, index: u32) {
     else {
         return;
     };
+
     let plan = pool_fill_plan(tide, &live_monster_configs(world, group));
     let candidates: Vec<MonsterScript> = plan
         .picks
@@ -486,20 +506,24 @@ fn fill(world: &mut World, group: Entity, index: u32) {
                 return;
             }
         };
+
         world.entity_mut(entity).insert(FromMonsterPool);
         let id = world.get::<InScene>(entity).map(|in_scene| in_scene.id);
         let Some(mut tides) = world.get_mut::<PoolMonsterTides>(group) else {
             return;
         };
+
         let Some(tide) = tides.0.get_mut(&index) else {
             return;
         };
+
         tide.alive.insert(candidate.config_id, (entity, id));
         tide.created += 1;
         if first {
             tide.fills += 1;
             first = false;
         }
+
         let (created, fills) = (tide.created, tide.fills);
         raise_tide(
             world,
@@ -770,17 +794,20 @@ function action_over(context, evt) Record(context, "over " .. evt.param1) end
             },
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let pool = MonsterPoolScript {
             pool_id: 5,
             monsters: vec![monster(1, 2), monster(2, 2), monster(3, 2)],
         };
+
         harness
             .world
             .insert_resource(MonsterPools(Arc::new(BTreeMap::from([(5, pool)]))));
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         harness.log();
+
         (harness, group)
     }
 
@@ -845,6 +872,7 @@ function action_over(context, evt) Record(context, "over " .. evt.param1) end
             fill: PoolFill::OnTimer { every_s: 10, count: 1 },
             ..pool_spec(3, 2, 2)
         };
+
         start_pool_tide(&mut harness.world, group, 1, spec).unwrap();
         harness.settle();
         harness.advance(Duration::from_secs(9));

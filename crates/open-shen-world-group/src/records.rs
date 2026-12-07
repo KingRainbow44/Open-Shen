@@ -74,6 +74,7 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
     let Some(group_ref) = world.get::<Group>(group) else {
         return;
     };
+
     let script = group_ref.script.clone();
     let (scene, scene_id) = (group_ref.key.scene, group_ref.scene_id);
     let version = group_ref
@@ -86,6 +87,7 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
     {
         members.0.remove(&key);
     }
+
     if death == DeathKind::Killed {
         record_deleted(world, from);
         if script_oneoff(world, &script, from) == Some(true)
@@ -94,6 +96,7 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
             records.oneoff_dead.insert(key, version);
         }
     }
+
     on_tide_member_died(world, group, member);
     on_pool_member_died(world, group, member);
     // A retired scene's id finds the fresh instance, which this clear is not about.
@@ -113,6 +116,7 @@ pub fn record_oneoff_death(world: &mut World, from: FromGroup) {
     let Some(group_ref) = world.get::<Group>(from.group) else {
         return;
     };
+
     if script_oneoff(world, &group_ref.script, from) != Some(true) {
         return;
     }
@@ -133,6 +137,7 @@ pub fn record_deleted(world: &mut World, from: FromGroup) {
     let Some(group) = world.get::<Group>(from.group) else {
         return;
     };
+
     let suite = world
         .get::<SuiteState>(from.group)
         .map_or(0, |state| state.main);
@@ -150,9 +155,11 @@ fn is_init_config(script: &GroupScript, suite: u32, from: FromGroup) -> bool {
     if script.init_config.suite == 0 {
         return false;
     }
+
     let Some(suite) = suite_script(script, suite) else {
         return false;
     };
+
     match from.kind {
         MemberKind::Monster => suite.monsters.contains(&from.config_id),
         MemberKind::Gadget => suite.gadgets.contains(&from.config_id),
@@ -198,6 +205,7 @@ pub fn group_cleared(world: &World, group: Entity) -> bool {
             .values()
             .any(|tide| tide.state != TideState::Finished)
     });
+
     !monsters && !tides
 }
 
@@ -221,6 +229,7 @@ suites = { { rand_weight = 100 }, { monsters = { 1 }, rand_weight = 100 } }
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -240,6 +249,7 @@ suites = { { rand_weight = 100 }, { monsters = { 1 }, rand_weight = 100 } }
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -268,6 +278,7 @@ suites = { { monsters = { 2 }, rand_weight = 100 }, { monsters = { 1 }, rand_wei
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), ONEOFF)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);

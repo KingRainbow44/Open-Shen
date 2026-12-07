@@ -37,6 +37,7 @@ pub fn reload_home_groups(world: &mut World, scene: Entity, set: BTreeMap<GroupI
     let Ok(mut entity) = world.get_entity_mut(scene) else {
         return;
     };
+
     entity.insert(HomeGroups(set));
 
     let loaded = world.resource::<GroupIndex>().of_scene(scene);
@@ -83,15 +84,19 @@ pub(crate) fn overridden(
     for monster in &mut script.monsters {
         (monster.pos, monster.rot) = pose(monster.config_id, monster.pos, monster.rot);
     }
+
     for npc in &mut script.npcs {
         (npc.pos, npc.rot) = pose(npc.config_id, npc.pos, npc.rot);
     }
+
     for gadget in &mut script.gadgets {
         (gadget.pos, gadget.rot) = pose(gadget.config_id, gadget.pos, gadget.rot);
     }
+
     for region in &mut script.regions {
         region.pos = pose(region.config_id, region.pos, Vec3::ZERO).0;
     }
+
     follow_leaders(&mut script, over);
 
     script
@@ -187,12 +192,14 @@ suites = { { gadgets = { 3, 4 }, rand_weight = 100 } }
         };
         let mut harness = Harness::new(setup);
         let home = harness.home();
+
         (harness, home)
     }
 
     fn script() -> GroupScript {
         let (mut harness, _) = home();
         let script = block_group_script(&mut harness.world, GroupId(7)).unwrap();
+
         (*script).clone()
     }
 
@@ -211,6 +218,7 @@ suites = { { gadgets = { 3, 4 }, rand_weight = 100 } }
     fn gadget_pos(harness: &Harness, scene: Entity, config: u32) -> Vec3 {
         let group = harness.group(scene, 7).unwrap();
         let member = harness.member(group, MemberKind::Gadget, config).unwrap();
+
         harness.world.get::<Transform>(member).unwrap().pos
     }
 

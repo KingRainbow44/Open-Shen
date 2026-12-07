@@ -167,6 +167,7 @@ pub fn compose(
             }
         }
     };
+
     match kind {
         ChallengeType::TriggerInTime => pad(&mut params, &[(4, 1), (5, 0), (6, 0)]),
         ChallengeType::TriggerInTimeFly => pad(&mut params, &[(4, 1), (5, group_id), (6, 1)]),
@@ -176,6 +177,7 @@ pub fn compose(
         ChallengeType::LuaInTime => pad(&mut params, &[(2, 1), (3, 0), (4, 0)]),
         _ => {}
     }
+
     let guard_hp_short = params.len() <= 4;
     let (conds, display): (&[Slot], &[usize]) = match kind {
         ChallengeType::KillCount => (&[(C::KillCount, 1, &[0, 1])], &[1]),
@@ -264,6 +266,7 @@ pub fn compose(
             return Err(ComposeError::Unsupported);
         }
     };
+
     let at = |index: usize| params.get(index).copied().unwrap_or(0);
     let needed = conds
         .iter()
@@ -274,6 +277,7 @@ pub fn compose(
     if needed > params.len() {
         return Err(ComposeError::MissingParams);
     }
+
     let conds = conds
         .iter()
         .map(|(kind, param_index, indices)| CondSpec {
@@ -283,6 +287,7 @@ pub fn compose(
         })
         .collect();
     let display = display.iter().map(|index| at(*index)).collect();
+
     Ok(Composition { params, conds, display })
 }
 

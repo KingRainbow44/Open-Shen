@@ -50,6 +50,7 @@ fn execute_group_trigger(
         debug!("{}: execute trigger on unknown entity {source:?}", ctx.uid);
         return Retcode::ENTITY_NOT_EXIST;
     };
+
     let Some(group) = world.get::<FromGroup>(member).map(|from| from.group) else {
         return Retcode::GROUP_NOT_EXIST;
     };
@@ -73,6 +74,7 @@ fn execute_group_trigger(
         uid: Some(ctx.uid),
         ..ScriptEvent::default()
     };
+
     raise(
         world,
         GroupEvent::new(EventType::ClientExecute, GroupTarget::Group(group), evt),
@@ -128,14 +130,17 @@ pub(crate) fn on_client_script_event(
         uid: Some(ctx.uid),
         ..ScriptEvent::default()
     };
+
     if kind == EventType::AvatarNearPlatform {
         evt.param1 = from.config_id.0.into();
     }
+
     if kind == EventType::PlatformArrival {
         let Some((point_array_id, point_id)) = arrival_point(world, member, evt.param1) else {
             debug!("{}: platform arrival off a route reach point", ctx.uid);
             return;
         };
+
         evt.param1 = from.config_id.0.into();
         evt.param2 = point_array_id.into();
         evt.param3 = point_id.into();
@@ -191,6 +196,7 @@ function action_create(context, evt) Record(context, "create " .. evt.param1) en
         let gadget = harness.member(group, MemberKind::Gadget, 3).unwrap();
         let id = harness.world.get::<InScene>(gadget).unwrap().id;
         harness.log();
+
         (harness, id)
     }
 
@@ -230,6 +236,7 @@ function action_create(context, evt) Record(context, "create " .. evt.param1) en
         };
         let rsp = on_execute_group_trigger(&mut harness.world, &ctx, req);
         harness.settle();
+
         Retcode(rsp.retcode)
     }
 

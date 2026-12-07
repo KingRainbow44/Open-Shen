@@ -73,6 +73,7 @@ pub fn set_variable(
         value,
     };
     emit(world, set);
+
     Ok(())
 }
 
@@ -103,14 +104,17 @@ fn write(
     if new != old {
         variables.0.insert(name.to_owned(), new);
     }
+
     let evt = ScriptEvent {
         source_name: name.to_owned(),
         param1: new,
         param2: old,
         ..ScriptEvent::default()
     };
+
     let changed = GroupEvent::new(EventType::VariableChange, GroupTarget::Group(group), evt);
     raise(world, changed);
+
     Ok(new)
 }
 
@@ -128,6 +132,7 @@ pub fn create_variable(
     if variables.0.contains_key(name) {
         return Err(GroupError::VariableExists { group: group_id, name: name.to_owned() });
     }
+
     variables.0.insert(name.to_owned(), value);
 
     Ok(())
@@ -198,9 +203,11 @@ pub(crate) fn reset_variables(world: &mut World, group: Entity) {
     let Some(script) = world.get::<Group>(group).map(|held| held.script.clone()) else {
         return;
     };
+
     let Some(mut variables) = world.get_mut::<Variables>(group) else {
         return;
     };
+
     for declared in script
         .variables
         .iter()
@@ -241,6 +248,7 @@ function action_changed(context, evt) Record(context, "changed " .. evt.source_n
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
+
         (harness, group)
     }
 
@@ -269,6 +277,7 @@ function action_changed(context, evt) Record(context, "changed " .. evt.source_n
             name: "x".to_owned(),
             value: 3,
         };
+
         assert_eq!(harness.events::<GroupVariableSet>(), [set.clone(), set]);
     }
 

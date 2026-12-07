@@ -25,6 +25,7 @@ pub(super) fn change(
     if challenge.team_ability_groups.is_empty() {
         return;
     }
+
     let source = group_id(world, group);
 
     for uid in uids.iter().filter(|uid| challenge.shown_to(**uid)) {

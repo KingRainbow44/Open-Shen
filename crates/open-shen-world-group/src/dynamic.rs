@@ -65,6 +65,7 @@ pub fn register_dynamic_group(
         debug!("group {group} of scene {scene} is not dynamic_load, not registered");
         return Ok(());
     }
+
     if of_other_world(world, scene) {
         debug!("group {group} of scene {scene} belongs to the other world task, not registered");
         return Ok(());
@@ -76,6 +77,7 @@ pub fn register_dynamic_group(
         entry.owners.insert(uid);
         return Ok(());
     }
+
     let entry = DynamicEntry { owners: BTreeSet::from([uid]), revise_level };
     dynamic.0.insert((scene, group), entry);
     debug!("group {group} of scene {scene} registered by {uid}");
@@ -83,6 +85,7 @@ pub fn register_dynamic_group(
     let Some(scene_entity) = scene_entity(world, scene) else {
         return Ok(());
     };
+
     let key = GroupKey { scene: scene_entity, group };
     let left_for_range = world
         .resource::<GroupIndex>()
@@ -95,6 +98,7 @@ pub fn register_dynamic_group(
     if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&scene_entity) {
         record.requested = true;
     }
+
     reload_scene(world, scene_entity);
 
     Ok(())
@@ -111,6 +115,7 @@ pub fn unregister_dynamic_group(
     if !is_dynamic_load(world, scene, group) {
         return;
     }
+
     let mut dynamic = world.resource_mut::<DynamicGroups>();
     if let Some(entry) = dynamic.0.get_mut(&(scene, group)) {
         entry.owners.remove(&uid);
@@ -119,12 +124,14 @@ pub fn unregister_dynamic_group(
         }
         dynamic.0.remove(&(scene, group));
     }
+
     // An unregistered `dynamic_load` group is cleared too: a login reset has no entry.
     clear_group_bin(world, scene, group);
 
     let Some(scene_entity) = scene_entity(world, scene) else {
         return;
     };
+
     let loaded = world
         .resource::<GroupIndex>()
         .get(GroupKey { scene: scene_entity, group });
@@ -146,10 +153,13 @@ fn of_other_world(world: &World, scene: SceneId) -> bool {
     if scene_entity(world, scene).is_some() {
         return false;
     }
+
     let Some(row) = world.resource::<GameData>().0.scene().scenes.get(scene) else {
         return false;
     };
+
     let kind = SceneKind::from_type(scene, row.scene_type);
+
     kind.is_ok_and(|kind| kind.world_kind() != world.resource::<WorldOwner>().kind)
 }
 
@@ -165,6 +175,7 @@ pub fn clear_unregistered_dynamic_saves(world: &mut World) {
     let Some(scripts) = world.get_resource::<SceneScripts>() else {
         return;
     };
+
     let store = world.resource::<BlockStore>();
     let dynamic = world.resource::<DynamicGroups>();
     // By group id alone: a block save names no scene.
@@ -175,6 +186,7 @@ pub fn clear_unregistered_dynamic_saves(world: &mut World) {
         if of_other_world(world, *scene) {
             continue;
         }
+
         for (group, (block, entry)) in &groups.entries {
             let saved = store.group(*block, *group).is_some();
             if entry.dynamic_load && saved && !registered(group) {
@@ -206,6 +218,7 @@ pub(crate) fn drop_registrations(world: &mut World, player: Entity) {
             if !held {
                 dropped.insert(*scene);
             }
+
             held
         });
 
@@ -230,6 +243,7 @@ pub fn register_daily_task_groups(
     for group in groups {
         register_dynamic_group(world, uid, scene, *group, revise_level)?;
     }
+
     Ok(())
 }
 
@@ -269,21 +283,26 @@ pub fn load_pattern_scripts<'a>(
         let Some(pattern_id) = pattern_id(path) else {
             continue;
         };
+
         // A failed load is logged once per path.
         let Ok(script) = vm.load_group_at(GroupId(pattern_id), path) else {
             continue;
         };
+
         if !script.npcs.is_empty() {
             error!("pattern {pattern_id} has npcs, which a pattern group cannot hold; skipped");
             continue;
         }
+
         let pattern = PatternScript {
             entry: pattern_entry(GroupId(pattern_id)),
             script,
             path: path.into(),
         };
+
         patterns.insert(pattern_id, pattern);
     }
+
     // The startup `Vm` runs no trigger: each world's own `Vm` loads a chunk per pattern group.
     for pattern_id in patterns.keys() {
         vm.unload(&ChunkKey::Group(GroupId(*pattern_id)));
@@ -349,6 +368,7 @@ pub fn create_pattern_group(
     if !known {
         return Err(GroupError::NoPatternScript(pattern_id));
     }
+
     if find_pattern_group(world, scene, pattern_id, parent_quest).is_some() {
         warn!("parent quest {parent_quest} already has a pattern {pattern_id} group, refused");
         return Err(GroupError::PatternGroupExists { parent_quest, pattern_id });
@@ -382,6 +402,7 @@ pub fn find_pattern_group(
     }
 
     let owned = GroupOrigin::Pattern { pattern_id, parent_quest };
+
     world
         .resource::<PatternGroupIndex>()
         .of_scene(scene)
@@ -397,6 +418,7 @@ pub fn remove_pattern_group(world: &mut World, scene: Entity, group: GroupId) {
         debug!("no pattern group {group} to remove");
         return;
     };
+
     unload_group(world, loaded, UnloadReason::Unregistered);
 }
 
@@ -448,10 +470,12 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
             entry_keys,
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, NEAR);
         harness.tick();
+
         (harness, scene)
     }
 
@@ -467,6 +491,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
         let group = harness.group(scene, 3).unwrap();
         let monster = harness.member(group, MemberKind::Monster, 1).unwrap();
         harness.kill(monster);
+
         (harness, scene, group)
     }
 
@@ -614,11 +639,13 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
             world: WorldKind::Home,
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scripts = harness.world.resource::<SceneScripts>().0.clone();
         let block = scripts[&BIG_WORLD].entries[&THREE].0;
         let saved = BTreeMap::from([(THREE, SaveEnvelope::default())]);
         insert_loaded_blocks(&mut harness.world, vec![(block, saved)]);
+
         harness
     }
 
@@ -675,6 +702,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
         harness
             .world
             .insert_resource(PatternScripts(Arc::new(patterns)));
+
         (harness, scene)
     }
 
@@ -726,6 +754,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
         let find = |pattern_id, parent_quest| {
             find_pattern_group(&harness.world, scene, pattern_id, parent_quest)
         };
+
         assert_eq!(find(40, 500), Some(first));
         assert_eq!(find(40, 600), Some(second));
         assert_eq!(find(41, 500), None);
@@ -769,6 +798,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
         let unowned = [0, 0].map(|_| {
             create_pattern_group(&mut harness.world, scene, 40, 0, PatternPlace::default())
         });
+
         assert!(unowned.iter().all(Result::is_ok));
         let unknown =
             create_pattern_group(&mut harness.world, scene, 41, 600, PatternPlace::default());

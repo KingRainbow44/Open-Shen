@@ -98,9 +98,11 @@ impl GroupLoadMesh {
             widths: MESH_LEVELS.map(|level| table.get(level).grid_width_m.max(1)),
             cells: Default::default(),
         };
+
         for (entry, script) in groups {
             mesh.fill(entry, script, levels, table, config);
         }
+
         mesh
     }
 
@@ -125,6 +127,7 @@ impl GroupLoadMesh {
                 groups.extend_from_slice(ids);
             }
         }
+
         groups
     }
 
@@ -187,9 +190,11 @@ impl GroupLoadMesh {
                 let radius = load_range(table, level, width) + 1;
                 rects.extend(self.square(MESH, plane(monster.pos), radius));
             }
+
             for npc in &script.npcs {
                 rects.extend(self.square(MESH, plane(npc.pos), normal));
             }
+
             for gadget in &script.gadgets {
                 let level = match gadget.vision_level.and_then(VisionLevel::from_code) {
                     Some(level) => level,
@@ -198,6 +203,7 @@ impl GroupLoadMesh {
                 let radius = load_range(table, level, width) + 1;
                 rects.extend(self.square(MESH, plane(gadget.pos), radius));
             }
+
             Some(())
         })();
         if members_filled.is_some() {
@@ -205,6 +211,7 @@ impl GroupLoadMesh {
                 rects.extend(self.region_cells(MESH, region));
             }
         }
+
         self.push_union(MESH, &rects, entry.id);
     }
 
@@ -224,6 +231,7 @@ impl GroupLoadMesh {
             mesh,
             Vec2::new(center.x + half.x + 1.0, center.y + half.y + 1.0),
         );
+
         self.rect(mesh, min, max, 1)
     }
 
@@ -238,6 +246,7 @@ impl GroupLoadMesh {
             x: max.x.saturating_add(radius).min(columns - 1),
             z: max.z.saturating_add(radius).min(rows - 1),
         };
+
         (min.x <= max.x && min.z <= max.z).then_some(CellRect { min, max })
     }
 
@@ -248,6 +257,7 @@ impl GroupLoadMesh {
         let (Some(first), Some(last)) = (first, last) else {
             return;
         };
+
         let mut spans = Vec::new();
         for x in first..=last {
             spans.clear();
@@ -257,6 +267,7 @@ impl GroupLoadMesh {
             {
                 spans.push((rect.min.z, rect.max.z));
             }
+
             spans.sort_unstable();
             let mut next_z = i32::MIN;
             for &(low, high) in &spans {
@@ -327,6 +338,7 @@ pub fn load_scene_scripts(
         let load_mesh = GroupLoadMesh::build(&found.scene, groups, levels, table, config);
         let oneoff_gathers = OneoffGatherPoints::build(&load_mesh, groups);
         let edges = replacement_edges(&replacements, &found.entries);
+
         (
             load_mesh,
             oneoff_gathers,
@@ -334,6 +346,7 @@ pub fn load_scene_scripts(
             death_zone_listeners(groups),
         )
     });
+
     let mut loaded = HashMap::new();
     for ((found, _), built) in scenes.into_iter().zip(built) {
         let (load_mesh, oneoff_gathers, replaces, death_zone_listeners) = built;
@@ -349,6 +362,7 @@ pub fn load_scene_scripts(
         };
         loaded.insert(found.id, Arc::new(scene_groups));
     }
+
     SceneScripts(Arc::new(loaded))
 }
 
@@ -377,12 +391,15 @@ fn find_groups(vm: &mut Vm, id: SceneId) -> Option<FoundScene> {
             }
             Err(_) => continue,
         };
+
         for entry in block_script.groups {
             listed.push(entry.clone());
             entries.insert(entry.id, (*block, entry));
         }
     }
+
     let vision_mutex = vm.load_vision_type_mutex(id).unwrap_or_default();
+
     Some(FoundScene {
         id,
         scene,
@@ -438,10 +455,13 @@ fn load_groups(vm: &mut Vm, found: &[FoundScene]) -> Vec<Option<Arc<GroupScript>
             }
         }
     }
+
     let mut vms: Vec<&mut Vm> = iter::once(vm).chain(forks.iter_mut()).collect();
+
     run_parallel(&mut vms, &jobs, |vm, &(scene, group)| {
         let script = vm.load_group(scene, group).ok();
         vm.unload(&ChunkKey::Group(group));
+
         script
     })
 }
@@ -470,6 +490,7 @@ fn run_parallel<W: Send, J: Sync, R: Send>(
             done.push((index, work(worker, job)));
         }
     };
+
     let drain = &drain;
     let mut results: Vec<Option<R>> = iter::repeat_with(|| None).take(jobs.len()).collect();
     let (first, rest) = workers.split_first_mut().expect("at least one worker");
@@ -487,16 +508,19 @@ fn run_parallel<W: Send, J: Sync, R: Send>(
                 }
             }
         }
+
         let here = drain(first);
         let joined = handles.into_iter().map(|handle| {
             handle
                 .join()
                 .unwrap_or_else(|panic| panic::resume_unwind(panic))
         });
+
         for (index, result) in iter::once(here).chain(joined).flatten() {
             results[index] = Some(result);
         }
     });
+
     results
         .into_iter()
         .map(|result| result.expect("every job ran on one worker"))
@@ -525,6 +549,7 @@ fn replacement_edges(
             replaces.entry(*new).or_default().push(*old);
         }
     }
+
     replaces
 }
 
@@ -542,6 +567,7 @@ fn death_zone_listeners(groups: &[(BlockGroupEntry, Arc<GroupScript>)]) -> Vec<G
 
     listeners.sort_unstable();
     listeners.dedup();
+
     listeners
 }
 
@@ -556,6 +582,7 @@ fn reaches(edges: &Edges, from: GroupId, to: GroupId) -> bool {
             stack.extend(edges.get(&at).into_iter().flatten().copied());
         }
     }
+
     false
 }
 
@@ -571,6 +598,7 @@ fn resolve(level: RowLevel, config: &GroupLoadConfig) -> VisionLevel {
                     config.half_remote_level
                 );
             }
+
             config.half_remote_level
         }
     }
@@ -595,12 +623,14 @@ fn region_bounds(region: &RegionScript) -> Option<(Vec2, Vec2)> {
         RegionShape::Polygon => {
             let (min, max) = bounding_box(&region.point_array)?;
             let center = Vec2::new((min.x + max.x) / 2.0, (min.y + max.y) / 2.0);
+
             return Some((
                 center,
                 Vec2::new((max.x - min.x) / 2.0, (max.y - min.y) / 2.0),
             ));
         }
     };
+
     Some((plane(region.pos), half))
 }
 
@@ -612,6 +642,7 @@ fn bounding_box(points: &[Vec2]) -> Option<(Vec2, Vec2)> {
         min = Vec2::new(min.x.min(point.x), min.y.min(point.y));
         max = Vec2::new(max.x.max(point.x), max.y.max(point.y));
     }
+
     Some((min, max))
 }
 
@@ -714,6 +745,7 @@ mod tests {
         let cache = ScriptCache::preload([(path, source.as_bytes().to_vec())]);
         let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut vm = Vm::new(cache, &sandbox, VmLimits::default()).unwrap();
+
         (*vm.load_group(SceneId(3), GroupId(1)).unwrap()).clone()
     }
 
@@ -806,6 +838,7 @@ mod tests {
                 }
             }
         }
+
         cells
     }
 
@@ -817,6 +850,7 @@ mod tests {
             *count += 1;
             job * 2
         });
+
         assert_eq!(results, jobs.iter().map(|job| job * 2).collect::<Vec<_>>());
         assert_eq!(workers.iter().sum::<usize>(), jobs.len());
     }
@@ -930,6 +964,7 @@ mod tests {
                 expected.insert((x, z));
             }
         }
+
         assert_eq!(cells_of(&mesh, 1), expected);
     }
 
@@ -959,6 +994,7 @@ mod tests {
                 .gadgets
                 .push(gadget(config, 70, Vec3::new(160.0, 0.0, 160.0)));
         }
+
         let mut levels = MemberLevels::default();
         levels
             .gadgets

@@ -108,13 +108,16 @@ pub(crate) fn dispatch(world: &mut World, event: &GroupEvent) {
         GroupTarget::Group(group) => vec![group],
         GroupTarget::Scene(scene) => scene_listeners(world, scene, event.kind),
     };
+
     for group in groups {
         let Some(group_id) = world.get::<Group>(group).map(|held| held.key.group) else {
             continue;
         };
+
         if !count_in_loop(world, group, event.kind) {
             continue;
         }
+
         let raised = crate::challenge::count::raised_by(world, group, event);
         world.resource_mut::<TriggerLoops>().0.push(group);
         let evaluated = evaluate(world, group, event);
@@ -122,6 +125,7 @@ pub(crate) fn dispatch(world: &mut World, event: &GroupEvent) {
         if let Err(error) = evaluated {
             warn!("{:?} on {group}: {error}", event.kind);
         }
+
         crate::challenge::count::feed(world, raised);
 
         let hooks = world.resource::<GroupEventHooks>().0.clone();
@@ -302,10 +306,12 @@ function action_notified(context, evt) Record(context, "notified") end
             ],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 8);
         harness.log();
+
         (harness, group)
     }
 
@@ -315,6 +321,7 @@ function action_notified(context, evt) Record(context, "notified") end
             ..ScriptEvent::default()
         };
         harness.raise(group, EventType::TimerEvent, evt);
+
         harness.log()
     }
 
@@ -349,6 +356,7 @@ function action_notified(context, evt) Record(context, "notified") end
                 raise(&mut harness.world, notify);
             }
         }
+
         harness.settle();
 
         assert_eq!(harness.log().len(), 900);
@@ -360,6 +368,7 @@ function action_notified(context, evt) Record(context, "notified") end
             groups: &[(8, Vec3::new(150.0, 0.0, 150.0), LOOPING)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 8);

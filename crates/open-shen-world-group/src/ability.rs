@@ -45,6 +45,7 @@ pub fn cur_play_groups(
         LuaCallType::CurScenePlay => hooks.scene_play,
         _ => None,
     };
+
     let ids = hook.map(|groups| groups(world, scene)).unwrap_or_default();
 
     ids.into_iter()
@@ -70,6 +71,7 @@ fn server_lua_trigger_event(
     let ActionParams::Lua(config) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let groups = target_groups(world, config, ctx);
     if groups.is_empty() {
         debug!(
@@ -84,6 +86,7 @@ fn server_lua_trigger_event(
         let values = [&config.param1, &config.param2, &config.param3];
         params = values.map(|value| i64::from(eval(world, ctx, &action.type_name, value) as i32));
     }
+
     let evt = ScriptEvent {
         param1: params[0],
         param2: params[1],
@@ -94,6 +97,7 @@ fn server_lua_trigger_event(
         source_name: config.source_name.clone(),
         ..ScriptEvent::default()
     };
+
     for group in groups {
         let notify = GroupEvent::new(EventType::LuaNotify, GroupTarget::Group(group), evt.clone());
         raise_now(world, notify);
@@ -109,10 +113,12 @@ fn target_groups(world: &mut World, config: &LuaCallParams, ctx: &ExecCtx) -> Ve
     } else {
         ctx.entity
     };
+
     let owned = || {
         let owner = world.get_resource::<KillHooks>()?.gadget_owner?;
         owner(world, src)
     };
+
     let src = match config.lua_call_type {
         LuaCallType::OwnerGadget | LuaCallType::OwnerFromGroup => owned(),
         _ => Some(src),
@@ -138,6 +144,7 @@ fn target_groups(world: &mut World, config: &LuaCallParams, ctx: &ExecCtx) -> Ve
                 .zip(ability)
                 .and_then(|(src, ability)| ability_source_group(world, src, ability))
                 .map(|group| group.0);
+
             specific_groups(world, ctx.entity, source.as_slice())
         }
         LuaCallType::CurGalleryControlGroup
@@ -150,6 +157,7 @@ fn target_groups(world: &mut World, config: &LuaCallParams, ctx: &ExecCtx) -> Ve
                 return Vec::new();
             };
             let groups = cur_play_groups(world, scene, config.lua_call_type);
+
             groups.into_iter().map(|(_, group)| group).collect()
         }
         _ => Vec::new(),
@@ -166,6 +174,7 @@ fn has_controller(world: &World, src: Entity) -> bool {
         return false;
     };
     let data = &world.resource::<GameData>().0;
+
     data.gadget()
         .controllers
         .get(gadget_id)
@@ -183,6 +192,7 @@ fn specific_groups(world: &mut World, entity: Entity, ids: &[u32]) -> Vec<Entity
     let Some(scene) = world.get::<InScene>(entity).map(|in_scene| in_scene.scene) else {
         return Vec::new();
     };
+
     ids.iter()
         .filter_map(|id| find_or_load_group(world, scene, GroupId(*id)))
         .collect()
@@ -246,6 +256,7 @@ end
             groups: &[(7, NEAR, NOTIFIED), (8, NEAR, OTHER)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, NEAR);
@@ -254,6 +265,7 @@ end
         let one = harness.member(group, MemberKind::Monster, 1).unwrap();
         let two = harness.member(group, MemberKind::Monster, 2).unwrap();
         harness.log();
+
         (harness, one, two)
     }
 
@@ -365,12 +377,14 @@ end
         let attach = |world: &mut World| {
             attach_ability_groups(world, player, AbilityTarget::Avatars, [SOURCE_GROUP])
         };
+
         match source {
             Some(source) => with_group_source(world, player, source, attach),
             None => attach(world),
         };
 
         let abilities = world.get::<Abilities>(avatar).unwrap();
+
         abilities
             .find_by_hash(AbilityHash::of(SOURCE_GROUP_ABILITY))
             .unwrap()

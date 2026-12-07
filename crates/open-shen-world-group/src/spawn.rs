@@ -133,6 +133,7 @@ pub fn spawn_member(
         source,
         vision_type,
     };
+
     build(world, spec)
 }
 
@@ -188,6 +189,7 @@ fn spawn_seeded(
         source,
         vision_type,
     };
+
     build(world, spec)
 }
 
@@ -223,12 +225,14 @@ fn build(world: &mut World, spec: SpawnSpec) -> Result<Entity, GroupError> {
         (_, Some(builders)) => (builders.spawn)(world, &spec),
         (_, None) => unreachable!("checked by `placeholder`"),
     };
+
     let spawned = match built {
         Ok(spawned) => spawned,
         Err(error) => {
             if let Ok(placeholder) = world.get_entity_mut(spec.entity) {
                 placeholder.despawn();
             }
+
             return Err(spawn_error(spec.group_id, spec.config_id, error));
         }
     };
@@ -237,6 +241,7 @@ fn build(world: &mut World, spec: SpawnSpec) -> Result<Entity, GroupError> {
     if let Some(mut members) = world.get_mut::<GroupMembers>(spec.group) {
         members.0.insert(key, spawned);
     }
+
     // The dead record is dropped on every create.
     if let Some(mut records) = world.get_mut::<GroupRecords>(spec.group) {
         records.dead.remove(&key);
@@ -250,19 +255,23 @@ pub fn remove_member(world: &mut World, member: Entity, mode: RemoveMode) {
     let Some(from) = world.get::<FromGroup>(member).copied() else {
         return;
     };
+
     if mode == RemoveMode::KillIfAlive && !is_alive(world, member) {
         return;
     }
+
     let key = (from.kind, from.config_id);
     if let Some(mut members) = world.get_mut::<GroupMembers>(from.group)
         && members.0.get(&key) == Some(&member)
     {
         members.0.remove(&key);
     }
+
     if world.get::<ScriptRegion>(member).is_some() {
         despawn_entities(world, &[member], MISS);
         return;
     }
+
     match world.get_resource::<MemberBuilders>().copied() {
         Some(builders) => (builders.remove)(world, member, mode),
         None => despawn_entities(world, &[member], MISS),
@@ -303,6 +312,7 @@ fn spawn_region(
     world
         .entity_mut(spawned)
         .insert((region, RegionMembers::default()));
+
     Ok(spawned)
 }
 
@@ -407,6 +417,7 @@ suites = { { monsters = { 1 }, gadgets = { 2 }, npcs = { 3 }, rand_weight = 100 
             entry_keys: &[(7, "vision_type = 9")],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let player = harness.enter(OWNER, scene, at);
@@ -433,6 +444,7 @@ suites = { { monsters = { 1 }, gadgets = { 2 }, npcs = { 3 }, rand_weight = 100 
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -443,6 +455,7 @@ suites = { { monsters = { 1 }, gadgets = { 2 }, npcs = { 3 }, rand_weight = 100 
         for member in [monster, gadget, region] {
             remove_member(&mut harness.world, member, RemoveMode::KillIfAlive);
         }
+
         harness.settle();
         assert_eq!(harness.log(), [format!("remove KillIfAlive {monster}")]);
         assert!(harness.member(group, MemberKind::Monster, 1).is_none());
@@ -458,6 +471,7 @@ suites = { { monsters = { 1 }, gadgets = { 2 }, npcs = { 3 }, rand_weight = 100 
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -466,6 +480,7 @@ suites = { { monsters = { 1 }, gadgets = { 2 }, npcs = { 3 }, rand_weight = 100 
             let member = harness.member(group, kind, config).unwrap();
             harness.kill(member);
         }
+
         let dead = |harness: &Harness| harness.world.get::<GroupRecords>(group).unwrap().dead.len();
         assert_eq!(dead(&harness), 2);
 
@@ -499,6 +514,7 @@ suites = { { rand_weight = 100 } }
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), CREATED)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let hooks = &mut harness.world.resource_mut::<InfoHooks>().entity;
@@ -530,6 +546,7 @@ suites = { { rand_weight = 100 } }
         let [(_, appear)] = appears.as_slice() else {
             panic!("one appear, got {appears:?}");
         };
+
         let ability = appear.entity_list[0]
             .entity_authority_info
             .as_ref()
@@ -575,6 +592,7 @@ suites = { { rand_weight = 100 } }
         let [(_, appear)] = appears.as_slice() else {
             panic!("one appear, got {appears:?}");
         };
+
         assert_eq!(appear.entity_list[0].life_state, MARKED_LIFE_STATE);
     }
 

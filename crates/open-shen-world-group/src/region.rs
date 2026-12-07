@@ -148,6 +148,7 @@ pub fn update_regions(
     } else {
         moved.iter(world).filter_map(candidate).collect()
     };
+
     candidates.sort_unstable_by_key(|candidate| entity_id_order(world, candidate.entity));
 
     let released = std::mem::take(&mut world.resource_mut::<ReleasedControls>().0);
@@ -161,6 +162,7 @@ pub fn update_regions(
     for (region, candidate, movement) in moves {
         apply_move(world, region, &candidates[candidate], movement);
     }
+
     for candidate in &candidates {
         check_big_region(world, candidate);
     }
@@ -212,6 +214,7 @@ pub fn dummy_region(world: &World, group: Entity, config_id: ConfigId) -> Option
         .regions
         .iter()
         .find(|region| region.config_id == config_id)?;
+
     ScriptRegion::from_script(region)
 }
 
@@ -220,13 +223,16 @@ fn check_big_region(world: &mut World, candidate: &Candidate) {
     if candidate.kind != EntityCategory::Avatar {
         return;
     }
+
     let Some((player, _)) = owner_of(world, candidate.entity) else {
         return;
     };
+
     let Some(held) = eye_point(world, player) else {
         world.entity_mut(player).remove::<EyeBigRegion>();
         return;
     };
+
     let (small, group_id, big) = (
         held.spec.region.entity,
         held.spec.region.group_id,
@@ -252,6 +258,7 @@ fn drop_gone_vision_regions(world: &mut World) {
     let Some(mut holders) = world.try_query::<(Entity, &GroupVisionTypes)>() else {
         return;
     };
+
     let mut gone: Vec<(Entity, Entity)> = holders
         .iter(world)
         .flat_map(|(player, types)| types.regions().map(move |region| (player, region)))
@@ -262,6 +269,7 @@ fn drop_gone_vision_regions(world: &mut World) {
         let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
         (uid, region)
     });
+
     for (player, region) in gone {
         let scene = world
             .get::<ScenePresence>(player)
@@ -280,9 +288,11 @@ fn move_vision_types(world: &mut World, region: Entity, avatar: Entity, movement
         Some(shape) if !shape.vision_types.is_empty() => shape.vision_types.clone(),
         _ => return,
     };
+
     let Some((player, _)) = owner_of(world, avatar) else {
         return;
     };
+
     let groups = world
         .get::<InScene>(region)
         .and_then(|in_scene| scene_groups(world, in_scene.scene));
@@ -336,6 +346,7 @@ fn crossings(world: &mut World, candidates: &[Candidate]) -> Vec<(Entity, usize,
             }
         }
     }
+
     // Triggers run in this order, so it can't be the query's.
     moves.sort_unstable_by_key(|(id, region, index, _)| (id.raw(), *region, *index));
 
@@ -403,6 +414,7 @@ fn stays(world: &World, member: Entity, scene: Entity) -> bool {
         .get::<InScene>(member)
         .is_some_and(|in_scene| in_scene.scene == scene);
     let current = world.get::<CurrentAvatar>(member).is_some();
+
     in_scene && (current || world.get::<PlayerControlled>(member).is_some())
 }
 
@@ -418,6 +430,7 @@ fn switched_to(world: &mut World, old: Entity, region: Entity) -> Option<Entity>
 
     let player = owner_of(world, old)?.0;
     let mut current = world.query_filtered::<(Entity, &InScene), With<CurrentAvatar>>();
+
     current
         .iter(world)
         .filter(|(_, in_scene)| in_scene.scene == scene)
@@ -447,6 +460,7 @@ fn apply_move(world: &mut World, region: Entity, candidate: &Candidate, movement
     if avatar {
         move_vision_types(world, region, candidate.entity, movement);
     }
+
     let reloads = world
         .get::<ScriptRegion>(region)
         .is_some_and(|shape| shape.reload_groups);
@@ -459,10 +473,12 @@ fn apply_move(world: &mut World, region: Entity, candidate: &Candidate, movement
             .then(|| avatar_uid(world, candidate.entity))
             .flatten()
     });
+
     let kind = match movement {
         RegionMove::Enter => EventType::EnterRegion,
         RegionMove::Leave => EventType::LeaveRegion,
     };
+
     let evt = ScriptEvent {
         param1: from.config_id.0.into(),
         param2: candidate.kind.code().into(),
@@ -471,6 +487,7 @@ fn apply_move(world: &mut World, region: Entity, candidate: &Candidate, movement
         uid,
         ..ScriptEvent::default()
     };
+
     debug!(
         "{kind:?} for group {}: param1 {} param2 {} source_eid {} target_eid {} uid {}",
         from.group_id,
@@ -488,6 +505,7 @@ fn apply_move(world: &mut World, region: Entity, candidate: &Candidate, movement
     let (Some(uid), Some(group)) = (uid, world.get::<Group>(from.group)) else {
         return;
     };
+
     let entered = PlayerEnteredRegion {
         uid,
         scene_id: group.scene_id,
@@ -495,6 +513,7 @@ fn apply_move(world: &mut World, region: Entity, candidate: &Candidate, movement
         region_config_id: from.config_id,
         movement,
     };
+
     emit(world, entered);
 }
 
@@ -515,6 +534,7 @@ fn in_polygon(points: &[Vec2], x: f32, z: f32) -> bool {
         Some(last) => *last,
         None => return false,
     };
+
     for point in points {
         let crosses = (point.y > z) != (previous.y > z);
         if crosses && x < (previous.x - point.x) * (z - point.y) / (previous.y - point.y) + point.x
@@ -523,6 +543,7 @@ fn in_polygon(points: &[Vec2], x: f32, z: f32) -> bool {
         }
         previous = *point;
     }
+
     inside
 }
 
@@ -612,6 +633,7 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
     fn inside_of(harness: &Harness, group: Entity, region: u32) -> Vec<Entity> {
         let region = harness.member(group, MemberKind::Region, region).unwrap();
         let members = harness.world.get::<RegionMembers>(region).unwrap();
+
         members.iter().collect()
     }
 
@@ -620,11 +642,13 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
             groups: &[(7, Vec3::new(500.0, 0.0, 500.0), SOURCES)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         harness.tick();
         harness.log();
+
         (harness, scene, group)
     }
 
@@ -716,6 +740,7 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
             };
             (None, spec)
         };
+
         let helpers = [
             EntityCategory::Gadget,
             EntityCategory::Npc,
@@ -747,6 +772,7 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
             groups: &[(7, Vec3::new(500.0, 0.0, 500.0), GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let inside = Transform { pos: Vec3::new(505.0, 0.0, 500.0), rot: Vec3::ZERO };
@@ -762,6 +788,7 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
             authority: AuthorityRule::Owner(OWNER),
             id: SpawnId::Allocate,
         };
+
         spawn_entities(&mut harness.world, vec![(Some(second), spec)], MEET).unwrap();
         let group = harness.load(scene, 7);
         harness.tick();
@@ -795,6 +822,7 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
             groups: &[(7, Vec3::new(500.0, 0.0, 500.0), GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let inside = Transform { pos: Vec3::new(505.0, 0.0, 500.0), rot: Vec3::ZERO };
@@ -817,6 +845,7 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
             authority: AuthorityRule::Owner(OWNER),
             id: SpawnId::Allocate,
         };
+
         spawn_entities(&mut harness.world, vec![(Some(second), spec)], MEET).unwrap();
         harness.world.entity_mut(first).remove::<CurrentAvatar>();
         harness
@@ -839,6 +868,7 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
             groups: &[(7, Vec3::new(500.0, 0.0, 500.0), GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
@@ -891,6 +921,7 @@ function action_enter(context, evt) Record(context, "enter " .. evt.param1) end
             groups: &[(7, Vec3::new(500.0, 0.0, 500.0), OVERLAPPING)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
@@ -939,6 +970,7 @@ function action_enter(context, evt) Record(context, "enter " .. evt.param1) end
             groups: &[(7, Vec3::new(500.0, 0.0, 500.0), GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, pos);
@@ -1079,6 +1111,7 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
             groups: &[(7, Vec3::new(500.0, 0.0, 500.0), VISION)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let player = harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
@@ -1116,6 +1149,7 @@ suites = { { regions = { 1, 2 }, rand_weight = 100 } }
             vision_mutex: "mutex_table = { { source = 321003, target = { 321004 } } }",
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let player = harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
@@ -1143,6 +1177,7 @@ suites = { { regions = { 1, 2 }, rand_weight = 100 } }
             groups: &[(7, Vec3::new(500.0, 0.0, 500.0), VISION)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let player = harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
@@ -1180,6 +1215,7 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
             groups: &[(7, Vec3::new(500.0, 0.0, 500.0), EYE)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let player = harness.enter(OWNER, scene, Vec3::new(500.0, 0.0, 500.0));
@@ -1202,6 +1238,7 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
             stream: EyeStream::Stream,
             fix_lod_level: -1,
         };
+
         let big = dummy_region(&harness.world, group, ConfigId(2)).unwrap();
         hold_eye_point(&mut harness.world, player, spec, big).unwrap();
 

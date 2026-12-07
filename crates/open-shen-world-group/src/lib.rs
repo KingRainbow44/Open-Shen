@@ -85,9 +85,11 @@ fn build(r: &mut Registrar) {
                 .in_set(Phase::World),
         );
     });
+
     r.react(|schedule| {
         schedule.add_systems(event::end_loops.in_set(Phase::World));
     });
+
     r.on_event(challenge::on_ability_state_changed);
     r.on_event(challenge::on_creature_damaged);
     r.on_event(challenge::on_element_reaction);
@@ -132,6 +134,7 @@ fn init(world: &mut World, _: &WorldInit) {
     if !world.contains_resource::<ScriptInputs>() {
         warn!("no ScriptInputs were preset, group scripts never run in this world");
     }
+
     let mut hooks = world.resource_mut::<ViewHooks>();
     hooks.entered.push(group::on_members_entered_view);
     hooks.exited.push(group::on_members_left_view);
@@ -149,6 +152,7 @@ fn init(world: &mut World, _: &WorldInit) {
         callback: load::update_group_loading,
         payload: 0,
     };
+
     if let Err(error) = schedule(world, spec) {
         warn!("group unload pass not scheduled, groups never unload: {error}");
     }

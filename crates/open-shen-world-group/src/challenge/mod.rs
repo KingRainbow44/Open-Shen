@@ -246,16 +246,19 @@ pub fn begin(
     if slots(world, group).is_some_and(|slots| slots.challenges.contains_key(&index)) {
         return Err(ChallengeError::AlreadyExists(index));
     }
+
     let mut challenge = new_challenge(world, index, id, 0)?;
     if challenge.kind == ChallengeType::FatherSuccInTime {
         return Err(ChallengeError::Unsupported(challenge.kind));
     }
+
     build_conds(world, group, &mut challenge, params)?;
     challenge.trans_no = next_trans_no(world)?;
     challenge.start_ms = Some(scene_ms(world, group));
     insert(world, group, challenge);
     start_timer(world, group)?;
     on_challenge_begin(world, group, index);
+
     Ok(())
 }
 
@@ -305,6 +308,7 @@ pub fn stop(
     } else {
         ChallengeResult::Fail
     };
+
     finish(world, group, index, result, FinishReason::Script, stat)
 }
 
@@ -316,6 +320,7 @@ pub fn pause(
 ) -> Result<(), ChallengeError> {
     running(world, group, index)?;
     let (result, reason) = (ChallengeResult::Pause, FinishReason::Script);
+
     finish(world, group, index, result, reason, FinishStat::Pause)
 }
 
@@ -330,6 +335,7 @@ pub fn add_progress(
     for_conds(world, group, &[index], |cond, _| {
         cond.on_add_progress(count)
     });
+
     Ok(())
 }
 
@@ -346,6 +352,7 @@ pub fn add_duration(
     for_conds(world, group, &[index], |cond, now| {
         cond.on_modify(property, delta_s, can_exceed, now)
     });
+
     Ok(())
 }
 
@@ -360,6 +367,7 @@ pub fn set_duration(
     for_conds(world, group, &[index], |cond, now| {
         cond.on_set_duration(left_s, now)
     });
+
     Ok(())
 }
 
@@ -378,6 +386,7 @@ pub fn set_event_mark(
 
     let challenge = challenge.clone();
     mark::raise(world, group, &challenge, MarkedBy::Init);
+
     Ok(())
 }
 
@@ -424,6 +433,7 @@ pub fn on_monster_died(world: &mut World, from: FromGroup) {
     if from.kind != MemberKind::Monster {
         return;
     }
+
     let (group, own, config) = (from.group, from.group_id.0, from.config_id.0);
     let indices = all_indices(world, group);
     for_conds(world, group, &indices, |cond, now| {
@@ -437,6 +447,7 @@ pub(crate) fn on_trigger_fired(world: &mut World, group: Entity, event: i64, tag
     if indices.is_empty() {
         return;
     }
+
     let events = [u32::try_from(event).unwrap_or(0)];
     for_conds(world, group, &indices, |cond, _| {
         cond.on_trigger(&events, tag)
@@ -453,6 +464,7 @@ pub(crate) fn on_group_exit_player_view(
     if all_indices(world, group).is_empty() {
         return;
     }
+
     if viewers == 1 {
         if keeps_on_exit_view(world, group, uid) {
             notify_guest_exit(world, group, uid);
@@ -461,6 +473,7 @@ pub(crate) fn on_group_exit_player_view(
         }
         return;
     }
+
     let settling: Vec<ChallengeIndex> = slots(world, group)
         .map(|slots| {
             slots
@@ -480,6 +493,7 @@ pub(crate) fn on_group_exit_player_view(
         let (result, reason) = (ChallengeResult::Fail, FinishReason::None);
         let _ = finish(world, group, index, result, reason, FinishStat::ExitSight);
     }
+
     notify_guest_exit(world, group, uid);
 }
 
@@ -488,6 +502,7 @@ fn keeps_on_exit_view(world: &World, group: Entity, uid: Uid) -> bool {
     let Some(scene_id) = world.get::<Group>(group).map(|group| group.scene_id) else {
         return false;
     };
+
     let kept = scene_entity(world, scene_id)
         .and_then(|scene| world.get::<SceneDungeonType>(scene))
         .is_some_and(|kind| KEPT_ON_EXIT_VIEW.contains(&&*kind.0));
@@ -500,6 +515,7 @@ fn keeps_on_exit_view(world: &World, group: Entity, uid: Uid) -> bool {
         .get(uid)
         .and_then(|player| world.get::<Entering>(player))
         .map(|entering| entering.dest.scene_id);
+
     dest.is_none_or(|dest| dest == scene_id)
 }
 
@@ -508,6 +524,7 @@ pub(crate) fn on_group_enter_player_view(world: &mut World, group: Entity, uid: 
     let Some(group_id) = group_id(world, group) else {
         return;
     };
+
     let shown: Vec<Challenge> = slots(world, group)
         .map(|slots| {
             slots
@@ -527,13 +544,16 @@ pub(crate) fn on_group_enter_player_view(world: &mut World, group: Entity, uid: 
         for notify in initial_data(world, group, &challenge) {
             send(world, Recipient::Player(uid), notify);
         }
+
         if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group)
             && let Some(held) = slots.challenges.get_mut(&challenge.index)
         {
             held.viewers.insert(uid);
         }
+
         team_ability::change(world, group, &challenge, &[uid], Change::Grant);
     }
+
     record::notify_records(world, group, uid, None);
 }
 
@@ -551,9 +571,11 @@ pub(crate) fn clear(world: &mut World, group: Entity, reason: FinishReason) {
             );
         }
     }
+
     if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group) {
         slots.challenges.clear();
     }
+
     stop_timer(world, group);
 }
 
@@ -561,10 +583,12 @@ pub(crate) fn on_life_state_changed(world: &mut World, changed: &LifeStateChange
     if changed.to != LifeState::Dead {
         return;
     }
+
     if world.get::<Avatar>(changed.entity).is_some() {
         on_avatar_died(world, changed.entity);
         return;
     }
+
     if let Some(from) = world.get::<FromGroup>(changed.entity).copied()
         && from.kind == MemberKind::Gadget
     {
@@ -577,9 +601,11 @@ pub(crate) fn on_creature_damaged(world: &mut World, damaged: &CreatureDamaged) 
     let Some(from) = world.get::<FromGroup>(damaged.target).copied() else {
         return;
     };
+
     let by_avatar = damaged.attacker.is_some_and(|attacker| {
         world.get::<EntityKind>(attacker) == Some(&EntityKind(EntityCategory::Avatar))
     });
+
     if from.kind != MemberKind::Monster || !by_avatar {
         return;
     }
@@ -595,6 +621,7 @@ pub(crate) fn on_shield_absorbed(world: &mut World, absorbed: &ShieldAbsorbed) {
     let Some(from) = world.get::<FromGroup>(absorbed.attacker).copied() else {
         return;
     };
+
     let on_avatar =
         world.get::<EntityKind>(absorbed.defender) == Some(&EntityKind(EntityCategory::Avatar));
     if from.kind != MemberKind::Monster || !on_avatar {
@@ -612,6 +639,7 @@ pub(crate) fn on_element_reaction(world: &mut World, triggered: &ElementReaction
     let Some(from) = world.get::<FromGroup>(triggered.target).copied() else {
         return;
     };
+
     let (reaction, by_avatar) = (triggered.reaction, triggered.by_avatar);
 
     let indices = all_indices(world, from.group);
@@ -641,6 +669,7 @@ fn on_avatar_frozen(world: &mut World, avatar: Entity) {
     let Some((_, uid)) = owner_of(world, avatar) else {
         return;
     };
+
     for group in groups_in_sight(world, uid) {
         let indices = all_indices(world, group);
         for_conds(world, group, &indices, |cond, _| cond.on_avatar_frozen());
@@ -652,6 +681,7 @@ fn on_avatar_died(world: &mut World, avatar: Entity) {
     let Some((player, uid)) = owner_of(world, avatar) else {
         return;
     };
+
     let all_dead = all_avatars_dead(world, player);
     for group in groups_watching(world, uid) {
         let indices = all_indices(world, group);
@@ -724,6 +754,7 @@ pub(crate) fn finish(
     let Some(start_ms) = challenge.start_ms else {
         return Ok(());
     };
+
     let now = scene_ms(world, group);
     let success = result == ChallengeResult::Success;
     let mut notify = DungeonChallengeFinishNotify {
@@ -737,9 +768,11 @@ pub(crate) fn finish(
         time_cost: u32::try_from(now.saturating_sub(start_ms).div_ceil(1000)).unwrap_or(u32::MAX),
         ..DungeonChallengeFinishNotify::default()
     };
+
     if success && reason != FinishReason::Script && challenge.record_type != 0 {
         record::record_finish(world, group, &challenge, now, &mut notify);
     }
+
     let left_s = left_time_s(world, group, &challenge, now);
     let scene = world
         .get::<Group>(group)
@@ -748,15 +781,18 @@ pub(crate) fn finish(
         let owner = world.resource::<WorldOwner>().uid;
         notify.strengthen_point_data_map = strengthen_advice(world, scene, owner);
     }
+
     let viewers = group_viewers(world, group);
     team_ability::change(world, group, &challenge, &viewers, Change::Take);
     if !viewers.is_empty() {
         let settle = ChallengeSettle { scene, group, index, success };
         send_finish(world, &settle, &viewers, &notify);
     }
+
     if stat != FinishStat::Stop {
         raise_finish_event(world, group, &challenge, result, left_s);
     }
+
     debug!(
         "challenge {} of group {group} finished: {result:?}",
         index.0
@@ -779,17 +815,21 @@ pub(crate) fn finish(
         let by = MarkedBy::Finish { success, reason };
         mark::raise(world, group, &challenge, by);
     }
+
     if challenge.is_child() {
         father::on_child_settle(world, group, &challenge, success);
     }
+
     if challenge.is_father() {
         for child in &challenge.children {
             settle_unsettled_child(world, group, index, *child);
         }
     }
+
     if all_indices(world, group).is_empty() {
         stop_timer(world, group);
     }
+
     Ok(())
 }
 
@@ -814,6 +854,7 @@ fn send_finish(
         send(world, Recipient::Players(viewers.to_vec()), notify.clone());
         return;
     }
+
     for (uid, detail) in details {
         let own = DungeonChallengeFinishNotify { detail, ..notify.clone() };
         send(world, Recipient::Player(uid), own);
@@ -834,6 +875,7 @@ fn settle_unsettled_child(
     else {
         return;
     };
+
     if flagged {
         let (result, reason) = (ChallengeResult::Success, FinishReason::None);
         let _ = finish(world, group, child, result, reason, FinishStat::Stop);
@@ -878,12 +920,14 @@ fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
     let Some(group_id) = group_id(world, group) else {
         return;
     };
+
     let Some(challenge) = slots(world, group)
         .and_then(|slots| slots.get(index))
         .cloned()
     else {
         return;
     };
+
     let shown: Vec<Uid> = group_viewers(world, group)
         .into_iter()
         .filter(|uid| challenge.shown_to(*uid))
@@ -895,11 +939,13 @@ fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
             send(world, Recipient::Players(shown.clone()), notify);
         }
     }
+
     if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group)
         && let Some(held) = slots.challenges.get_mut(&index)
     {
         held.viewers = shown.iter().copied().collect();
     }
+
     if let Some((scene_id, group_id)) = keys(world, group) {
         let started = ChallengeStarted {
             scene_id,
@@ -911,6 +957,7 @@ fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
         };
         emit(world, started);
     }
+
     team_ability::change(world, group, &challenge, &shown, Change::Grant);
     for_conds(world, group, &[index], |cond, _| cond.on_begin());
 }
@@ -971,6 +1018,7 @@ fn notify_guest_exit(world: &mut World, group: Entity, uid: Uid) {
             is_success: false,
             ..DungeonChallengeFinishNotify::default()
         };
+
         send(world, Recipient::Player(uid), notify);
         if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group)
             && let Some(held) = slots.challenges.get_mut(&index)
@@ -988,6 +1036,7 @@ fn is_last_related_viewer(world: &World, group: Entity, challenge: &Challenge, u
     let Some(viewers) = world.get::<GroupViewers>(group) else {
         return true;
     };
+
     !viewers
         .uids()
         .any(|viewer| viewer != uid && challenge.uid_set.contains(&viewer))
@@ -1008,6 +1057,7 @@ fn for_conds(
         else {
             continue;
         };
+
         for position in 0..count {
             let now = scene_ms(world, group);
             let run = (*index, trans_no.as_str());
@@ -1015,6 +1065,7 @@ fn for_conds(
             else {
                 break;
             };
+
             apply(world, group, run, position, effects);
         }
     }
@@ -1037,6 +1088,7 @@ fn with_cond(
     if cond.is_finished() {
         return Some(Vec::new());
     }
+
     Some(step(cond))
 }
 
@@ -1056,6 +1108,7 @@ fn apply(
         else {
             return;
         };
+
         match effect {
             Effect::Notify(value) => {
                 let param_index = challenge.conds[position].param_index;
@@ -1100,6 +1153,7 @@ fn notify_data(
     if param_index == 0 {
         return;
     }
+
     let shown: Vec<Uid> = group_viewers(world, group)
         .into_iter()
         .filter(|uid| challenge.shown_to(*uid))
@@ -1107,12 +1161,14 @@ fn notify_data(
     if shown.is_empty() {
         return;
     }
+
     let notify = ChallengeDataNotify {
         challenge_index: challenge.index.0,
         param_index,
         value,
         ..ChallengeDataNotify::default()
     };
+
     send(world, Recipient::Players(shown), notify);
 }
 
@@ -1125,6 +1181,7 @@ fn left_time_s(world: &World, group: Entity, challenge: &Challenge, now: u64) ->
         .find_map(|cond| {
             let mut cond = cond.clone();
             cond.inherit(father);
+
             cond.left_time_s(now)
         })
         .unwrap_or(0)
@@ -1151,12 +1208,14 @@ fn on_timer(world: &mut World, fired: Fired) {
     let Some(slots) = slots(world, group) else {
         return;
     };
+
     let started = || {
         slots
             .challenges
             .values()
             .filter(|challenge| challenge.start_ms.is_some())
     };
+
     let mut indices: Vec<ChallengeIndex> = started()
         .filter(|challenge| challenge.is_child())
         .map(|challenge| challenge.index)
@@ -1182,6 +1241,7 @@ fn start_timer(world: &mut World, group: Entity) -> Result<(), ChallengeError> {
     if slots(world, group).is_some_and(|slots| slots.timer.is_some()) {
         return Ok(());
     }
+
     let scene = world
         .get::<Group>(group)
         .ok_or(GroupError::NotAGroup(group))?
@@ -1195,6 +1255,7 @@ fn start_timer(world: &mut World, group: Entity) -> Result<(), ChallengeError> {
         callback: on_timer,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(timer) => {
             if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group) {
@@ -1203,6 +1264,7 @@ fn start_timer(world: &mut World, group: Entity) -> Result<(), ChallengeError> {
         }
         Err(error) => warn!("challenge timer of group {group} not scheduled: {error}"),
     }
+
     Ok(())
 }
 
@@ -1227,6 +1289,7 @@ fn new_challenge(
     let kind =
         ChallengeType::from_name(&row.challenge_type).ok_or(ChallengeError::UnknownId(id))?;
     let record_type = u32::from(row.record_type == "CHALLENGE_RECORD_TYPE_IN_TIME");
+
     Ok(Challenge {
         index,
         id,
@@ -1266,11 +1329,13 @@ fn build_conds(
     if challenge.kind == ChallengeType::SheildAbsorbDamageCount && !recompute_damage(world) {
         return Err(ChallengeError::Unsupported(challenge.kind));
     }
+
     let own = group_id(world, group).ok_or(GroupError::NotAGroup(group))?;
     let built = compose(challenge.kind, &params, own.0).map_err(|error| match error {
         ComposeError::Unsupported => ChallengeError::Unsupported(challenge.kind),
         ComposeError::MissingParams => ChallengeError::MissingParams(challenge.index),
     })?;
+
     let now_ms = scene_ms(world, group);
     let mut conds = Vec::with_capacity(built.conds.len());
     for spec in &built.conds {
@@ -1281,9 +1346,11 @@ fn build_conds(
         };
         conds.push(Cond::new(spec, cx).ok_or(ChallengeError::BadParams(challenge.index))?);
     }
+
     challenge.conds = conds;
     challenge.params = built.params;
     challenge.display = built.display;
+
     Ok(())
 }
 
@@ -1299,6 +1366,7 @@ fn guarded_hp(world: &World, group: Entity, spec: &CondSpec) -> Option<f32> {
     if spec.kind != CondKind::GuardHp {
         return None;
     }
+
     let scene = world.get::<Group>(group)?.key.scene;
     let key = GroupKey { scene, group: GroupId(*spec.params.first()?) };
     let guarded = world.resource::<GroupIndex>().get(key)?;
@@ -1306,6 +1374,7 @@ fn guarded_hp(world: &World, group: Entity, spec: &CondSpec) -> Option<f32> {
     let gadget = crate::api::member(world, guarded, MemberKind::Gadget, config)?;
     let props = world.get::<FightProps>(gadget)?;
     let max = props.max_hp();
+
     Some(if max.abs() > f32::EPSILON {
         100.0 * props.cur_hp() / max
     } else {
@@ -1318,6 +1387,7 @@ fn insert(world: &mut World, group: Entity, challenge: Challenge) {
     if !entity.contains::<ChallengeSlots>() {
         entity.insert(ChallengeSlots::default());
     }
+
     if let Some(mut slots) = entity.get_mut::<ChallengeSlots>() {
         slots.challenges.insert(challenge.index, challenge);
     }
@@ -1368,6 +1438,7 @@ fn owner_avatar(world: &World) -> Option<EntityId> {
     let owner = world.resource::<WorldOwner>().uid;
     let player = world.resource::<PlayerIndex>().get(owner)?;
     let current = world.get::<ActiveTeam>(player)?.current;
+
     world.get::<InScene>(current).map(|placed| placed.id)
 }
 
@@ -1387,6 +1458,7 @@ fn next_trans_no(world: &mut World) -> Result<String, ChallengeError> {
     let now_s = world.resource::<WallClock>().now().0 / 1000;
     let mut count = world.get_resource_or_init::<TransNoCount>();
     count.0 += 1;
+
     Ok(format!("{}-{now_s}-{}", owner.0, count.0))
 }
 
@@ -1460,6 +1532,7 @@ function action_tagged(context, evt) return 0 end
         harness.tick();
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         harness.log();
+
         World7 { harness, scene, group, avatar }
     }
 
@@ -1474,6 +1547,7 @@ function action_tagged(context, evt) return 0 end
                 params.to_vec(),
             );
             self.harness.settle();
+
             begun
         }
 
@@ -1518,12 +1592,14 @@ function action_tagged(context, evt) return 0 end
             if let Some(mut life) = self.harness.world.get_mut::<Life>(entity) {
                 life.state = LifeState::Dead;
             }
+
             let died = LifeStateChanged {
                 entity,
                 from: LifeState::Alive,
                 to: LifeState::Dead,
                 killer: None,
             };
+
             emit(&mut self.harness.world, died);
             self.harness.settle();
         }
@@ -1550,6 +1626,7 @@ function action_tagged(context, evt) return 0 end
         fn bench(&mut self, uid: Uid) -> Entity {
             let player = self.harness.player(uid);
             let guid = Guid::new(uid, 2);
+
             spawn_object(&mut self.harness.world, player, guid).unwrap()
         }
 
@@ -1675,8 +1752,10 @@ function action_tagged(context, evt) return 0 end
             crate::suite::set_suite(&mut world.harness.world, world.group, 1, ChestRecords::Keep)
                 .unwrap();
             world.harness.settle();
+
             finished
         };
+
         let first = run(&mut world, 5);
         assert!(first.is_new_record);
         assert_eq!(first.challenge_record_type, 1);
@@ -1739,6 +1818,7 @@ function action_tagged(context, evt) return 0 end
             let evt = ScriptEvent::default();
             world.harness.raise(world.group, EventType::TimerEvent, evt);
         };
+
         fire(&mut world);
         assert!(world.running(3));
         fire(&mut world);
@@ -1844,6 +1924,7 @@ function action_tagged(context, evt) return 0 end
         world.harness.enter(GUEST, world.scene, SPOT);
         let avatar = world.harness.avatar(GUEST, world.scene, SPOT);
         world.harness.tick();
+
         avatar
     }
 
@@ -1933,6 +2014,7 @@ function action_tagged(context, evt) return 0 end
         let [(Recipient::Players(mut uids), false)] = <[_; 1]>::try_from(sent).unwrap() else {
             panic!("one notify without a detail");
         };
+
         uids.sort();
         assert_eq!(uids, [OWNER, GUEST]);
     }
@@ -2120,6 +2202,7 @@ function action_tagged(context, evt) return 0 end
             groups: &[(7, SPOT, GROUP), (8, SPOT, GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, SPOT);
@@ -2133,6 +2216,7 @@ function action_tagged(context, evt) return 0 end
             let (index, id) = (ChallengeIndex(index), ChallengeId(index));
             begin(&mut harness.world, own, index, id, params).unwrap();
         }
+
         harness.settle();
         harness.sent::<ChallengeDataNotify>();
         let mut world = World7 { harness, scene, group: own, avatar };
@@ -2212,6 +2296,7 @@ function action_tagged(context, evt) return 0 end
             groups: &[(7, SPOT, GROUP), (8, SPOT, GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, SPOT);
@@ -2394,6 +2479,7 @@ function action_tagged(context, evt) return 0 end
             to: LifeState::Alive,
             killer: None,
         };
+
         emit(&mut world.harness.world, revived);
         world.harness.settle();
         assert!(world.running(1));
@@ -2518,6 +2604,7 @@ function action_tagged(context, evt) return 0 end
             let params = vec![7, 2];
             attach_child(w, world.group, father, index, id, params, vec![], points).unwrap();
         }
+
         start_father(w, world.group, father).unwrap();
         modify_father(w, world.group, father, FatherProperty::CurSucc, 100).unwrap();
         world.harness.settle();
@@ -2574,6 +2661,7 @@ end
             let (index, id) = (ChallengeIndex(index), ChallengeId(id));
             attach_child(w, group, father, index, id, params, vec![], points).unwrap();
         }
+
         harness.settle();
         harness.log();
 
@@ -2795,6 +2883,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
                 .viewers
                 .clone()
         };
+
         assert!(viewers(&world).contains(&GUEST));
 
         world.harness.walk(guest, Vec3::new(1900.0, 0.0, 1900.0));
@@ -2815,8 +2904,10 @@ function action_after(context, evt) Record(context, "after") return 0 end
             crate::suite::set_suite(&mut world.harness.world, world.group, 1, ChestRecords::Keep)
                 .unwrap();
             world.harness.settle();
+
             world.harness.sent::<ChallengeRecordNotify>()
         };
+
         let indices = |notify: &ChallengeRecordNotify| -> Vec<u32> {
             notify
                 .challenge_record_list
@@ -2824,6 +2915,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
                 .map(|record| record.challenge_index)
                 .collect()
         };
+
         let first = run(&mut world, 1);
         assert_eq!(first.len(), 1);
         assert_eq!(first[0].0, Recipient::Player(OWNER));
@@ -2860,6 +2952,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
             client_seq: Default::default(),
             sent_ms: None,
         };
+
         let (group_id, challenge_index, challenge_id) = req;
         let req = DungeonInterruptChallengeReq {
             group_id,
@@ -2867,6 +2960,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
             challenge_id,
             ..DungeonInterruptChallengeReq::default()
         };
+
         let rsp = interrupt::on_interrupt(&mut world.harness.world, &ctx, req);
         world.harness.settle();
 
@@ -3038,6 +3132,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
             groups: &[(7, SPOT, GROUP), (8, SPOT, GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, SPOT);
@@ -3047,6 +3142,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
         let other = harness.group(scene, 8).unwrap();
         harness.log();
         let world = World7 { harness, scene, group, avatar };
+
         (world, other)
     }
 

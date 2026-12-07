@@ -44,6 +44,7 @@ impl OneoffGatherPoints {
                 if !gadget.is_oneoff || point_type == 0 {
                     continue;
                 }
+
                 let cell = mesh.coordinate(REMOTE_MESH, gadget.pos.xz());
                 if !mesh.in_map(REMOTE_MESH, cell) {
                     continue;
@@ -55,6 +56,7 @@ impl OneoffGatherPoints {
                     pos: gadget.pos,
                     cell,
                 };
+
                 points.entry(point_type).or_default().push(point);
             }
         }
@@ -79,6 +81,7 @@ impl OneoffGatherPoints {
     ) -> Vec<&OneoffGatherPoint> {
         let centre = mesh.coordinate(REMOTE_MESH, from.xz());
         let within = |mine: i32, theirs: i32| mine.abs_diff(theirs) <= range;
+
         self.of_type(point_type)
             .iter()
             .filter(|point| within(centre.x, point.cell.x) && within(centre.z, point.cell.z))
@@ -118,6 +121,7 @@ fn dead_of(world: &World, scene: SceneId, group: GroupId, deaths: Deaths) -> BTr
             .iter()
             .copied()
             .filter(|_| deaths == Deaths::Any);
+
         return gadgets(oneoffs.chain(others));
     }
 
@@ -125,6 +129,7 @@ fn dead_of(world: &World, scene: SceneId, group: GroupId, deaths: Deaths) -> BTr
         let (block, _) = scripts.0.get(&scene)?.entries.get(&group)?;
         Some(*block)
     });
+
     let saved = block.and_then(|block| world.get_resource::<BlockStore>()?.group(block, group));
 
     saved.map_or_else(BTreeSet::new, |envelope| {
@@ -144,6 +149,7 @@ fn saved_dead(envelope: &SaveEnvelope, group: GroupId, deaths: Deaths) -> BTreeS
     let Some(blob) = envelope.components.get(GROUP_STATE.tag) else {
         return BTreeSet::new();
     };
+
     let bin = match GroupStateCompBin::decode(&blob.data[..]) {
         Ok(bin) => bin,
         Err(error) => {
@@ -151,6 +157,7 @@ fn saved_dead(envelope: &SaveEnvelope, group: GroupId, deaths: Deaths) -> BTreeS
             return BTreeSet::new();
         }
     };
+
     let oneoffs = bin
         .oneoff_dead
         .iter()
@@ -160,6 +167,7 @@ fn saved_dead(envelope: &SaveEnvelope, group: GroupId, deaths: Deaths) -> BTreeS
         .iter()
         .filter(|_| deaths == Deaths::Any)
         .filter_map(member_key);
+
     gadgets(oneoffs.chain(others))
 }
 

@@ -61,6 +61,7 @@ pub fn spawn_by_config(
     if let Some(existing) = member(world, group, kind, config) {
         return Ok(existing);
     }
+
     spawn_by_config_with(world, group, kind, config, ())
 }
 
@@ -80,6 +81,7 @@ pub fn spawn_by_config_with(
     if member(world, group, kind, config).is_some() {
         return Err(GroupError::MemberExists { group: group_id, config });
     }
+
     // A dead one-off is never spawned again.
     let oneoff_dead = world
         .get::<GroupRecords>(group)
@@ -87,6 +89,7 @@ pub fn spawn_by_config_with(
     if oneoff_dead {
         return Err(GroupError::OneoffDead { group: group_id, config });
     }
+
     let no_config = GroupError::NoSuchConfig { group: group_id, config };
     let (level, source) = match kind {
         MemberKind::Monster => script
@@ -111,6 +114,7 @@ pub fn spawn_by_config_with(
             .map(|region| (0, SpawnSource::Region(region))),
     }
     .ok_or(no_config)?;
+
     spawn_member_with(world, group, level, source, extra)
 }
 
@@ -134,6 +138,7 @@ pub fn refresh_all_monsters(world: &mut World, group: Entity) -> Result<(), Grou
         if in_suite.contains(&config) || alive {
             continue;
         }
+
         if let Err(error) = spawn_by_config(world, group, MemberKind::Monster, config) {
             warn!(
                 "group {} monster refresh skipped {config}: {error}",
@@ -166,6 +171,7 @@ fn respawn_first_dead_monster(world: &mut World, group: Entity) {
     let Some(records) = world.get::<GroupRecords>(group) else {
         return;
     };
+
     let first = records
         .dead
         .iter()
@@ -191,6 +197,7 @@ pub fn remove_by_config(
     let Some(entity) = member(world, group, kind, config) else {
         return false;
     };
+
     let from = world.get::<FromGroup>(entity).copied();
     remove_member(world, entity, mode);
     // Kill-if-alive skips a member that is not alive, and it stays listed.
@@ -217,9 +224,11 @@ pub fn set_group_dead(world: &mut World, scene: Entity, group: GroupId) -> bool 
     let Some(groups) = scene_groups(world, scene) else {
         return false;
     };
+
     let Some((_, entry)) = groups.entries.get(&group) else {
         return false;
     };
+
     if entry.dynamic_load {
         warn!("group {group} is dynamic_load, set dead anyway as official");
     }
@@ -234,6 +243,7 @@ pub fn set_group_dead(world: &mut World, scene: Entity, group: GroupId) -> bool 
     if !dead.0.entry(scene_id).or_default().insert(group) {
         return false;
     }
+
     world.entity_mut(player).insert(dead);
 
     if let Some(loaded) = find_group(world, scene, group) {
@@ -254,10 +264,12 @@ pub fn recover_dead_group(world: &mut World, scene: Entity, group: GroupId) -> b
     let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
         return false;
     };
+
     let owner = world.resource::<WorldOwner>().uid;
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return false;
     };
+
     let Some(mut dead) = world.get_mut::<DeadGroups>(player) else {
         return false;
     };
@@ -279,6 +291,7 @@ pub fn can_register_groups(world: &World, scene: Entity, groups: &[GroupId]) -> 
     let Some(scripts) = scene_groups(world, scene) else {
         return true;
     };
+
     let replaces = |group: &GroupId| scripts.replaces.get(group).into_iter().flatten();
     if groups
         .iter()
@@ -298,6 +311,7 @@ pub fn can_register_groups(world: &World, scene: Entity, groups: &[GroupId]) -> 
     }
 
     let replaced = replaced_groups(world, scene, &scripts, &nodes);
+
     !groups.iter().any(|group| replaced.contains(group))
 }
 
@@ -315,6 +329,7 @@ pub(crate) fn replaced_groups(
             let Some(count) = incoming.get_mut(old) else {
                 continue;
             };
+
             if is_group_replaceable(world, scene, scripts, *old) {
                 *count += 1;
                 edges.entry(*new).or_default().push(*old);
@@ -334,9 +349,11 @@ pub(crate) fn replaced_groups(
             if stays {
                 replaced.insert(*old);
             }
+
             let Some(count) = incoming.get_mut(old) else {
                 continue;
             };
+
             *count -= 1;
             if *count == 0 {
                 open.push(*old);
@@ -488,6 +505,7 @@ end
         };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
+
         (harness, scene)
     }
 
@@ -660,6 +678,7 @@ end
             replacements: CHAIN,
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         for group in registered {
