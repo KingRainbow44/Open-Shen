@@ -375,15 +375,7 @@ pub(super) fn pick(
     };
 
     if candidate.is_attach_curse {
-        let curse = match candidate.curse_card_id {
-            0 => draw_curse(chess, env.rng),
-            curse => curse,
-        };
-
-        if curse != 0 {
-            take(chess, uid, curse, env);
-            notify.curse_card_id = curse;
-        }
+        notify.curse_card_id = attach_curse(chess, uid, candidate.curse_card_id, env);
     }
 
     env.out.picks.push((uid, notify));
@@ -392,6 +384,20 @@ pub(super) fn pick(
     env.out.selected_cards = true;
 
     Ok(())
+}
+
+/// The curse taken with the card, drawn when the offer names none, and 0 for no curse.
+fn attach_curse(chess: &mut ChessPlay, uid: Uid, named: u32, env: &mut CardEnv) -> u32 {
+    let curse = match named {
+        0 => draw_curse(chess, env.rng),
+        curse => curse,
+    };
+
+    if curse != 0 {
+        take(chess, uid, curse, env);
+    }
+
+    curse
 }
 
 /// The next pick index: the card is selected, takes effect, then counts as picked.
