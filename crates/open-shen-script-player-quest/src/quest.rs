@@ -93,9 +93,7 @@ fn add_quest_progress(cx: &mut ScriptCx, key: String) -> Result<i64, ScriptError
     Ok(0)
 }
 
-/// The group and world scene checks, then the encounter's finish.
-///
-/// 0 for another group.
+/// The group and world scene checks, then the encounter's finish, 0 for another group.
 fn finish_rand_task(
     cx: &mut ScriptCx,
     (rand_task_id, is_succ): (u32, bool),
