@@ -303,7 +303,7 @@ fn check_use(
     let attached = attach_group::is_attached(world, player, material);
     let effect = effect_of(data, kind, &config, param, attached)?;
     let cost = check_consume(world, player, &config, kind)?;
-    let starts_group = starts_group(kind, &config, retract_only);
+    let starts_group = kind.starts_group(&config, retract_only);
 
     Ok(WidgetUsePlan {
         material,
@@ -316,16 +316,18 @@ fn check_use(
     })
 }
 
-/// Whether using the widget starts its cooldown group right away.
-fn starts_group(kind: WidgetKind, config: &WidgetConfig, retract_only: bool) -> bool {
-    match kind {
-        WidgetKind::ThunderBirdFeather
-        | WidgetKind::UseAttachAbilityTrigger
-        | WidgetKind::QuickHitTree => config.group.0 != 0,
-        _ if kind.toggles_ability_group() => !config.cd_after_trigger,
-        // Started by `apply_use` from a 7.2 detection, else by `SetClientDetectorCoolDownResult`.
-        WidgetKind::ClientDetector => false,
-        _ => !retract_only,
+impl WidgetKind {
+    /// Whether using the widget starts its cooldown group right away.
+    fn starts_group(self, config: &WidgetConfig, retract_only: bool) -> bool {
+        match self {
+            Self::ThunderBirdFeather | Self::UseAttachAbilityTrigger | Self::QuickHitTree => {
+                config.group.0 != 0
+            }
+            _ if self.toggles_ability_group() => !config.cd_after_trigger,
+            // `apply_use` starts it from a 7.2 detection, else `SetClientDetectorCoolDownResult`.
+            Self::ClientDetector => false,
+            _ => !retract_only,
+        }
     }
 }
 
