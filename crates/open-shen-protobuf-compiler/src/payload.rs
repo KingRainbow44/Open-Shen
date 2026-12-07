@@ -157,7 +157,7 @@ fn payload_message(schema: &Schema, target: &str) -> Option<MessageId> {
 #[cfg(test)]
 mod tests {
     use crate::diag::DiagnosticKind;
-    use crate::ir::Schema;
+    use crate::ir::{MessageIr, Schema};
     use crate::test_support::base;
 
     const ENUM: &str = "enum CombatTypeArgument {\n  COMBAT_TYPE_ARGUMENT_NONE = 0;\n\
@@ -167,7 +167,7 @@ mod tests {
         CombatTypeArgument argument_type = 2; }\n";
     const HIT: &str = "message EvtBeingHitInfo { uint32 attacker_id = 1; }\n";
 
-    fn message<'s>(schema: &'s Schema, name: &str) -> &'s crate::ir::MessageIr {
+    fn message<'s>(schema: &'s Schema, name: &str) -> &'s MessageIr {
         schema.message(schema.by_name[&format!("open_shen.proto.{name}")])
     }
 
