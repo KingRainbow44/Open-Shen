@@ -148,7 +148,6 @@ mod tests {
             (FightProp::CurHp, 80.0),
             (FightProp::CurAttack, 5.0),
         ]);
-
         let diff = diff(&before, &after);
 
         assert_eq!(
@@ -160,7 +159,6 @@ mod tests {
     #[test]
     fn diff_reports_a_removed_prop() {
         let before = map(&[(FightProp::Critical, 0.05)]);
-
         assert_eq!(
             diff(&before, &BTreeMap::new()).0,
             map(&[(FightProp::Critical, 0.0)])

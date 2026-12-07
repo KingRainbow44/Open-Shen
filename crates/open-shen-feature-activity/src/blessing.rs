@@ -1,4 +1,6 @@
-//! Accepting a friend's blessing picture; no picture is ever received here.
+//! Accepting a friend's blessing picture.
+//!
+//! No picture is ever received here.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{BlessingAcceptGivePicReq, BlessingAcceptGivePicRsp};

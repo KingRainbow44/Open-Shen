@@ -93,41 +93,14 @@ pub(crate) fn summon(
         return Ok(());
     };
 
-    let has_room = world
-        .get::<SummonSlots>(summoner)
-        .is_some_and(|slots| slots.has_room(params.summon_tag));
-    if !has_room {
-        debug!("{summoner}: no room for summon tag {}", params.summon_tag);
-        return Ok(());
-    }
-
-    let Some(scene) = world.get::<InScene>(ctx.target).map(|at| at.scene) else {
+    let Some((scene, pos, rot)) = checked_place(world, ctx, summoner, params) else {
         return Ok(());
     };
-
-    let Some((pos, rot)) = payload_place(ctx.payload) else {
-        debug!("{}: Summon without its payload", ctx.entity);
-        return Ok(());
-    };
-
-    if !valid_pos(world, scene, pos) || !valid_rot(rot) {
-        debug!("{}: Summon at {pos:?} turned {rot:?} refused", ctx.entity);
-        return Ok(());
-    }
 
     let level = world
         .get::<Monster>(summoner)
         .map_or(0, |monster| monster.level);
-    let link = summoned(world, ctx, summoner, params);
-    let entity = world.spawn(link).id();
-    if let Some(vision) = owner_group_vision(world, summoner) {
-        world.entity_mut(entity).insert(vision);
-    }
-
-    if let Some(held) = world.get::<Authority>(summoner).copied() {
-        world.entity_mut(entity).insert(AuthoritySeed(held.0));
-    }
-
+    let entity = spawn_link(world, ctx, summoner, params);
     let spawn = MonsterSpawn {
         entity: Some(entity),
         scene,
@@ -152,6 +125,28 @@ pub(crate) fn summon(
         }
     };
 
+    book_summon(world, summoner, summon, params);
+
+    Ok(())
+}
+
+/// The bare entity a summon spawns onto, with its summoner's vision and authority seed.
+fn spawn_link(world: &mut World, ctx: &ExecCtx, summoner: Entity, params: &SummonParams) -> Entity {
+    let link = summoned(world, ctx, summoner, params);
+    let entity = world.spawn(link).id();
+    if let Some(vision) = owner_group_vision(world, summoner) {
+        world.entity_mut(entity).insert(vision);
+    }
+
+    if let Some(held) = world.get::<Authority>(summoner).copied() {
+        world.entity_mut(entity).insert(AuthoritySeed(held.0));
+    }
+
+    entity
+}
+
+/// Bans the drop if asked, fills the summoner's slot and tells the client the counts.
+fn book_summon(world: &mut World, summoner: Entity, summon: Entity, params: &SummonParams) {
     if !params.has_drop {
         world.entity_mut(summon).insert(BanAllDrop);
     }
@@ -162,8 +157,35 @@ pub(crate) fn summon(
     }
 
     notify_counts(world, summoner);
+}
 
-    Ok(())
+/// The scene and place a summon lands at, `None` when it is full, sceneless or refused.
+fn checked_place(
+    world: &World,
+    ctx: &ExecCtx,
+    summoner: Entity,
+    params: &SummonParams,
+) -> Option<(Entity, Vec3, Vec3)> {
+    let has_room = world
+        .get::<SummonSlots>(summoner)
+        .is_some_and(|slots| slots.has_room(params.summon_tag));
+    if !has_room {
+        debug!("{summoner}: no room for summon tag {}", params.summon_tag);
+        return None;
+    }
+
+    let scene = world.get::<InScene>(ctx.target).map(|at| at.scene)?;
+    let Some((pos, rot)) = payload_place(ctx.payload) else {
+        debug!("{}: Summon without its payload", ctx.entity);
+        return None;
+    };
+
+    if !valid_pos(world, scene, pos) || !valid_rot(rot) {
+        debug!("{}: Summon at {pos:?} turned {rot:?} refused", ctx.entity);
+        return None;
+    }
+
+    Some((scene, pos, rot))
 }
 
 /// A monster target, else the ability's own monster for a target gadget with an owner.

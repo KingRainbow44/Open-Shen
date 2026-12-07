@@ -337,7 +337,6 @@ mod tests {
     fn a_guest_banned_subfield_drops_for_the_world_owner_only() {
         let banned = coop_owners(banned_camp(2, 32));
         let other_bits = coop_owners(banned_camp(1, 31));
-
         assert_eq!(banned, [[OWNER], [OWNER]]);
         assert_eq!(other_bits, [[OWNER, GUEST], [OWNER, GUEST]]);
     }

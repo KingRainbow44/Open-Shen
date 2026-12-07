@@ -12,7 +12,7 @@ use crate::monster::alert::MonsterAlert;
 
 /// The owners of the alert set and the players it killed last, while in its scene.
 ///
-/// Never damage.
+/// Players that only damaged it are not included.
 pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid> {
     let alerted = world
         .get::<MonsterAlert>(monster)

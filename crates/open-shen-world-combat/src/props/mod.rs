@@ -300,7 +300,6 @@ mod tests {
     #[test]
     fn an_element_energy_is_the_burst_pool_of_an_avatar_without_a_gauge() {
         let props = testing::with_base(&[(FightProp::MaxWindEnergy, 60.0)]);
-
         assert_eq!(props.special_energy(), None);
         assert_eq!(
             props.burst_pool(),
@@ -315,7 +314,6 @@ mod tests {
             (FightProp::MaxFireEnergy, 0.0),
             (FightProp::MaxIceEnergy, 80.0),
         ]);
-
         assert_eq!(props.energy(), Some((ElementType::Ice, 0.0, 80.0)));
         assert_eq!(FightProps::default().energy(), None);
     }

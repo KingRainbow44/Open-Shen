@@ -344,16 +344,7 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
 
     let monster_pools = read_list(root, "monster_pools", monster_pool)?;
     let pos_follow = pos_follow(root)?;
-    let init_config = match root.child("init_config")? {
-        Some(config) => InitConfig {
-            suite: config.opt("suite")?.unwrap_or_default(),
-            end_suite: config.opt("end_suite")?.unwrap_or_default(),
-            rand_suite: config.flag("rand_suite")?,
-            io_type: config.opt("io_type")?.unwrap_or_default(),
-            sub_flow_type: sub_flow_type(&config)?,
-        },
-        None => InitConfig::default(),
-    };
+    let init_config = init_config(root)?;
 
     let defined = Defined {
         group: id,
@@ -390,6 +381,20 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
         monster_pools,
         pos_follow,
     })
+}
+
+/// The group's `init_config`, defaulted when it has none.
+fn init_config(root: &TableReader) -> Result<InitConfig, LuaError> {
+    match root.child("init_config")? {
+        Some(config) => Ok(InitConfig {
+            suite: config.opt("suite")?.unwrap_or_default(),
+            end_suite: config.opt("end_suite")?.unwrap_or_default(),
+            rand_suite: config.flag("rand_suite")?,
+            io_type: config.opt("io_type")?.unwrap_or_default(),
+            sub_flow_type: sub_flow_type(&config)?,
+        }),
+        None => Ok(InitConfig::default()),
+    }
 }
 
 /// `follow_entity` is a guess at the key.
@@ -1149,6 +1154,7 @@ suites = { { } }
 "#,
         )
         .unwrap();
+
         assert_eq!(group.monsters[0].level, 0);
         assert_eq!(group.gadgets[0].level, 0);
         assert!(group.gadgets[0].start_route);

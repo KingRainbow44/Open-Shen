@@ -306,7 +306,6 @@ mod tests {
     #[test]
     fn login_gives_every_city_a_level_1_record() {
         let harness = Harness::new();
-
         let cities = harness.world.get::<Cities>(harness.player).unwrap();
         assert_eq!(cities.0.keys().copied().collect::<Vec<_>>(), [city()]);
         assert_eq!(record(&harness), CityRecord::default());
@@ -395,7 +394,6 @@ mod tests {
     fn no_oculi_at_all_is_a_plain_failure() {
         let mut harness = Harness::new();
         harness.unlock_city_area();
-
         let rsp = harness.levelup_city(0);
 
         assert_eq!(rsp.retcode, Retcode::FAIL.0);

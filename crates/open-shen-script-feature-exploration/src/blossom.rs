@@ -253,7 +253,6 @@ mod tests {
              Record(context, ScriptLib.GetBlossomScheduleStateByGroupId(context, 99))",
         );
         assert_eq!(harness.call(), ["0", "0", "-1", "0", "0", "0"]);
-
         harness.put_camp();
         assert_eq!(harness.call(), ["2", "1", "0", "0", "0", "0"]);
     }
@@ -306,7 +305,6 @@ mod tests {
              Record(context, ScriptLib.AddBlossomScheduleProgressByGroupId(context, 7))",
         );
         harness.put_camp();
-
         assert_eq!(harness.call(), ["-1"]);
         assert_eq!(harness.camp().progress, 0);
     }
@@ -340,7 +338,6 @@ mod tests {
     #[test]
     fn a_camp_group_loading_among_a_crowd_refreshes_to_its_camp_suite_and_creates_the_outcrop() {
         let harness = Harness::camped();
-
         assert_eq!(harness.camp().round, 2);
         assert!(outcrop_seen(&harness));
     }
@@ -353,7 +350,6 @@ mod tests {
              Record(context, ScriptLib.RefreshBlossomGroup(context, { group_id = 99 }))",
         );
         harness.put_camp();
-
         assert_eq!(harness.call(), ["-1", "-1", "-1"]);
         assert_eq!(harness.camp().round, 1);
     }

@@ -479,9 +479,7 @@ mod tests {
     #[test]
     fn the_default_split_cap_lands_35_pieces_as_31_trifles_as_recorded() {
         let cap = DropConfig::default().max_split_count;
-
         let split = split_drops(&pack(), &[count(ORE, 35)], cap);
-
         assert_eq!(split.len(), 31);
         assert_eq!(split[30], ground(ORE, 5));
     }

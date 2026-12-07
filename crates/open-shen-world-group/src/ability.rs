@@ -333,7 +333,6 @@ end
     fn the_group_plugin_alone_installs_the_trigger_event_executor() {
         let mut harness = Harness::new(Setup::default());
         let mut executors = harness.world.resource_mut::<Executors>();
-
         let again = executors.action(ActionKind::ServerLuaTriggerEvent, server_lua_trigger_event);
         assert!(matches!(again, Err(ExecError::Duplicate(_))));
     }
@@ -341,9 +340,7 @@ end
     #[test]
     fn a_from_group_trigger_event_notifies_the_source_group_with_truncated_params() {
         let (mut harness, one, two) = stage();
-
         run(&mut harness, one, two, params(LuaCallType::FromGroup, 3));
-
         let (one, two) = (id(&harness, one), id(&harness, two));
         assert_eq!(harness.log(), [format!("7 boom 4 -2 1 {one} {two} 1")]);
     }
@@ -351,9 +348,7 @@ end
     #[test]
     fn a_trigger_event_without_a_param_num_passes_zeros() {
         let (mut harness, one, two) = stage();
-
         run(&mut harness, one, two, params(LuaCallType::FromGroup, 0));
-
         let (one, two) = (id(&harness, one), id(&harness, two));
         assert_eq!(harness.log(), [format!("7 boom 0 0 0 {one} {two} 1")]);
     }
@@ -422,7 +417,6 @@ end
     #[test]
     fn a_gadget_trigger_event_on_a_member_without_a_controller_notifies_nothing() {
         let (mut harness, one, two) = stage();
-
         run(&mut harness, one, two, params(LuaCallType::Gadget, 0));
 
         assert!(harness.log().is_empty());
@@ -431,7 +425,6 @@ end
     #[test]
     fn a_call_type_whose_feature_is_not_built_notifies_nothing() {
         let (mut harness, one, two) = stage();
-
         run(
             &mut harness,
             one,

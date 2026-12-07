@@ -1291,7 +1291,6 @@ mod tests {
             pos: Vec3::default(),
             got,
         };
-
         vec![point(1, false), point(2, true), point(3, false)]
     }
 

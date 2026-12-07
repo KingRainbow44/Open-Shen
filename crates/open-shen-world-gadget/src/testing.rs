@@ -166,9 +166,7 @@ pub(crate) const CRATE: GadgetId = GadgetId(70220013);
 pub(crate) const REMOVABLE: GadgetId = GadgetId(70000011);
 /// A `Chest` whose config gives it 100 HP.
 pub(crate) const HP_CHEST: GadgetId = GadgetId(70210103);
-/// A `GatherObject` whose config gives it 99999 HP, like 7.2's ore vein.
-///
-/// Gather point 7002.
+/// A `GatherObject` whose config gives it 99999 HP, like 7.2's ore vein at gather point 7002.
 pub(crate) const ORE_VEIN: GadgetId = GadgetId(70520005);
 pub(crate) const ORE_VEIN_POINT: u32 = 7002;
 /// 7.2's highest monster curve level, where a group monster's level is capped.
@@ -1156,7 +1154,6 @@ pub(crate) fn tagged_pack(json_name: &str, tags: &[&str]) -> ResourcePack {
         gadgets: [(json_name.to_owned(), tagged_config(tags))].into(),
         ..AbilityTables::default()
     };
-
     let mut data = pack();
     data.set_ability(ability);
 

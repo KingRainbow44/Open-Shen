@@ -470,9 +470,7 @@ impl VehicleLimits {
     }
 }
 
-/// Unix seconds.
-///
-/// Never saved.
+/// When the player last created a vehicle, in unix seconds; never saved.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LastVehicleCreate(pub u32);
 
@@ -860,6 +858,26 @@ pub(crate) fn on_vehicle_move(
     keep
 }
 
+/// Where the player's own avatar lands in a move that gets the ride check.
+fn ride_checked_landing(world: &World, ctx: &InvokeCtx, entry: &CombatInvokeEntry) -> Option<Vec3> {
+    let CombatData::EntityMove(info) = &entry.combat_data else {
+        return None;
+    };
+
+    let motion = info.motion_info.as_ref()?;
+    let pos = motion.pos.as_ref().map(from_vector)?;
+    if !checks_ride(motion.state) {
+        return None;
+    }
+
+    let avatar = current_avatar(world, ctx.player)?;
+    if entity_by_id(world, ctx.scene, EntityId::from_raw(info.entity_id)) != Some(avatar) {
+        return None;
+    }
+
+    Some(landing_pos(world, avatar, motion.state, pos))
+}
+
 /// Handles `ENTITY_MOVE` after world-scene's: the distance check on a rider's avatar move.
 pub(crate) fn check_ride_distance(
     world: &mut World,
@@ -867,31 +885,10 @@ pub(crate) fn check_ride_distance(
     entry: &mut CombatInvokeEntry,
 ) -> InvokeVerdict {
     let keep = InvokeVerdict::Forward { about: None };
-    let CombatData::EntityMove(info) = &entry.combat_data else {
+    let Some(pos) = ride_checked_landing(world, ctx, entry) else {
         return keep;
     };
 
-    let Some(motion) = info.motion_info.as_ref() else {
-        return keep;
-    };
-
-    let Some(pos) = motion.pos.as_ref().map(from_vector) else {
-        return keep;
-    };
-
-    if !checks_ride(motion.state) {
-        return keep;
-    }
-
-    let Some(avatar) = current_avatar(world, ctx.player) else {
-        return keep;
-    };
-
-    if entity_by_id(world, ctx.scene, EntityId::from_raw(info.entity_id)) != Some(avatar) {
-        return keep;
-    }
-
-    let pos = landing_pos(world, avatar, motion.state, pos);
     let Some(max) = world
         .get_resource::<VehicleLimits>()
         .and_then(|limits| limits.ride_m)
@@ -1589,7 +1586,6 @@ mod tests {
     #[test]
     fn a_phlogiston_change_that_is_not_finite_leaves_the_vehicles_value() {
         let mut vehicle = Vehicle { cur_phlogiston: Some(10.0), ..Vehicle::default() };
-
         vehicle.change_phlogiston(PhlogistonChange::By(f32::NAN), VEHICLE_PHLOGISTON);
         vehicle.change_phlogiston(PhlogistonChange::To(f32::INFINITY), VEHICLE_PHLOGISTON);
 
@@ -1599,9 +1595,7 @@ mod tests {
     #[test]
     fn a_vehicle_holding_no_phlogiston_takes_no_change() {
         let mut vehicle = Vehicle::default();
-
         let moved = vehicle.change_phlogiston(PhlogistonChange::To(12.0), VEHICLE_PHLOGISTON);
-
         assert!(!moved);
         assert_eq!(vehicle.cur_phlogiston, None);
     }
@@ -2150,9 +2144,7 @@ mod tests {
             ],
         )
         .unwrap();
-
         let limits = VehicleLimits::from_const_values(&values);
-
         let expected = VehicleLimits {
             enter_m: Some(30.0),
             create_m: Some(50.0),

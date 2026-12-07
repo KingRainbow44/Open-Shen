@@ -1585,7 +1585,6 @@ mod tests {
             ..TreasureMapTables::default()
         };
         let mut first = |_: u32| 0;
-
         let tokens = draw_spot_tokens(&tables, &mut first);
 
         // Index 0 then swap_remove's tail each time: 1, 4, 3.

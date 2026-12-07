@@ -384,38 +384,63 @@ pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(),
 
     // Step 2: Check the assist.
     let mut levels = team_levels(world, player, &detail, &avatars)?;
-    // Only a checked friend's assist stays, so strangers are never told.
-    let mut assist = (0, 0, 0);
-    if start.assist_uid != 0 && start.assist_avatar_id != 0 {
-        let brief = start.assist_brief.as_ref();
-        let brief = brief.filter(|brief| brief.uid.0 == start.assist_uid);
-        let shown = brief.and_then(|brief| brief.shown(start.assist_avatar_id));
-        let shown = shown.ok_or(Retcode::FAIL)?;
-        if assist_on_path(&detail, start.assist_uid, start.assist_avatar_id) {
-            return Err(Retcode::FAIL);
-        }
-
-        levels.push((AvatarId(start.assist_avatar_id), shown.level));
-        assist = (start.assist_uid, start.assist_avatar_id, shown.costume_id);
+    let assist = checked_assist(start, &detail)?;
+    if let Some(assist) = &assist {
+        levels.push((AvatarId(assist.avatar_id), assist.level));
     }
 
     // Step 3: Mark the path started, then save and tell the client.
     let bonus = difficulty.coef * bonus_sum(&data, row, &levels);
     let now = world.resource::<WallClock>().now();
-    let (assist_uid, assist_avatar_id, assist_costume_id) = assist;
+    let assist = assist.unwrap_or_default();
     let path = &mut detail.paths[index];
     path.state = ExpeditionState::STARTED.0;
     path.start_ms = now.0;
     path.avatar_ids = avatars.iter().map(|avatar_id| avatar_id.0).collect();
-    path.assist_uid = assist_uid;
-    path.assist_avatar_id = assist_avatar_id;
-    path.assist_costume_id = assist_costume_id;
+    path.assist_uid = assist.uid;
+    path.assist_avatar_id = assist.avatar_id;
+    path.assist_costume_id = assist.costume_id;
     path.bonus_probability = bonus;
     detail.expedition_count += 1;
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
 
     Ok(())
+}
+
+/// A friend's assist that passed its checks, with the level it adds to the team.
+#[derive(Default)]
+struct CheckedAssist {
+    uid: u32,
+    avatar_id: u32,
+    costume_id: u32,
+    level: u32,
+}
+
+/// The assist a start asks for, `None` without one, `FAIL` when it is not a shown friend's.
+fn checked_assist(
+    start: &PathStart,
+    detail: &ExpeditionDetailBin,
+) -> Result<Option<CheckedAssist>, Retcode> {
+    // Only a checked friend's assist stays, so strangers are never told.
+    if start.assist_uid == 0 || start.assist_avatar_id == 0 {
+        return Ok(None);
+    }
+
+    let brief = start.assist_brief.as_ref();
+    let brief = brief.filter(|brief| brief.uid.0 == start.assist_uid);
+    let shown = brief.and_then(|brief| brief.shown(start.assist_avatar_id));
+    let shown = shown.ok_or(Retcode::FAIL)?;
+    if assist_on_path(detail, start.assist_uid, start.assist_avatar_id) {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(Some(CheckedAssist {
+        uid: start.assist_uid,
+        avatar_id: start.assist_avatar_id,
+        costume_id: shown.costume_id,
+        level: shown.level,
+    }))
 }
 
 pub(crate) fn on_recall_req(

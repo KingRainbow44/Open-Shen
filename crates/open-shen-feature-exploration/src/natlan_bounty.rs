@@ -611,7 +611,6 @@ mod tests {
             city_id: TRIBE_CITY,
             ..GetHuntingV2OfferReq::default()
         };
-
         harness.call(on_get_offer, req)
     }
 

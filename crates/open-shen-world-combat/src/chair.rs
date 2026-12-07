@@ -399,7 +399,6 @@ mod tests {
     #[test]
     fn an_avatar_leaving_the_scene_frees_its_chair() {
         let Coop { mut scene, owner, guest, guest_avatar, .. } = coop();
-
         sit(&mut scene, &guest, CHAIR);
         on_avatar_left(&mut scene.world, guest_avatar);
         assert_eq!(lock(&mut scene, &owner, CHAIR).retcode, Retcode::SUCC.0);

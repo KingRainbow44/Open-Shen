@@ -1,4 +1,4 @@
-//! What the crate publishes; the seam writes them into the quest facts.
+//! Events the crate publishes, which the seam writes into the quest facts.
 
 use open_shen_ecs::prelude::Event;
 use open_shen_types::Uid;

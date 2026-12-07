@@ -257,18 +257,23 @@ impl Control {
 
         self.probe = Probe::default();
 
-        let window = u32::from(self.snd_wnd.min(self.rmt_wnd));
-        while diff(self.snd_nxt, self.snd_una.wrapping_add(window)) < 0 {
-            let Some(mut segment) = self.snd_queue.pop_front() else {
-                break;
-            };
+        self.fill_window();
+        self.push_due(&mut header, form, out);
 
-            segment.sn = self.snd_nxt;
-            segment.rto = self.rx_rto;
-            self.snd_nxt = self.snd_nxt.wrapping_add(1);
-            self.snd_buf.push_back(segment);
+        if !self.out.is_empty() {
+            out(&self.out);
+            self.out.clear();
         }
+    }
 
+    /// Encodes every segment that is new or due for a resend, updating its timers.
+    fn push_due(
+        &mut self,
+        header: &mut SegmentHeader,
+        form: HeaderForm,
+        out: &mut impl FnMut(&[u8]),
+    ) {
+        let overhead = form.header_len();
         header.cmd = Command::Push;
         for segment in &mut self.snd_buf {
             if segment.xmit == 0 {
@@ -290,10 +295,20 @@ impl Control {
             make_room(&mut self.out, overhead + segment.data.len(), self.mtu, out);
             header.encode(form, &segment.data, &mut self.out);
         }
+    }
 
-        if !self.out.is_empty() {
-            out(&self.out);
-            self.out.clear();
+    /// Moves queued segments into the send buffer while the window has room.
+    fn fill_window(&mut self) {
+        let window = u32::from(self.snd_wnd.min(self.rmt_wnd));
+        while diff(self.snd_nxt, self.snd_una.wrapping_add(window)) < 0 {
+            let Some(mut segment) = self.snd_queue.pop_front() else {
+                break;
+            };
+
+            segment.sn = self.snd_nxt;
+            segment.rto = self.rx_rto;
+            self.snd_nxt = self.snd_nxt.wrapping_add(1);
+            self.snd_buf.push_back(segment);
         }
     }
 
@@ -980,8 +995,10 @@ mod tests {
         let mut server = capped_at_a_one_hundred_byte_mtu();
         server.send(b"reply").unwrap();
         flushed(&mut server);
+
         let oversized = push_with(1, 7, 1, &[2; 69]);
         let datagram = [push(0, &[1; 68]), push(2, b"ok"), oversized].concat();
+
         assert_eq!(server.input(&datagram), Ok(()));
         assert_eq!(server.acks, [(0, 0), (2, 0)]);
         assert_eq!(server.take_push_too_long(), 1);
@@ -1086,8 +1103,10 @@ mod tests {
         let (_, mut server) = pair();
         server.send(b"reply").unwrap();
         flushed(&mut server);
+
         let wrong = with_wrong_check(push_with(2, 9, 1, b"bad"));
         let datagram = [push(1, b"next"), wrong, push_with(0, 7, 0, b"first")].concat();
+
         assert_eq!(server.input(&datagram), Ok(()));
         assert_eq!(server.acks, [(1, 0), (0, 0)]);
         assert_eq!(server.take_check_code_mismatches(), 1);

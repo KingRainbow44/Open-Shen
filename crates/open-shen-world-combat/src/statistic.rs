@@ -266,7 +266,6 @@ mod tests {
     #[test]
     fn a_monster_killed_by_an_avatar_counts_a_kill() {
         let (mut scene, avatar, monster) = counting_scene();
-
         hit(&mut scene, avatar, monster, HpReason::SubAvatar, 600.0);
 
         assert_eq!(statistic(&scene).kills, BTreeMap::from([(AVATAR_ID, 1)]));

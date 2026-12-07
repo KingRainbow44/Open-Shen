@@ -656,9 +656,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
     #[test]
     fn a_home_world_registers_no_big_world_group() {
         let mut harness = home_with_a_big_world_save();
-
         register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, THREE, 4).unwrap();
-
         let dynamic = harness.world.resource::<DynamicGroups>();
         assert!(!dynamic.holds(BIG_WORLD, THREE));
     }
@@ -666,7 +664,6 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
     #[test]
     fn a_home_world_login_keeps_the_owners_big_world_dynamic_saves() {
         let mut harness = home_with_a_big_world_save();
-
         clear_unregistered_dynamic_saves(&mut harness.world);
 
         assert!(saved(&harness));

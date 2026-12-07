@@ -1,4 +1,6 @@
-//! Post-3.4 activity play levels as their watchers read them; the ranked match plays report.
+//! Post-3.4 activity play levels as their watchers read them.
+//!
+//! Includes the ranked match plays report.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};

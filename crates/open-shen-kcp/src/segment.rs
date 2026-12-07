@@ -266,7 +266,6 @@ mod tests {
         ]
         .concat();
         assert_eq!(detect_form(&checked), Some(HeaderForm::Checked));
-
         let plain = [
             encoded(Command::Ack, HeaderForm::Plain, &[]),
             encoded(Command::Push, HeaderForm::Plain, b"hello"),

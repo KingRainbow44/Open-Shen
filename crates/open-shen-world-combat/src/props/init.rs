@@ -646,7 +646,6 @@ mod tests {
     #[test]
     fn a_non_positive_adjusted_level_falls_back_to_the_base_level() {
         let pack = pack(["-50", "15", "60"]);
-
         assert_eq!(adjust_monster_level(&pack, 1, 1), 1);
     }
 

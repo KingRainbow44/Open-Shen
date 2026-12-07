@@ -124,7 +124,7 @@ pub struct HuntingSettled {
     pub boss_weak_times: u32,
 }
 
-/// Watchers, the notify, then the record.
+/// Reports a hunting stage settle to the watchers, then tells the client and books the record.
 pub fn hunting_settled(world: &mut World, player: Entity, settled: &HuntingSettled) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Vintage) else {
         return;
@@ -156,16 +156,10 @@ pub fn hunting_settled(world: &mut World, player: Entity, settled: &HuntingSettl
     // Step 2: Record the result and tell the client.
     // Re-read: a watcher's cond exec may have written the detail.
     let mut detail = read_detail::<VintageDetailBin>(world, player, activity).unwrap_or_default();
-    let value = match &settled.info {
-        Info::FirstStageInfo(info) => info.score,
-        Info::SecondStageInfo(info) => info.capture_animal_num,
-        Info::ThirdStageInfo(info) => info.left_time,
-    };
-
-    let record = detail.hunting_records.entry(stage_id).or_default();
+    let is_new_record = book_hunt(&mut detail, stage_id, &settled.info);
     let mut notify = SceneGalleryVintageHuntingSettleNotify {
         stage_id,
-        is_new_record: value > record.record_value,
+        is_new_record,
         info: Some(settled.info.clone()),
         ..SceneGalleryVintageHuntingSettleNotify::default()
     };
@@ -176,14 +170,28 @@ pub fn hunting_settled(world: &mut World, player: Entity, settled: &HuntingSettl
         notify.total_watcher_num = u32::try_from(row.watcher_ids.len()).unwrap_or(u32::MAX);
     }
 
-    record.record_value = record.record_value.max(value);
-    record.is_finish = true;
     if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
         send(world, Recipient::Player(uid), notify);
     }
 
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
+}
+
+/// Keeps the stage's best value and marks it finished, returning whether it beat the best.
+fn book_hunt(detail: &mut VintageDetailBin, stage_id: u32, info: &Info) -> bool {
+    let value = match info {
+        Info::FirstStageInfo(info) => info.score,
+        Info::SecondStageInfo(info) => info.capture_animal_num,
+        Info::ThirdStageInfo(info) => info.left_time,
+    };
+
+    let record = detail.hunting_records.entry(stage_id).or_default();
+    let is_new_record = value > record.record_value;
+    record.record_value = record.record_value.max(value);
+    record.is_finish = true;
+
+    is_new_record
 }
 
 /// The finished watcher set over the stage row's watchers, without the event.

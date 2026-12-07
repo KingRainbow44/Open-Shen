@@ -283,7 +283,6 @@ mod tests {
     #[test]
     fn a_gadget_without_a_combat_block_gets_only_its_creators_props() {
         let combat = gadget_combat(&tables(&[]), &row(PLAIN, "Plain"), 1);
-
         let expected = GadgetCombat { from_creator: true, ..GadgetCombat::default() };
         assert_eq!(combat, Some(expected));
     }
@@ -311,7 +310,6 @@ mod tests {
     #[test]
     fn a_prop_row_without_a_curve_at_the_level_gets_no_props() {
         let combat = gadget_combat(&tables(&[]), &row(LEAVES, "Leaves"), 0);
-
         assert_eq!(combat, None);
     }
 

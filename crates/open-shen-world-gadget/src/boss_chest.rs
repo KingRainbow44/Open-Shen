@@ -782,9 +782,7 @@ mod tests {
     #[test]
     fn a_claim_rolls_the_drop_tag_at_the_bosss_level_not_the_chests() {
         let (harness, gadget) = activated();
-
         let claim = try_check(&harness, OWNER, gadget).unwrap();
-
         let expected = BossChestClaim {
             gadget,
             uid: OWNER,

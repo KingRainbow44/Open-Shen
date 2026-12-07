@@ -270,7 +270,6 @@ mod tests {
     #[test]
     fn the_owner_starts_with_each_zone_at_its_default() {
         let harness = Harness::new();
-
         assert_eq!(zones(&harness), [(OPEN_ZONE, true), (CLOSED_ZONE, false)]);
     }
 
@@ -290,7 +289,6 @@ mod tests {
     fn a_guest_in_the_owners_world_is_not_seeded() {
         let mut harness = Harness::new();
         let guest = harness.add_guest(Uid(2));
-
         on_login(&mut harness.world, guest);
 
         assert!(harness.world.get::<DeathZones>(guest).is_none());
@@ -333,7 +331,6 @@ mod tests {
     #[test]
     fn zone_of_group_reads_the_group_lists() {
         let harness = Harness::new();
-
         assert_eq!(zone_of_group(&harness.world, ZONE_GROUP), Some(OPEN_ZONE));
         assert_eq!(zone_of_group(&harness.world, GroupId(1)), None);
     }
@@ -444,7 +441,6 @@ mod tests {
             group_list: Vec::new(),
             polygon_list: vec![id],
         };
-
         assert_eq!(matched.zones, [closed(1), closed(2), closed(3)]);
         assert!(matched.unmatched.is_empty());
     }
@@ -476,9 +472,7 @@ mod tests {
             (GroupId(21), Vec3::new(35.0, 60.0, 35.0)),
             (GroupId(22), Vec3::new(35.0, 10.0, 35.0)),
         ];
-
         let matched = match_zones(&polygons(), &groups);
-
         assert_eq!(matched.zones[2].group_list, [GroupId(22)]);
         assert_eq!(matched.unmatched, [GroupId(21)]);
     }

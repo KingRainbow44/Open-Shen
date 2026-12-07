@@ -88,9 +88,7 @@ pub(crate) struct Log(pub Vec<String>);
 #[derive(Component, Debug)]
 pub(crate) struct TestMember;
 
-/// What the test builder spawned a gadget with.
-///
-/// `state` follows `MemberBuilders::set_state`.
+/// What the test builder spawned a gadget with, `state` following `MemberBuilders::set_state`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct TestGadget {
     pub state: u32,

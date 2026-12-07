@@ -111,9 +111,7 @@ impl ScriptCache {
         groups.insert(path.to_owned(), entry);
     }
 
-    /// Drops group structs no `Vm` holds and none fetched for `idle`.
-    ///
-    /// Bytecode stays.
+    /// Drops group structs no `Vm` holds and none fetched for `idle`, keeping the bytecode.
     pub fn evict_idle(&self, idle: Duration, now: Instant) -> usize {
         let mut groups = self.groups.lock().unwrap_or_else(PoisonError::into_inner);
         let before = groups.len();

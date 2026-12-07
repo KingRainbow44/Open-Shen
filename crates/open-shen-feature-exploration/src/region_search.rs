@@ -1343,7 +1343,6 @@ mod tests {
     fn search_progress_past_a_finished_search_adds_nothing_more() {
         let mut harness = opened();
         progress(&mut harness, RS_FIRST_REGION, RS_TOTAL);
-
         assert_eq!(progress(&mut harness, RS_FIRST_REGION, 3), 0);
 
         assert_eq!(play(&harness).searches[&RS_FIRST].progress, RS_TOTAL);
@@ -1352,7 +1351,6 @@ mod tests {
     #[test]
     fn search_progress_without_a_play_answers_minus_one() {
         let mut harness = Harness::new();
-
         assert_eq!(progress(&mut harness, 7, 1), -1);
         assert_eq!(progress(&mut harness, RS_FIRST_REGION, 1), 0);
         assert!(held(&harness).plays.is_empty());
@@ -1762,7 +1760,6 @@ mod tests {
     fn without_the_water_sprite_the_ability_group_comes_off() {
         let mut harness = opened();
         harness.hold_water_sprite(None);
-
         tick(&mut harness);
 
         assert_eq!(abilities(&mut harness), [(UID, AbilityChange::Detach)]);

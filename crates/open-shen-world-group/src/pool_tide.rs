@@ -249,36 +249,7 @@ pub fn start_pool_tide(
     index: u32,
     spec: PoolTideSpec,
 ) -> Result<(), GroupError> {
-    let pools = world
-        .get_resource::<MonsterPools>()
-        .map(|pools| pools.0.clone())
-        .unwrap_or_default();
-    let pool = pools
-        .get(&spec.pool)
-        .ok_or(GroupError::NoMonsterPool(spec.pool))?;
-    let script = world
-        .get::<Group>(group)
-        .ok_or(GroupError::NotAGroup(group))?
-        .script
-        .clone();
-    let tides = world
-        .get::<PoolMonsterTides>(group)
-        .ok_or(GroupError::NotAGroup(group))?;
-
-    let occupied = tides
-        .0
-        .values()
-        .flat_map(|tide| tide.alive.keys().copied())
-        .collect();
-    let candidates = pool_candidates(&pool.monsters, &script.points, &occupied, &spec);
-    let too_few = !usize::try_from(spec.max_alive).is_ok_and(|max| max <= candidates.len());
-    if candidates.is_empty() || too_few {
-        return Err(GroupError::PoolTooSmall { needed: spec.max_alive, found: candidates.len() });
-    }
-
-    if tides.0.contains_key(&index) {
-        return Err(GroupError::TideExists(group, index));
-    }
+    let candidates = checked_candidates(world, group, index, &spec)?;
 
     if spec.fill != PoolFill::OnDeath && world.get::<PoolFillTimer>(group).is_none() {
         schedule(world, fill_timer(world, group)?)?;
@@ -308,6 +279,47 @@ pub fn start_pool_tide(
     fill(world, group, index);
 
     Ok(())
+}
+
+/// The pool's free candidate monsters for a new tide, refusing a held index or too few points.
+fn checked_candidates(
+    world: &World,
+    group: Entity,
+    index: u32,
+    spec: &PoolTideSpec,
+) -> Result<Vec<MonsterScript>, GroupError> {
+    let pools = world
+        .get_resource::<MonsterPools>()
+        .map(|pools| pools.0.clone())
+        .unwrap_or_default();
+    let pool = pools
+        .get(&spec.pool)
+        .ok_or(GroupError::NoMonsterPool(spec.pool))?;
+    let script = world
+        .get::<Group>(group)
+        .ok_or(GroupError::NotAGroup(group))?
+        .script
+        .clone();
+    let tides = world
+        .get::<PoolMonsterTides>(group)
+        .ok_or(GroupError::NotAGroup(group))?;
+
+    let occupied = tides
+        .0
+        .values()
+        .flat_map(|tide| tide.alive.keys().copied())
+        .collect();
+    let candidates = pool_candidates(&pool.monsters, &script.points, &occupied, spec);
+    let too_few = !usize::try_from(spec.max_alive).is_ok_and(|max| max <= candidates.len());
+    if candidates.is_empty() || too_few {
+        return Err(GroupError::PoolTooSmall { needed: spec.max_alive, found: candidates.len() });
+    }
+
+    if tides.0.contains_key(&index) {
+        return Err(GroupError::TideExists(group, index));
+    }
+
+    Ok(candidates)
 }
 
 /// A no-op for a missing or finished tide.
@@ -682,7 +694,6 @@ mod tests {
     #[test]
     fn pool_candidates_leave_the_pool_rows_guest_ban_off() {
         let banned = MonsterScript { guest_ban_drop: 63, ..monster(1, 0) };
-
         let candidates = pool_candidates(
             &[banned],
             &[point(10, 0)],

@@ -2145,7 +2145,6 @@ fn mechanicus_difficulties() -> Vec<MechanicusDifficultyRow> {
         level,
         dungeon_list: dungeons.iter().map(|dungeon| dungeon.0).collect(),
     };
-
     vec![
         difficulty(3, &[MECHANICUS_DUNGEON, MECHANICUS_LATE_DUNGEON]),
         difficulty(9999, &[MECHANICUS_TEACH_DUNGEON]),
@@ -2282,14 +2281,12 @@ fn expedition_difficulties() -> Vec<ExpeditionDifficultyRow> {
         coef,
         refresh_count,
     };
-
     vec![difficulty(1, 12, 0.3, 1), difficulty(2, 10, 0.5, 2)]
 }
 
 fn expedition_bonuses() -> Vec<ExpeditionBonusRow> {
     let bonus =
         |id, avatar_level, probability| ExpeditionBonusRow { id, avatar_level, probability };
-
     vec![bonus(1, 1, 0.2), bonus(2, 21, 0.4), bonus(3, 41, 0.5)]
 }
 
@@ -2456,7 +2453,6 @@ fn sales() -> Vec<ActivitySaleRow> {
         sale_type: TypeName::Known(NewActivitySaleType::WeaponUpgrade),
         sale_param: vec![weapon.0.to_string(), ratio.to_owned()],
     };
-
     vec![
         sale(VAR_SALE, SALE_WEAPON, "1.5"),
         sale(DOUBLE_SALE, SALE_WEAPON, "2.0"),
@@ -2493,7 +2489,6 @@ fn vintage_hunts() -> Vec<VintageHuntingRow> {
         open_day,
         ..VintageHuntingRow::default()
     };
-
     vec![
         VintageHuntingRow {
             group_id: HUNTING_GROUP,
@@ -2778,7 +2773,6 @@ fn spray_stages() -> Vec<InstableSprayStageRow> {
         level_id_list: SPRAY_LEVELS.to_vec(),
         open_day,
     };
-
     vec![stage(SPRAY_STAGE, 1), stage(SPRAY_LATE_STAGE, 3)]
 }
 
@@ -2815,7 +2809,6 @@ fn spray_buffs() -> Vec<InstableSprayBuffRow> {
         ability_group_name: group.to_owned(),
         ..InstableSprayBuffRow::default()
     };
-
     vec![buff(1, SPRAY_GROUPS[0]), buff(2, SPRAY_GROUPS[1])]
 }
 
@@ -2827,7 +2820,6 @@ pub(crate) fn fleur_fair_execs() -> Vec<ActivityDayExec> {
         exec_type: TypeName::Known(exec_type),
         param: param.iter().map(|param| (*param).to_owned()).collect(),
     };
-
     vec![
         exec(1, NewActivityActionType::UnlockFleurFairDungeon, &[]),
         exec(
@@ -2883,7 +2875,6 @@ fn summer_time_races() -> Vec<SummerTimeRaceRow> {
         gold_factor: 1500,
         time_factor: 150,
     };
-
     vec![
         race(1, RACE_CONDS[0], RACE_WATCHERS.to_vec()),
         race(2, RACE_CONDS[1], vec![LATE_RACE_WATCHER]),
@@ -2971,7 +2962,6 @@ fn fleur_fair_preview() -> FleurFairPreviewRow {
 /// 7.2's first two chapters, from days 1 and 4.
 fn fleur_fair_chapters() -> Table<FleurFairChapterRow> {
     let chapter = |chapter_id, open_day| FleurFairChapterRow { chapter_id, open_day };
-
     Table::from_rows("chapters", vec![chapter(1, 1), chapter(2, 4)]).unwrap()
 }
 
@@ -3859,7 +3849,6 @@ fn slab_buffs() -> Vec<SlabBuffRow> {
         quality,
         ability_name: ability_name.to_owned(),
     };
-
     vec![
         buff(SLAB_BUFF, QualityType::Purple, SLAB_BUFF_ABILITY),
         buff(SLAB_PURPLE_BUFF, QualityType::Purple, "SlabPurple"),
@@ -3877,7 +3866,6 @@ fn slab_buff_energies() -> Vec<SlabBuffEnergyRow> {
         single_energy,
         mp_energy,
     };
-
     vec![
         band(1, 20, 30, 40),
         band(2, 40, 50, 60),
@@ -3888,7 +3876,6 @@ fn slab_buff_energies() -> Vec<SlabBuffEnergyRow> {
 /// Purple 100, blue 150, green 50.
 fn slab_buff_costs() -> Vec<SlabBuffCostRow> {
     let cost = |id, quality, buff_cost| SlabBuffCostRow { id, quality, buff_cost };
-
     vec![
         cost(1, QualityType::Green, 50),
         cost(2, QualityType::Blue, 150),
@@ -3898,7 +3885,6 @@ fn slab_buff_costs() -> Vec<SlabBuffCostRow> {
 
 fn slab_loop_rewards() -> Vec<SlabLoopRewardRow> {
     let reward = |id, score_grade| SlabLoopRewardRow { id, reward_id: FIVE_GEMS, score_grade };
-
     vec![
         reward(SLAB_SCORE_REWARD, 400),
         reward(SLAB_HIGH_SCORE_REWARD, 1000),

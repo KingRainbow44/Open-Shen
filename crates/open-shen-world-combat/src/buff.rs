@@ -1078,9 +1078,7 @@ mod tests {
     #[test]
     fn an_unknown_buff_id_fails() {
         let (mut scene, first, _) = stage();
-
         let added = add_avatar_buff(&mut scene.world, first, BuffId(7), 0);
-
         assert!(matches!(added, Err(CombatError::UnknownBuff(BuffId(7)))));
         assert!(held(&scene, first).is_empty());
     }

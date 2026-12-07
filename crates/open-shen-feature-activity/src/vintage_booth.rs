@@ -178,7 +178,6 @@ mod tests {
         };
         let kind =
             PlayerEventKind::ItemsObtained { items: vec![item], reason: ActionReasonType::GM };
-
         emit_player(&mut harness.world, harness.player, kind);
         harness.settle();
     }

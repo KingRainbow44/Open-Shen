@@ -210,7 +210,6 @@ mod tests {
     #[test]
     fn landing_hard_takes_the_rate_of_max_hp() {
         let (mut scene, avatar) = setup();
-
         land(&mut scene, avatar, MotionState::LAND_SPEED, -26.0);
 
         assert!((hp(&scene, avatar) - 598.0).abs() < 0.01);
@@ -242,7 +241,6 @@ mod tests {
     #[test]
     fn every_land_speed_entry_hurts_with_no_repeat_check() {
         let (mut scene, avatar) = setup();
-
         land(&mut scene, avatar, MotionState::LAND_SPEED, -26.0);
         land(&mut scene, avatar, MotionState::LAND_SPEED, -26.0);
 
@@ -252,7 +250,6 @@ mod tests {
     #[test]
     fn fall_on_ground_or_another_state_takes_nothing() {
         let (mut scene, avatar) = setup();
-
         land(&mut scene, avatar, MotionState::FALL_ON_GROUND, -40.0);
         land(&mut scene, avatar, MotionState::RUN, -40.0);
 
@@ -268,7 +265,6 @@ mod tests {
             .unwrap()
             .invincible
             .set(PileSlot::Base, true);
-
         land(&mut scene, avatar, MotionState::LAND_SPEED, -40.0);
 
         assert_eq!(hp(&scene, avatar), 1000.0);
@@ -281,7 +277,6 @@ mod tests {
             .world
             .entity_mut(avatar)
             .insert(FallingDamageRatio(-0.5));
-
         land(&mut scene, avatar, MotionState::LAND_SPEED, -26.0);
 
         assert!((hp(&scene, avatar) - 799.0).abs() < 0.01);
@@ -310,9 +305,7 @@ mod tests {
     #[test]
     fn a_fall_hard_enough_kills_as_a_fall() {
         let (mut scene, avatar) = setup();
-
         land(&mut scene, avatar, MotionState::LAND_SPEED, -40.0);
-
         let life = scene.world.get::<crate::life::Life>(avatar).unwrap();
         assert_eq!(life.die_type, open_shen_types::PlayerDieType::Fall);
     }

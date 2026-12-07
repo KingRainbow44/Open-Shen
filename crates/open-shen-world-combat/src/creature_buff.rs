@@ -354,9 +354,7 @@ mod tests {
     #[test]
     fn creature_buffs_are_off_by_default() {
         let (mut scene, gadget) = stage(CombatConfig::default().creature_buffs);
-
         let added = add_creature_buff(&mut scene.world, gadget, HEAL, 0);
-
         assert!(matches!(added, Err(CombatError::CreatureBuffsOff)));
         assert_eq!(ids(&scene, gadget), []);
     }
@@ -412,7 +410,6 @@ mod tests {
     fn a_creature_out_of_any_scene_takes_no_buff() {
         let (mut scene, _) = stage(true);
         let gadget = scene.world.spawn(EntityKind(EntityCategory::Gadget)).id();
-
         add_creature_buff(&mut scene.world, gadget, HEAL, 0).unwrap();
 
         assert_eq!(ids(&scene, gadget), []);

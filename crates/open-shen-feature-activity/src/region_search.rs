@@ -1,4 +1,4 @@
-//! Region search plays an activity opens and closes; the group link's `region_search` runs them.
+//! Region search plays an activity opens and closes, run by the group link's `region_search`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::Uid;

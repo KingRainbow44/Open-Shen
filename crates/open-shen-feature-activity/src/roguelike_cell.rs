@@ -11,7 +11,7 @@ use open_shen_proto::game::{
     RogueDungeonPlayerCellChangeNotify, RoguelikeRuneRecord,
 };
 use open_shen_resources::{
-    RogueCellType, RogueDungeonCellRow, RogueMonsterDifficulty, RoguelikeTables,
+    RogueCellType, RogueDungeonCellRow, RogueMonsterDifficulty, RogueTokenRow, RoguelikeTables,
 };
 use open_shen_types::{Guid, LifeState, Retcode};
 use tracing::debug;
@@ -510,17 +510,8 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
     };
 
     // Step 2: Work out the challenge difficulty.
-    let elite = [
-        RogueMonsterDifficulty::EliteEasy,
-        RogueMonsterDifficulty::EliteHard,
-    ]
-    .into_iter()
-    .find(|difficulty| difficulty.code() == cell.elite_difficulty);
-    let difficulty = match RogueCellType::from_code(cell.cell_type).unwrap_or_default() {
-        RogueCellType::Boss => RogueMonsterDifficulty::Boss,
-        RogueCellType::Elite => elite.unwrap_or_default(),
-        RogueCellType::Normal => RogueMonsterDifficulty::Normal,
-        _ => return debug!("roguelike room {} has no challenge", cell.cell_id),
+    let Some(difficulty) = challenge_difficulty(cell) else {
+        return;
     };
 
     let Some(stage_row) = tables.stages.get(stage.stage_id) else {
@@ -530,17 +521,10 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
     // Step 3: Work out the coins the room pays.
     let bonus = resource_bonus(tables, stage);
     let token = tables.token(stage.stage_id, stage.cur_level, difficulty);
-    let (coin_a, coin_b, coin_c) = token.map_or((0, 0, 0), |token| {
-        let mut rng = world.resource_mut::<WorldRng>();
-        let mut roll = |counts: &[u32]| match *counts {
-            [count] => count,
-            [low, high] => rng.range(low..=high.max(low)),
-            _ => 0,
-        };
-        let coin_a = (roll(&token.coin_a_num) as f32 * (bonus + 1.0)) as u32;
-
-        (coin_a, roll(&token.coin_b_num), roll(&token.coin_c_num))
+    let rolled = token.map_or_else(RolledCoins::default, |token| {
+        roll_coins(&mut world.resource_mut::<WorldRng>(), token, bonus)
     });
+    let RolledCoins { coin_a, coin_b, coin_c } = rolled;
 
     stage.cached_coin_b_num = stage.cached_coin_b_num.saturating_add(coin_b);
 
@@ -549,7 +533,63 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
     stage.cached_coin_c_num += coin_c.min(room);
 
     // Step 4: Book the coins and the finished challenge.
-    let code = difficulty.code();
+    book_challenge(stage, difficulty.code(), coin_b, coin_c);
+    detail.coin_a = detail.coin_a.saturating_add(coin_a);
+
+    write_detail(world, player, activity, &detail);
+    if coin_a > 0 {
+        send_coin_info(world, player, activity);
+    }
+
+    send_info(world, player, activity);
+}
+
+/// The difficulty a room's challenge plays at, `None` for a room without one.
+fn challenge_difficulty(cell: &RoguelikeCellBin) -> Option<RogueMonsterDifficulty> {
+    let elite = [
+        RogueMonsterDifficulty::EliteEasy,
+        RogueMonsterDifficulty::EliteHard,
+    ]
+    .into_iter()
+    .find(|difficulty| difficulty.code() == cell.elite_difficulty);
+
+    match RogueCellType::from_code(cell.cell_type).unwrap_or_default() {
+        RogueCellType::Boss => Some(RogueMonsterDifficulty::Boss),
+        RogueCellType::Elite => Some(elite.unwrap_or_default()),
+        RogueCellType::Normal => Some(RogueMonsterDifficulty::Normal),
+        _ => {
+            debug!("roguelike room {} has no challenge", cell.cell_id);
+            None
+        }
+    }
+}
+
+/// The coins a room's token row paid.
+#[derive(Default)]
+struct RolledCoins {
+    coin_a: u32,
+    coin_b: u32,
+    coin_c: u32,
+}
+
+/// Rolls the coins A, B and C a token row pays, coin A scaled by the resource bonus.
+fn roll_coins(rng: &mut WorldRng, token: &RogueTokenRow, bonus: f32) -> RolledCoins {
+    let mut roll = |counts: &[u32]| match *counts {
+        [count] => count,
+        [low, high] => rng.range(low..=high.max(low)),
+        _ => 0,
+    };
+    let coin_a = (roll(&token.coin_a_num) as f32 * (bonus + 1.0)) as u32;
+
+    RolledCoins {
+        coin_a,
+        coin_b: roll(&token.coin_b_num),
+        coin_c: roll(&token.coin_c_num),
+    }
+}
+
+/// Adds a won challenge's coins to the stage's count of its difficulty, keeping the list sorted.
+fn book_challenge(stage: &mut RoguelikeStageBin, code: u32, coin_b: u32, coin_c: u32) {
     let at = stage
         .finished_challenges
         .partition_point(|count| count.difficulty < code);
@@ -569,14 +609,6 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
     count.cell_num += 1;
     count.coin_b = count.coin_b.saturating_add(coin_b);
     count.coin_c = count.coin_c.saturating_add(coin_c);
-    detail.coin_a = detail.coin_a.saturating_add(coin_a);
-
-    write_detail(world, player, activity, &detail);
-    if coin_a > 0 {
-        send_coin_info(world, player, activity);
-    }
-
-    send_info(world, player, activity);
 }
 
 /// Sends all data with the rune records.

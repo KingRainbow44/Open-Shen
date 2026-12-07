@@ -706,7 +706,6 @@ mod tests {
     fn an_unknown_type_does_not_open() {
         let mut harness = Harness::new();
         let player = harness.player;
-
         assert!(!open(&mut harness.world, player, 7));
 
         assert!(open_types(&harness.world, player).is_empty());

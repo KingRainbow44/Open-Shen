@@ -207,7 +207,7 @@ pub(crate) fn write_interactable(world: &mut World, gadget: Entity, value: Inter
 
 /// A suite refresh revert: script state, parts dropped, opened chests kept.
 ///
-/// False rebuilds.
+/// Returns false when the gadget has to be rebuilt instead.
 pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript) -> bool {
     if !comps_accept_revert(world, gadget, script) {
         return false;

@@ -547,7 +547,7 @@ pub fn load_group_chunk_at(
 
 /// The cache's struct, else one from a fresh env nobody keeps, in the call's budget.
 ///
-/// Then cached.
+/// A fresh struct is cached afterwards.
 pub fn group_script_in_call(
     lua: &Lua,
     scene: SceneId,

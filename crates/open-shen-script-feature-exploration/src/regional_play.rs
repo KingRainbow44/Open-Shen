@@ -228,7 +228,6 @@ mod tests {
             "Record(context, ScriptLib.GetDeathZoneStatus(context, 0))
              Record(context, ScriptLib.GetDeathZoneStatus(context, 330111))",
         );
-
         assert_eq!(harness.call(), ["-1", "-1"]);
     }
 
@@ -242,7 +241,6 @@ mod tests {
              Record(context, ScriptLib.ChangeDeathZone(context, 330111, {}))
              Record(context, ScriptLib.ChangeDeathZone(context, 330111, nil))",
         );
-
         assert_eq!(harness.call(), ["-1", "0", "-1", "-1", "0", "0"]);
     }
 
@@ -291,7 +289,6 @@ mod tests {
              Record(context, ScriptLib.AddRegionalPlayVarValue(context, 1, 2501, -5))
              Record(context, ScriptLib.AddRegionalPlayVarValue(context, 1, 2501, 0))",
         );
-
         assert_eq!(
             harness.call(),
             ["0.0", "0.0", "0.0", "-1", "-1", "-1", "-1"]
@@ -313,7 +310,6 @@ mod tests {
              Record(context, '' .. ScriptLib.GetRegionalPlayVarValue(context, 1, 2502))",
         );
         harness.put_michiae();
-
         let expected = [
             "300.0", "0", "200.0", "0", "300.0", "0", "-1", "-1", "-1", "0.0",
         ];

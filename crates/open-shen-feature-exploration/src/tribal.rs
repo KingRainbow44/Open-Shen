@@ -811,7 +811,6 @@ mod tests {
     #[test]
     fn a_tribe_exp_item_adds_exp_to_its_tribe() {
         let mut harness = Harness::new();
-
         obtain(&mut harness, TRIBE_EXP_ITEM, 30);
         obtain(&mut harness, GEM, 30);
 
@@ -821,7 +820,6 @@ mod tests {
     #[test]
     fn exp_levels_up_through_next_level_exp() {
         let mut harness = Harness::new();
-
         add_exp(&mut harness.world, harness.player, tribe(), 150);
 
         assert_eq!((record(&harness).level, record(&harness).exp), (1, 50));
@@ -830,7 +828,6 @@ mod tests {
     #[test]
     fn exp_past_the_last_level_is_clamped_and_the_level_stays() {
         let mut harness = Harness::new();
-
         add_exp(&mut harness.world, harness.player, tribe(), 10_000);
         add_exp(&mut harness.world, harness.player, tribe(), 10);
 
@@ -896,7 +893,6 @@ mod tests {
     fn a_closed_tribe_is_refused_as_not_open() {
         let mut harness = Harness::new();
         let closed = TribeId(TRIBE_CLOSED);
-
         let rsp = take_level_reward(&mut harness.world, harness.player, closed, 0);
 
         assert_eq!(rsp, Err(Retcode::TRIBAL_REPUTATION_NOT_OPEN));

@@ -1,4 +1,4 @@
-//! Activity ids; they move to the types crate the day a second crate needs them.
+//! Activity ids, to move to the types crate once a second crate needs them.
 
 pub use open_shen_types::ActivityScheduleId;
 

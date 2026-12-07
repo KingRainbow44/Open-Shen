@@ -529,9 +529,7 @@ mod tests {
     #[test]
     fn a_closed_city_draws_nothing() {
         let mut harness = Harness::new();
-
         try_refresh(&mut harness.world, harness.player, city());
-
         assert!(drawn(&harness).is_empty());
         assert_eq!(record(&harness).last_request_refresh, 0);
     }

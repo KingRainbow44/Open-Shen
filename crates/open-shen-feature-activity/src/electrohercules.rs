@@ -110,20 +110,7 @@ pub fn gallery_settled(
     // Step 3: Record the best finish time.
     let mut detail =
         read_detail::<ElectroherculesDetailBin>(world, player, activity).unwrap_or_default();
-    let record = detail
-        .levels
-        .entry(level_id)
-        .or_insert_with(|| ElectroherculesLevelBin {
-            min_finish_time: NO_FINISH_TIME,
-            ..ElectroherculesLevelBin::default()
-        });
-
-    let is_new_record = finish_time < record.min_finish_time;
-    if is_new_record {
-        record.min_finish_time = finish_time;
-    }
-
-    record.is_finish = true;
+    let is_new_record = record_finish_time(&mut detail, level_id, finish_time);
     write_detail(world, player, activity, &detail);
 
     let notify = ElectroherculesBattleSettleNotify {
@@ -137,6 +124,26 @@ pub fn gallery_settled(
 
     send_to(world, player, notify);
     send_info(world, player, activity);
+}
+
+/// Books a finish time for a level, returning whether it beat the best.
+fn record_finish_time(detail: &mut ElectroherculesDetailBin, level_id: u32, time: u32) -> bool {
+    let record = detail
+        .levels
+        .entry(level_id)
+        .or_insert_with(|| ElectroherculesLevelBin {
+            min_finish_time: NO_FINISH_TIME,
+            ..ElectroherculesLevelBin::default()
+        });
+
+    let is_new_record = time < record.min_finish_time;
+    if is_new_record {
+        record.min_finish_time = time;
+    }
+
+    record.is_finish = true;
+
+    is_new_record
 }
 
 /// `param[0]` the level.

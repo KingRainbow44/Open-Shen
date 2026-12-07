@@ -571,7 +571,6 @@ mod tests {
             ],
             None,
         );
-
         assert_eq!(saved(&world, 1), None);
         assert_eq!(saved(&world, 2).map(|saved| saved.cur_hp), Some(412.5));
     }
@@ -583,6 +582,7 @@ mod tests {
         let player = registry
             .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
             .unwrap();
+
         for seq in [9, 3, 5] {
             let avatar = spawn_object(&mut world, player, Guid::new(UID, seq)).unwrap();
             let id = AvatarId(10000002);
@@ -592,6 +592,7 @@ mod tests {
                 Life::ALIVE,
             ));
         }
+
         let envelope = registry
             .snapshot_player(&mut world, player)
             .unwrap()
@@ -600,6 +601,7 @@ mod tests {
         let bin = AvatarCombatStateCompBin::decode(&blob.data).unwrap();
         let guids: Vec<u64> = bin.avatars.iter().map(|avatar| avatar.guid).collect();
         let expected: Vec<u64> = [3, 5, 9].map(|seq| Guid::new(UID, seq).0).to_vec();
+
         assert_eq!(guids, expected);
     }
 
@@ -609,9 +611,7 @@ mod tests {
             cur_persist: StaminaValue(8_150),
             cur_temporary: StaminaValue(1_200),
         };
-
         let world = round_trip(&[], Some(stamina));
-
         let player = world.resource::<PlayerIndex>().get(UID).unwrap();
         assert_eq!(world.get::<Stamina>(player), Some(&stamina));
     }

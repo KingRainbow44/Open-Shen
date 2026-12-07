@@ -190,7 +190,6 @@ mod tests {
                 },
             }),
         };
-
         let mut bytes = Vec::new();
         to_bin(&reunion).encode(&mut bytes);
 

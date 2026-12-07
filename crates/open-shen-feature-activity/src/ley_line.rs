@@ -1081,9 +1081,7 @@ mod tests {
     #[test]
     fn the_season_records_list_each_difficulty_and_the_hardest_of_that_season() {
         let clears = [clear(13, 3, 150), clear(12, 6, 50), clear(13, 1, 90)];
-
         let records = season_records(&clears, 13);
-
         let expected = SeasonRecords {
             best: Some(record(3, 150)),
             by_difficulty: vec![record(1, 90), record(3, 150)],
@@ -1532,9 +1530,7 @@ mod tests {
             popular_row(LEY_LINE_SEASON - 1, &[10_000_002]),
             popular_row(LEY_LINE_SEASON, &[10_000_089, 10_000_096]),
         ]);
-
         let sent = login_burst_of::<LeyLineChallengePopularAvatarNotify>(&mut harness);
-
         let expected = LeyLineChallengePopularAvatarNotify {
             popular_avatar_list: vec![10_000_089, 10_000_096],
             ..LeyLineChallengePopularAvatarNotify::default()
@@ -2330,7 +2326,6 @@ mod tests {
     fn the_detail_shuts_the_artifact_claim_once_the_activity_closed() {
         let mut harness = Harness::open(LEY_LINE);
         harness.advance_to(UnixMillis(BEGIN.0 + 31 * DAY_MS));
-
         let shut = Some(Detail::LeyLineChallengeDetailInfo(
             LeyLineChallengeDetailInfo {
                 resident_info: Some(LeyLineChallengeResidentInfo::default()),

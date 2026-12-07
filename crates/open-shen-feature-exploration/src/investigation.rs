@@ -774,7 +774,6 @@ mod tests {
     #[test]
     fn login_opens_the_chapters_whose_conds_hold() {
         let harness = Harness::new();
-
         let chapters: Vec<u32> = records(&harness).chapters.keys().copied().collect();
         assert_eq!(chapters, [CHAPTER_1]);
     }
@@ -830,7 +829,6 @@ mod tests {
     #[test]
     fn an_investigation_target_with_no_progress_finishes_at_login() {
         let harness = Harness::new();
-
         assert!(records(&harness).targets_finished.contains(&TARGET_ZERO));
         let id = WatcherId::new(WatcherKind::Investigation, TARGET_ZERO);
         assert!(open_shen_player_watcher::progress(&harness.world, harness.player, id).is_none());
@@ -940,7 +938,6 @@ mod tests {
     #[test]
     fn an_open_state_change_opens_a_gated_chapter() {
         let mut harness = Harness::new();
-
         player_open_state::set(
             &mut harness.world,
             harness.player,

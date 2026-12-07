@@ -66,9 +66,7 @@ fn stop(world: &mut World, ctx: &ExecCtx, _: &ConfigMixin, _: MixinSlot) -> Resu
     Ok(())
 }
 
-/// The operator works `entity` alone, holding its authority under no driver.
-///
-/// Hears phlogiston.
+/// The operator works `entity` alone, holding its authority under no driver, and hears phlogiston.
 pub(crate) fn set_operator(world: &mut World, entity: Entity, operator: Operator) {
     stop_operating(world, operator.uid);
     world.entity_mut(entity).insert(operator);
@@ -157,9 +155,7 @@ mod tests {
             Self { harness, scene }
         }
 
-        /// A skiff nobody rides, holding `HELD` phlogiston.
-        ///
-        /// One per owner.
+        /// A skiff nobody rides, holding `HELD` phlogiston, one per owner.
         fn saurian(&mut self, owner: Uid) -> Entity {
             let spawn = VehicleSpawn {
                 scene: self.scene,
@@ -240,7 +236,6 @@ mod tests {
 
         fn drive(&mut self, vehicle: Entity, uid: Uid) {
             let player = self.harness.player(uid);
-
             enter(&mut self.harness.world, vehicle, player, DRIVER_SEAT).unwrap();
             self.harness.settle();
         }

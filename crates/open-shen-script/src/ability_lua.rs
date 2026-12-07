@@ -318,7 +318,6 @@ end
     fn a_from_group_call_runs_the_sources_group_function() {
         let (mut harness, gadget) = harness();
         let call = call(&harness, gadget, LuaCallType::FromGroup);
-
         execute(&mut harness.world, call);
 
         assert_eq!(harness.log(), [format!("7 group 2.5 {}", OWNER.0)]);
@@ -357,7 +356,6 @@ end
     fn a_call_type_whose_feature_is_not_built_runs_nothing() {
         let (mut harness, gadget) = harness();
         let call = call(&harness, gadget, LuaCallType::CurRogueBossGroup);
-
         execute(&mut harness.world, call);
 
         assert!(harness.log().is_empty());

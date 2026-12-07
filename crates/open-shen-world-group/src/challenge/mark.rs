@@ -148,7 +148,6 @@ mod tests {
                 (code, EventMark::from_code(code))
             })
             .collect();
-
         assert_eq!(
             named,
             [
@@ -165,7 +164,6 @@ mod tests {
     #[test]
     fn a_time_mark_carries_the_seconds_left_and_no_limit() {
         let conds = [trigger(EventType::AnyGadgetDie, 5, 2)];
-
         assert_eq!(values(EventMark::FlightTime, &conds, 42), (42, 0));
         assert_eq!(values(EventMark::SprintBoatTime, &conds, 7), (7, 0));
     }
@@ -177,7 +175,6 @@ mod tests {
             trigger(EventType::AnyMonsterDie, 9, 3),
             trigger(EventType::AnyGadgetDie, 8, 4),
         ];
-
         assert_eq!(values(EventMark::FlightGatherPoint, &conds, 42), (4, 8));
         assert_eq!(
             values(EventMark::SprintBoatGatherPoint, &conds[1..2], 42),

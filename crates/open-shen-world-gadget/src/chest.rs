@@ -383,7 +383,6 @@ mod tests {
     #[test]
     fn another_chest_ignores_liyue_s_statue_level() {
         let (mut harness, _, chest) = harness(OPENABLE);
-
         harness.world.insert_resource(CityLevelRead(|_, _| Some(1)));
 
         assert_eq!(
@@ -451,13 +450,16 @@ mod tests {
         let (mut harness, group, chest) = harness(OPENABLE);
         let player = harness.player(OWNER);
         let id = harness.entity_id(chest);
+
         let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
         apply(&mut harness.world, planned);
         harness.settle();
+
         set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
         harness.tick();
         set_suite(&mut harness.world, group, 1, ChestRecords::Clear).unwrap();
         harness.tick();
+
         let again = harness.gadget(group, 1).expect("kept by the refresh");
         assert_eq!(
             try_open(&harness, OWNER, again),
@@ -653,11 +655,14 @@ mod tests {
         let (mut harness, group, chest) = harness(OPENABLE);
         let player = harness.player(OWNER);
         let id = harness.entity_id(chest);
+
         harness.sent::<SceneEntityDisappearNotify>();
         let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
         apply(&mut harness.world, planned);
+
         assert!(harness.world.get_entity(chest).is_err());
         assert!(harness.gadget(group, 1).is_none());
+
         let gone = harness.sent::<SceneEntityDisappearNotify>();
         assert_eq!(gone.len(), 1);
         assert_eq!(gone[0].1.entity_list, [id.raw()]);

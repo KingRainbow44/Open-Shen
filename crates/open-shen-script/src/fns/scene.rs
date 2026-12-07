@@ -522,9 +522,7 @@ mod tests {
         assert_eq!(moved, start + 480);
     }
 
-    /// Runs `call` once after `setup`, in time zone `zone`.
-    ///
-    /// The log.
+    /// Runs `call` once after `setup`, in time zone `zone`, giving the log.
     fn run(zone: &str, setup: impl FnOnce(&mut World), call: &str) -> Vec<String> {
         let script = group_script(
             &[],
@@ -704,7 +702,6 @@ mod tests {
             level_tags: rows("LevelTagExcelConfigData.json", vec![level_tag]),
             ..SceneTables::default()
         };
-
         let (_, log, _) = run_over(
             tables,
             "Record(context, ScriptLib.GetLevelTagNameById(context, 7))\n\
@@ -780,9 +777,7 @@ mod tests {
             modify_climate(1, "climate_type = 3, meter_inherit_ratio = 0"),
             modify_climate(1, "climate_type = 4, meter_inherit_ratio = 0.5"),
         ];
-
         let (harness, log, _) = run_over(climate_tables(), &calls.join("\n"));
-
         assert_eq!(log, ["7 -1", "7 -1", "7 -1", "7 0", "7 0", "7 0"]);
         assert_eq!(climate_area_type(&harness.world, SCENE_3, 1), 4);
     }

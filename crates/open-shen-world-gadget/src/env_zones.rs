@@ -206,7 +206,6 @@ mod tests {
     #[test]
     fn a_relog_after_a_rewind_to_an_earlier_day_keeps_every_count() {
         let day = 20_000 * DAY_MS;
-
         assert_eq!(reset_after(day + 29 * HOUR_MS, day + 5 * HOUR_MS), counts());
         assert_eq!(reset_after(day + 9 * DAY_MS, day + 5 * HOUR_MS), counts());
     }

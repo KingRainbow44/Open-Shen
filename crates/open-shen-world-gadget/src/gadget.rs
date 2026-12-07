@@ -32,8 +32,10 @@ use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::SceneRoot;
 
 use crate::amber_wind;
-use crate::blossom_chest::{chest_gadget, start as start_blossom_chest, take_pending};
-use crate::boss_chest;
+use crate::blossom_chest::{
+    BlossomChest, chest_gadget, start as start_blossom_chest, take_pending,
+};
+use crate::boss_chest::{self, BossChest};
 use crate::chest::{Chest, opened_start};
 use crate::client::ClientGadget;
 use crate::consts::{GadgetState, GadgetType};
@@ -48,7 +50,7 @@ use crate::gear::Gear;
 use crate::guest_ban::GuestBanDrop;
 use crate::item_limit::{SpawnedBy, gadget_limit, in_dungeon};
 use crate::monster::level::group_spawn_level;
-use crate::persist::SavedGadgets;
+use crate::persist::{GadgetPart, SavedGadgets};
 use crate::platform::{
     Platform, PlatformPart, last_point, platform_info, restore as restore_platform,
 };
@@ -589,40 +591,10 @@ pub(crate) fn build_member(
     let mut saved_chest = None;
     let mut saved_boss_chest = None;
     if let Some(part) = part {
-        saved_chest = part.blossom_chest;
-        saved_boss_chest = part.boss_chest;
-        state = part.state;
-        interact = part.interact;
-        world
-            .entity_mut(spec.entity)
-            .insert(TalkState(part.talk_state));
-        let worktop = Worktop::for_script(Some(script));
-        // The options are skipped unless the worktop is persistent.
-        if let Some(options) = part.worktop
-            && worktop.persistent
-        {
-            world
-                .entity_mut(spec.entity)
-                .insert(Worktop { options, ..worktop });
-        }
-
-        if let Some(platform) = part.platform {
-            world.entity_mut(spec.entity).insert(platform);
-        }
-
-        if let Some(fish_pool) = part.fish_pool {
-            world
-                .entity_mut(spec.entity)
-                .insert(SavedFishPool(fish_pool));
-        }
-
-        if let Some(tree) = part.custom_tree {
-            world.entity_mut(spec.entity).insert(CustomGadgetTree(tree));
-        }
-
-        if let Some(reward) = part.general_reward {
-            world.entity_mut(spec.entity).insert(reward);
-        }
+        let restored = restore_part(world, spec, script, part);
+        (state, interact) = (restored.state, restored.interact);
+        saved_chest = restored.chest;
+        saved_boss_chest = restored.boss_chest;
     }
 
     let (state, interact) = opened_start(world, spec.group, spec.config_id, (state, interact));
@@ -656,6 +628,68 @@ pub(crate) fn build_member(
     };
 
     let gadget = spawn_gadget(world, spawn)?;
+    start_member(world, spec, gadget);
+
+    Ok(gadget)
+}
+
+/// What a saved part hands back to the spawn that takes it.
+struct RestoredPart {
+    state: u32,
+    interact: Interactable,
+    chest: Option<BlossomChest>,
+    boss_chest: Option<BossChest>,
+}
+
+/// Puts a saved part's components on the member's entity, returning the rest for the spawn.
+fn restore_part(
+    world: &mut World,
+    spec: &MemberSpec,
+    script: &GadgetScript,
+    part: GadgetPart,
+) -> RestoredPart {
+    let restored = RestoredPart {
+        state: part.state,
+        interact: part.interact,
+        chest: part.blossom_chest,
+        boss_chest: part.boss_chest,
+    };
+    world
+        .entity_mut(spec.entity)
+        .insert(TalkState(part.talk_state));
+    let worktop = Worktop::for_script(Some(script));
+    // The options are skipped unless the worktop is persistent.
+    if let Some(options) = part.worktop
+        && worktop.persistent
+    {
+        world
+            .entity_mut(spec.entity)
+            .insert(Worktop { options, ..worktop });
+    }
+
+    if let Some(platform) = part.platform {
+        world.entity_mut(spec.entity).insert(platform);
+    }
+
+    if let Some(fish_pool) = part.fish_pool {
+        world
+            .entity_mut(spec.entity)
+            .insert(SavedFishPool(fish_pool));
+    }
+
+    if let Some(tree) = part.custom_tree {
+        world.entity_mut(spec.entity).insert(CustomGadgetTree(tree));
+    }
+
+    if let Some(reward) = part.general_reward {
+        world.entity_mut(spec.entity).insert(reward);
+    }
+
+    restored
+}
+
+/// Starts a spawned member's chest, reward and save refresh, and raises its `GadgetCreate`.
+fn start_member(world: &mut World, spec: &MemberSpec, gadget: Entity) {
     start_blossom_chest(world, gadget);
     boss_chest::start(world, gadget);
     crate::reward::start(world, gadget);
@@ -668,8 +702,6 @@ pub(crate) fn build_member(
     let target = GroupTarget::Group(spec.group);
     raise(world, GroupEvent::new(EventType::GadgetCreate, target, evt));
     start_save_refresh(world, spec.group, gadget);
-
-    Ok(gadget)
 }
 
 /// `MemberBuilders::remove`: a kill takes a living gadget's HP to zero, else only leaves dying.
@@ -1480,13 +1512,17 @@ mod tests {
              suites = {{ {{ gadgets = {{ 1 }}, triggers = {{ \"died\" }}, rand_weight = 100 }} }}\n\
              function action_died(context, evt) Record(context, \"died \" .. evt.param1) end\n"
         );
+
         let (mut harness, _, gadget) = loaded(&source);
         let group = harness.world.get::<FromGroup>(gadget).unwrap().group;
+
         open_shen_world_group::spawn::remove_member(&mut harness.world, gadget, RemoveMode::Kill);
         harness.settle();
+
         assert!(harness.world.get_entity(gadget).is_err());
         assert_eq!(harness.gadget(group, 1), None);
         assert!(harness.log().is_empty());
+
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.dead.is_empty());
         assert!(records.oneoff_dead.is_empty());

@@ -746,7 +746,6 @@ mod tests {
                 1,
             )
         };
-
         assert_eq!(same_count_type(&config("2"), &2), Some(Step::Add(1)));
         assert_eq!(same_count_type(&config("2"), &1), None);
         assert_eq!(same_count_type(&config(""), &0), None);

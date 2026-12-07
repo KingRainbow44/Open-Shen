@@ -1344,7 +1344,6 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             exit_duration: -1.0,
             ..BeginCameraSceneLookWithTemplateNotify::default()
         };
-
         assert_eq!(log, ["7 0"]);
         assert_eq!(sent, [to_owner(template)]);
     }

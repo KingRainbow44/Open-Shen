@@ -197,7 +197,6 @@ mod tests {
     #[test]
     fn refresh_starts_a_new_creature_at_full_hp() {
         let mut props = FightProps::default();
-
         refresh(
             &mut props,
             &sources(&[(PropSource::Base, &[(FightProp::BaseHp, 800.0)])]),
@@ -298,7 +297,6 @@ mod tests {
     #[test]
     fn a_cur_prop_in_a_source_is_ignored() {
         let mut props = FightProps::default();
-
         refresh(
             &mut props,
             &sources(&[(
@@ -310,7 +308,6 @@ mod tests {
                 ],
             )]),
         );
-
         assert_eq!(props.cur_hp(), 100.0);
         assert_eq!(props.get(FightProp::CurHpDebts, Layer::Base), 0.0);
     }

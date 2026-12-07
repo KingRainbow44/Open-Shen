@@ -571,10 +571,10 @@ mod tests {
     #[test]
     fn days_great_equal_counts_from_the_first_reset_day() {
         let third_day = item(NewActivityCondType::DaysGreatEqual, &["3"]);
-        let on = |days: u64| UnixMillis(NOW.0 + days * DAY_MS);
+        let day = |days: u64| UnixMillis(NOW.0 + days * DAY_MS);
 
-        assert_eq!(eval_at(&third_day, on(1), &record()), Some(false));
-        assert_eq!(eval_at(&third_day, on(2), &record()), Some(true));
+        assert_eq!(eval_at(&third_day, day(1), &record()), Some(false));
+        assert_eq!(eval_at(&third_day, day(2), &record()), Some(true));
         let before = UnixMillis(BEGIN.0 - 1);
         assert_eq!(
             eval_at(
@@ -589,9 +589,9 @@ mod tests {
     #[test]
     fn days_less_expires_after_the_given_day() {
         let before_day_three = item(NewActivityCondType::DaysLess, &["3"]);
-        let on = |days: u64| UnixMillis(NOW.0 + days * DAY_MS);
-        assert_eq!(eval_at(&before_day_three, on(1), &record()), Some(true));
-        assert_eq!(eval_at(&before_day_three, on(2), &record()), Some(false));
+        let day = |days: u64| UnixMillis(NOW.0 + days * DAY_MS);
+        assert_eq!(eval_at(&before_day_three, day(1), &record()), Some(true));
+        assert_eq!(eval_at(&before_day_three, day(2), &record()), Some(false));
     }
 
     #[test]
@@ -653,9 +653,9 @@ mod tests {
     #[test]
     fn register_days_count_from_the_registration_reset_day() {
         let cond = named(TypeName::Unknown(REGISTER_DAYS_LESS_EQUAL.into()), &["2"]);
-        let on = |days: u64| UnixMillis(NOW.0 + days * DAY_MS);
-        assert_eq!(eval_at(&cond, on(1), &record()), Some(true));
-        assert_eq!(eval_at(&cond, on(2), &record()), Some(false));
+        let day = |days: u64| UnixMillis(NOW.0 + days * DAY_MS);
+        assert_eq!(eval_at(&cond, day(1), &record()), Some(true));
+        assert_eq!(eval_at(&cond, day(2), &record()), Some(false));
     }
 
     #[test]

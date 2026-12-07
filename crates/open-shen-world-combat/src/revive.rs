@@ -501,7 +501,6 @@ mod tests {
     #[test]
     fn an_entry_with_no_field_avatars_marks_no_all_died_entry() {
         let mut scene = Scene::new();
-
         revive_on_entry(&mut scene.world, scene.player);
 
         assert!(!take_all_died_entry(&mut scene.world, scene.player));

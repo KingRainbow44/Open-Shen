@@ -1509,7 +1509,6 @@ mod tests {
     #[test]
     fn the_creator_option_takes_the_owners_level() {
         let creator = property(90, LevelOption::Creator);
-
         assert_eq!(
             client_gadget_level(Some(&creator), Some(36), Some(8), None),
             36
@@ -1520,7 +1519,6 @@ mod tests {
     #[test]
     fn the_world_level_option_takes_the_senders_world_level() {
         let world = property(90, LevelOption::WorldLevel);
-
         assert_eq!(
             client_gadget_level(Some(&world), Some(36), Some(8), None),
             8
@@ -1535,7 +1533,6 @@ mod tests {
     fn the_dungeon_level_option_takes_the_dungeon_revise_level() {
         let dungeon = property(70, LevelOption::DungeonLevel);
         let plain = property(90, LevelOption::None);
-
         assert_eq!(
             client_gadget_level(Some(&dungeon), Some(36), Some(8), Some(25)),
             25

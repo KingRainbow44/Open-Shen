@@ -359,26 +359,7 @@ fn reload_now(world: &mut World, scene: Entity) {
         return;
     };
 
-    let positions: Vec<Vec2> = {
-        let mut reloads = world.resource_mut::<GroupReload>();
-        let record = reloads.0.entry(scene).or_default();
-        record.requested = false;
-
-        record.last_pos.values().copied().collect()
-    };
-
-    let overlays = world.get_resource::<OverlayGroups>().cloned();
-    let overlay = overlays
-        .as_ref()
-        .and_then(|overlays| overlays.0.get(&groups.scene.scene));
-    let mut candidates = BTreeSet::new();
-    for pos in positions {
-        candidates.extend(groups.load_mesh.groups_at(pos));
-        if let Some(overlay) = overlay {
-            candidates.extend(overlay.load_mesh.groups_at(pos));
-        }
-    }
-
+    let candidates = reload_candidates(world, scene, &groups);
     let loaded: BTreeSet<GroupId> = world
         .resource::<GroupIndex>()
         .of_scene(scene)
@@ -411,6 +392,31 @@ fn reload_now(world: &mut World, scene: Entity) {
             debug!("group {id} not loaded: {error}");
         }
     }
+}
+
+/// Clears the scene's reload request, then lists the groups whose load mesh covers a player.
+fn reload_candidates(world: &mut World, scene: Entity, groups: &SceneGroups) -> BTreeSet<GroupId> {
+    let positions: Vec<Vec2> = {
+        let mut reloads = world.resource_mut::<GroupReload>();
+        let record = reloads.0.entry(scene).or_default();
+        record.requested = false;
+
+        record.last_pos.values().copied().collect()
+    };
+
+    let overlays = world.get_resource::<OverlayGroups>().cloned();
+    let overlay = overlays
+        .as_ref()
+        .and_then(|overlays| overlays.0.get(&groups.scene.scene));
+    let mut candidates = BTreeSet::new();
+    for pos in positions {
+        candidates.extend(groups.load_mesh.groups_at(pos));
+        if let Some(overlay) = overlay {
+            candidates.extend(overlay.load_mesh.groups_at(pos));
+        }
+    }
+
+    candidates
 }
 
 pub(crate) fn on_reload_scene(world: &mut World, reload: &ReloadScene) {
@@ -486,7 +492,7 @@ fn scene_owner(world: &World, scene_id: SceneId) -> Option<Entity> {
 
 /// The `FORBID_GROUP` entries of the cond table.
 ///
-/// Absent: none.
+/// Without the resource, no group is forbidden.
 #[derive(Resource, Clone)]
 pub struct ActivityGroupGate {
     pub forbidding: HashMap<GroupId, Vec<u32>>,
@@ -1345,13 +1351,7 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
         error!("group {}: save on unload failed: {error}", key.group);
     }
 
-    let members: Vec<Entity> = world
-        .get::<GroupMembers>(group)
-        .map(|members| members.0.values().copied().collect())
-        .unwrap_or_default();
-    for member in members {
-        remove_member(world, member, RemoveMode::Silent);
-    }
+    remove_members(world, group);
 
     let viewers = active_viewers(world, key.scene);
     if has_npcs && !viewers.is_empty() {
@@ -1376,6 +1376,17 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
     debug!("group {} of scene {scene_id} unloaded", key.group);
     if wanted_again(world, key, scene_id) {
         reload_scene(world, key.scene);
+    }
+}
+
+/// Removes every member of the group without a refresh.
+fn remove_members(world: &mut World, group: Entity) {
+    let members: Vec<Entity> = world
+        .get::<GroupMembers>(group)
+        .map(|members| members.0.values().copied().collect())
+        .unwrap_or_default();
+    for member in members {
+        remove_member(world, member, RemoveMode::Silent);
     }
 }
 
@@ -1850,13 +1861,16 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
     fn a_reload_region_reloads_on_the_next_anchor_move() {
         let (mut harness, scene) =
             harness(&[(1, NEAR, RELOAD_REGION)], &[], GroupLoadConfig::default());
+
         harness.enter(OWNER, scene, NEAR);
         let avatar = harness.avatar(OWNER, scene, NEAR);
         harness.tick();
         harness.walk(avatar, Vec3::new(160.0, 0.0, 160.0));
+
         assert!(harness.world.resource::<GroupReload>().0[&scene].requested);
         let record = &harness.world.resource::<GroupReload>().0[&scene];
         assert_eq!(record.last_pos[&OWNER], Vec2::new(150.0, 150.0));
+
         harness.walk(avatar, Vec3::new(163.0, 0.0, 160.0));
         let record = &harness.world.resource::<GroupReload>().0[&scene];
         assert_eq!(record.last_pos[&OWNER], Vec2::new(163.0, 160.0));
@@ -1867,15 +1881,18 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
     fn scene_enter_done_sends_one_suite_notify_with_every_npc_group() {
         let groups = [(1, NEAR, PLAIN), (2, NEAR, NPC)];
         let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+
         harness.load(scene, 1);
         harness.load(scene, 2);
         harness.enter(OWNER, scene, NEAR);
         harness.sent::<GroupSuiteNotify>();
+
         emit(
             &mut harness.world,
             SceneEnterDone { uid: OWNER, scene_id: BIG_WORLD },
         );
         harness.settle();
+
         let sent = harness.sent::<GroupSuiteNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, Recipient::Player(OWNER));
@@ -1909,7 +1926,6 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
     #[test]
     fn scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_by_default() {
         let expected = [(2, 1), (7001, 1)].into_iter().collect();
-
         assert_eq!(enter_done_suites(GroupLoadConfig::default()), expected);
     }
 
@@ -1978,12 +1994,15 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
             &[(3, "dynamic_load = true")],
             GroupLoadConfig::default(),
         );
+
         harness.enter(OWNER, scene, NEAR);
         harness.tick();
         assert!(loaded(&harness, scene).is_empty());
+
         register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3), 0).unwrap();
         harness.settle();
         assert_eq!(loaded(&harness, scene), [3]);
+
         unregister_dynamic_group(
             &mut harness.world,
             OWNER,
@@ -1992,6 +2011,7 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
             Unload::Now,
         );
         harness.settle();
+
         assert!(loaded(&harness, scene).is_empty());
     }
 
@@ -2142,12 +2162,15 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
             &[(10, REPLACEABLE), (11, "dynamic_load = true")],
             GroupLoadConfig::default(),
         );
+
         harness.enter(OWNER, scene, NEAR);
         harness.tick();
         assert_eq!(loaded(&harness, scene), [10]);
+
         register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), 0).unwrap();
         harness.settle();
         assert_eq!(loaded(&harness, scene), [11]);
+
         let replaced = harness.events::<GroupsReplaced>();
         assert_eq!(replaced.len(), 1);
         assert_eq!(
@@ -2388,14 +2411,17 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
     fn groups_out_of_range_unload_after_the_delay() {
         let groups = [(1, NEAR, PLAIN), (2, NEAR, NPC)];
         let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+
         harness.enter(OWNER, scene, NEAR);
         harness.tick();
         harness.move_anchor(OWNER, FAR);
         harness.sent::<GroupUnloadNotify>();
         harness.advance(secs(10));
+
         assert_eq!(loaded(&harness, scene), [1, 2]);
         harness.advance(secs(2));
         assert!(loaded(&harness, scene).is_empty());
+
         let sent = harness.sent::<GroupUnloadNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].1.group_list, [2]);
@@ -2472,15 +2498,18 @@ init_config = { suite = 1 }
 suites = { { triggers = { "ping" }, rand_weight = 100 } }
 function action_ping(context, evt) Record(context, "ping") end
 "#;
+
         let (mut harness, _) = harness(&[(7, NEAR, PING)], &[], GroupLoadConfig::default());
         let old = harness.dungeon();
         let orphan = harness.load(old, 7);
+
         despawn_scene(&mut harness.world, old);
         let new = harness.dungeon();
         let group = harness.load(new, 7);
         harness.enter(OWNER, new, NEAR);
         harness.tick();
         harness.advance(secs(12));
+
         assert!(harness.world.get_entity(orphan).is_err());
         harness.raise(group, EventType::LuaNotify, ScriptEvent::default());
         assert_eq!(harness.log(), ["7 ping"]);
@@ -2674,9 +2703,7 @@ function action_ping(context, evt) Record(context, "ping") end
             ],
             ..ActivityCondRow::default()
         };
-
         let forbidding = forbidding_conds(&[row]);
-
         let expected: HashMap<GroupId, Vec<u32>> = [(GroupId(5), vec![6])].into();
         assert_eq!(forbidding, expected);
     }

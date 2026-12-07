@@ -11,9 +11,7 @@ use crate::gadget::now_s;
 /// Seconds a point holds its remaining takers.
 const RESERVED_TIME: &str = "CONST_VALUE_MP_REWARD_RESERVED_TIME_CONFIG";
 
-/// By group and config id.
-///
-/// Never saved.
+/// Reward points by group and config id; never saved.
 #[derive(Resource, Debug, Default)]
 pub struct RewardPoints(BTreeMap<(GroupId, ConfigId), RewardPoint>);
 
@@ -103,7 +101,6 @@ mod tests {
     #[test]
     fn taking_or_destroying_an_unknown_point_changes_nothing() {
         let mut points = RewardPoints::default();
-
         points.interact(KEY, HOST);
         points.destroy(KEY);
 

@@ -1,4 +1,6 @@
-//! Treasure seelie region groups and chests; its coins and orbs are not built.
+//! Treasure seelie region groups and chests.
+//!
+//! Coins and orbs are not built.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::intent::GroupUnload;

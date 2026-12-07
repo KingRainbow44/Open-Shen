@@ -122,9 +122,7 @@ pub fn spawn_by_config_with(
     spawn_member_with(world, group, level, source, extra)
 }
 
-/// Refreshes every monster for the quest exec `REFRESH_GROUP_MONSTER`.
-///
-/// Kills nothing.
+/// Refreshes every monster for the quest exec `REFRESH_GROUP_MONSTER`, killing none.
 pub fn refresh_all_monsters(world: &mut World, group: Entity) -> Result<(), GroupError> {
     let held = world
         .get::<Group>(group)
@@ -550,6 +548,7 @@ end
     fn find_or_load_loads_an_entry_once_and_never_a_dead_or_unregistered_one() {
         let groups = [(7, POS, PLAIN), (8, POS, PLAIN), (9, POS, PLAIN)];
         let (mut harness, scene) = harness(&groups, &[(8, "dynamic_load = true")]);
+
         let seven = find_or_load_group(&mut harness.world, scene, GroupId(7)).unwrap();
         assert_eq!(harness.group(scene, 7), Some(seven));
         assert_eq!(
@@ -558,9 +557,11 @@ end
         );
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(8)).is_none());
         assert!(!is_group_registered(&harness.world, scene, GroupId(8)));
+
         register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(8), 0).unwrap();
         assert!(is_group_registered(&harness.world, scene, GroupId(8)));
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(8)).is_some());
+
         set_group_dead(&mut harness.world, scene, GroupId(9));
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(9)).is_none());
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(99)).is_none());
@@ -601,7 +602,6 @@ end
     #[test]
     fn find_or_load_runs_group_load_before_it_returns() {
         let (mut harness, scene) = harness(&[(7, POS, LOADED)], &[]);
-
         find_or_load_group(&mut harness.world, scene, GroupId(7)).unwrap();
 
         assert_eq!(harness.log(), ["7 loaded"]);
@@ -706,7 +706,6 @@ end
     #[test]
     fn a_set_where_one_group_replaces_another_cannot_register() {
         let (harness, scene) = chain(&[(10, REPLACEABLE), (11, DYNAMIC)], &[]);
-
         let ids = |groups: &[u32]| groups.iter().copied().map(GroupId).collect::<Vec<_>>();
         assert!(!can_register_groups(&harness.world, scene, &ids(&[10, 11])));
         assert!(can_register_groups(&harness.world, scene, &ids(&[10])));
@@ -716,7 +715,6 @@ end
     fn a_registered_replacement_refuses_only_a_replaceable_group() {
         let (harness, scene) = chain(&[(10, REPLACEABLE), (11, DYNAMIC)], &[11]);
         assert!(!can_register_groups(&harness.world, scene, &[GroupId(10)]));
-
         let (harness, scene) = chain(&[(11, DYNAMIC)], &[11]);
         assert!(can_register_groups(&harness.world, scene, &[GroupId(10)]));
     }
@@ -725,7 +723,6 @@ end
     fn a_registered_replacement_that_is_itself_replaced_refuses_nothing() {
         let keys = [(10, REPLACEABLE), (11, DYNAMIC_REPLACEABLE), (12, DYNAMIC)];
         let (harness, scene) = chain(&keys, &[11, 12]);
-
         assert!(can_register_groups(&harness.world, scene, &[GroupId(10)]));
         assert!(!can_register_groups(&harness.world, scene, &[GroupId(11)]));
     }
@@ -733,7 +730,6 @@ end
     #[test]
     fn an_unregistered_replacement_refuses_nothing() {
         let (harness, scene) = chain(&[(10, REPLACEABLE), (11, DYNAMIC)], &[]);
-
         assert!(can_register_groups(&harness.world, scene, &[GroupId(10)]));
     }
 

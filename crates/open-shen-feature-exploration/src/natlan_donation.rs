@@ -7,7 +7,9 @@ use open_shen_proto::game::{
     ActionReasonType, CityReputationDonateReq, CityReputationDonateRsp, CityReputationDonationInfo,
     GetCityReputationDonationInfoReq, GetCityReputationDonationInfoRsp,
 };
-use open_shen_resources::{ConstValues, ReputationEntrance, ResourcePack};
+use open_shen_resources::{
+    ConstValues, DonationRow, ExplorationTables, ReputationEntrance, ResourcePack, TribeRow,
+};
 use open_shen_types::{Retcode, UnixMillis};
 use tracing::warn;
 
@@ -159,17 +161,7 @@ fn donate(
 
     let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();
-    let row = tables
-        .donations
-        .get(donation_id)
-        .filter(|row| row.city_id == city.0)
-        .ok_or(Retcode::CITY_REPUTATION_NO_THE_DONATION)?;
-    let tribe_row = tables
-        .tribes
-        .get(tribe.0)
-        .filter(|row| row.city_id == city.0)
-        .ok_or(Retcode::FAIL)?;
-
+    let (row, tribe_row) = donation_rows(tables, city, donation_id, tribe)?;
     check_entrance_open(world, player, tribe)?;
 
     let mut record = refreshed(world, player);
@@ -198,6 +190,27 @@ fn donate(
     }
 
     Ok(())
+}
+
+/// The donation row of the city and the tribe row it is donated to.
+fn donation_rows(
+    tables: &ExplorationTables,
+    city: CityId,
+    donation_id: u32,
+    tribe: TribeId,
+) -> Result<(&DonationRow, &TribeRow), Retcode> {
+    let row = tables
+        .donations
+        .get(donation_id)
+        .filter(|row| row.city_id == city.0)
+        .ok_or(Retcode::CITY_REPUTATION_NO_THE_DONATION)?;
+    let tribe_row = tables
+        .tribes
+        .get(tribe.0)
+        .filter(|row| row.city_id == city.0)
+        .ok_or(Retcode::FAIL)?;
+
+    Ok((row, tribe_row))
 }
 
 fn check_entrance_open(world: &World, player: Entity, tribe: TribeId) -> Result<(), Retcode> {
@@ -261,7 +274,6 @@ mod tests {
             city_id: city,
             ..GetCityReputationDonationInfoReq::default()
         };
-
         harness.call(on_get_info, req)
     }
 
