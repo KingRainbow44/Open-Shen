@@ -79,6 +79,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
+    use open_shen_ecs::prelude::PLUGIN_API;
     use open_shen_transport::ServiceKind;
     use toml::Table;
 
@@ -175,7 +176,7 @@ mod tests {
     #[test]
     fn changelog_names_the_current_plugin_api() {
         let changelog = include_str!("../CHANGELOG.md");
-        let current = format!("(plugin API {})", open_shen_ecs::prelude::PLUGIN_API);
+        let current = format!("(plugin API {})", PLUGIN_API);
         assert!(
             changelog.contains(&current),
             "CHANGELOG.md has no {current} line"
