@@ -82,7 +82,6 @@ fn token_secret(
     env: &impl Fn(&str) -> Option<String>,
 ) -> Result<String, AdminServerError> {
     let name = &token.name;
-
     match (&token.token, &token.token_env) {
         (Some(secret), None) => Ok(secret.clone()),
         (None, Some(variable)) => env(variable)

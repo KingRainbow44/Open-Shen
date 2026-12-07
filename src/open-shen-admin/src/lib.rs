@@ -130,7 +130,6 @@ fn start_presence(
 ) -> (Presence, mpsc::Receiver<PresenceEvent>) {
     // Admin reports no load; the receiver keeps the default after the sender drops.
     let (_, load) = watch::channel(LoadReport::default());
-
     Presence::start(
         broker.clone(),
         region,
@@ -143,7 +142,6 @@ fn start_presence(
 
 fn admin_service(config: &AdminConfig, broker: &Broker) -> AdminServiceServer<Admin> {
     let admin = Admin::new(AdminRouter::new(broker.clone()), broker.scope().clone());
-
     AdminServiceServer::new(admin)
         .max_decoding_message_size(config.max_message_bytes)
         .max_encoding_message_size(config.max_message_bytes)
