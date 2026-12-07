@@ -935,11 +935,13 @@ mod tests {
                level = 12, pose_id = 9003, affix = {{ 1001 }}, is_elite = true, title_id = 3, \
                special_name_id = 4, ai_config_id = 21001001 }}"
         ));
+
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let monster = harness.monster(group, 1).expect("spawned by the builder");
         let state = harness.world.get::<Monster>(monster).unwrap();
+
         assert_eq!(
             (state.monster_id, state.kind),
             (HILI, MonsterKind::Ordinary)
@@ -951,6 +953,7 @@ mod tests {
         assert_eq!(state.affixes, [1001, 9009]);
         assert!(state.is_elite);
         assert_eq!((state.title_id, state.special_name_id), (3, 4));
+
         let sent = info(&harness.world, monster);
         assert_eq!((sent.ai_config_id, sent.level_route_id), (21001001, 0));
         assert_eq!(state.born, MonsterBornType::DEFAULT);
@@ -1154,17 +1157,20 @@ mod tests {
             "{{ config_id = 1, monster_id = {WEAPON_HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
                level = 1 }}"
         ));
+
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let monster = harness.monster(group, 1).unwrap();
+
         let weapons = harness
             .world
             .get::<Monster>(monster)
             .unwrap()
             .weapons
             .clone();
+
         assert_eq!(weapons.len(), 1);
         let weapon_id = harness.entity_id(weapons[0]);
         assert_eq!(weapon_id.category(), Some(EntityCategory::Weapon));
@@ -1172,6 +1178,7 @@ mod tests {
             harness.world.get::<Visibility>(weapons[0]),
             Some(&Visibility::Hidden)
         );
+
         let info = info(&harness.world, monster);
         assert_eq!(info.weapon_list.len(), 1);
         assert_eq!(info.weapon_list[0].entity_id, weapon_id.raw());
@@ -1186,6 +1193,7 @@ mod tests {
             (WEAPON_HILI.0, 7, 1, 1)
         );
         assert_ne!(info.authority_peer_id, 0, "the entering player holds it");
+
         harness.tick();
         let id = harness.entity_id(monster).raw();
         let appeared: Vec<SceneEntityInfo> = harness
@@ -1194,6 +1202,7 @@ mod tests {
             .flat_map(|(_, notify)| notify.entity_list)
             .filter(|entity| entity.entity_id == id)
             .collect();
+
         assert_eq!(appeared.len(), 1, "one appear for the monster");
         let ai = appeared[0]
             .entity_authority_info
@@ -1201,6 +1210,7 @@ mod tests {
             .and_then(|authority| authority.ai_info.as_ref())
             .expect("monsters carry their AI info");
         assert!(ai.is_ai_open);
+
         let none_for_weapon = harness
             .sent::<SceneEntityAppearNotify>()
             .into_iter()
@@ -1268,17 +1278,20 @@ mod tests {
              suites = {{ {{ monsters = {{ 1 }}, triggers = {{ \"died\" }}, rand_weight = 100 }} }}\n\
              function action_died(context, evt) Record(context, \"died\") end\n"
         );
+
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let monster = harness.monster(group, 1).unwrap();
         let weapon = harness.world.get::<Monster>(monster).unwrap().weapons[0];
+
         open_shen_world_group::spawn::remove_member(
             &mut harness.world,
             monster,
             RemoveMode::Silent,
         );
         harness.settle();
+
         assert!(harness.world.get_entity(monster).is_err());
         assert!(harness.world.get_entity(weapon).is_err());
         assert!(harness.log().is_empty());

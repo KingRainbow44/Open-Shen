@@ -629,6 +629,7 @@ mod tests {
         let (mut harness, slime) = slime_in(laid_out_pack(), 8);
         let outside = Vec3::new(1500.0, 0.0, 1500.0);
         harness.world.get_mut::<Transform>(slime).unwrap().pos = outside;
+
         assert_eq!(place_of(&harness, slime), Place::OpenWorld);
     }
 
@@ -636,6 +637,7 @@ mod tests {
     fn a_target_without_a_position_reads_no_layout_area() {
         let (mut harness, slime) = slime_in(laid_out_pack(), 8);
         harness.world.entity_mut(slime).remove::<Transform>();
+
         assert_eq!(place_of(&harness, slime), Place::OpenWorld);
     }
 

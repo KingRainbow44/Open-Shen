@@ -195,6 +195,7 @@ mod tests {
         let (mut harness, scene, monster) = fixture(Vec::new());
         let died = died(scene, monster, "Normal", KillSelfType::None);
         let added = added(&mut harness, &died);
+
         assert_eq!(added, [step(OWNER), step(GUEST)]);
     }
 

@@ -657,13 +657,16 @@ mod tests {
         let group = harness.load(scene, 7);
         let gear = harness.gadget(group, 1).unwrap();
         let worktop = harness.gadget(group, 2).unwrap();
+
         set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
         set_interactable(&mut harness.world, gear, Interactable::Disabled).unwrap();
         set_talk_state(&mut harness.world, gear, 6800101).unwrap();
         crate::worktop::set_options(&mut harness.world, worktop, &[7, 3]).unwrap();
+
         let group = reload(&mut harness, scene, group);
         let gear = harness.gadget(group, 1).unwrap();
         let worktop = harness.gadget(group, 2).unwrap();
+
         assert_eq!(
             harness.world.get::<GadgetStateComp>(gear).unwrap().0,
             GadgetState::GEAR_START
@@ -689,16 +692,20 @@ mod tests {
              init_config = {{ suite = 1 }}\n\
              suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
         );
+
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let platform = harness.gadget(group, 1).unwrap();
+
         crate::platform::set_route(&mut harness.world, platform, 8).unwrap();
         crate::platform::start(&mut harness.world, platform).unwrap();
         // No reach point on the route, so only the save's own simulation finds point 1.
         harness.advance(Duration::from_secs(10));
+
         let group = reload(&mut harness, scene, group);
         let platform = harness.gadget(group, 1).unwrap();
+
         let held = harness.world.get::<Platform>(platform).unwrap();
         assert_eq!(
             (held.route_id, held.start_index, held.run),
@@ -740,18 +747,22 @@ mod tests {
              init_config = {{ suite = 1 }}\n\
              suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
         );
+
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let platform = harness.gadget(group, 1).unwrap();
+
         harness
             .world
             .get_mut::<Platform>(platform)
             .unwrap()
             .start_index = 2;
+
         let group = reload(&mut harness, scene, group);
         let platform = harness.gadget(group, 1).unwrap();
         let at = Vec3::new(170.0, 0.0, 150.0);
+
         assert_eq!(harness.world.get::<Transform>(platform).unwrap().pos, at);
         let held = harness.world.get::<Platform>(platform).unwrap();
         assert_eq!((held.start_index, held.from), (2, at));
@@ -933,11 +944,14 @@ mod tests {
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
+
         let worktop = harness.gadget(group, 4).unwrap();
         crate::worktop::set_options(&mut harness.world, worktop, &[7]).unwrap();
         set_state(&mut harness.world, worktop, GadgetState::GEAR_START).unwrap();
+
         let group = reload(&mut harness, scene, group);
         let worktop = harness.gadget(group, 4).unwrap();
+
         let options = &harness.world.get::<Worktop>(worktop).unwrap().options;
         assert_eq!(options, &BTreeSet::from([1]));
         assert_eq!(
@@ -1183,12 +1197,14 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let gear = harness.gadget(group, 1).unwrap();
+
         set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
         let (kind, config) = (MemberKind::Gadget, ConfigId(1));
         remove_by_config(&mut harness.world, group, kind, config, RemoveMode::Silent);
         harness.settle();
         spawn_by_config(&mut harness.world, group, kind, config).unwrap();
         harness.settle();
+
         assert_eq!(gear_state(&harness, group), GadgetState::DEFAULT);
     }
 
@@ -1200,9 +1216,11 @@ mod tests {
              init_config = {{ suite = 1 }}\n\
              suites = {{ {{ rand_weight = 100 }}, {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
         );
+
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
+
         add_extra_suite(&mut harness.world, group, 2).unwrap();
         let gear = harness.gadget(group, 1).unwrap();
         set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
@@ -1210,6 +1228,7 @@ mod tests {
         harness.settle();
         add_extra_suite(&mut harness.world, group, 2).unwrap();
         harness.settle();
+
         assert_eq!(gear_state(&harness, group), GadgetState::DEFAULT);
     }
 
@@ -1248,14 +1267,17 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let gear = harness.gadget(group, 1).unwrap();
+
         set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
         let group = reload(&mut harness, scene, group);
         assert_eq!(gear_state(&harness, group), GadgetState::GEAR_START);
+
         let (kind, config) = (MemberKind::Gadget, ConfigId(1));
         remove_by_config(&mut harness.world, group, kind, config, RemoveMode::Kill);
         harness.settle();
         spawn_by_config(&mut harness.world, group, kind, config).unwrap();
         harness.settle();
+
         assert_eq!(gear_state(&harness, group), GadgetState::DEFAULT);
     }
 
@@ -1267,15 +1289,19 @@ mod tests {
              init_config = {{ suite = 1 }}\n\
              suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }}, {{ rand_weight = 100 }} }}\n"
         );
+
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let chest = harness.gadget(group, 1).unwrap();
+
         set_state(&mut harness.world, chest, GadgetState::CHEST_LOCKED).unwrap();
         let group = reload(&mut harness, scene, group);
+
         set_suite(&mut harness.world, group, 2, ChestRecords::Clear).unwrap();
         set_suite(&mut harness.world, group, 1, ChestRecords::Clear).unwrap();
         harness.settle();
+
         let chest = harness.gadget(group, 1).unwrap();
         assert_eq!(
             harness.world.get::<GadgetStateComp>(chest).unwrap().0,

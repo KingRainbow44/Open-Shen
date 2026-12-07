@@ -105,6 +105,7 @@ mod tests {
         let mut points = RewardPoints::default();
         points.interact(KEY, HOST);
         points.destroy(KEY);
+
         assert!(points.get(KEY.0, KEY.1).is_none());
     }
 }

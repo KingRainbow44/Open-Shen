@@ -400,6 +400,7 @@ fn refresh_probe(world: &mut World, group_id: u32, suite: u32) {
         exclude_current: false,
         chest_records: ChestRecords::Clear,
     };
+
     refresh_group(world, group, request).expect("the test script holds the suite");
 }
 

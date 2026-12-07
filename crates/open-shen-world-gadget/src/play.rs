@@ -1244,6 +1244,7 @@ mod tests {
         let titles = assign_titles(&[10, 11, 12], &[OWNER, GUEST, third], |uid, id| {
             done.contains(&(uid, id))
         });
+
         assert_eq!(titles, BTreeMap::from([(OWNER, 10), (third, 12)]));
     }
 

@@ -785,6 +785,7 @@ mod tests {
             group_distance_m: 50,
             group_max: 7,
         };
+
         assert_eq!(SpawnRules::from_const_values(&values), Some(expected));
     }
 

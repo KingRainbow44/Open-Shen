@@ -739,6 +739,7 @@ mod tests {
             .world
             .insert_resource(ReunionPrivilegeRead(mora_privilege));
         let refused = try_plan(&harness, OWNER, gadget, ResinCostType::REUNION_PRIVILEGE);
+
         assert_eq!(refused, Err(Retcode::FAIL));
     }
 

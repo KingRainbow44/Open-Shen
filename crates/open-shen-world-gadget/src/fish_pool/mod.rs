@@ -545,6 +545,7 @@ mod tests {
                 .to_vec(),
         };
         let values = ConstValues::from_rows("ConstValueExcelConfigData.json", vec![row]).unwrap();
+
         assert_eq!(
             FishingRules::from_const_values(&values),
             Some(FishingRules::default())

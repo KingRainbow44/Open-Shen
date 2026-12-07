@@ -1485,13 +1485,17 @@ mod tests {
              suites = {{ {{ gadgets = {{ 1 }}, triggers = {{ \"died\" }}, rand_weight = 100 }} }}\n\
              function action_died(context, evt) Record(context, \"died \" .. evt.param1) end\n"
         );
+
         let (mut harness, _, gadget) = loaded(&source);
         let group = harness.world.get::<FromGroup>(gadget).unwrap().group;
+
         open_shen_world_group::spawn::remove_member(&mut harness.world, gadget, RemoveMode::Kill);
         harness.settle();
+
         assert!(harness.world.get_entity(gadget).is_err());
         assert_eq!(harness.gadget(group, 1), None);
         assert!(harness.log().is_empty());
+
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.dead.is_empty());
         assert!(records.oneoff_dead.is_empty());

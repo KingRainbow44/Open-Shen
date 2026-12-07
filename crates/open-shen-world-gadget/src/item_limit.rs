@@ -290,6 +290,7 @@ mod tests {
         let tables = fungus_tables();
         let fungus = monster(FUNGUS, Some(DropId(1)), Some("蕈兽"));
         let died = death_drop(&tables, &fungus, |_| Some(1.0));
+
         assert_eq!(
             died,
             (

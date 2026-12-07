@@ -756,6 +756,7 @@ mod tests {
             ..SnezhnayaTrainCallReq::default()
         };
         harness.notify(OWNER, req);
+
         assert_eq!(trains(&mut harness).len(), 1);
     }
 

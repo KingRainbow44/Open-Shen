@@ -145,6 +145,7 @@ mod tests {
     fn the_default_tree_walks_each_custom_part_breadth_first() {
         let data = pack();
         let tree = default_tree(data.home(), data.gadget(), BOOTH);
+
         assert_eq!(tree, booth_default());
     }
 

@@ -1590,6 +1590,7 @@ mod tests {
         let mut vehicle = Vehicle { cur_phlogiston: Some(10.0), ..Vehicle::default() };
         vehicle.change_phlogiston(PhlogistonChange::By(f32::NAN), VEHICLE_PHLOGISTON);
         vehicle.change_phlogiston(PhlogistonChange::To(f32::INFINITY), VEHICLE_PHLOGISTON);
+
         assert_eq!(vehicle.cur_phlogiston, Some(10.0));
     }
 
