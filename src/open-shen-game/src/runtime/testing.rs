@@ -135,6 +135,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_scene(SceneTables::default());
     pack.set_quest(QuestTables::default());
     pack.set_names(NameIndex::default());
+
     pack
 }
 
@@ -146,6 +147,7 @@ pub(crate) fn fixture_pack() -> ResourcePack {
     );
     let config = ResourcesConfig { path: path.into() };
     let pack = PackDir::open(&config).unwrap();
+
     ResourcePack::load_from(&pack, &Area::ALL).unwrap()
 }
 
@@ -167,6 +169,7 @@ fn game_sections(extra: &str) -> GameSections {
     let mut game: GameSections =
         toml::from_str(&format!("tunnel = {{ listen = \"mem\" }}\n{extra}")).unwrap();
     game.daily.timezone = TimeZone::default();
+
     game
 }
 
@@ -185,7 +188,9 @@ pub(crate) fn scene_three_preset(extra: &str) -> WorldPreset {
         born_rot: Vec3::new(0.0, 307.0, 0.0),
         die_y: -1100.0,
     };
+
     let layouts = SceneLayouts(Arc::new(HashMap::from([(SceneId(3), layout)])));
+
     WorldPreset::without_vision(&game, layouts)
 }
 
@@ -232,6 +237,7 @@ pub(crate) async fn in_world(env: &RuntimeEnv, gate: &Gate, session: u32, uid: u
         .unwrap();
     let route = Route::InWorld { uid: Uid(uid), world: world.clone() };
     assert!(env.sessions.set_route(&session, route));
+
     world
 }
 
@@ -239,6 +245,7 @@ fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
     let scope = Scope::Region(Region::new("dev").unwrap());
     let identity = Identity::new(scope, kind, ServerId::new(id).unwrap()).unwrap();
     let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+
     Broker::in_process(bus, identity, &config)
 }
 
@@ -246,6 +253,7 @@ fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
 pub(crate) fn game_broker() -> (InProcessBus, Broker) {
     let bus = InProcessBus::new();
     let game = broker(&bus, ServiceKind::Game, GAME.get());
+
     (bus, game)
 }
 
@@ -308,6 +316,7 @@ impl Dbgate {
                 loaded.clone(),
             )),
         ];
+
         Self {
             saves: dbgate.serve(&saves, group()).await.unwrap(),
             loads: dbgate.serve(&loads, group()).await.unwrap(),
@@ -458,6 +467,7 @@ fn block_page(rows: &BTreeMap<u32, BlockData>, after: u32) -> (Vec<BlockData>, u
         (Some(row), Some(_)) => row.block_id,
         _ => 0,
     };
+
     (page, next)
 }
 
@@ -472,6 +482,7 @@ async fn answer_block_saves(
             let _ = held.send(request);
             continue;
         }
+
         let mut results = Vec::new();
         for block in &request.message.blocks {
             lock(&rows).insert(block.block_id, block.clone());
@@ -482,11 +493,13 @@ async fn answer_block_saves(
                 ..BlockSaveResult::default()
             });
         }
+
         let reply = SaveBlocksRsp {
             retcode: Retcode::SUCC.0,
             results,
             ..SaveBlocksRsp::default()
         };
+
         let _ = request.reply(&reply).await;
     }
 }
@@ -505,6 +518,7 @@ async fn answer_block_loads(
             next_block_id,
             ..LoadBlocksRsp::default()
         };
+
         let _ = request.reply(&reply).await;
     }
 }
@@ -535,6 +549,7 @@ async fn answer_lists(
         if open.wait_for(|open| *open).await.is_err() {
             return;
         }
+
         let after = request.message.after_seq;
         let limit = usize::try_from(request.message.limit).unwrap_or(usize::MAX);
         let mut ops: Vec<OfflineOpData> = {
@@ -543,6 +558,7 @@ async fn answer_lists(
             queued.append(&mut lock(&late_ops));
             ops
         };
+
         let more = ops.len() > limit;
         ops.truncate(limit);
         let reply = ListOfflineOpsRsp {
@@ -551,6 +567,7 @@ async fn answer_lists(
             more,
             ..ListOfflineOpsRsp::default()
         };
+
         let _ = request.reply(&reply).await;
     }
 }
@@ -577,6 +594,7 @@ async fn answer_server_lists(mut lists: Service<ListServersReq, ListServersRsp>)
         endpoints: vec![partitions],
         ..ServerInfo::default()
     };
+
     while let Some(request) = lists.next().await {
         let reply = ListServersRsp {
             retcode: Retcode::SUCC.0,
@@ -596,6 +614,7 @@ impl Node {
         let statuses = node.topic(&catalogue::node::PLAYER_STATUS);
         let lists = node.route(&catalogue::node::SERVER_LIST);
         let lists = node.serve(&lists, group()).await.unwrap();
+
         Self {
             commits: node.serve(&commits, group()).await.unwrap(),
             aborts: node.subscribe(&aborts, group()).await.unwrap(),
@@ -617,7 +636,9 @@ impl Node {
             current_epoch: request.message.login_epoch,
             ..LoginCommitRsp::default()
         };
+
         request.reply(&reply).await.unwrap();
+
         uid
     }
 
@@ -628,6 +649,7 @@ impl Node {
     pub(crate) async fn next_status(&mut self) -> PlayerStatus {
         let notify = within(self.statuses.next()).await.unwrap().message;
         let [status] = <[PlayerStatus; 1]>::try_from(notify.players).unwrap();
+
         status
     }
 }
@@ -697,6 +719,7 @@ impl Homes {
                 held_tx,
             )),
         ];
+
         Self {
             rows,
             #[cfg(feature = "feature-home")]
@@ -781,6 +804,7 @@ async fn answer_home_claims(
                 ..ClaimHomeRsp::default()
             },
         };
+
         let _ = request.reply(&reply).await;
     }
 }
@@ -810,6 +834,7 @@ async fn answer_home_saves(
             let _ = held.send(request);
             continue;
         }
+
         let reply = write_home(&rows, &request.message);
         let _ = request.reply(&reply).await;
     }
@@ -829,6 +854,7 @@ fn write_home(rows: &HomeRows, save: &SaveHomeReq) -> SaveHomeRsp {
     }
 
     rows.insert(save.owner_uid, (save.data_version, save.blob.clone()));
+
     SaveHomeRsp {
         retcode: Retcode::SUCC.0,
         result: SaveResult::WRITTEN,
@@ -852,6 +878,7 @@ impl Multi {
         let lists = multi.route_part(&catalogue::multi::MAIL_LIST, 0);
         let claims = multi.route_part(&catalogue::multi::MAIL_CLAIM, 0);
         let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
+
         Self {
             sends: multi.serve(&sends, group()).await.unwrap(),
             lists: multi.serve(&lists, group()).await.unwrap(),
@@ -922,6 +949,7 @@ impl MpRemovals {
     pub(crate) async fn subscribe(bus: &InProcessBus) -> Self {
         let multi = broker(bus, ServiceKind::Multi, 1);
         let removes = multi.topic_part(&catalogue::multi::MP_STATUS_REMOVE, 0);
+
         Self {
             removes: multi.subscribe(&removes, Delivery::Fanout).await.unwrap(),
             _broker: multi,
@@ -980,6 +1008,7 @@ impl Briefs {
             tokio::spawn(answer_server_lists(lists)),
             tokio::spawn(answer_brief_peeks(peeks, rows.clone())),
         ];
+
         Self { rows, tasks }
     }
 
@@ -1013,6 +1042,7 @@ impl Sdk {
         let sdk = Broker::in_process(bus, identity, &config);
         let gets = sdk.route(&catalogue::sdk::ACCOUNT_GET);
         let group = Delivery::Queue(QueueGroup::service(ServiceKind::Sdk));
+
         Self {
             gets: sdk.serve(&gets, group).await.unwrap(),
             broker: sdk,
@@ -1054,12 +1084,14 @@ impl Sdk {
                 request.message.key
             );
         };
+
         (request, id)
     }
 
     async fn reply(&mut self, reply: GetAccountRsp) -> u32 {
         let (request, id) = self.next().await;
         request.reply(&reply).await.unwrap();
+
         id
     }
 }
@@ -1083,12 +1115,14 @@ pub(crate) const LEVEL: PersistEntry = PersistEntry {
     save: |cx, out| {
         let level = cx.root().get::<Level>().copied().unwrap_or_default();
         out.extend_from_slice(&level.0.to_le_bytes());
+
         Ok(())
     },
     load: |cx, bytes| {
         let level = bytes.try_into().map_or(0, u32::from_le_bytes);
         let root = cx.root();
         cx.world().entity_mut(root).insert(Level(level));
+
         Ok(())
     },
 };
@@ -1098,6 +1132,7 @@ pub(crate) fn login_registry() -> Registry {
     let mut registrar = Registrar::new();
     registrar.add(crate::login::plugin());
     registrar.persist(LEVEL);
+
     registrar.finish().unwrap()
 }
 
@@ -1148,7 +1183,7 @@ mod team {
     use open_shen_proto::game::ActionReasonType;
     use open_shen_types::{AvatarId, Guid};
 
-    /// `fixture_pack`'s only avatar alone in `player`'s first team, the current avatar to change from.
+    /// `fixture_pack`'s only avatar alone in `player`'s first team, the avatar to change from.
     pub(crate) fn first_team(world: &mut World, player: Entity) -> Guid {
         let reason = ActionReasonType::ADD_AVATAR;
         let outcome = obtain(world, player, AvatarId(10_000_901), reason, AddNotify::Skip);
@@ -1315,7 +1350,9 @@ impl Harness {
             next_block_id,
             ..LoadPlayerRsp::default()
         };
+
         request.reply(&reply).await.unwrap();
+
         uid
     }
 
@@ -1324,6 +1361,7 @@ impl Harness {
         self.start_login(session, uid);
         self.node.commit().await;
         self.answer_load(None, 0).await;
+
         self.gate.login_rsp(session).await.0
     }
 
@@ -1379,10 +1417,12 @@ impl Link {
             advertise: None,
             max_handshakes: DEFAULT_MAX_HANDSHAKES,
         };
+
         let identity = TunnelIdentity::generate().unwrap();
         let listener = TunnelListener::start(&game, &config, identity, CancellationToken::new())
             .await
             .unwrap();
+
         Self { bus, listener }
     }
 
@@ -1399,6 +1439,7 @@ impl Link {
             events,
             _connector: connector,
         };
+
         (gate, game_end)
     }
 }

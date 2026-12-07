@@ -59,6 +59,7 @@ pub(crate) fn major_faults() -> Option<u64> {
 
     // SAFETY: a zero status means `getrusage` filled `usage`.
     let usage = unsafe { usage.assume_init() };
+
     u64::try_from(usage.ru_majflt).ok()
 }
 

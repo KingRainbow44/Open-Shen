@@ -48,6 +48,7 @@ impl PanicWindow {
             self.recent.pop_front();
         }
         self.recent.push_back(now);
+
         self.recent.len() >= self.limit as usize
     }
 }
@@ -138,10 +139,12 @@ mod tests {
             world.init_resource::<Heard>();
             world.init_resource::<Runs>();
         });
+
         registrar.on_request(ping_panics);
         registrar.on_request(enter_panics);
         registrar.on_event(heard);
         registrar.tick(tick_systems);
+
         registrar.finish().unwrap()
     }
 
@@ -231,6 +234,7 @@ mod tests {
         for _ in 0..2 {
             assert!(world.run(|_| panic!("call")).await.is_err());
         }
+
         tokio::time::sleep(Duration::from_secs(61)).await;
         assert!(world.run(|_| panic!("call")).await.is_err());
         assert!(world.run(|cx| cx.key()).await.is_ok());
@@ -270,6 +274,7 @@ mod tests {
             }
             other => panic!("expected Closed, got {other:?}"),
         }
+
         assert!(env.sessions.route(gate.key(7)).is_none());
         let attached = world.run(|cx| cx.is_attached(Uid(10001))).await.unwrap();
         assert!(!attached);

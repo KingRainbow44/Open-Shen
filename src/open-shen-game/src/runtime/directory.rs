@@ -69,6 +69,7 @@ impl PendingHomeCalls {
     pub fn take(&self, owner: Uid) -> Vec<HomeCall> {
         let mut pending = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let calls = pending.remove(&owner).unwrap_or_default();
+
         calls.into_values().collect()
     }
 }
@@ -272,6 +273,7 @@ impl WorldDirectory {
             let _finished = finished;
             task.await;
         };
+
         self.tasks.spawn(task.instrument(span));
 
         let listed = Listed { handle: handle.clone(), handed_out: Instant::now() };
@@ -347,6 +349,7 @@ impl WorldDirectory {
             .iter()
             .filter(|(_, listed)| !listed.handle.finished.is_cancelled())
             .map(|(key, _)| *key);
+
         Err(running.collect())
     }
 
@@ -360,6 +363,7 @@ fn hand_out(worlds: &mut HashMap<WorldKey, Listed>, key: WorldKey) -> Option<Wor
         .get_mut(&key)
         .filter(|listed| listed.handle.is_live())?;
     listed.handed_out = Instant::now();
+
     Some(listed.handle.clone())
 }
 
@@ -375,6 +379,7 @@ impl WorldHandle {
             stopping: Arc::default(),
             finished: CancellationToken::new(),
         };
+
         (handle, rx)
     }
 
