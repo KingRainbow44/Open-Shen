@@ -93,7 +93,6 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         set_environment_effect_state,
     )?;
     bind(lua, lib, "BeginCameraSceneLook", begin_camera_scene_look)?;
-
     bind(
         lua,
         lib,

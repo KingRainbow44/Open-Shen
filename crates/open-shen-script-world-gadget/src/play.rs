@@ -23,7 +23,6 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "AddGadgetPlayProgress", add_gadget_play_progress)?;
     bind(lua, lib, "GetGadgetPlayUidValue", get_gadget_play_uid_value)?;
     bind(lua, lib, "SetGadgetPlayUidValue", set_gadget_play_uid_value)?;
-
     bind(lua, lib, "GadgetPlayUidOp", gadget_play_uid_op)
 }
 

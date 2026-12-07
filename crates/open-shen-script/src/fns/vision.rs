@@ -79,7 +79,6 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "RevertPlayerRegionVision",
         revert_player_region_vision,
     )?;
-
     bind(lua, lib, "TrySetPlayerEyePoint", try_set_player_eye_point)
 }
 

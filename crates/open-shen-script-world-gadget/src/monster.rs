@@ -105,7 +105,6 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )?;
     bind(lua, lib, "EndPoolMonsterTide", end_pool_monster_tide)?;
     bind(lua, lib, "ClearPoolMonsterTide", clear_pool_monster_tide)?;
-
     bind(lua, lib, "GetMonsterID", get_monster_id)
 }
 

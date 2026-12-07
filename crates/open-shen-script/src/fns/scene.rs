@@ -60,7 +60,6 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )?;
     bind(lua, lib, "PlayCutScene", play_cut_scene)?;
     bind(lua, lib, "PlayCutSceneWithParam", play_cut_scene_with_param)?;
-
     bind(lua, lib, "SkipTeyvatTime", skip_teyvat_time)
 }
 

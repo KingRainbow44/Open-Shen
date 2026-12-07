@@ -22,7 +22,6 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         get_platform_array_info_by_point_id,
     )?;
     bind(lua, lib, "GetPlatformPointArray", get_platform_point_array)?;
-
     bind(
         lua,
         lib,

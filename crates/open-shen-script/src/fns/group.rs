@@ -100,7 +100,6 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "CreateGroupTrigger", create_group_trigger)?;
     bind(lua, lib, "CreateVariable", reference_only)?;
     bind(lua, lib, "GetVariableValue", reference_only)?;
-
     bind(lua, lib, "SetVariableValue", reference_only)
 }
 

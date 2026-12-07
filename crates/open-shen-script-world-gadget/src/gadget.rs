@@ -113,7 +113,6 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "GetGadgetIdByEntityId",
         get_gadget_id_by_entity_id,
     )?;
-
     bind(
         lua,
         lib,

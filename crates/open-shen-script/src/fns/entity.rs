@@ -43,7 +43,6 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )?;
     bind(lua, lib, "GetGroupIdByEntityId", get_group_id_by_entity_id)?;
     bind(lua, lib, "GetPosByEntityId", get_pos_by_entity_id)?;
-
     bind(lua, lib, "GetRotationByEntityId", get_rotation_by_entity_id)
 }
 

@@ -17,7 +17,6 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "UnhideScenePoint", unhide_scene_point)?;
     bind(lua, lib, "UnlockScenePoint", unlock_scene_point)?;
     bind(lua, lib, "LockCurScenePoint", lock_cur_scene_point)?;
-
     bind(lua, lib, "UnfreezeGroupLimit", unfreeze)
 }
 

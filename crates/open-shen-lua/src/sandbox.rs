@@ -143,7 +143,6 @@ pub(crate) fn guard_protected_calls(lua: &Lua, budget: Arc<AtomicI64>) -> mlua::
             check_budget,
         ))?;
     globals.raw_set("pcall", pcall)?;
-
     globals.raw_set("xpcall", xpcall)
 }
 

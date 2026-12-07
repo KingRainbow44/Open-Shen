@@ -51,7 +51,6 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetUidByTeamEntityId", get_uid_by_team_entity_id)?;
     bind(lua, lib, "GetTeamUidByEntityId", get_uid_by_team_entity_id)?;
     bind(lua, lib, "CheckIsInMpMode", check_is_in_mp_mode)?;
-
     bind(lua, lib, "GetSurroundUidList", get_surround_uid_list)
 }
 

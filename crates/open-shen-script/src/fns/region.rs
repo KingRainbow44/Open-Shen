@@ -17,7 +17,6 @@ use crate::error::ScriptError;
 pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetRegionEntityCount", region_entity_count)?;
     bind(lua, lib, "GetRegionConfigId", region_config_id)?;
-
     bind(lua, lib, "IsInRegion", is_in_region)
 }
 

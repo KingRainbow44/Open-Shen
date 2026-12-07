@@ -22,7 +22,6 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetMonsterHpPercent", get_monster_hp_percent)?;
     bind(lua, lib, "GetMonsterHp", get_monster_hp)?;
     bind(lua, lib, "LockMonsterHp", lock_monster_hp)?;
-
     bind(lua, lib, "UnlockMonsterHp", unlock_monster_hp)
 }
 

@@ -45,7 +45,6 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "AttachChildChallenge", attach_child_challenge)?;
     bind(lua, lib, "StartFatherChallenge", start_father_challenge)?;
     bind(lua, lib, "EndFatherChallenge", end_father_challenge)?;
-
     bind(
         lua,
         lib,

@@ -39,7 +39,6 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetGearStopValue", get_gear_stop_value)?;
     bind(lua, lib, "SetGearStartValue", set_gear_start_value)?;
     bind(lua, lib, "SetGearStopValue", set_gear_stop_value)?;
-
     bind(lua, lib, "DropSubfield", drop_subfield)
 }
 

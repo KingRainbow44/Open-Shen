@@ -67,7 +67,6 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         change_to_target_level_tag_with_param_table,
     )?;
     bind(lua, lib, "GetCurrentLevelTagVec", get_current_level_tag_vec)?;
-
     bind(lua, lib, "IsLevelTagChangeInCD", is_level_tag_change_in_cd)
 }
 
