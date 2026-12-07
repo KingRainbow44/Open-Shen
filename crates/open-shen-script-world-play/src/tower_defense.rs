@@ -80,6 +80,7 @@ fn add_building_points(
 ) -> Result<i64, ScriptError> {
     let play = mechanicus_play(cx, group_id, play_index)?;
     mechanicus::add_building_points(cx.world, play, Uid(uid), delta).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -89,6 +90,7 @@ fn get_building_points(
 ) -> Result<OrZero, ScriptError> {
     let play = mechanicus_play(cx, group_id, play_index)?;
     let points = mechanicus::building_points(cx.world, play, Uid(uid));
+
     Ok(OrZero(points.into()))
 }
 
@@ -99,6 +101,7 @@ fn set_monster_pool(
 ) -> Result<i64, ScriptError> {
     let play = mechanicus_play(cx, group_id, play_index)?;
     mechanicus::set_monster_pool(cx.world, play, pool);
+
     Ok(0)
 }
 
@@ -136,8 +139,10 @@ fn create_foundation(
             message: "already spawned".into(),
         });
     }
+
     let gadget = spawn_by_config(cx.world, group, MemberKind::Gadget, config_id)?;
     foundation::attach(cx.world, gadget, point_config_id, None);
+
     Ok(0)
 }
 
@@ -203,6 +208,7 @@ fn add_chess_points(
 ) -> Result<i64, ScriptError> {
     let play = chess_play(cx, group_id, play_index)?;
     let added = chess::add_building_points(cx.world, play, Uid(uid), delta);
+
     Ok(added.err().map_or(0, |code| code.0.into()))
 }
 
@@ -212,6 +218,7 @@ fn get_chess_points(
 ) -> Result<OrZero, ScriptError> {
     let play = chess_play(cx, group_id, play_index)?;
     let points = chess::building_points(cx.world, play, Uid(uid));
+
     Ok(OrZero(points.into()))
 }
 
@@ -233,6 +240,7 @@ fn set_chess_mystery(
         message: error.to_string(),
     })?;
     chess::set_mystery(cx.world, play, mystery);
+
     Ok(0)
 }
 
@@ -274,6 +282,7 @@ fn add_irodori_points(
 ) -> Result<i64, ScriptError> {
     let play = irodori_play(cx, group_id, play_index)?;
     let added = irodori_chess::add_building_points(cx.world, play, delta);
+
     Ok(added.err().map_or(0, |code| code.0.into()))
 }
 
@@ -283,6 +292,7 @@ fn get_irodori_points(
 ) -> Result<OrZero, ScriptError> {
     let play = irodori_play(cx, group_id, play_index)?;
     let points = irodori_chess::building_points(cx.world, play);
+
     Ok(OrZero(points.into()))
 }
 
@@ -292,6 +302,7 @@ fn irodori_selected_cards(
 ) -> Result<Vec<u32>, ScriptError> {
     cx.group()?;
     let play = irodori_play(cx, main_group_id, play_index)?;
+
     Ok(irodori_chess::selected_cards(cx.world, play))
 }
 
@@ -307,7 +318,9 @@ fn destroy_irodori_tower(
                 name: "entity_id",
                 message: format!("no entity {entity_id} in this scene"),
             })?;
+
     irodori_chess::destroy_tower(cx.world, gadget).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -326,6 +339,7 @@ fn add_irodori_tower_values(
     cx.group()?;
     let play = irodori_play(cx, main_group_id, play_index)?;
     irodori_chess::add_tower_values(cx.world, play, gadget_id, values).map_err(refused)?;
+
     Ok(0)
 }
 

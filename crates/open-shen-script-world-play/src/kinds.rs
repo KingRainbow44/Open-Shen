@@ -35,6 +35,7 @@ fn set_handball_ball(
     let gallery = find(cx, gallery_id, GalleryKind::Handball)?;
     let (pos, rot) = (vector("pos", &pos)?, vector("rot", &rot)?);
     handball::set_ball(cx.world, gallery, pos, rot).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -51,6 +52,7 @@ fn coin_collect_skill_info(
             name: "uid",
             message: format!("{uid} chose no skill"),
         })?;
+
     let data = cx.world.resource::<GameData>().0.clone();
     let row = data
         .activity()

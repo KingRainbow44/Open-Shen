@@ -194,7 +194,9 @@ fn add_progress(
     } else {
         scene_play::sub_progress(cx.world, found.scene, found.play_id, amount)
     };
+
     moved.map_err(refused)?;
+
     Ok(0)
 }
 
@@ -213,6 +215,7 @@ fn set_uid_value(
     let found = find(cx, group_id)?;
     scene_play::set_uid_value(cx.world, found.scene, found.play_id, Uid(uid), &key, value)
         .map_err(refused)?;
+
     Ok(0)
 }
 
@@ -253,6 +256,7 @@ fn set_team_entity_gadget(
     let (scene, play_id) = (found.scene, found.play_id);
     scene_play::set_team_entity_gadget(cx.world, scene, play_id, GadgetId(gadget_id))
         .map_err(refused)?;
+
     Ok(0)
 }
 

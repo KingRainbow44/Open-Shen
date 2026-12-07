@@ -60,6 +60,7 @@ fn set_player_start_gallery(
     gallery::start_for(cx.world, cx.frame.scene, id, players).map_err(|error| {
         ScriptError::BadArgument { name: "gallery_id", message: error.to_string() }
     })?;
+
     Ok(0)
 }
 
@@ -86,6 +87,7 @@ fn stop_gallery_by_reason(
         message: format!("{code} is no `GalleryStopReason`"),
     })?;
     gallery::stop(cx.world, gallery, reason, reason != StopReason::LuaSuccess);
+
     Ok(0)
 }
 
@@ -125,9 +127,11 @@ fn init_progress(
             name: "progress_table",
             message: error.to_string(),
         })?;
+
     let score_type = ScoreType::from_code(score_type);
     gallery::init_progress(cx.world, gallery, key, stages, init, ui_form, score_type)
         .map_err(refused)?;
+
     Ok(0)
 }
 
@@ -137,6 +141,7 @@ fn add_progress_score(
 ) -> Result<i64, ScriptError> {
     let gallery = find(cx, gallery_id)?;
     gallery::add_progress_score(cx.world, gallery, &key, delta.into()).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -146,6 +151,7 @@ fn set_progress_score(
 ) -> Result<i64, ScriptError> {
     let gallery = find(cx, gallery_id)?;
     gallery::set_progress_score(cx.world, gallery, &key, score).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -156,6 +162,7 @@ fn get_progress_score(
 ) -> Result<OrZero, ScriptError> {
     let held = held(cx, gallery_id)?;
     let value = held.progress.get(&key).map_or(0, |progress| progress.value);
+
     Ok(OrZero(value.into()))
 }
 
@@ -166,6 +173,7 @@ fn set_revive_point(
     let gallery = find(cx, gallery_id)?;
     let (group, config) = (GroupId(group_id), ConfigId(config_id));
     gallery::set_revive_point(cx.world, gallery, group, config).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -179,8 +187,10 @@ fn update_player_score(
         source_entity: cx.frame.source_entity,
         ..ScoreUpdate::default()
     };
+
     read_score_table(&mut update, &params);
     gallery::update_player_score(cx.world, gallery, &update).map_err(refused)?;
+
     Ok(0)
 }
 

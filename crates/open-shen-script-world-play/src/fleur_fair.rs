@@ -55,6 +55,7 @@ fn set_energy(
 ) -> Result<i64, ScriptError> {
     let play = fleur_fair_play(cx, group_id, play_index)?;
     fleur_fair::set_energy(cx.world, play, Uid(uid), energy);
+
     Ok(0)
 }
 
@@ -64,6 +65,7 @@ fn add_energy(
 ) -> Result<i64, ScriptError> {
     let play = fleur_fair_play(cx, group_id, play_index)?;
     fleur_fair::add_energy(cx.world, play, Uid(uid), delta);
+
     Ok(0)
 }
 
@@ -73,6 +75,7 @@ fn get_energy(
 ) -> Result<OrZero, ScriptError> {
     let play = fleur_fair_play(cx, group_id, play_index)?;
     let energy = fleur_fair::energy(cx.world, play, Uid(uid));
+
     Ok(OrZero(energy.into()))
 }
 
@@ -83,6 +86,7 @@ fn finish_gallery_stage(
 ) -> Result<i64, ScriptError> {
     let play = fleur_fair_play(cx, group_id, play_index)?;
     fleur_fair::finish_gallery_stage(cx.world, play, Uid(uid)).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -92,6 +96,7 @@ fn gallery_temp_value(
 ) -> Result<OrZero, ScriptError> {
     let play = fleur_fair_play(cx, group_id, play_index)?;
     let value = fleur_fair::gallery_temp_value(cx.world, play, &key);
+
     Ok(OrZero(value.into()))
 }
 

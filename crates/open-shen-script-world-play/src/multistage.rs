@@ -144,11 +144,13 @@ fn init_play(
         Value::Table(table) => (whole_numbers(&table).0, number_lists(&table)),
         _ => (BTreeMap::new(), BTreeMap::new()),
     };
+
     let (scene, group_id) = (cx.frame.scene, cx.frame.group_id);
     multistage::init_with_lists(
         cx.world, scene, group_id, play_index, play_type, players, &params, &lists,
     )
     .map_err(refused)?;
+
     Ok(0)
 }
 
@@ -162,6 +164,7 @@ fn start_stage(
         .unwrap_or_default();
     multistage::start_stage(cx.world, play, duration, stage_type, &name, &params)
         .map_err(refused)?;
+
     Ok(0)
 }
 
@@ -172,6 +175,7 @@ fn end_stage(
 ) -> Result<i64, ScriptError> {
     let play = frame_play(cx, play_index)?;
     multistage::end_stage(cx.world, play, success);
+
     Ok(0)
 }
 
@@ -188,6 +192,7 @@ fn set_value(
 ) -> Result<i64, ScriptError> {
     let play = frame_play(cx, play_index)?;
     multistage::set_value(cx.world, play, &name, value).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -203,7 +208,9 @@ fn set_values(
             message: "not a map of names to whole numbers".to_owned(),
         });
     }
+
     multistage::set_values(cx.world, play, &values).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -213,6 +220,7 @@ fn set_uid_value(
 ) -> Result<i64, ScriptError> {
     let play = group_play(cx, group_id, play_index)?;
     multistage::set_uid_value(cx.world, play, Uid(uid), &name, value);
+
     Ok(0)
 }
 
@@ -222,6 +230,7 @@ fn get_uid_value(
 ) -> Result<OrZero, ScriptError> {
     let play = group_play(cx, group_id, play_index)?;
     let value = multistage::uid_value(cx.world, play, Uid(uid), &name);
+
     Ok(OrZero(value.into()))
 }
 
@@ -231,6 +240,7 @@ fn add_uid_value(
 ) -> Result<i64, ScriptError> {
     let play = group_play(cx, group_id, play_index)?;
     multistage::add_uid_value(cx.world, play, Uid(uid), &name, delta).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -240,6 +250,7 @@ fn switch_team(
 ) -> Result<i64, ScriptError> {
     let play = amusement_play(cx, group_id, play_index)?;
     char_amusement::switch_team(cx.world, play, preview_index).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -249,6 +260,7 @@ fn update_score(
 ) -> Result<Nil, ScriptError> {
     let play = amusement_play(cx, group_id, play_index)?;
     char_amusement::add_score(cx.world, play, score);
+
     Ok(Nil)
 }
 
@@ -262,11 +274,13 @@ fn gallery_target(
         name: "gallery_id",
         message: format!("no char amusement level plays gallery {gallery_id}"),
     })?;
+
     let target = if is_mp {
         level.mp_target
     } else {
         level.single_target
     };
+
     Ok(OrZero(target.into()))
 }
 

@@ -26,12 +26,14 @@ fn start_seal_battle(
         name: "context",
         message: "no uid starts the battle".into(),
     })?;
+
     let params = seal_params(&params)?;
 
     seal::start(cx.world, gadget, uid, params).map_err(|error| ScriptError::BadArgument {
         name: "config_id",
         message: error.to_string(),
     })?;
+
     Ok(0)
 }
 
