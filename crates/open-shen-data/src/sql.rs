@@ -288,7 +288,9 @@ const APPEND_GACHA_RECORD: &str = "INSERT INTO gacha_record \
     SELECT $1, $2, COALESCE(MAX(seq), 0) + 1, $3, $4, $5 FROM gacha_record \
     WHERE uid = $1 AND gacha_type = $2";
 
-/// One pool of either backend; `DB` is only ever `Sqlite` or `Postgres`.
+/// One pool of either backend.
+///
+/// `DB` is only ever `Sqlite` or `Postgres`.
 pub struct SqlStore<DB: Database> {
     pub(crate) pool: Pool<DB>,
 }
@@ -412,7 +414,9 @@ where
         Ok(row.is_some())
     }
 
-    /// Which name a failed write hit; neither backend names the column portably.
+    /// Which name a failed write hit.
+    ///
+    /// Neither backend names the column portably.
     async fn taken(
         &self,
         own: Option<AccountId>,
@@ -1460,7 +1464,9 @@ where
         Ok(self.row.try_get(column)?)
     }
 
-    /// A NULL reads as no ids; a length off a multiple of 4 is corrupt.
+    /// A NULL reads as no ids.
+    ///
+    /// A length off a multiple of 4 is corrupt.
     pub(crate) fn ids(&self, column: &'static str) -> Result<Vec<u32>, DataError> {
         let stored: Option<Vec<u8>> = self.row.try_get(column)?;
         let stored = stored.unwrap_or_default();
@@ -1600,7 +1606,9 @@ pub(crate) fn is_unique_violation(error: &sqlx::Error) -> bool {
     matches!(error, sqlx::Error::Database(database) if database.is_unique_violation())
 }
 
-/// Applies what the database lacks and returns how many that was; a newer unknown one errors.
+/// Applies what the database lacks and returns how many that was.
+///
+/// A newer unknown one errors.
 pub(crate) async fn migrate(
     migrator: &Migrator,
     connection: &mut impl Migrate,

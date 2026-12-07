@@ -26,7 +26,9 @@ const MYSQL_URL_VAR: &str = "OPEN_SHEN_TEST_MYSQL_URL";
 const MONGODB_URL_VAR: &str = "OPEN_SHEN_TEST_MONGODB_URL";
 #[cfg(feature = "mongodb")]
 const MONGODB_STANDALONE_URL_VAR: &str = "OPEN_SHEN_TEST_MONGODB_STANDALONE_URL";
-/// mongod's own startup warning threshold; a run opens thousands of WiredTiger files.
+/// Mongod's own startup warning threshold.
+///
+/// A run opens thousands of WiredTiger files.
 #[cfg(feature = "mongodb")]
 const MONGODB_MIN_OPEN_FILES: i32 = 64_000;
 const FIRST_UID: Uid = Uid(100_000_000);
@@ -1919,7 +1921,9 @@ const STALL_MARK_MYSQL: &str = "CREATE TRIGGER stall_mark BEFORE INSERT ON offli
 #[cfg(feature = "mysql")]
 const WAITING_ID: &str = "SELECT CAST(ID AS SIGNED) FROM information_schema.PROCESSLIST \
     WHERE DB = DATABASE() AND STATE = 'User lock' AND INFO LIKE CONCAT('%', ?, '.%')";
-/// MySQL 8 moved `INNODB_LOCK_WAITS` here; MariaDB still has only the old table.
+/// MySQL 8 moved `INNODB_LOCK_WAITS` here.
+///
+/// MariaDB still has only the old table.
 #[cfg(feature = "mysql")]
 const BLOCKED_BY_MYSQL: &str = "SELECT COUNT(*) FROM performance_schema.data_lock_waits AS waits \
     JOIN performance_schema.threads AS blocking ON blocking.THREAD_ID = waits.BLOCKING_THREAD_ID \
@@ -2146,7 +2150,9 @@ async fn an_append_racing_an_append_and_its_trim_never_reuses_their_seq(db: &Tes
     );
 }
 
-/// Spawns an append of `kind`; kind 99 stalls on `Stall::Append` after picking its seq.
+/// Spawns an append of `kind`.
+///
+/// Kind 99 stalls on `Stall::Append` after picking its seq.
 #[cfg(any(feature = "postgres", feature = "mysql"))]
 fn spawn_append(store: &Arc<Store>, uid: Uid, kind: u32) -> AppendTask {
     let store = Arc::clone(store);
@@ -2156,7 +2162,9 @@ fn spawn_append(store: &Arc<Store>, uid: Uid, kind: u32) -> AppendTask {
     })
 }
 
-/// The session waiting on `stall`; panics if `append` ends without waiting.
+/// The session waiting on `stall`.
+///
+/// Panics if `append` ends without waiting.
 #[cfg(any(feature = "postgres", feature = "mysql"))]
 async fn waiting_on(gate: &mut Gate, stall: Stall, append: &mut AppendTask) -> i64 {
     let poll = async {
@@ -3302,7 +3310,9 @@ async fn a_standalone_mongodb_server_appends_trims_and_purges_without_transactio
     db.cleanup().await;
 }
 
-/// The longest name MySQL allows; its migration lock name must still fit in 64 characters.
+/// The longest name MySQL allows.
+///
+/// Its migration lock name must still fit in 64 characters.
 #[cfg(feature = "mysql")]
 #[tokio::test]
 async fn a_mysql_database_with_a_64_character_name_migrates() {
@@ -3320,7 +3330,9 @@ async fn a_mysql_database_with_a_64_character_name_migrates() {
     db.cleanup().await;
 }
 
-/// SQLite and Postgres take the same blob; MongoDB caps a whole document at 16 MiB.
+/// SQLite and Postgres take the same blob.
+///
+/// MongoDB caps a whole document at 16 MiB.
 #[cfg(feature = "mongodb")]
 async fn a_blob_over_the_mongodb_document_limit_is_refused_by_name(db: &TestDb) {
     let store = db.store().await;

@@ -26,7 +26,9 @@ use crate::{
 const DUPLICATE_KEY: i32 = 11000;
 /// MongoDB's 16 MiB document cap, less room for the key and summary fields beside the blob.
 const MAX_BLOB_BYTES: usize = 16 * 1024 * 1024 - 64 * 1024;
-/// The last migration ledger number mapped here; a database stamped higher is refused.
+/// The last migration ledger number mapped here.
+///
+/// A database stamped higher is refused.
 const SCHEMA_VERSION: i64 = 11;
 /// `_id` of the `counter` document holding the stamped version, beside the per-table id counters.
 const SCHEMA: &str = "schema";
@@ -56,7 +58,9 @@ pub struct MongoStore {
     topology: Topology,
 }
 
-/// What the server's `hello` says it is; only a standalone server has no transactions.
+/// What the server's `hello` says it is.
+///
+/// Only a standalone server has no transactions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Topology {
     ReplicaSet,
@@ -255,7 +259,9 @@ impl MongoStore {
         Ok(updated.matched_count > 0)
     }
 
-    /// Which name a failed write hit; the duplicate key error names only the index.
+    /// Which name a failed write hit.
+    ///
+    /// The duplicate key error names only the index.
     async fn taken(
         &self,
         own: Option<AccountId>,
@@ -785,7 +791,9 @@ impl MongoStore {
         Ok(Ok(true))
     }
 
-    /// `and_run` skips the commit of a transaction its steps aborted; a standalone server has none.
+    /// `and_run` skips the commit of a transaction its steps aborted.
+    ///
+    /// A standalone server has none.
     async fn roll_back<T>(
         &self,
         session: &mut ClientSession,
@@ -854,7 +862,7 @@ impl MongoStore {
             .await
     }
 
-    /// The official update-or-insert: a duplicate key means a row exists the filter refused.
+    /// Update, else insert: a duplicate key means a row exists the filter refused.
     async fn save_versioned(
         &self,
         table: &'static str,
@@ -1150,7 +1158,9 @@ impl MongoStore {
     }
 
     /// Writes the trim mark document first, so a racing append or trim mark makes one retry
-    /// inside a transaction; a standalone server only retries a duplicate seq.
+    /// Inside a transaction.
+    ///
+    /// A standalone server only retries a duplicate seq.
     async fn append_steps(
         &self,
         session: &mut ClientSession,
@@ -1337,7 +1347,9 @@ impl MongoStore {
         issued_seq(uid, mark.as_ref(), top.as_ref())
     }
 
-    /// Copies a live op into `offline_op_dead`; false when it is gone or parked already.
+    /// Copies a live op into `offline_op_dead`.
+    ///
+    /// False when it is gone or parked already.
     async fn park_live(
         &self,
         uid: Uid,
@@ -1675,7 +1687,9 @@ async fn collect(mut cursor: Cursor<Document>) -> Result<Vec<Document>, DataErro
     Ok(found)
 }
 
-/// Inserts unless a row with the same unique key exists; true when this call wrote it.
+/// Inserts unless a row with the same unique key exists.
+///
+/// True when this call wrote it.
 async fn insert_once(table: &Collection<Document>, row: Document) -> Result<bool, DataError> {
     match table.insert_one(row).await {
         Ok(_) => Ok(true),
@@ -1738,7 +1752,9 @@ fn account_fields(row: &AccountRow) -> Document {
     }
 }
 
-/// SQL's `stamp!` as a pipeline; `$literal` stops a `$`-led value (a hash) reading as a path.
+/// SQL's `stamp!` as a pipeline.
+///
+/// `$literal` stops a `$`-led value (a hash) reading as a path.
 fn stamped(set: Document, now: UnixMillis) -> Vec<Document> {
     let mut set: Document = set
         .into_iter()

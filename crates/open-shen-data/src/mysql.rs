@@ -33,7 +33,9 @@ const MIGRATION_LOCK: &str = "SELECT GET_LOCK(CONCAT('open_shen_migrate.', SHA1(
 const MIGRATION_UNLOCK: &str =
     "SELECT RELEASE_LOCK(CONCAT('open_shen_migrate.', SHA1(DATABASE())))";
 
-/// MySQL's deadlock SQLSTATE; InnoDB picks a loser when two `INSERT ... SELECT`s race.
+/// MySQL's deadlock SQLSTATE.
+///
+/// InnoDB picks a loser when two `INSERT ... SELECT`s race.
 const DEADLOCK: &str = "40001";
 
 macro_rules! account_columns {
@@ -228,7 +230,9 @@ const APPEND_GACHA_RECORD: &str = "INSERT INTO gacha_record \
 
 type MySqlQuery<'q> = Query<'q, MySql, MySqlArguments>;
 
-/// A versioned row's statements; both writes bind the shared columns first, the key after.
+/// A versioned row's statements.
+///
+/// Both writes bind the shared columns first, the key after.
 struct Versioned {
     table: &'static str,
     update: &'static str,
@@ -421,7 +425,9 @@ impl MySqlStore {
         Ok(updated.rows_affected() > 0)
     }
 
-    /// Which name a failed write hit; MySQL names only the key, not whose name it is.
+    /// Which name a failed write hit.
+    ///
+    /// MySQL names only the key, not whose name it is.
     async fn taken(
         &self,
         own: Option<AccountId>,
@@ -939,7 +945,9 @@ impl MySqlStore {
             .await
     }
 
-    /// The official update-then-insert; a duplicate key reads the row the update refused.
+    /// Update, else insert.
+    ///
+    /// A duplicate key reads the row the update refused.
     async fn save_versioned<'q>(
         &self,
         statements: &Versioned,
