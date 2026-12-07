@@ -119,6 +119,7 @@ fn opening_schedule<'data>(
 ) -> Option<(&'data ActivityShopOverallRow, ScheduleWindow)> {
     let overalls = shops.activity_shop_overalls.iter();
     let mut schedules = overalls.filter(|row| row.shop_type == shop_type);
+
     schedules.find_map(|row| opening(world, row))
 }
 
@@ -130,6 +131,7 @@ fn opening<'row>(
     let reads = world.get_resource::<ScheduleReads>()?;
     let window = (reads.window)(world, row.schedule_id)?;
     let now = world.resource::<WallClock>().now();
+
     (window.begin <= now && now < window.end).then_some((row, window))
 }
 

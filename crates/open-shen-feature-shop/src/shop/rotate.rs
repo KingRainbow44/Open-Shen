@@ -43,6 +43,7 @@ pub fn selling_item(
     let (Some(begin), Some(_)) = (window.begin, window.end) else {
         return None;
     };
+
     if !window.contains(now) || row.refresh_param == 0 || rotate.is_empty() {
         return None;
     }
@@ -54,6 +55,7 @@ pub fn selling_item(
         RefreshCycle::Weekly(_) | RefreshCycle::Monthly(_) => passed,
         RefreshCycle::None => return None,
     };
+
     rotate.get(index as usize % rotate.len()).copied()
 }
 

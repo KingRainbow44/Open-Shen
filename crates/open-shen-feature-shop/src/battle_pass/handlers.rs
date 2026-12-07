@@ -257,6 +257,7 @@ fn mission_proto(
         None if status == MissionStatus::Unfinished => 0,
         None => row.progress,
     };
+
     let mission_status = match status {
         MissionStatus::Unfinished => ProtoMissionStatus::UNFINISHED,
         MissionStatus::Finished => ProtoMissionStatus::FINISHED,
@@ -311,6 +312,7 @@ pub(crate) fn on_take_mission_point(
         retcode: Retcode::FAIL.0,
         ..TakeBattlePassMissionPointRsp::default()
     };
+
     if current(world, player).is_none() || req.mission_id_list.is_empty() {
         return failed;
     }
@@ -415,6 +417,7 @@ pub(crate) fn on_take_reward(
 
         rsp.take_option_list.push(option);
     }
+
     if rsp.take_option_list.is_empty() {
         rsp.retcode = retcode.0;
         return rsp;
@@ -426,6 +429,7 @@ pub(crate) fn on_take_reward(
         .collect();
     send_cur_schedule(world, player);
     save(world, player);
+
     rsp
 }
 
@@ -552,6 +556,7 @@ fn check_reward(
         track: track.ok_or(Retcode::FAIL)?,
         reward_id: RewardId(proto.reward_id),
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.shop();
     let schedule = tables
@@ -595,6 +600,7 @@ fn within_one_plan(
         .map(|other| other.reward_id)
         .chain([tag.reward_id])
         .collect();
+
     rows.iter().any(|row| {
         let list = track_list(row, tag.track);
         claimed.iter().all(|id| list.contains(id))
@@ -676,6 +682,7 @@ pub(crate) fn on_set_reward_plan(
         battle_pass_plan: plan,
         ..BattlePassSetRewardPlanRsp::default()
     };
+
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 
     send_cur_schedule(world, player);
@@ -713,6 +720,7 @@ pub(crate) fn on_get_product(
         battle_pass_product_play_type: req.battle_pass_product_play_type,
         ..GetBattlePassProductRsp::default()
     };
+
     let Some((_, season)) = current(world, ctx.player) else {
         rsp.retcode = Retcode::BATTLE_PASS_NO_SCHEDULE.0;
         return rsp;
@@ -722,6 +730,7 @@ pub(crate) fn on_get_product(
     let checked = play_type.ok_or(Retcode::FAIL).and_then(|kind| {
         purchase::check_purchase(world, ctx.player, season.schedule_id, kind).map(|()| kind)
     });
+
     let kind = match checked {
         Ok(kind) => kind,
         Err(code) => {
@@ -839,6 +848,7 @@ mod tests {
             take_option_list: options,
             ..TakeBattlePassRewardReq::default()
         };
+
         on_take_reward(&mut harness.world, &ctx, req)
     }
 

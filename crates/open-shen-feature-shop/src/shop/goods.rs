@@ -155,6 +155,7 @@ pub(crate) fn choose_one_bought<'a>(
     let this_cycle =
         |goods: &ShopGoodsRow| bought_now(goods, record(goods.goods_id), now, rules) > 0;
     let ever = record(row.goods_id).is_some_and(|record| record.bought > 0);
+
     ever || group.into_iter().any(this_cycle)
 }
 
@@ -177,6 +178,7 @@ pub fn bought_now(
     let Some(record) = record else {
         return 0;
     };
+
     let begin = begin(row, rules);
     if record.last_buy < begin {
         return 0;
@@ -315,6 +317,7 @@ mod tests {
             sheet_shown: true,
             pre_goods_bought_out: false,
         };
+
         goods_view(row, record.as_ref(), &cx)
     }
 

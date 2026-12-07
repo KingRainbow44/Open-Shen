@@ -87,6 +87,32 @@ pub fn apply_battle_pass_windows(
     let before = loaded_season(world.resource::<BattlePassWindows>(), now);
 
     let data = world.resource::<GameData>().0.clone();
+    let by_season = usable_seasons(&data, entries);
+    *world.resource_mut::<BattlePassWindows>() =
+        BattlePassWindows { revision: Some(revision), by_season };
+
+    let after = loaded_season(world.resource::<BattlePassWindows>(), now);
+    let notify = if before == after {
+        Notify::Changes
+    } else {
+        Notify::Always
+    };
+
+    let players: Vec<_> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(_, player)| player)
+        .collect();
+    for player in players {
+        refresh(world, player, notify);
+    }
+}
+
+/// The entries a season can be made of; the rest are skipped with a warning.
+fn usable_seasons(
+    data: &ResourcePack,
+    entries: impl IntoIterator<Item = RawSeasonEntry>,
+) -> BTreeMap<u32, Season> {
     let schedules = &data.shop().battle_pass_schedules;
     let mut by_season = BTreeMap::new();
     for raw in entries {
@@ -109,23 +135,8 @@ pub fn apply_battle_pass_windows(
             by_season.insert(id, season);
         }
     }
-    *world.resource_mut::<BattlePassWindows>() =
-        BattlePassWindows { revision: Some(revision), by_season };
 
-    let after = loaded_season(world.resource::<BattlePassWindows>(), now);
-    let notify = if before == after {
-        Notify::Changes
-    } else {
-        Notify::Always
-    };
-    let players: Vec<_> = world
-        .resource::<PlayerIndex>()
-        .iter()
-        .map(|(_, player)| player)
-        .collect();
-    for player in players {
-        refresh(world, player, notify);
-    }
+    by_season
 }
 
 /// `None` before the first calendar, else the entry open at `now`.
@@ -256,6 +267,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity, notify: Notify) {
         return;
     }
 
+    // Step 1: Work out the refreshed pass.
     let data = world.resource::<GameData>().0.clone();
     let now = world.resource::<WallClock>().now();
     let rules = *world.resource::<DailyRules>();
@@ -274,6 +286,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity, notify: Notify) {
         &mut changes,
     );
     let mail = reminder_mail(world, player, &data, &mut pass, current, now, rules);
+
     if pass == before {
         // An unchanged schedule is notified too: the login notify may predate the calendar.
         if notify == Notify::Always {
@@ -282,6 +295,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity, notify: Notify) {
         return;
     }
 
+    // Step 2: Store the pass and let its watchers and missions catch up.
     let cross_watchers = pass.cross_watchers.clone();
     world.entity_mut(player).insert(pass);
     apply_watchers(world, player, &data, &changes, &cross_watchers);
@@ -290,6 +304,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity, notify: Notify) {
         request(world, mail);
     }
 
+    // Step 3: Tell the client, then save.
     if notify != Notify::Never {
         let gone: Vec<_> = changes
             .removed
@@ -350,6 +365,7 @@ fn apply_watchers(
             watcher::remove(world, player, watcher_id(id));
         }
     }
+
     if let Some(dropped) = &changes.cross_reset {
         for &id in dropped {
             watcher::remove(world, player, watcher_id(id));
@@ -361,6 +377,7 @@ fn apply_watchers(
             }
         }
     }
+
     for &id in &changes.added {
         if let Some(row) = data.shop().battle_pass_missions.get(id) {
             add_watcher(world, player, row);
@@ -405,6 +422,7 @@ fn refresh_schedule(
     if pass.schedule_id.is_some() && another_season {
         finish(pass, changes);
     }
+
     if let Some((id, season)) = current
         && pass.schedule_id.is_none()
     {
@@ -436,6 +454,7 @@ fn start(
             ..BattlePass::default()
         };
     }
+
     pass.schedule_id = Some(season.schedule_id);
     let set = mission_set(
         data,
@@ -468,10 +487,12 @@ fn refresh_missions(
     let (Some(season), Some(schedule_id)) = (season, pass.schedule_id) else {
         return;
     };
+
     // A refresh stamped at a later clock holds through its own day.
     if refresh::day_index(pass.last_refresh, rules) >= refresh::day_index(now, rules) {
         return;
     }
+
     changes.replace(
         pass,
         mission_set(data, BattlePassMissionRefresh::Daily, Some(schedule_id)),
@@ -488,6 +509,7 @@ fn refresh_missions(
         changes.add(pass, picked);
         pass.cycle_points = 0;
     }
+
     pass.last_refresh = now;
 }
 
@@ -501,6 +523,7 @@ fn mission_set(
     let ours = |row: &&BattlePassMissionRow| {
         schedule_id.is_none_or(|id| row.schedule_id == 0 || row.schedule_id == id)
     };
+
     rows.filter(|row| row.refresh_type == refresh && !row.is_disuse)
         .filter(ours)
         .map(|row| row.id)
@@ -549,6 +572,7 @@ fn reminder_mail(
     if !props::is_open(world, player, OPEN_STATE_BATTLE_PASS_MAIL) || pass.mail_sent {
         return None;
     }
+
     let (_, season) = current?;
     let row = data.shop().battle_pass_schedules.get(season.schedule_id)?;
     let due = season
@@ -574,6 +598,7 @@ fn reminder_mail(
         config_id: row.mail_config_id,
         arguments: vec![refresh::wall_clock_text(season.end, rules)],
     };
+
     let mail = OutgoingMail {
         content,
         items: Vec::new(),

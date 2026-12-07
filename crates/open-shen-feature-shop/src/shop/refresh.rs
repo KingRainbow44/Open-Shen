@@ -55,6 +55,7 @@ pub fn periods_passed(
         }
         RefreshCycle::Weekly(_) | RefreshCycle::Monthly(_) => 0,
     };
+
     u32::try_from(passed).unwrap_or(0)
 }
 
@@ -120,6 +121,7 @@ pub fn next_refresh(
             }
         }
     };
+
     Some(day_start(day, rules))
 }
 

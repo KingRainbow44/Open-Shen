@@ -19,6 +19,7 @@ pub fn add_points(
         level += 1;
         point -= cost;
     }
+
     (level, point)
 }
 

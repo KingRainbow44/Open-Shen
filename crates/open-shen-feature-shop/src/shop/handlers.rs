@@ -190,6 +190,7 @@ fn buy_one(
     let group = choose_one_group(data.shop(), row).into_iter();
     // Each member is filled shown or not, stopping at the first that fails to fill.
     let filled = group.map_while(|row| fill_goods(world, row, &view_of(world, player, row)));
+
     Ok(filled.collect())
 }
 
@@ -203,10 +204,12 @@ pub(crate) fn on_batch_buy_goods(
         shop_type: req.shop_type,
         ..BatchBuyGoodsRsp::default()
     };
+
     if ![BATCH_SHOP, BEYOND_EXCHANGE_SHOP, REALM_DEPOT_SHOP].contains(&req.shop_type) {
         rsp.retcode = Retcode::SHOP_BATCH_BUY_SHOP_LIMIT.0;
         return rsp;
     }
+
     if req.buy_goods_list.len() >= batch_limit(world) {
         rsp.retcode = Retcode::SHOP_BATCH_BUY_COUNT_LIMIT.0;
         return rsp;
@@ -225,6 +228,7 @@ pub(crate) fn on_batch_buy_goods(
             }
         }
     }
+
     rsp
 }
 
@@ -246,10 +250,12 @@ pub(crate) fn on_get_activity_shop_sheet_info(
         shop_type: req.shop_type,
         ..GetActivityShopSheetInfoRsp::default()
     };
+
     match sheet_infos(world, ctx.player, req.shop_type) {
         Ok(sheets) => rsp.sheet_info_list = sheets,
         Err(retcode) => rsp.retcode = retcode.0,
     }
+
     rsp
 }
 

@@ -516,6 +516,7 @@ fn product_tiers<'a>(
             tiers.entry(product_id).or_insert(price_tier);
         }
     }
+
     tiers
 }
 
@@ -534,6 +535,7 @@ pub(crate) fn mcoin_products(
     let bought = |config_id: u32| state.and_then(|state| state.mcoin_bought.get(&config_id));
     let rows = tables.mcoin_products.iter();
     let rows = rows.filter(|row| listed(row.config_id));
+
     rows.map(|row| ShopMcoinProduct {
         product_id: tables
             .product_id(row.config_id)
@@ -568,6 +570,7 @@ pub(crate) fn card_products(
         .card_products
         .iter()
         .filter(|row| row.card_product_type == CardProductType::Hcoin && listed(row.config_id));
+
     hcoin
         .map(|row| ShopCardProduct {
             product_id: tables
