@@ -20,15 +20,15 @@ use crate::battle_pass;
 use crate::send_to;
 use crate::shop::{ShopRules, refresh};
 
-/// Official `SHOP_TYPE_PACKAGE` and `SHOP_TYPE_MCOIN`, the mall tabs that list products.
+/// The package and crystal mall tabs, the ones that list products.
 pub const SHOP_TYPE_PACKAGE: u32 = 902;
 pub const SHOP_TYPE_MCOIN: u32 = 903;
 
-/// Official `CARD_PRODUCT_TYPE_HCOIN`; at 0 the 7.2 client leaves the card's counts blank.
+/// Not 0: the 7.2 client leaves the card's counts blank at 0.
 const CARD_PRODUCT_TYPE_HCOIN: u32 = 1;
 
 const PRODUCT_PARAM: &str = "CONST_VALUE_PRODUCT_PARAM";
-/// Official `mcoin_product_refresh_time_`, in unix seconds.
+/// Slot of the last crystal product refresh, in unix seconds.
 const MCOIN_REFRESH_SLOT: usize = 4;
 
 /// `BattlePass` is the admin unlock; an order names its play product row as `Play`.
@@ -40,7 +40,7 @@ pub enum Product {
     Play { config_id: u32 },
 }
 
-/// One card's run, as official `CardProductData`.
+/// One card's run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Card {
     pub expire: UnixMillis,
@@ -52,11 +52,11 @@ pub struct Recharge {
     pub cards: BTreeMap<u32, Card>,
     /// Purchases by mcoin config id; only the first carries `mcoinFirst`.
     pub mcoin_bought: BTreeMap<u32, u32>,
-    /// Official `mcoin_product_refresh_time_`: when `mcoin_bought` was last cleared.
+    /// When `mcoin_bought` was last cleared.
     pub mcoin_refreshed: UnixMillis,
 }
 
-/// Official `processOrder`: the admin grant after its permission check, or a checked free order.
+/// The admin grant after its permission check, or a checked free order.
 pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     if !product_exists(&data, product) {
@@ -74,7 +74,7 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Res
     }
 }
 
-/// Official `processOrder`'s product lookup, before it touches the counts or the card days.
+/// Looks the product up before anything touches the counts or the card days.
 fn product_exists(data: &ResourcePack, product: Product) -> bool {
     let tables = data.shop();
     match product {
@@ -91,7 +91,7 @@ fn product_exists(data: &ResourcePack, product: Product) -> bool {
     }
 }
 
-/// Official `takeMcoinProduct`: the base plus the first-purchase bonus or the later one.
+/// The base plus the first-purchase bonus or the later one.
 fn grant_mcoin(world: &mut World, player: Entity, config_id: u32) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let row = data.shop().mcoin_products.get(config_id);
@@ -115,7 +115,7 @@ fn grant_mcoin(world: &mut World, player: Entity, config_id: u32) -> Result<(), 
     Ok(())
 }
 
-/// Official `takeCardProduct`; past `totalLimitDays` it pays `replaceMcoinNum` crystals instead.
+/// Past `totalLimitDays` it pays `replaceMcoinNum` crystals instead.
 fn grant_card(world: &mut World, player: Entity, config_id: u32) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let row = data.shop().card_products.get(config_id);
@@ -146,6 +146,7 @@ fn grant_card(world: &mut World, player: Entity, config_id: u32) -> Result<(), R
             last_reward: UnixMillis(0),
         },
     };
+
     state.cards.insert(config_id, renewed);
     world.entity_mut(player).insert(state);
     add_mcoin(world, player, row.mcoin_base);
@@ -156,12 +157,13 @@ fn grant_card(world: &mut World, player: Entity, config_id: u32) -> Result<(), R
     let card = card.unwrap_or(renewed);
     let card_days = remain_days(card, now, rules);
     finish_order(world, player, config_id, row.mcoin_base, card_days);
+
     Ok(())
 }
 
 const DAY_MS: u64 = 86_400_000;
 
-/// Official `takePlayProduct`; its order finishes with no crystals.
+/// The order finishes with no crystals.
 fn grant_play(world: &mut World, player: Entity, config_id: u32) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let row = data.shop().play_products.get(config_id);
@@ -174,7 +176,7 @@ fn grant_play(world: &mut World, player: Entity, config_id: u32) -> Result<(), R
     Ok(())
 }
 
-/// Official `processOrder`'s notify, then the save every grant asks for.
+/// Sends the order notify, then the save every grant asks for.
 fn finish_order(world: &mut World, player: Entity, config_id: u32, mcoin: u32, card_days: u32) {
     let data = world.resource::<GameData>().0.clone();
     let product_id = data.shop().product_id(config_id).unwrap_or_default();
@@ -189,7 +191,7 @@ fn finish_order(world: &mut World, player: Entity, config_id: u32, mcoin: u32, c
     save(world, player);
 }
 
-/// Official `getHcoinCardProductRemainRewardDays`: the Welkin card's days left, 0 without one.
+/// The Welkin card's days left, 0 without one.
 fn welkin_remain_days(world: &World, player: Entity) -> u32 {
     let data = &world.resource::<GameData>().0;
     let now = world.resource::<WallClock>().now();
@@ -202,7 +204,7 @@ fn welkin_remain_days(world: &World, player: Entity) -> u32 {
     card.map_or(0, |card| remain_days(card, now, rules))
 }
 
-/// Official `refreshProductLimit`: every purchase count clears once the const's time passes.
+/// Every purchase count clears once the const's time passes.
 fn refresh_mcoin_limits(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let now = world.resource::<WallClock>().now();
@@ -223,6 +225,7 @@ fn mcoin_refresh_due(state: &Recharge, data: &ResourcePack, now: UnixMillis) -> 
         .const_values
         .u32_at(PRODUCT_PARAM, MCOIN_REFRESH_SLOT);
     let refresh = refresh_s.map(|secs| UnixMillis(u64::from(secs) * 1000));
+
     refresh.is_some_and(|at| at > state.mcoin_refreshed && at <= now)
 }
 
@@ -232,23 +235,24 @@ fn save(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `getRemainRewardDays`: the claim days left, today's counted until it is claimed.
+/// The claim days left, today's counted until it is claimed.
 pub fn remain_days(card: Card, now: UnixMillis, rules: DailyRules) -> u32 {
     let today = refresh::day_index(now, rules);
     let next_claim = today.max(refresh::day_index(card.last_reward, rules) + 1);
     let left = refresh::day_index(card.expire, rules) - next_claim;
+
     u32::try_from(left.max(0)).unwrap_or(u32::MAX)
 }
 
-/// Official `isSameDay`, but a claim stamped at a later clock blocks until its day has passed.
+/// A claim stamped at a later clock blocks until its own day has passed.
 fn claimed_today(card: Card, now: UnixMillis, rules: DailyRules) -> bool {
     refresh::day_index(card.last_reward, rules) >= refresh::day_index(now, rules)
 }
 
-/// 661, the one top-up refusal the 7.2 client singles out; official 3.4 sends `FEATURE_CLOSED`.
+/// 661, the one top-up refusal the 7.2 client singles out.
 const REFUSED_TOP_UP: Retcode = Retcode::RESIN_EXCEED_LIMIT;
 
-/// Official `onRecharge`, then its order at once and for free; with `free_recharge` off, 661.
+/// Checks the recharge, then runs its order at once and for free; with `free_recharge` off, 661.
 pub(crate) fn on_recharge(world: &mut World, ctx: &HandlerCtx, req: RechargeReq) {
     let player = ctx.player;
     if !world.resource::<ShopRules>().free_recharge {
@@ -268,17 +272,19 @@ pub(crate) fn on_recharge(world: &mut World, ctx: &HandlerCtx, req: RechargeReq)
         retcode: checked.err().unwrap_or(Retcode::SUCC).0,
         ..RechargeRsp::default()
     };
+
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 
     let Ok(product) = checked else {
         return;
     };
+
     if let Err(code) = grant_product(world, player, product) {
         warn!("free order {product:?} refused after its check: {code:?}");
     }
 }
 
-/// Official `onRecharge` names the client's product in the reply, refused or not.
+/// The reply names the client's product, refused or not.
 fn requested_id(req: &RechargeReq) -> &str {
     let ids = [
         req.mcoin_product
@@ -291,19 +297,22 @@ fn requested_id(req: &RechargeReq) -> &str {
             .map(|product| &product.product_id),
     ];
     let mut ids = ids.into_iter().flatten();
+
     ids.find(|id| !id.is_empty()).map_or("", String::as_str)
 }
 
-/// Official `onRecharge`'s checks; a concert product has no table here, so it is refused.
+/// Checks the recharge; a concert product has no table here, so it is refused.
 fn check_order(world: &mut World, player: Entity, req: &RechargeReq) -> Result<Product, Retcode> {
     let mcoin = req.mcoin_product.as_ref();
     if let Some(mcoin) = mcoin.filter(|mcoin| !mcoin.product_id.is_empty()) {
         return check_mcoin(world, player, mcoin);
     }
+
     let card = req.card_product.as_ref();
     if let Some(card) = card.filter(|card| !card.product_id.is_empty()) {
         return check_card(world, player, card);
     }
+
     let play = req.play_product.as_ref();
     if let Some(play) = play.filter(|play| !play.product_id.is_empty()) {
         return check_play(world, player, play);
@@ -339,7 +348,7 @@ fn check_mcoin(
     Ok(Product::Mcoin { config_id })
 }
 
-/// Official `checkCanGetHcoinCardProduct`: a run already past `totalLimitDays` is refused.
+/// A run already past `totalLimitDays` is refused.
 fn check_card(world: &World, player: Entity, client: &ShopCardProduct) -> Result<Product, Retcode> {
     let data = &world.resource::<GameData>().0;
     let tables = data.shop();
@@ -364,7 +373,7 @@ fn check_card(world: &World, player: Entity, client: &ShopCardProduct) -> Result
     Ok(Product::Card { config_id })
 }
 
-/// Official: the tier must match, then `checkCanBuyBattlePass` on the schedule the client names.
+/// The tier must match, then the pass is checked on the schedule the client names.
 fn check_play(world: &mut World, player: Entity, client: &PlayProduct) -> Result<Product, Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.shop();
@@ -404,11 +413,12 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `tryGrantCardProductDailyReward`: each running card's primogems, once a day.
+/// Each running card's primogems, once a day.
 pub(crate) fn card_daily_reward(world: &mut World, player: Entity) {
     let Some(mut state) = world.get::<Recharge>(player).cloned() else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let now = world.resource::<WallClock>().now();
     let rules = *world.resource::<DailyRules>();
@@ -422,15 +432,18 @@ pub(crate) fn card_daily_reward(world: &mut World, player: Entity) {
         let Some(row) = data.shop().card_products.get(config_id) else {
             continue;
         };
+
         let claimed = claimed_today(*card, now, rules);
         let idle = remain_days(*card, now, rules) == 0;
         if row.card_product_type != CardProductType::Hcoin || claimed || idle {
             continue;
         }
+
         let line = [ItemCount {
             item: Currency::Primogem.item_id(),
             count: row.hcoin_per_day,
         }];
+
         if check_grant(world, player, &line, reason).is_err() {
             debug!("card {config_id} daily reward skipped: the bag cannot take it");
             continue;
@@ -449,8 +462,10 @@ pub(crate) fn card_daily_reward(world: &mut World, player: Entity) {
             remain_days: remain_days(*card, now, rules),
             ..CardProductRewardNotify::default()
         };
+
         send_to(world, player, notify);
     }
+
     if rewarded {
         world.entity_mut(player).insert(state);
         save(world, player);
@@ -463,7 +478,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// Official `notifyAllData` plus the battle pass products, whose price the 7.2 client reads here.
+/// Sends every product, plus the battle pass products whose price the 7.2 client reads here.
 fn recharge_data(world: &World, player: Entity) -> PlayerRechargeDataNotify {
     let data = &world.resource::<GameData>().0;
     let tables = data.shop();
@@ -504,7 +519,7 @@ fn product_tiers<'a>(
     tiers
 }
 
-/// Official `productConfigToClient`: each row's amounts and the player's purchases of it.
+/// Each row's amounts and the player's purchases of it.
 pub(crate) fn mcoin_products(
     world: &World,
     player: Entity,
@@ -514,7 +529,7 @@ pub(crate) fn mcoin_products(
     let tables = data.shop();
     let now = world.resource::<WallClock>().now();
     let state = world.get::<Recharge>(player);
-    // Official lists after `refreshProductLimit`, so a due clear already shows.
+    // Listed after the limit refresh, so a due clear already shows.
     let state = state.filter(|state| !mcoin_refresh_due(state, data, now));
     let bought = |config_id: u32| state.and_then(|state| state.mcoin_bought.get(&config_id));
     let rows = tables.mcoin_products.iter();
@@ -591,6 +606,7 @@ mod tests {
             Product::Card { config_id: CARD },
         );
         harness.settle();
+
         granted
     }
 
@@ -602,6 +618,7 @@ mod tests {
             Product::Mcoin { config_id: MCOIN },
         );
         harness.settle();
+
         granted
     }
 
@@ -664,6 +681,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.open_season(SEASON, SCHEDULE);
         harness.sent();
+
         harness
     }
 
@@ -734,6 +752,7 @@ mod tests {
         for _ in 0..7 {
             grant_card(&mut harness).unwrap();
         }
+
         let req = client_card(&harness);
 
         let (rsp, _) = top_up(&mut harness, req);
@@ -851,6 +870,7 @@ mod tests {
         let Some(Packet::OrderFinishNotify(finish)) = finish.map(|at| &sent[at]) else {
             panic!("an order finish notify expected");
         };
+
         assert_eq!(finish.product_id, CARD_PRODUCT);
         assert_eq!(
             (finish.add_mcoin, finish.card_product_remain_days),
@@ -942,6 +962,7 @@ mod tests {
         for _ in 0..7 {
             grant_card(&mut harness).unwrap();
         }
+
         harness.sent();
 
         let replaced = grant_card(&mut harness);
@@ -963,6 +984,7 @@ mod tests {
         for _ in 0..7 {
             grant_card(&mut harness).unwrap();
         }
+
         harness.set_now(at("2026-11-19 12:00:00"));
         harness.sent();
 
@@ -1025,7 +1047,7 @@ mod tests {
     }
 
     #[test]
-    fn a_battle_pass_order_finish_carries_the_welkin_days_left_as_official() {
+    fn a_battle_pass_order_finish_carries_the_welkin_days_left() {
         let mut harness = in_season();
         grant_card(&mut harness).unwrap();
         harness.sent();

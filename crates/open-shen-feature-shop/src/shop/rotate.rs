@@ -1,4 +1,4 @@
-//! Rotating goods: the item a row sells this period, as official `getSellingItemId`.
+//! Rotating goods: the item a row sells this period.
 
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_resources::{LocalTime, ShopGoodsRow};
@@ -27,7 +27,7 @@ impl Window {
     }
 }
 
-/// `None` when official refuses: no window, outside it, a zero refresh param or an empty list.
+/// `None` when nothing sells: no window, outside it, a zero refresh param or an empty list.
 pub fn selling_item(
     row: &ShopGoodsRow,
     rotate: &[ItemId],

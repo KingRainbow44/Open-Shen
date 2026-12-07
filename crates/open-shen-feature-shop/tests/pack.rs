@@ -11,7 +11,9 @@ fn real_pack() -> Option<ResourcePack> {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return None;
     };
+
     let config = ResourcesConfig { path: pack.into() };
+
     Some(ResourcePack::load(&config, &[Area::Shop]).unwrap())
 }
 
@@ -20,6 +22,7 @@ fn every_7_2_rotating_goods_row_sells_one_of_its_list_in_november_2026() {
     let Some(data) = real_pack() else {
         return;
     };
+
     let tables = data.shop();
     let now = LocalTime::parse("2026-11-21 12:00:00")
         .unwrap()
@@ -47,6 +50,7 @@ fn the_7_2_battle_pass_rewards_and_schedule_read_their_scrambled_keys() {
     let Some(data) = real_pack() else {
         return;
     };
+
     let tables = data.shop();
     let schedule = tables.battle_pass_schedules.get(7200).unwrap();
     let rows = tables.battle_pass_rewards.get(50);
@@ -93,6 +97,7 @@ fn the_7_2_realm_depot_limits_city_discounts_and_single_limits_read_their_keys()
     let Some(data) = real_pack() else {
         return;
     };
+
     let tables = data.shop();
     let depot = tables.goods.get(213202).unwrap();
     let grocery = tables.shops.get(1004).unwrap();
@@ -112,6 +117,7 @@ fn the_7_2_souvenir_and_bargain_goods_wait_on_their_pre_goods() {
     let Some(data) = real_pack() else {
         return;
     };
+
     let goods = &data.shop().goods;
     let souvenir = goods.get(201013).unwrap();
     let bargain = goods.get(102506).unwrap();

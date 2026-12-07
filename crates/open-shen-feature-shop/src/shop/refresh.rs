@@ -1,4 +1,4 @@
-//! Goods refresh cycles as official `PlayerShopComp`: passed periods, bought resets, next refresh.
+//! Goods refresh cycles: passed periods, bought resets, next refresh.
 
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_resources::ShopRefreshType;
@@ -29,7 +29,7 @@ impl RefreshCycle {
     }
 }
 
-/// Official `getPassedDays`, `getPassedWeeks` and `getPassedMonths`; 0 when `at <= begin`.
+/// Whole days, weeks or months passed since `begin`; 0 when `at <= begin`.
 pub fn periods_passed(
     cycle: RefreshCycle,
     begin: UnixMillis,
@@ -69,7 +69,7 @@ fn shift_by_day(periods: i64, from: u32, to: u32, refresh_day: u32) -> i64 {
     }
 }
 
-/// Official `refreshAndGetShopGoodsBoughtNum`, but a purchase in a later cycle holds through it.
+/// A purchase in a later cycle holds through the refresh.
 pub fn still_counts(
     cycle: RefreshCycle,
     begin: UnixMillis,
@@ -85,7 +85,7 @@ pub fn still_counts(
     }
 }
 
-/// Official `getNextRefreshTime`; only a daily cycle counts from `begin`.
+/// The next refresh; only a daily cycle counts from `begin`.
 pub fn next_refresh(
     cycle: RefreshCycle,
     begin: UnixMillis,
@@ -123,7 +123,7 @@ pub fn next_refresh(
     Some(day_start(day, rules))
 }
 
-/// An instant as official `TimeUtils` sees it: local days turning at the reset hour.
+/// An instant on local days that turn at the reset hour.
 #[derive(Clone, Copy, Debug)]
 struct Local {
     day: i64,
@@ -165,17 +165,17 @@ impl Local {
     }
 }
 
-/// Official `getTimeDay`: days since the epoch, turning at the reset hour.
+/// Days since the epoch, turning at the reset hour.
 pub(crate) fn day_index(at: UnixMillis, rules: DailyRules) -> i64 {
     Local::of(at, rules).day
 }
 
-/// Official `getWeekTime`: the reset that opens the Monday of `at`'s week.
+/// The reset that opens the Monday of `at`'s week.
 pub(crate) fn week_start(at: UnixMillis, rules: DailyRules) -> UnixMillis {
     day_start(Local::of(at, rules).monday, rules)
 }
 
-/// Official `getCycleBeginTime`: back to the Monday of `at`'s week, keeping the time of day.
+/// Back to the Monday of `at`'s week, keeping the time of day.
 pub(crate) fn back_to_monday(at: UnixMillis, rules: DailyRules) -> UnixMillis {
     let days = i64::from(Local::of(at, rules).week_day - 1);
     rules
@@ -183,16 +183,17 @@ pub(crate) fn back_to_monday(at: UnixMillis, rules: DailyRules) -> UnixMillis {
         .from_local(rules.timezone.to_local(at) - days * DAY_MS)
 }
 
-/// Official `getStrByTime`: `YYYY-MM-DD HH:MM:SS` on the region's wall clock.
+/// `YYYY-MM-DD HH:MM:SS` on the region's wall clock.
 pub(crate) fn wall_clock_text(at: UnixMillis, rules: DailyRules) -> String {
     let local = rules.timezone.to_local(at);
     let (year, month, day) = civil_from_days(rules.timezone.local_day(at, 0));
     let secs = local.rem_euclid(DAY_MS) / 1000;
     let (hour, minute, second) = (secs / 3600, secs / 60 % 60, secs % 60);
+
     format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}")
 }
 
-/// Official `getDailyStartTime`: the reset instant that opens local day `day`.
+/// The reset instant that opens local day `day`.
 fn day_start(day: i64, rules: DailyRules) -> UnixMillis {
     rules.timezone.day_start(day, reset_ms(rules))
 }
@@ -216,7 +217,9 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     } else {
         shifted_month - 9
     } as u32;
+
     let year = year_of_era + era * 400 + i64::from(month <= 2);
+
     (year, month, day)
 }
 
@@ -335,7 +338,7 @@ mod tests {
     }
 
     #[test]
-    fn periods_passed_matches_the_official_day_week_and_month_counts() {
+    fn periods_passed_counts_days_weeks_and_months() {
         let begin = at(BEGIN);
         let now = at("2026-11-21 12:00:00");
 
@@ -403,6 +406,7 @@ mod tests {
             reset_hour: 4,
             timezone: "Asia/Shanghai".parse().unwrap(),
         };
+
         let begin = at(BEGIN);
         let saturday = at("2026-11-21 12:00:00");
 

@@ -233,6 +233,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         open_state,
         ..ShopRow::default()
     };
+
     let shops = vec![
         shop(PAIMON, 0),
         ShopRow {
@@ -260,14 +261,17 @@ pub(crate) fn shop_tables() -> ShopTables {
         refresh_param: 1,
         ..goods(LIMITED, PAIMON, LIMITED_ITEM)
     };
+
     let expired = ShopGoodsRow {
         end_time: local("2026-01-01 00:00:00"),
         ..goods(EXPIRED, PAIMON, LIMITED_ITEM)
     };
+
     let high_level = ShopGoodsRow {
         min_player_level: 40,
         ..goods(HIGH_LEVEL, PAIMON, LIMITED_ITEM)
     };
+
     let rotating = ShopGoodsRow {
         begin_time: local("2020-10-01 04:00:01"),
         buy_limit: 1,
@@ -276,11 +280,13 @@ pub(crate) fn shop_tables() -> ShopTables {
         rotate_id: ROTATE_ID,
         ..goods(ROTATING, PAIMON, ItemId(0))
     };
+
     let raised = LimitStrategy {
         limit_cond_type: ShopPrecondition::HomeLevel,
         limit_cond_param: DEPOT_RAISED_AT,
         limit_num: 3,
     };
+
     let depot = ShopGoodsRow {
         buy_limit: 1,
         refresh_type: ShopRefreshType::Daily,
@@ -291,6 +297,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         limit_strategy_list: vec![raised],
         ..goods(DEPOT_GOODS, DEPOT, LIMITED_ITEM)
     };
+
     let goods_rows = vec![
         limited,
         expired,
@@ -360,6 +367,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         cond_type: RecommendCondType::PlayerLevelGe,
         param: level.to_owned(),
     };
+
     let recommends = vec![
         ShopmallRecommendRow {
             id: 1,
@@ -392,6 +400,7 @@ fn activity_shop_tables() -> ShopTables {
         shop_type: ACTIVITY_SHOP,
         sheet_list: sheet_list.to_vec(),
     };
+
     let overalls = vec![
         overall(OLD_ACTIVITY_SCHEDULE, &[FIRST_SHEET]),
         overall(ACTIVITY_SCHEDULE, &[FIRST_SHEET, THIRD_DAY_SHEET]),
@@ -407,6 +416,7 @@ fn activity_shop_tables() -> ShopTables {
             is_ahead_preview,
         }
     };
+
     let sheets = vec![
         ActivityShopSheetRow {
             id: FIRST_SHEET,
@@ -458,11 +468,13 @@ fn battle_pass_tables() -> ShopTables {
         over_limit_mail_id: OVER_LIMIT_MAIL,
         reward_plan: None,
     };
+
     let tier = |option_value, option_flag| RewardPlanOption {
         option_value,
         option_flag,
         battle_pass_plan: PLAN_2,
     };
+
     let planned = BattlePassScheduleRow {
         reward_plan: Some(RewardPlan {
             plan: PLAN_2,
@@ -472,6 +484,7 @@ fn battle_pass_tables() -> ShopTables {
         }),
         ..schedule(PLANNED_SCHEDULE, 1)
     };
+
     let two_plans = BattlePassScheduleRow {
         reward_plan: Some(RewardPlan {
             plan: 1,
@@ -482,11 +495,13 @@ fn battle_pass_tables() -> ShopTables {
         }),
         ..schedule(TWO_PLAN_SCHEDULE, 1)
     };
+
     let levels = (0..=MAX_LEVEL).map(|level| BattlePassLevelRow {
         level,
         level_up_need_point: 1000,
         band: level.div_ceil(10),
     });
+
     use BattlePassMissionRefresh::{Cycle, CycleCrossSchedule, Daily, Schedule};
     let missions = vec![
         mission(DAILY_MISSION, Daily, 0),
@@ -512,6 +527,7 @@ fn battle_pass_tables() -> ShopTables {
         free_reward_id_list: free.to_vec(),
         paid_reward_id_list: paid.to_vec(),
     };
+
     let rewards = vec![
         reward(1, 1, &[FREE_REWARD], &[PAID_REWARD, SHARED_PAID_REWARD]),
         reward(1, 2, &[LEVEL_2_REWARD], &[CHEST_REWARD]),
@@ -533,6 +549,7 @@ fn battle_pass_tables() -> ShopTables {
         total_limit_days: 180,
         replace_mcoin_num: 330,
     };
+
     let mcoin = ProductMcoinRow {
         config_id: MCOIN,
         price_tier: "Tier_1".to_owned(),
@@ -540,11 +557,13 @@ fn battle_pass_tables() -> ShopTables {
         mcoin_first: 300,
         mcoin_non_first: 30,
     };
+
     let product = |config_id, product_id: &str, is_internal| ProductIdRow {
         config_id,
         product_id: product_id.to_owned(),
         is_internal,
     };
+
     let product_ids = vec![
         product(CARD, "internal_card", true),
         product(CARD, CARD_PRODUCT, false),
@@ -560,6 +579,7 @@ fn battle_pass_tables() -> ShopTables {
         play_type,
         price_tier: price_tier.to_owned(),
     };
+
     let plays = vec![
         play(201, ProductPlayType::BattlePassNormal, "Tier_10"),
         play(202, ProductPlayType::BattlePassExtra, "Tier_20"),
@@ -596,6 +616,7 @@ fn drop_tables() -> DropTables {
         reward_id,
         reward_item_list: vec![ItemCount { item, count }],
     };
+
     let rows = vec![
         row(FREE_REWARD, GEM, 10),
         row(PAID_REWARD, LIMITED_ITEM, 1),
@@ -613,6 +634,7 @@ fn drop_tables() -> DropTables {
                 .to_vec(),
         },
     ];
+
     DropTables {
         rewards: Table::from_rows("rewards", rows).unwrap(),
         ..DropTables::default()
@@ -626,12 +648,14 @@ fn item_tables() -> ItemTables {
         name: "CONST_VALUE_BATCH_BUY_GOODS_COUNT_LIMIT".to_owned(),
         value: vec![BATCH_LIMIT_IN_TESTS.to_string()],
     };
+
     let mut product_param = vec![String::new(); 4];
     product_param.push(MCOIN_REFRESH_S.to_string());
     let product = ConstValueRow {
         name: "CONST_VALUE_PRODUCT_PARAM".to_owned(),
         value: product_param,
     };
+
     let const_values = ConstValues::from_rows("const values", vec![batch, product]).unwrap();
     let chest = |id, use_op, picks: String| MaterialRow {
         material_type: MaterialType::SelectableChest,
@@ -639,6 +663,7 @@ fn item_tables() -> ItemTables {
         max_use_count: 1,
         ..material(id)
     };
+
     let mut materials: Vec<MaterialRow> = ids.into_iter().map(material).collect();
     materials.push(chest(
         SELECT_REWARD_CHEST,
@@ -650,6 +675,7 @@ fn item_tables() -> ItemTables {
         ItemUseOp::AddSelectItem,
         format!("{},{},{}", CARD_A_ITEM.0, CARD_B_ITEM.0, PICK_WEAPON.0),
     ));
+
     ItemTables {
         materials: Table::from_rows("materials", materials).unwrap(),
         const_values,
@@ -683,6 +709,7 @@ pub(crate) fn test_pack(closed: &[u32]) -> ResourcePack {
     pack.set_shop(shop_tables());
     pack.set_watcher(WatcherTables::default());
     pack.set_drops(drop_tables());
+
     pack
 }
 
@@ -729,6 +756,7 @@ impl Harness {
             data: Arc::new(test_pack(&[])),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -736,6 +764,7 @@ impl Harness {
             react: parts.react,
             player: Entity::PLACEHOLDER,
         };
+
         harness.player = harness
             .registry
             .restore_player(
@@ -757,6 +786,7 @@ impl Harness {
             .run_player_hooks(&mut harness.world, PlayerPhase::Login, player);
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -796,6 +826,7 @@ impl Harness {
     pub(crate) fn client_goods(&self, goods_id: u32) -> ShopGoods {
         let data = self.world.resource::<GameData>().0.clone();
         let row = data.shop().goods.get(goods_id).unwrap();
+
         crate::shop::handlers::goods_proto(&self.world, self.player, row).unwrap()
     }
 

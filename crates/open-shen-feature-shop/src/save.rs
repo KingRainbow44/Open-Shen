@@ -22,12 +22,14 @@ pub const SHOP: PersistEntry = PersistEntry {
     save: |cx, out| {
         let state = cx.root().get::<ShopRecords>().cloned().unwrap_or_default();
         shop_to_bin(&state).encode(out);
+
         Ok(())
     },
     load: |cx, bytes| {
         let root = cx.root();
         let state = shop_from_bin(ShopCompBin::decode(bytes)?);
         cx.world().entity_mut(root).insert(state);
+
         Ok(())
     },
 };
@@ -41,12 +43,14 @@ pub const BATTLE_PASS: PersistEntry = PersistEntry {
     save: |cx, out| {
         let state = cx.root().get::<BattlePass>().cloned().unwrap_or_default();
         pass_to_bin(&state).encode(out);
+
         Ok(())
     },
     load: |cx, bytes| {
         let root = cx.root();
         let state = pass_from_bin(BattlePassCompBin::decode(bytes)?);
         cx.world().entity_mut(root).insert(state);
+
         Ok(())
     },
 };
@@ -60,12 +64,14 @@ pub const RECHARGE: PersistEntry = PersistEntry {
     save: |cx, out| {
         let state = cx.root().get::<Recharge>().cloned().unwrap_or_default();
         recharge_to_bin(&state).encode(out);
+
         Ok(())
     },
     load: |cx, bytes| {
         let root = cx.root();
         let state = recharge_from_bin(RechargeCompBin::decode(bytes)?);
         cx.world().entity_mut(root).insert(state);
+
         Ok(())
     },
 };
@@ -104,6 +110,7 @@ fn pass_to_bin(state: &BattlePass) -> BattlePassCompBin {
         reward_id: tag.reward_id.0,
         ..RewardTakenBin::default()
     });
+
     let missions = state
         .missions
         .iter()
@@ -112,6 +119,7 @@ fn pass_to_bin(state: &BattlePass) -> BattlePassCompBin {
             status: status.code(),
             ..MissionBin::default()
         });
+
     let reward_plans = state
         .reward_plans
         .iter()
@@ -159,6 +167,7 @@ fn pass_from_bin(bin: BattlePassCompBin) -> BattlePass {
             .collect(),
         ..BattlePass::default()
     };
+
     for tag in bin.taken {
         let Some(track) = Track::of(tag.track) else {
             warn!("battle pass reward of unknown track {} dropped", tag.track);
@@ -170,6 +179,7 @@ fn pass_from_bin(bin: BattlePassCompBin) -> BattlePass {
             reward_id: RewardId(tag.reward_id),
         });
     }
+
     for mission in bin.missions {
         let Some(status) = MissionStatus::of(mission.status) else {
             warn!(
@@ -191,6 +201,7 @@ fn recharge_to_bin(state: &Recharge) -> RechargeCompBin {
         last_reward_ms: card.last_reward.0,
         ..CardBin::default()
     });
+
     let mcoins = state.mcoin_bought.iter();
     let mcoins =
         mcoins.map(|(&config_id, &bought)| McoinBin { config_id, bought, ..McoinBin::default() });
@@ -211,6 +222,7 @@ fn recharge_from_bin(bin: RechargeCompBin) -> Recharge {
         };
         (card.config_id, run)
     });
+
     let mcoins = bin.mcoins.into_iter();
     let mcoin_bought = mcoins.map(|mcoin| (mcoin.config_id, mcoin.bought));
 
@@ -272,6 +284,7 @@ mod tests {
         state.reward_plans = BTreeMap::from([(1, 2), (2, 2)]);
         state.missions.insert(1002, MissionStatus::PointTaken);
         state.missions.insert(1004, MissionStatus::Unfinished);
+
         state
     }
 
@@ -290,6 +303,7 @@ mod tests {
     fn bytes(message: impl Message) -> Vec<u8> {
         let mut out = Vec::new();
         message.encode(&mut out);
+
         out
     }
 

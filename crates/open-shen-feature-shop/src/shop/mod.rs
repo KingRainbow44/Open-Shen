@@ -19,7 +19,7 @@ pub struct ShopRecords {
     pub goods: BTreeMap<u32, GoodsRecord>,
 }
 
-/// Official `ShopGoodsRecord`: the count as of `last_buy`, before any cycle reset.
+/// The count as of `last_buy`, before any cycle reset.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GoodsRecord {
     pub bought: u32,

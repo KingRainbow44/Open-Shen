@@ -1,4 +1,4 @@
-//! A purchase reported to the four official watchers of `PlayerBuyShopEvent`.
+//! A purchase reported to the four watchers of `PlayerBuyShopEvent`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::table::{Cx, id_set};
@@ -6,7 +6,7 @@ use open_shen_player_watcher::{Step, WatcherConfig, report_with, report_with_cx}
 use open_shen_resources::{MaterialType, WatcherTriggerType};
 use open_shen_types::ItemId;
 
-/// Official `PlayerBuyShopEvent`: `item` is the item sold after rotation, `count` the goods bought.
+/// `item` is the item sold after rotation, `count` the goods bought.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ShopBuy {
     pub shop_type: u32,
@@ -30,12 +30,12 @@ pub(crate) fn report_buy(world: &mut World, player: Entity, buy: &ShopBuy) {
     report_with_cx(world, player, goods_and, buy, buy_shop_goods_and);
 }
 
-/// Official `BuyShopGoodsWatcher`: p0 shop types, p1 material types; one per purchase.
+/// Params: p0 shop types, p1 material types. One per purchase.
 fn buy_shop_goods(config: &WatcherConfig, buy: &ShopBuy) -> Option<Step> {
     shop_type_matches(config, buy).then_some(Step::Add(1))
 }
 
-/// Official `BuyShopGoodsCountWatcher`: the same params, counting the goods bought.
+/// The same params, counting the goods bought.
 fn buy_shop_goods_count(config: &WatcherConfig, buy: &ShopBuy) -> Option<Step> {
     shop_type_matches(config, buy).then_some(Step::Add(buy.count))
 }
@@ -45,30 +45,34 @@ fn shop_type_matches(config: &WatcherConfig, buy: &ShopBuy) -> bool {
     if !id_set(config, 0).contains(&buy.shop_type) {
         return false;
     }
+
     let types = id_set(config, 1);
     let code = buy.material_type.and_then(MaterialType::code);
 
     types.is_empty() || code.is_some_and(|code| types.contains(&code))
 }
 
-/// Official `BuyShopItemIdWatcher`: p0 shop types, p1 item ids; counts the goods bought.
+/// Params: p0 shop types, p1 item ids. Counts the goods bought.
 fn buy_shop_item_id(config: &WatcherConfig, buy: &ShopBuy) -> Option<Step> {
     let listed_shop = id_set(config, 0).contains(&buy.shop_type);
     let listed_item = id_set(config, 1).contains(&buy.item.0);
+
     (listed_shop && listed_item).then_some(Step::Add(buy.count))
 }
 
-/// Official `BuyShopGoodsAndWatcher`: p0 the shop id, p1 goods ids, each marked once bought.
+/// Params: p0 the shop id, p1 goods ids. Each is marked once bought.
 fn buy_shop_goods_and(cx: &Cx, config: &WatcherConfig, buy: &ShopBuy) -> Option<Step> {
     let listed = id_set(config, 1);
     let key = buy.goods_id;
     if config.param(0) != Some(buy.shop_id) || !listed.contains(&key) {
         return None;
     }
+
     let all_bought = listed
         .iter()
         .all(|id| *id == key || cx.vars.contains_key(id));
     let then = all_bought.then(|| cx.cur.saturating_add(1));
+
     Some(Step::Mark { key, then })
 }
 
@@ -112,6 +116,7 @@ mod tests {
             cur: 0,
             vars,
         };
+
         buy_shop_goods_and(&cx, config, buy)
     }
 
@@ -142,6 +147,7 @@ mod tests {
             material_type: Some(MaterialType::FishRod),
             ..buy(FIRST, 1)
         };
+
         let weapon = ShopBuy { material_type: None, ..buy(FIRST, 1) };
 
         assert_eq!(buy_shop_goods(&goods, &rod), Some(Step::Add(1)));
@@ -160,6 +166,7 @@ mod tests {
             material_type: Some(MaterialType::MusicGameBookTheme),
             ..buy(FIRST, 1)
         };
+
         let unknown = ShopBuy {
             material_type: Some(MaterialType::Other),
             ..buy(FIRST, 1)

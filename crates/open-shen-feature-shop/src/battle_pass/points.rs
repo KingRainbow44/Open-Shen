@@ -1,4 +1,4 @@
-//! Battle pass level math, as official `BattlePassSchedule::addPoint`.
+//! Battle pass level math.
 
 /// `need(level)` is the points from `level` to the next, `None` past the last row.
 pub fn add_points(

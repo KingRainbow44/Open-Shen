@@ -53,6 +53,7 @@ pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> Good
         };
         cond::eval(world, player, done)
     };
+
     let home = world.get_resource::<HomeReads>();
     let reads_rank =
         row.shop_type == SHOP_TYPE_HOME || row.precondition == ShopPrecondition::HomeLevel;
@@ -72,10 +73,11 @@ pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> Good
         sheet_shown: sheet_gate(world, row).shows(),
         pre_goods_bought_out: pre_goods_bought_out(world, records, row, home_level),
     };
+
     goods::goods_view(row, record, &cx)
 }
 
-/// Official `checkPreconditionSatisfy` over the pre goods; with none it never holds, as official.
+/// Whether the pre goods' preconditions hold; with no pre goods it never does.
 fn pre_goods_bought_out(
     world: &World,
     records: Option<&ShopRecords>,
@@ -92,21 +94,24 @@ fn pre_goods_bought_out(
             return false;
         };
         let record = records.and_then(|records| records.goods.get(&goods_id));
+
         goods::bought_out(pre, record, home_level, now, rules)
     };
 
     !ids.is_empty() && ids.into_iter().all(bought_out)
 }
 
-/// Official `getShopScoinDiscountRate`: the rate once the shop's city reputation reaches its level.
+/// The discount rate once the shop's city reputation reaches its level.
 fn scoin_discount_rate(world: &World, player: Entity, shop: &ShopRow) -> u32 {
     if shop.city_id == 0 || shop.city_discount_level == 0 {
         return 0;
     }
+
     let reached = CondKey {
         kind: CondKind::CityReputationLevel,
         params: [shop.city_id, shop.city_discount_level],
     };
+
     if cond::eval(world, player, reached) {
         shop.scoin_discount_rate
     } else {
@@ -114,7 +119,7 @@ fn scoin_discount_rate(world: &World, player: Entity, shop: &ShopRow) -> u32 {
     }
 }
 
-/// Official `isNChooseOneBought` over `row`'s pick-one group; false outside one.
+/// Whether any goods of `row`'s pick-one group was bought; false outside one.
 fn choose_one_closed(world: &World, records: Option<&ShopRecords>, row: &ShopGoodsRow) -> bool {
     if row.choose_one_group_id == 0 {
         return false;
@@ -123,6 +128,7 @@ fn choose_one_closed(world: &World, records: Option<&ShopRecords>, row: &ShopGoo
     let data = &world.resource::<GameData>().0;
     let group = choose_one_group(data.shop(), row);
     let now = world.resource::<WallClock>().now();
+
     choose_one_bought(row, group, records, now, *world.resource::<DailyRules>())
 }
 
@@ -143,16 +149,17 @@ pub(crate) fn choose_one_group<'a>(
     group
 }
 
-/// The item `row` sells now; `None` for a rotating row official refuses to sell.
+/// The item `row` sells now; `None` for a rotating row that must not sell.
 pub(crate) fn selling(world: &World, row: &ShopGoodsRow) -> Option<ItemId> {
     let data = &world.resource::<GameData>().0;
     let rotate = data.shop().rotate_list(row.rotate_id);
     let anchor = world.resource::<ShopRules>().rotate_anchor;
     let now = world.resource::<WallClock>().now();
+
     selling_item(row, &rotate, anchor, now, *world.resource::<DailyRules>())
 }
 
-/// Official `isShopOpen`: a shop the pack lacks answers `FAIL`, a closed one `SHOP_NOT_OPEN`.
+/// A shop the pack lacks answers `FAIL`, a closed one `SHOP_NOT_OPEN`.
 pub(crate) fn check_shop_open(
     world: &World,
     player: Entity,
@@ -172,7 +179,7 @@ pub(crate) fn check_shop_open(
     }
 }
 
-/// Official `checkBuyGoods` order, first failure answering; nothing is paid, a full bag notified.
+/// Checks a purchase in order, the first failure answering; a full bag is notified, nothing paid.
 pub fn check_buy(
     world: &mut World,
     player: Entity,
@@ -250,13 +257,13 @@ pub fn check_buy(
     })
 }
 
-/// Official `checkBuyGoods`'s item compare; a client sending no item is not compared.
+/// Compares the client's item; a client sending no item is not compared.
 fn item_matches(item: ItemId, client: &ShopGoods) -> bool {
     let sent_item = client.goods_item.as_ref().map_or(0, |goods| goods.item_id);
     sent_item == 0 || sent_item == item.0
 }
 
-/// Official price compare; a 0 coin price is skipped, as 7.2 sends no Mora or Genesis one.
+/// Compares the client's prices; a 0 coin price is skipped, as 7.2 sends no Mora or Genesis one.
 fn price_matches(row: &ShopGoodsRow, scoin: u32, client: &ShopGoods) -> bool {
     let coins = [
         (client.scoin, scoin),
@@ -283,6 +290,7 @@ fn price_matches(row: &ShopGoodsRow, scoin: u32, client: &ShopGoods) -> bool {
         .collect();
     sent.sort_unstable();
     price.sort_unstable();
+
     sent == price
 }
 
@@ -306,6 +314,7 @@ fn cost_of(row: &ShopGoodsRow, scoin: u32, count: u32) -> Option<Cost> {
             count: line.count.checked_mul(count)?,
         });
     }
+
     Some(Cost(cost))
 }
 
@@ -339,6 +348,7 @@ pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan) -> u32 {
         // Never back: a later cycle a rewind left the stamp in keeps holding this purchase.
         last_buy: last_buy.map_or(now, |last| last.max(now)),
     };
+
     records.goods.insert(bought.goods_id, record);
 
     report_buy(world, player, &bought);
@@ -349,6 +359,7 @@ pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan) -> u32 {
         }
         request(world, RequestSave { uid });
     }
+
     bought.goods_id
 }
 
@@ -426,6 +437,7 @@ mod tests {
             let plan = check_buy(&mut harness.world, player, SELL_OUT_SHOP, &goods, count).unwrap();
             apply_buy(&mut harness.world, player, plan);
         };
+
         let sold_out =
             |harness: &Harness, shop_type| is_sold_out(&harness.world, player, shop_type);
 
@@ -455,6 +467,7 @@ mod tests {
             apply_buy(&mut harness.world, player, plan);
             Ok(())
         };
+
         harness.set_now(later);
         buy(&mut harness, 2).unwrap();
 
@@ -538,6 +551,7 @@ mod tests {
                 cost_item_list: vec![gem],
                 ..ShopGoods::default()
             };
+
             check_buy(&mut harness.world, player, ACTIVITY_SHOP, &goods, 1).map(|_| ())
         };
 
@@ -585,6 +599,7 @@ mod tests {
             };
             open_shen_player_watcher::add(&mut harness.world, player, id, &config);
         };
+
         add(
             &mut harness,
             item_id,
@@ -602,6 +617,7 @@ mod tests {
                 .unwrap()
                 .cur
         };
+
         assert_eq!((cur(item_id), cur(per_buy)), (2, 1));
     }
 
@@ -620,8 +636,10 @@ mod tests {
                 }],
                 ..ShopGoods::default()
             };
+
             let plan = check_buy(&mut harness.world, player, DEPOT, &goods, count)?;
             apply_buy(&mut harness.world, player, plan);
+
             Ok::<(), Retcode>(())
         };
 
@@ -651,6 +669,7 @@ mod tests {
             }],
             ..ShopGoods::default()
         };
+
         let mut check = |count| check_buy(&mut harness.world, player, DEPOT, &goods, count);
 
         let none = check(0).unwrap_err();

@@ -14,7 +14,7 @@ use open_shen_types::{RewardId, UnixMillis};
 pub use handlers::{buy_levels, unlock_paid};
 pub use schedule::{BattlePassWindows, RawSeasonEntry, Season, apply_battle_pass_windows};
 
-/// Official `BattlePassUnlockStatus`; the extra product is `Paid` plus `BattlePass::extra_taken`.
+/// How far a pass is unlocked; the extra product is `Paid` plus `BattlePass::extra_taken`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Track {
     #[default]
@@ -39,7 +39,7 @@ impl Track {
     }
 }
 
-/// One claimed reward, as official `BattlePassRewardTag`.
+/// One claimed reward.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RewardTag {
     pub level: u32,
@@ -83,7 +83,7 @@ pub struct BattlePass {
     pub point: u32,
     pub cycle_points: u32,
     pub track: Track,
-    /// Official `is_extra_paid_reward_taken`: the extra or upgrade product was bought.
+    /// The extra or upgrade product was bought.
     pub extra_taken: bool,
     pub taken: BTreeSet<RewardTag>,
     pub viewed: bool,
@@ -93,13 +93,13 @@ pub struct BattlePass {
     pub last_refresh: UnixMillis,
     /// The week start the cross-schedule watchers were last restarted for.
     pub weekly_refresh: UnixMillis,
-    /// Official `cross_schedule_weekly_watcher_set_`: restarted weekly, season or not.
+    /// Restarted weekly, season or not.
     pub cross_watchers: BTreeSet<u32>,
     /// 7.2's chosen plan by tier (an option's 1-based position); absent keeps the default.
     pub reward_plans: BTreeMap<u32, u32>,
 }
 
-/// Official `BattlePassMissionRefreshType` codes, also the client's `mission_type`.
+/// Refresh type codes, also the client's `mission_type`.
 pub fn refresh_code(refresh: BattlePassMissionRefresh) -> u32 {
     match refresh {
         BattlePassMissionRefresh::Daily | BattlePassMissionRefresh::Unknown => 0,
