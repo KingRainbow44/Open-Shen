@@ -252,7 +252,7 @@ impl PlayerScores {
     }
 }
 
-/// The world is not in co-op.
+/// Whether the world is single-player, not in co-op.
 pub(crate) fn is_single(world: &World) -> bool {
     world.resource::<WorldState>().mode == WorldMode::Single
 }
@@ -351,7 +351,7 @@ fn prepared(world: &World, scene: Entity, id: GalleryId) -> Option<Entity> {
     (held.stage == GalleryStage::Init).then_some(gallery)
 }
 
-/// A refused start leaves the gallery prepared.
+/// Starts a prepared gallery, which a refused start leaves prepared.
 fn start_prepared(world: &mut World, gallery: Entity, row: &GalleryRow) -> Result<(), PlayError> {
     let held = world
         .get::<Gallery>(gallery)

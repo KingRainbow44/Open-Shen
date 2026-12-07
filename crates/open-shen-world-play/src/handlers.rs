@@ -36,7 +36,7 @@ pub(crate) fn on_interrupt(
     }
 }
 
-/// The owner check is the home scene's.
+/// Stops the player's gallery on the client's interrupt, the owner check being the home scene's.
 fn interrupt(world: &mut World, player: Entity, id: GalleryId) -> Result<(), Retcode> {
     let scene = world
         .get::<ScenePresence>(player)
@@ -71,7 +71,7 @@ pub(crate) fn on_back_reborn(world: &mut World, ctx: &HandlerCtx, req: BackRebor
     }
 }
 
-/// Mid-transfer or with no point to resolve, it succeeds doing nothing.
+/// Moves the player to the gallery's revive point, doing nothing mid-transfer or without one.
 fn back_reborn(world: &mut World, ctx: &HandlerCtx, id: GalleryId) -> Result<(), Retcode> {
     let presence = world
         .get::<ScenePresence>(ctx.player)

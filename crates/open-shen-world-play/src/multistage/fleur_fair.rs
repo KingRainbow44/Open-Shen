@@ -288,7 +288,7 @@ fn change_player_groups(world: &mut World, play: Entity, uid: Uid, attach: bool)
     }
 }
 
-/// Only in a co-op dungeon, once the whole team is in.
+/// Raises the all-entered event once the whole team is in, only in a co-op dungeon.
 fn try_all_entered(world: &mut World, play: Entity) {
     let Some(stage) = world.get::<MultistagePlay>(play) else {
         return;
@@ -498,7 +498,7 @@ pub fn finish_gallery_stage(world: &World, play: Entity, uid: Uid) -> Result<(),
     Ok(())
 }
 
-/// A same-scene transfer counts as entering.
+/// Counts a finished transfer as entering the play, a same-scene one included.
 pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) {
     let Some(scene) = scene_entity(world, event.scene_id) else {
         return;

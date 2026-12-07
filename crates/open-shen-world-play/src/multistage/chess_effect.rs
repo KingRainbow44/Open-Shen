@@ -324,7 +324,7 @@ pub(super) fn take_card(
     true
 }
 
-/// Only the instant effects act on being added.
+/// Acts on a newly added effect, which only the instant kinds do.
 fn on_add(chess: &mut ChessPlay, at: EffectAt, env: &mut CardEnv) {
     let Some(kind) = effect_mut(chess, at).map(|effect| effect.kind.clone()) else {
         return;
@@ -446,7 +446,7 @@ fn add_sgv(chess: &mut ChessPlay, gadgets: &BTreeSet<u32>, key: &str, delta: f32
     }
 }
 
-/// A challenge card only in its pick round.
+/// Counts the distinct shown cards, a challenge card only in its pick round.
 fn unique_active_cards(chess: &ChessPlay) -> u32 {
     let mut ids = BTreeSet::new();
     for card in chess.cards.picked.values() {
@@ -703,7 +703,7 @@ pub(super) fn candidate_count(chess: &ChessPlay, count: u32) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
 }
 
-/// Normal takes what good and perfect leave of 100.
+/// The quality weights after the started effects, Normal taking what the rest leave of 100.
 pub(super) fn quality_weights(
     chess: &ChessPlay,
     base: &BTreeMap<ChessCardQuality, u32>,
@@ -732,7 +732,7 @@ pub(super) fn quality_weights(
     ])
 }
 
-/// Every such effect counts the refresh.
+/// Counts the refresh on every free-refresh effect and says whether it is free.
 pub(super) fn free_on_refresh(chess: &mut ChessPlay, uid: Uid) -> bool {
     if !chess.players.contains_key(&uid) {
         return false;

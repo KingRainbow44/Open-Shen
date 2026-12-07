@@ -463,7 +463,7 @@ fn try_all_entered(world: &mut World, play: Entity) {
     raise(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 }
 
-/// A same-scene transfer counts as entering.
+/// Counts a finished transfer as entering the play, a same-scene one included.
 pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) {
     for play in char_amusement_plays(world, event.scene_id) {
         let stage_type = world

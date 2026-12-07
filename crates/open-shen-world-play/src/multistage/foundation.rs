@@ -106,7 +106,7 @@ pub(crate) fn on_foundation_req(
     }
 }
 
-/// Fills nothing without a play.
+/// Fills the foundation's content into the entity info, if it has a play.
 pub(crate) fn foundation_content(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(foundation) = foundation_info(world, entity) else {
         return;
@@ -166,7 +166,7 @@ fn position(world: &World, entity: Entity) -> Option<Vec3> {
         .map(|transform| transform.pos)
 }
 
-/// The real pass tells the viewers whatever it answers.
+/// Runs one foundation op, telling the viewers on a real pass whatever it answers.
 fn interact(world: &mut World, op: &mut Op, kind: FoundationOpType) -> Result<(), Retcode> {
     let held = world
         .get::<Foundation>(op.gadget)
@@ -296,7 +296,7 @@ fn rebuild(world: &mut World, op: &Op, held: &Foundation) -> Result<(), Retcode>
     create_gear(world, op, play, &new)
 }
 
-/// One turn at a time, even on the check pass.
+/// Turns the gear one turn at a time, even on the check pass.
 fn rotate(world: &mut World, op: &Op, held: &Foundation) -> Result<(), Retcode> {
     if held.status != FoundationStatus::BUILT {
         return Err(Retcode::GADGET_FOUNDATION_NOT_IN_BUILT_STATE);

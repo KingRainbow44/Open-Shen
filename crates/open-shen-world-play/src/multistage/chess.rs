@@ -373,7 +373,7 @@ pub(super) fn set_value(
     Ok(())
 }
 
-/// Only a rise, which starts the round's effects.
+/// Sets the round and starts its effects, warning on a value that is not a rise.
 fn set_round(chess: &mut ChessPlay, value: u32, env: &mut CardEnv) {
     if value <= chess.round {
         warn!("chess round {value} is not past {}", chess.round);
@@ -384,7 +384,7 @@ fn set_round(chess: &mut ChessPlay, value: u32, env: &mut CardEnv) {
     chess_effect::on_new_round(chess, env);
 }
 
-/// A rise also counts toward the current round.
+/// Sets the escaped monster count, adding a rise to the current round's count.
 fn set_escaped_monsters(chess: &mut ChessPlay, value: u32) {
     if value > chess.escaped_monsters {
         let round = chess.round_escaped.entry(chess.round).or_default();

@@ -605,7 +605,7 @@ fn progress_notify(battle: &SealBattle) -> SealBattleProgressNotify {
     }
 }
 
-/// The battle goes first, then the group event, the notify and the event.
+/// Ends the seal battle, removing it before the group event and notify go out.
 fn end(world: &mut World, gadget: Entity, win: bool) {
     end_raising(world, gadget, win, raise);
 }

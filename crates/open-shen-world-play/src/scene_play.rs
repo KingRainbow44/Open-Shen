@@ -709,7 +709,7 @@ pub fn force_back_to_born(
     Ok(())
 }
 
-/// Checks no state: the settle, the result, then the clear.
+/// Ends the battle whatever its state, with a win or a loss.
 pub fn stop(
     world: &mut World,
     scene: Entity,
@@ -1031,7 +1031,7 @@ fn watching_battles(world: &mut World) -> Vec<(Entity, u32, BattleKind, BattleSt
     battles.collect()
 }
 
-/// The play's watchers, then its ability groups, then the join.
+/// Joins the player to the play's battle, attaching its watchers and ability groups.
 fn join(world: &mut World, scene: Entity, play_id: u32, uid: Uid) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
@@ -1043,7 +1043,7 @@ fn join(world: &mut World, scene: Entity, play_id: u32, uid: Uid) {
     with_battle(world, scene, play_id, |held| held.joined.insert(uid));
 }
 
-/// The uid values, the watchers, the ability groups, then the join.
+/// Removes the player from the play's battle, its watchers and its ability groups.
 fn exit(world: &mut World, scene: Entity, play_id: u32, uid: Uid) {
     with_battle(world, scene, play_id, |held| {
         held.uid_values.remove(&uid);
@@ -1258,7 +1258,7 @@ fn on_ready_timer(world: &mut World, fired: Fired) {
     }
 }
 
-/// The duration's timer, then the state and the info.
+/// Starts the prestart battle, arming its duration timer.
 fn on_start_timer(world: &mut World, fired: Fired) {
     let (scene, play_id) = (fired.owner, fired.payload as u32);
     let state = battle(world, scene, play_id).map(|held| held.state);
@@ -1451,7 +1451,7 @@ fn raise_state(world: &mut World, scene: Entity, play_id: u32) {
     );
 }
 
-/// Notifies the group of the battle state: type, play and `param3`, the owner as uid.
+/// Raises `kind` on the notify groups with the play's type and id and `param3`.
 fn raise_on_groups(
     world: &mut World,
     scene: Entity,
@@ -1468,7 +1468,7 @@ fn raise_on_groups(
     raise_event(world, scene, play, kind, evt);
 }
 
-/// Each loaded group of the entry's notify list, owner uid if unset.
+/// Raises `kind` on each loaded group of the entry's notify list, the owner as uid if unset.
 fn raise_event(
     world: &mut World,
     scene: Entity,
