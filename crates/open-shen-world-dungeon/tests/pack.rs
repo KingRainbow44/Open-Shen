@@ -11,7 +11,9 @@ fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return None;
     };
+
     let config = ResourcesConfig { path: pack.into() };
+
     Some(ResourcePack::load(&config, areas).unwrap())
 }
 
@@ -52,6 +54,7 @@ fn a_daily_domain_lists_the_days_four_difficulties_and_every_series_on_sunday() 
     let Some(data) = real_pack(&[Area::Scene, Area::Dungeon]) else {
         return;
     };
+
     let on = |week_day| dungeons_at(&data, SceneId(3), PointId(131), week_day, closed).unwrap();
 
     assert_eq!(on(1), [5254, 5255, 5256, 5257].map(DungeonId));
@@ -80,6 +83,7 @@ fn every_handbook_entrance_is_explorable_at_level_10_and_only_the_default_open_o
     let Some(data) = real_pack(&[Area::Scene, Area::Dungeon]) else {
         return;
     };
+
     let explorable = |level| {
         daily_entrances(
             &data,
@@ -123,6 +127,7 @@ fn an_entrance_admits_its_own_difficulties_and_a_live_quests_domain() {
     let Some(data) = real_pack(&[Area::Scene, Area::Dungeon, Area::Quest]) else {
         return;
     };
+
     let live = |quest: QuestId| (quest == QuestId(30602)).then_some(100);
     let idle = |_: QuestId| None::<u32>;
     let exists = |point, dungeon, started: &dyn Fn(QuestId) -> Option<u32>| {
@@ -149,6 +154,7 @@ fn the_weekly_trial_lists_and_admits_roster_ones_open_pool() {
     let Some(data) = real_pack(&[Area::Scene, Area::Dungeon, Area::Quest]) else {
         return;
     };
+
     let idle = |_: QuestId| None::<u32>;
     let admits = |dungeon, roster: &dyn Fn(u32) -> BTreeSet<DungeonId>| {
         dungeon_exists(

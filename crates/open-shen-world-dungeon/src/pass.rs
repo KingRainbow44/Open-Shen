@@ -1,4 +1,4 @@
-//! Pass conditions, official `DungeonCondition` and `DungeonScene::checkDungeonResult`.
+//! Pass conditions and the dungeon result they decide.
 
 use open_shen_resources::{DungeonPassCond, DungeonPassRow};
 use open_shen_types::{GroupId, MonsterId, QuestId};
@@ -14,7 +14,7 @@ pub enum PassCond {
     FinishQuest {
         quest: QuestId,
     },
-    /// Official matches the script's challenge index, not a `DungeonChallengeConfigData` id.
+    /// Matches the script's challenge index, not a `DungeonChallengeConfigData` id.
     FinishChallenge {
         index: ChallengeIndex,
     },
@@ -26,7 +26,7 @@ pub enum PassCond {
     KillGroupMonster {
         group: GroupId,
     },
-    /// A count of 0 is met by the first kill, as official `count <= ++kills`.
+    /// A count of 0 is met by the first kill.
     KillMonster {
         monster: MonsterId,
         count: u32,
@@ -34,7 +34,7 @@ pub enum PassCond {
     KillMonsterCount {
         count: u32,
     },
-    /// `monster_type` is the official `MonsterType` code.
+    /// `monster_type` is the client's `MonsterType` code.
     KillTypeMonster {
         monster_type: u32,
         count: u32,
@@ -56,7 +56,9 @@ pub struct PassRule {
 }
 
 impl PassRule {
-    /// Padding conds without a `condType` are dropped; an absent `logicType` is and.
+    /// Padding conds without a `condType` are dropped.
+    ///
+    /// An absent `logicType` is and.
     pub fn from_row(row: &DungeonPassRow) -> Self {
         let logic = match row.logic_type.as_str() {
             "LOGIC_OR" => PassLogic::Or,
@@ -143,7 +145,7 @@ pub struct PassTracker {
     states: Vec<CondState>,
     kills: Vec<u32>,
     state: PassState,
-    /// Official `relax_secs_`, added to every `InTime`.
+    /// Added to every `InTime`.
     relax_s: u32,
 }
 
@@ -151,6 +153,7 @@ impl PassTracker {
     pub fn new(rule: PassRule) -> Self {
         let states = rule.conds.iter().map(initial_state).collect();
         let kills = vec![0; rule.conds.len()];
+
         Self {
             rule,
             states,
@@ -172,7 +175,7 @@ impl PassTracker {
         })
     }
 
-    /// Official `relaxTimeRestriction`; false when no `InTime` takes it.
+    /// False when no `InTime` takes it.
     pub fn relax(&mut self, seconds: u32) -> bool {
         let timed = self
             .rule
@@ -182,6 +185,7 @@ impl PassTracker {
         if timed {
             self.relax_s = self.relax_s.saturating_add(seconds);
         }
+
         timed
     }
 
@@ -196,6 +200,7 @@ impl PassTracker {
             if self.states[index] != initial_state(cond) {
                 continue;
             }
+
             if let Some(state) = step(cond, &mut self.kills[index], self.relax_s, input) {
                 self.states[index] = state;
                 changed = true;
@@ -234,6 +239,7 @@ impl PassTracker {
             PassLogic::And => met >= total,
             PassLogic::Or => met > 0,
         };
+
         let failed = match self.rule.logic {
             PassLogic::And => not_met > 0,
             PassLogic::Or => not_met >= total,
@@ -244,7 +250,7 @@ impl PassTracker {
         } else if passed {
             PassState::Passed
         } else if failed {
-            // Official settles a failed condition with no reason; `TimeOut` stands in.
+            // A failed condition settles with no reason; `TimeOut` stands in.
             PassState::Failed(FailReason::TimeOut)
         } else {
             PassState::Pending
@@ -252,7 +258,7 @@ impl PassTracker {
     }
 }
 
-/// Official `DungeonCondInTime` starts met and only its timer can unset it.
+/// An in-time condition starts met and only its timer can unset it.
 fn initial_state(cond: &PassCond) -> CondState {
     match cond {
         PassCond::InTime { .. } => CondState::Met,
@@ -542,6 +548,7 @@ mod tests {
             play_index: 999,
             force_success: false,
         };
+
         let mut pass = tracker(PassLogic::And, vec![cond]);
 
         let other_group = pass.apply(&multistage_ended(242006001, 999));
@@ -582,6 +589,7 @@ mod tests {
             cond_type: cond_type.to_owned(),
             param,
         };
+
         let row = DungeonPassRow {
             id: 13,
             logic_type: "LOGIC_OR".to_owned(),

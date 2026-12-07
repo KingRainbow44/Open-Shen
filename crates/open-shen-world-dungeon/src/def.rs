@@ -29,7 +29,7 @@ pub struct DungeonDef {
     pub forbid_restart: bool,
     pub pass_jump: Option<DungeonId>,
     pub settle_shows: Vec<SettleShow>,
-    /// Groups spawn at the world level the instance was created at (official `isDynamicLevel`).
+    /// Groups spawn at the world level the instance was created at.
     pub dynamic_level: bool,
     /// `levelConfigMap`: level config ids by weight, in id order.
     pub level_configs: Vec<(u32, u32)>,
@@ -49,7 +49,7 @@ const SPECIAL_REPLAY: [&str; 10] = [
     "DUNGEON_DUEL_HEART",
 ];
 
-/// The `Other` kinds official's candidate team runs `checkEnterActivityDungeon` for.
+/// The `Other` kinds whose candidate team runs the activity check.
 const CANDIDATE_ACTIVITY: [&str; 4] = [
     "DUNGEON_FLEUR_FAIR",
     "DUNGEON_CHANNELLER_SLAB_LOOP",
@@ -96,7 +96,7 @@ impl DungeonKind {
         }
     }
 
-    /// Official `isSpecialReplayDungeon`: the all-dead prompt's replay is refused.
+    /// The all-dead prompt's replay is refused.
     pub fn is_special_replay(&self) -> bool {
         match self {
             Self::Tower | Self::SummerV2 | Self::WindField => true,
@@ -105,12 +105,12 @@ impl DungeonKind {
         }
     }
 
-    /// `DUNGEON_GCG`, the duel table official `createAndEnterGCGDungeon` seats each player in.
+    /// `DUNGEON_GCG`, the duel table each player is seated in.
     pub fn is_card_game(&self) -> bool {
         matches!(self, Self::Other(name) if name == "DUNGEON_GCG")
     }
 
-    /// Official's candidate create and invite run the activity check only for these kinds.
+    /// Candidate create and invite run the activity check only for these kinds.
     pub fn runs_candidate_activity_check(&self) -> bool {
         match self {
             Self::BlitzRush | Self::Chess | Self::SummerV2 | Self::WindField => true,
@@ -139,7 +139,7 @@ pub enum PlayType {
 }
 
 impl PlayType {
-    /// Official `DungeonPlayType`, which an `ITEM_USE_ADD_DUNGEON_COND_TIME` item names.
+    /// Which an `ITEM_USE_ADD_DUNGEON_COND_TIME` item names.
     pub const fn code(self) -> u32 {
         match self {
             Self::None => 0,
@@ -156,7 +156,7 @@ pub enum Involve {
     SingleMultiple,
 }
 
-/// 7.2's `forbidMpType`; official 3.4 had none and refused plot types by name.
+/// 7.2's `forbidMpType`; 3.4 had none and refused plot types by name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ForbidMp {
     None,
@@ -174,7 +174,7 @@ pub struct SettleCountdowns {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReviveRule {
-    /// Shared by every player of the instance; absent in the row is 0, as official reads it.
+    /// Shared by every player of the instance; absent in the row is 0.
     pub max: u32,
     pub interval: Duration,
     pub ban_after_settle: bool,
@@ -197,7 +197,7 @@ pub enum SettleShow {
 }
 
 impl SettleShow {
-    /// Official `SettleShowType`, the key of `DungeonSettleNotify.settle_show`.
+    /// The key of `DungeonSettleNotify.settle_show`.
     pub const fn code(self) -> u32 {
         match self {
             Self::TimeCost => 1,
@@ -287,7 +287,9 @@ fn play_type(name: &str) -> PlayType {
     }
 }
 
-/// Every 7.2 row names one of the two; official `isCanMulEnter` is false for anything else.
+/// Every 7.2 row names one of the two.
+///
+/// Anything else cannot be entered by a team.
 fn involve(name: &str) -> Involve {
     match name {
         "INVOLVE_SINGLE_MULTIPLE" => Involve::SingleMultiple,
@@ -335,6 +337,7 @@ mod tests {
     use open_shen_resources::{
         DungeonPassCond, DungeonPassRow, DungeonTables, ResourcePack, Table,
     };
+    use open_shen_types::QuestId;
 
     use super::*;
     use crate::pass::PassLogic;
@@ -354,6 +357,7 @@ mod tests {
             passes: Table::from_rows("DungeonPassExcelConfigData.json", vec![pass]).unwrap(),
             ..DungeonTables::default()
         });
+
         GameData(Arc::new(pack))
     }
 
@@ -380,7 +384,7 @@ mod tests {
         assert_eq!(def.pass.logic, PassLogic::And);
         assert_eq!(
             def.pass.conds,
-            [PassCond::FinishQuest { quest: open_shen_types::QuestId(99902) }]
+            [PassCond::FinishQuest { quest: QuestId(99902) }]
         );
         assert_eq!(def.settle_shows, [SettleShow::TimeCost]);
     }
@@ -435,6 +439,7 @@ mod tests {
         for name in special {
             assert!(DungeonKind::from_name(name).is_special_replay(), "{name}");
         }
+
         for name in plain {
             assert!(!DungeonKind::from_name(name).is_special_replay(), "{name}");
         }
@@ -463,6 +468,7 @@ mod tests {
             let kind = DungeonKind::from_name(name);
             assert!(kind.runs_candidate_activity_check(), "{name}");
         }
+
         for name in unchecked {
             let kind = DungeonKind::from_name(name);
             assert!(!kind.runs_candidate_activity_check(), "{name}");

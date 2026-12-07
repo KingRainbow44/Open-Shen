@@ -1,4 +1,4 @@
-//! Official `startRestartInviteFlow` and `onRestartGuestReply`: a co-op restart waits for everyone.
+//! A co-op restart waits for everyone.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
@@ -15,10 +15,10 @@ use crate::instance::{DungeonScene, dungeon_of};
 
 const VALID_TIME_PARAM: &str = "CONST_VALUE_DUNGEON_RESTART_INVITE_VAILD_TIME_SEC";
 
-/// Official accepts replies this long past the countdown the client shows.
+/// Replies are accepted this long past the countdown the client shows.
 const REPLY_GRACE_S: u32 = 5;
 
-/// On the dungeon scene while the owner's restart waits; official `RestartInviteInfo`.
+/// On the dungeon scene while the owner's restart waits.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct RestartInvite {
     pub dungeon_id: DungeonId,
@@ -29,7 +29,7 @@ pub struct RestartInvite {
     pub agreed: Vec<Uid>,
 }
 
-/// Official `onDungeonRestartReq`: alone the run restarts at once, with others they are asked.
+/// Alone the run restarts at once, with others they are asked.
 pub(crate) fn request(world: &mut World, player: Entity) -> Result<(), DungeonError> {
     let scene = check_restart(world, player, RestartReason::DailyRestart)?;
     let alone = world
@@ -40,17 +40,20 @@ pub(crate) fn request(world: &mut World, player: Entity) -> Result<(), DungeonEr
     }
 
     start_invite(world, scene, player);
+
     Ok(())
 }
 
-/// Official `startRestartInviteFlow`: everyone is asked, the owner has agreed.
+/// Everyone is asked, the owner has agreed.
 fn start_invite(world: &mut World, scene: Entity, owner: Entity) {
     let Some(owner_uid) = world.get::<PlayerUid>(owner).map(|uid| uid.0) else {
         return;
     };
+
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;
     };
+
     let cd = world
         .resource::<GameData>()
         .0
@@ -65,6 +68,7 @@ fn start_invite(world: &mut World, scene: Entity, owner: Entity) {
         cd,
         ..DungeonRestartInviteNotify::default()
     };
+
     let invite = RestartInvite {
         dungeon_id: instance.def.id,
         deadline_s: now_s(world).saturating_add(cd + REPLY_GRACE_S),
@@ -78,7 +82,7 @@ fn start_invite(world: &mut World, scene: Entity, owner: Entity) {
     tell_reply(world, scene, owner_uid, true);
 }
 
-/// Official `onRestartGuestReply`: all agreed restarts the run, a no ends the invite.
+/// All agreed restarts the run, a no ends the invite.
 pub(crate) fn reply(
     world: &mut World,
     player: Entity,
@@ -116,11 +120,13 @@ pub(crate) fn reply(
         end_invite(world, scene, false);
         return Ok(());
     };
+
     let may = check_restart(world, owner, RestartReason::DailyRestart).is_ok();
     end_invite(world, scene, may);
     if may && let Err(error) = restart(world, owner, RestartReason::DailyRestart) {
         warn!("the agreed restart failed: {error}");
     }
+
     Ok(())
 }
 
@@ -130,39 +136,46 @@ fn open_invite(world: &World, scene: Entity, guest: Uid) -> Result<RestartInvite
     if guest == world.resource::<WorldOwner>().uid {
         return refuse("the owner does not answer its own restart");
     }
+
     let Some(invite) = world.get::<RestartInvite>(scene) else {
         return refuse("no restart is waiting");
     };
+
     let dungeon_id = world
         .get::<DungeonScene>(scene)
         .map(|instance| instance.def.id);
     if dungeon_id != Some(invite.dungeon_id) || !invite.players.contains(&guest) {
         return refuse("the restart is not this player's");
     }
+
     if invite.deadline_s < now_s(world) {
         return refuse("the restart invite timed out");
     }
+
     Ok(invite.clone())
 }
 
-/// Not official, which leaves the invite to its deadline: a leaving player ends it at once.
+/// A leaving player ends the invite at once, instead of waiting for its deadline.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     let Some(scene) = scene_entity(world, left.scene_id) else {
         return;
     };
+
     let asked = world
         .get::<RestartInvite>(scene)
         .is_some_and(|invite| invite.players.contains(&left.uid));
+
     if asked {
         end_invite(world, scene, false);
     }
 }
 
-/// Official `DungeonRestartInviteReplyNotify`, to everyone but the one who answered.
+/// To everyone but the one who answered.
 fn tell_reply(world: &mut World, scene: Entity, uid: Uid, is_accept: bool) {
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;
     };
+
     let others: Vec<Uid> = instance
         .players
         .iter()
@@ -174,19 +187,24 @@ fn tell_reply(world: &mut World, scene: Entity, uid: Uid, is_accept: bool) {
         is_accept,
         ..DungeonRestartInviteReplyNotify::default()
     };
+
     send(world, Recipient::Players(others), notify);
 }
 
-/// Official `DungeonRestartResultNotify` to everyone still in the run; the invite goes.
+/// Tells everyone still in the run the result.
+///
+/// The invite goes.
 fn end_invite(world: &mut World, scene: Entity, is_add_accept: bool) {
     world.entity_mut(scene).remove::<RestartInvite>();
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;
     };
+
     let notify = DungeonRestartResultNotify {
         is_add_accept,
         ..DungeonRestartResultNotify::default()
     };
+
     send(world, Recipient::Players(instance.players.clone()), notify);
 }
 
@@ -212,7 +230,9 @@ mod tests {
 
     const SETTLED: DungeonPhase = DungeonPhase::Settled(DungeonOutcome::Success);
 
-    /// Both players cleared `DAILY` together; the owner asked to go again.
+    /// Both players cleared `DAILY` together.
+    ///
+    /// The owner asked to go again.
     fn invited() -> Harness {
         let mut harness = Harness::new();
         harness.add_guest();
@@ -224,6 +244,7 @@ mod tests {
         let rsp: DungeonRestartRsp = harness.request(OWNER, DungeonRestartReq::default());
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
+
         harness
     }
 
@@ -233,6 +254,7 @@ mod tests {
             ..DungeonRestartInviteReplyReq::default()
         };
         let rsp: DungeonRestartInviteReplyRsp = harness.request(uid, req);
+
         rsp.retcode
     }
 
@@ -268,6 +290,7 @@ mod tests {
             cd: 10,
             ..DungeonRestartInviteNotify::default()
         };
+
         assert_eq!(invites, [(Recipient::Players(vec![OWNER, GUEST]), asked)]);
         let replies = harness.sent::<DungeonRestartInviteReplyNotify>();
         let owner_agreed = reply_notify(OWNER, true);
