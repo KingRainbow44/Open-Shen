@@ -18,7 +18,6 @@ use crate::{AnchorPointsExpired, send_to};
 #[derive(Component, Clone, Copy, Debug)]
 struct ExpiryTimer(TimerId);
 
-/// Official `AnchorPointOpReq.anchor_point_op_type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnchorOp {
     Teleport,
@@ -35,14 +34,14 @@ impl AnchorOp {
     }
 }
 
-/// Official `findWidgetConfig<ConfigWidgetToyAnchorPoint>`: the first anchor point row.
+/// The first anchor point row.
 pub fn anchor_config(data: &ResourcePack) -> Option<WidgetConfig> {
     let rows = data.widget().widgets.values();
     rows.map(WidgetConfig::from_row)
         .find(|config| config.kind == Some(WidgetKind::AnchorPoint))
 }
 
-/// Official `checkUseAnchorPoint` past the item check and the own world check of the use.
+/// The anchor point use past the item check and the own world check of the use.
 pub fn check_place(
     state: &WidgetState,
     config: &WidgetConfig,
@@ -165,7 +164,6 @@ pub(crate) fn seconds(at: UnixMillis) -> u32 {
     (at.0 / 1000) as u32
 }
 
-/// Official `notifyAnchorPoints`.
 pub fn notify(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let state = world
@@ -211,7 +209,7 @@ pub fn next_expiry(anchors: &[AnchorPoint], now: UnixMillis) -> Option<Duration>
     Some(next.saturating_since(now))
 }
 
-/// Official `refreshAllWidgets`' timer: replaced by one at the earliest live end, if any.
+/// The refresh timer: replaced by one at the earliest live end, if any.
 pub(crate) fn arm_expiry(world: &mut World, player: Entity) {
     let old = world.get::<ExpiryTimer>(player).map(|timer| timer.0);
     if let Some(old) = old {
@@ -266,7 +264,7 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     }
 }
 
-/// Official `refreshAnchorPoints(now, true)`: the expired go and the seam takes their gadgets.
+/// The expired go and the seam takes their gadgets.
 fn expiry_fired(world: &mut World, fired: Fired) {
     let player = fired.owner;
     let now = world.resource::<WallClock>().now();

@@ -15,7 +15,7 @@ use crate::report::{detector_data, notify_detectors};
 use crate::state::{DetectorHint, WidgetState};
 use crate::use_plan::WidgetUsePlan;
 
-/// What the seam's search turned up, in official `onQuickUse` order.
+/// What the seam's search turned up, in quick-use order.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum GatherFound {
     NotOwnWorld,
@@ -35,7 +35,7 @@ pub struct GatherAnswer {
     pub data: Option<OneoffGatherPointDetectorData>,
 }
 
-/// Official `WidgetOneoffGatherPointDetector::onQuickUse` past the cooldown; only a find pays.
+/// The one-off gather point detector's quick use past the cooldown; only a find pays.
 pub fn apply_gather_search(
     world: &mut World,
     player: Entity,
@@ -106,7 +106,7 @@ fn settle_find(
     }
 }
 
-/// Official `procHintGroup`: the other detectors' hints of its `hintGroup` that a find took.
+/// The other detectors' hints of its `hintGroup` that a find took.
 fn clear_hint_group(
     data: &ResourcePack,
     state: &mut WidgetState,

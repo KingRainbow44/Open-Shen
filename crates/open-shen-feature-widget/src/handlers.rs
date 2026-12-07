@@ -83,7 +83,7 @@ pub(crate) fn on_set_quick_slot_list(
     }
 }
 
-/// Official `checkSetUpLunchBox`: slot 1 takes revive food, slot 2 heal food, no other slot.
+/// Slot 1 takes revive food, slot 2 heal food, no other slot.
 pub fn check_lunch_box(tables: &WidgetTables, slots: &BTreeMap<u32, u32>) -> Result<(), Retcode> {
     let revive = tables.lunch_box_revive();
     let heal = tables.lunch_box_heal();
@@ -207,7 +207,7 @@ pub(crate) fn on_change_background(
     }
 }
 
-/// Official `notifyAllData` at rank `RANK_WIDGET`.
+/// Sends all data at rank `RANK_WIDGET`.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.widget();
@@ -266,7 +266,7 @@ mod tests {
     use open_shen_proto::game::{FireworksLaunchDataNotify, FireworksReformDataNotify};
 
     use super::*;
-    use crate::config::AbilityScope;
+    use crate::config::{AbilityScope, CdGroupId};
     use crate::cooldown::UseOutcome;
     use crate::testing::*;
 
@@ -362,12 +362,7 @@ mod tests {
         harness.give(BUILDER, 1);
         harness.slot(BUILDER);
         let (world, player) = (&mut harness.world, harness.player);
-        cooldown::start_and_notify(
-            world,
-            player,
-            crate::config::CdGroupId(BUILDER_GROUP),
-            UseOutcome::Success,
-        );
+        cooldown::start_and_notify(world, player, CdGroupId(BUILDER_GROUP), UseOutcome::Success);
         harness.sent();
 
         notify_all(&mut harness.world, harness.player);

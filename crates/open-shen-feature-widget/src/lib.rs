@@ -38,7 +38,7 @@ const RANK_FIREWORKS: LoginRank = LoginRank(6000);
 
 pub const PLUGIN: Plugin = Plugin { name: "feature-widget", api: 1, build };
 
-/// Official `notifyPlayerWidgetInfoToOthers`; the seam sends the other players their copy.
+/// The seam sends the other players their copy.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WidgetSlotsChanged {
     pub uid: Uid,
@@ -47,7 +47,7 @@ pub struct WidgetSlotsChanged {
 
 impl Event for WidgetSlotsChanged {}
 
-/// Official light stone `onSetActionPanel` or `onClearActionPanel`, which the seam finishes.
+/// Light stone set or clear of the action panel, which the seam finishes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LightStoneSlotChanged {
     pub uid: Uid,
@@ -103,7 +103,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_FIREWORKS, fireworks::notify_all);
 }
 
-/// `AllWidgetDataNotify`, then official `PlayerMiracleRingComp::notifyAllData`.
+/// `AllWidgetDataNotify`, then the miracle ring's all-data notify.
 fn notify_all(world: &mut World, player: Entity) {
     handlers::notify_all(world, player);
     miracle_ring::notify_all(world, player);

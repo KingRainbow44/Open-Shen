@@ -1,4 +1,4 @@
-//! `WidgetState`: the per-kind detail official keeps on each widget, flattened per player.
+//! `WidgetState`: the per-kind detail kept on each widget, flattened per player.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -31,7 +31,7 @@ pub struct WidgetState {
     pub anchors: Vec<AnchorPoint>,
     pub last_anchor_use: Option<UnixMillis>,
     pub last_bonfire_use: Option<UnixMillis>,
-    /// Official lunch box slot type (1 revive, 2 heal) to the food in it.
+    /// Lunch box slot type (1 revive, 2 heal) to the food in it.
     pub lunch_box: BTreeMap<u32, ItemId>,
     /// One-off gather point detectors by material.
     pub detectors: BTreeMap<ItemId, DetectorHint>,
@@ -41,11 +41,11 @@ pub struct WidgetState {
     pub backgrounds: BTreeSet<ItemId>,
     pub shield: u32,
     pub next_widget_id: u32,
-    /// Attach ability group widgets whose second group is on; unsaved, as official.
+    /// Attach ability group widgets whose second group is on; unsaved.
     pub attached_groups: BTreeSet<ItemId>,
-    /// Capture widgets a shared cooldown armed, official `skill_flag_`.
+    /// Capture widgets a shared cooldown armed, by skill flag.
     pub capture_skill: BTreeSet<ItemId>,
-    /// Official `last_use_toy_hit_tree_flag_`: a quick use allows one tree request; unsaved.
+    /// A quick use allows one tree request; unsaved.
     pub hit_tree_armed: bool,
     pub avatar_nets: AvatarNets,
 }

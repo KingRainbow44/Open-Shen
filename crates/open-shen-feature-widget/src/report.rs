@@ -49,7 +49,7 @@ pub fn on_gather_hint(
     }
 }
 
-/// Official `onOneoffGatherCollected`: a hint that pointed at the collected point goes.
+/// A hint that pointed at the collected point goes.
 pub fn on_gather_collected(world: &mut World, player: Entity, group: u32, config: u32) {
     let collected = |hint: &DetectorHint| hint.group == group && hint.config == config;
     let pointed = world.get::<WidgetState>(player).is_some_and(|state| {
@@ -79,7 +79,7 @@ pub fn on_gather_collected(world: &mut World, player: Entity, group: u32, config
     }
 }
 
-/// Official `onClientReport` of the material's own kind; other kinds' flags are ignored.
+/// The client report of the material's own kind; other kinds' flags are ignored.
 pub fn report(world: &mut World, player: Entity, req: &WidgetReportReq) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let material = ItemId(req.material_id);
@@ -122,7 +122,7 @@ pub fn report(world: &mut World, player: Entity, req: &WidgetReportReq) -> Resul
     }
 }
 
-/// Official `WidgetClientCollector::onClientReport`: slotted, then owned.
+/// Slotted, then owned.
 fn report_collect(
     world: &mut World,
     player: Entity,
@@ -168,7 +168,7 @@ pub(crate) fn points(world: &World, player: Entity, material: ItemId) -> u32 {
     })
 }
 
-/// Official `WidgetClientCollector::onQuickUse`: one point per use.
+/// One point per use.
 pub(crate) fn spend(state: &mut WidgetState, material: ItemId) {
     if let Some(points) = state.collectors.get_mut(&material) {
         *points = points.saturating_sub(1);
@@ -219,7 +219,7 @@ pub(crate) fn detectors_to_client(
         .collect()
 }
 
-/// Official `fillClientData`; no hint leaves the centre, group and config at zero.
+/// No hint leaves the centre, group and config at zero.
 pub(crate) fn detector_data(
     material: ItemId,
     hint: Option<&DetectorHint>,
@@ -257,7 +257,7 @@ pub(crate) fn sky_crystal_to_client(state: &WidgetState) -> SkyCrystalDetectorDa
     }
 }
 
-/// Official `notifyAllOneoffGatherPointDetectorData`; 7.2 keeps any circle not sent back invalid.
+/// 7.2 keeps any circle not sent back invalid.
 pub fn notify_detectors(
     world: &mut World,
     player: Entity,

@@ -1,4 +1,4 @@
-//! Official `WidgetBase::checkIsWidgetActive`: where an activity widget may be used.
+//! Where an activity widget may be used.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -13,7 +13,7 @@ use crate::config::WidgetConfig;
 use crate::send_to;
 use crate::slot::{WidgetSlots, tag_to_client};
 
-/// Official `startS(1)`: how often a slotted activity widget is checked.
+/// How often a slotted activity widget is checked.
 pub const CHECK_PERIOD: Duration = Duration::from_secs(1);
 
 /// The player's place as `checkIsWidgetActive` reads it.
@@ -22,7 +22,7 @@ pub struct WidgetPlace {
     /// The scene's owner is the player.
     pub own_scene: bool,
     pub scene: SceneId,
-    /// Official `getCurCityId`: 0 outside any city.
+    /// 0 outside any city.
     pub city: u32,
     pub started_galleries: BTreeSet<u32>,
     /// The regions holding the current avatar, as group and config.
@@ -59,14 +59,14 @@ pub fn is_active(world: &World, player: Entity, data: &ResourcePack, material: I
         .is_some_and(|(active, place)| place_matches(active, place))
 }
 
-/// Runtime only, official `is_check_active_`: the slotted activity widgets last found active.
+/// Runtime only: the slotted activity widgets last found active.
 #[derive(Component, Clone, Debug, Default)]
 pub(crate) struct ActiveChecks {
     timer: Option<TimerId>,
     active: BTreeSet<ItemId>,
 }
 
-/// Official `isActive`: a resident widget always is, an activity one as its last check found.
+/// A resident widget always is, an activity one as its last check found.
 pub fn shown_active(world: &World, player: Entity, data: &ResourcePack, material: ItemId) -> bool {
     let Some(row) = data.widget().widget(material) else {
         return false;
@@ -78,7 +78,7 @@ pub fn shown_active(world: &World, player: Entity, data: &ResourcePack, material
             .is_some_and(|checks| checks.active.contains(&material))
 }
 
-/// Official `setCheckActive`: keeps the check's answer, true when it flipped.
+/// Keeps the check's answer, true when it flipped.
 pub fn record(active: &mut BTreeSet<ItemId>, material: ItemId, is_active: bool) -> bool {
     if is_active {
         active.insert(material)
@@ -87,7 +87,7 @@ pub fn record(active: &mut BTreeSet<ItemId>, material: ItemId, is_active: bool) 
     }
 }
 
-/// Official `setOccupied` and `onLogin`: slotted activity widgets are checked now and each second.
+/// Slotted activity widgets are checked now and each second.
 pub(crate) fn arm(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let checked = checked_widgets(world, player, &data);
@@ -127,7 +127,7 @@ fn check_fired(world: &mut World, fired: Fired) {
     check(world, fired.owner);
 }
 
-/// Official `onCheckActiveTimer` over every slotted activity widget.
+/// The active check timer over every slotted activity widget.
 fn check(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     for material in checked_widgets(world, player, &data) {
@@ -160,7 +160,7 @@ fn check(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `isAllSlotsOccupied && isActivityType`: the widgets the timer checks.
+/// The widgets the timer checks.
 fn checked_widgets(world: &World, player: Entity, data: &ResourcePack) -> BTreeSet<ItemId> {
     let Some(slots) = world.get::<WidgetSlots>(player) else {
         return BTreeSet::new();

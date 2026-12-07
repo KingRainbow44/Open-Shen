@@ -25,7 +25,7 @@ pub fn match_tags(data: &ResourcePack, material: ItemId, monster: MonsterId) -> 
         .collect()
 }
 
-/// Official `doCapture` up to `onDoCapture`: the slotted, usable capture widget.
+/// The capture up to the catch: the slotted, usable capture widget.
 pub fn check_capture(
     world: &World,
     player: Entity,
@@ -49,7 +49,7 @@ pub fn check_capture(
     Ok(config)
 }
 
-/// Official `skill_flag_`, which `WidgetUpdateExtraCDReq` sets.
+/// The skill flag, which `WidgetUpdateExtraCDReq` sets.
 pub fn is_armed(world: &World, player: Entity, material: ItemId) -> bool {
     let state = world.get::<WidgetState>(player);
     state.is_some_and(|state| state.capture_skill.contains(&material))
@@ -61,7 +61,7 @@ pub fn disarm(world: &mut World, player: Entity, material: ItemId) {
     }
 }
 
-/// Official `checkMonsterCanCapture` over `tags`, as 7.2 Linnea's net carries its own.
+/// Whether the monster can be captured over `tags`, as 7.2 Linnea's net carries its own.
 pub fn can_capture_with(data: &ResourcePack, tags: &[u32], monster: MonsterId) -> bool {
     let monster_tags = data.monster().capture_tags(monster);
     let mut tags = tags.iter().filter(|tag| **tag != 0).peekable();
@@ -69,7 +69,7 @@ pub fn can_capture_with(data: &ResourcePack, tags: &[u32], monster: MonsterId) -
     tags.peek().is_some() && tags.all(|tag| monster_tags.contains(tag))
 }
 
-/// Official `checkMonsterCanCapture`: every non-zero widget tag is the monster's, and one at least.
+/// Every non-zero widget tag is the monster's, and one at least.
 pub fn can_capture(data: &ResourcePack, material: ItemId, monster: MonsterId) -> bool {
     let Some(row) = data.widget().widget(material) else {
         return false;
@@ -98,7 +98,7 @@ pub struct CaptureTrifle {
     pub item_limit: ItemLimitType,
 }
 
-/// Official `checkAndGetDropResult` over `tags` rather than a widget's.
+/// The drop result over `tags` rather than a widget's.
 pub fn loot_with(
     data: &ResourcePack,
     tags: &[u32],
@@ -132,7 +132,7 @@ pub fn loot_with(
     Ok(loot)
 }
 
-/// Official `checkAndGetDropResult`: per widget tag with a tags row, the drop and trifle item.
+/// Per widget tag with a tags row, the drop and trifle item.
 pub fn loot(
     data: &ResourcePack,
     material: ItemId,

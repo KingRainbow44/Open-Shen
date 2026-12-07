@@ -1,4 +1,4 @@
-//! `Fireworks`: reform params and launch schemes, official `PlayerFireworksComp`.
+//! `Fireworks`: reform params and launch schemes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
@@ -19,7 +19,7 @@ use open_shen_types::{ItemId, Retcode};
 use crate::send_to;
 
 const LAUNCH_SCHEMES: RangeInclusive<u32> = 1..=3;
-/// Every `FireworksLaunchParamType` but `NONE`, official `size + 1 == MAX`.
+/// Every `FireworksLaunchParamType` but `NONE`.
 const LAUNCH_PARAMS: usize = 4;
 /// Slot 0 is the most fireworks one launch may name.
 const LAUNCH_MAX_LENGTH: &str = "CONST_VALUE_FIREWORKS_LAUNCH_PARAM";
@@ -45,7 +45,7 @@ pub struct Fireworks {
     pub schemes: BTreeMap<u32, LaunchScheme>,
 }
 
-/// Official `onReformFireworks` past its checks: that id's params are replaced, no other.
+/// Reforms past its checks: that id's params are replaced, no other.
 pub fn reform(fireworks: &mut Fireworks, data: &FireworksReformData) {
     let params = data
         .reform_param_list
@@ -54,7 +54,7 @@ pub fn reform(fireworks: &mut Fireworks, data: &FireworksReformData) {
     fireworks.reforms.insert(data.id, params.collect());
 }
 
-/// Official `onLaunchFireworks` past its checks: the scheme is kept and becomes the last used.
+/// Launches past its checks: the scheme is kept and becomes the last used.
 pub fn launch(fireworks: &mut Fireworks, data: &FireworksLaunchSchemeData) {
     let params = data
         .launch_param_list
@@ -103,7 +103,7 @@ fn in_range(range: &[i32], value: i32) -> bool {
     matches!(range, [min, max] if (*min..=*max).contains(&value))
 }
 
-/// A material with a fireworks row stands for official `MATERIAL_FIREWORKS`; 7.2's sets match.
+/// A material with a fireworks row is a fireworks material; 7.2's sets match.
 fn owns_fireworks(world: &World, player: Entity, data: &ResourcePack, id: u32) -> bool {
     let material = ItemId(id);
     data.widget().fireworks(material).is_some() && item::count(world, player, material) > 0
@@ -132,7 +132,7 @@ fn launch_kind(kind: FireworksLaunchParamType) -> Option<LaunchKind> {
     Some(kind)
 }
 
-/// Official `onReformFireworks`: each of the row's params once, free ones in range, else pinned.
+/// Each of the row's params once, free ones in range, else pinned.
 fn check_reform(
     world: &World,
     player: Entity,
@@ -165,7 +165,7 @@ fn check_reform(
     Ok(())
 }
 
-/// Official `onLaunchFireworks`: a scheme slot, owned fireworks, every launch param once in range.
+/// A scheme slot, owned fireworks, every launch param once in range.
 fn check_launch(
     world: &World,
     player: Entity,
@@ -236,7 +236,7 @@ pub(crate) fn on_launch(
     }
 }
 
-/// Official `notifyFireworksReformData`: `None` sends every id.
+/// `None` sends every id.
 pub fn notify_reform(world: &mut World, player: Entity, only: Option<u32>) {
     let fireworks = world.get::<Fireworks>(player).cloned().unwrap_or_default();
     let reforms = fireworks.reforms.iter();
@@ -263,7 +263,7 @@ pub fn notify_launch(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// Official `notifyAllData`, reform data then launch data.
+/// Sends all data, reform data then launch data.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     notify_reform(world, player, None);
     notify_launch(world, player);

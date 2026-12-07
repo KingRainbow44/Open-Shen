@@ -1,8 +1,8 @@
-//! The crystal toy (official `WidgetToyCrystal`): its quick use spends energy from its meter.
+//! The crystal toy: its quick use spends energy from its meter.
 
 use open_shen_types::Retcode;
 
-/// Official `onQuickUse` through `strictSubVarValue`: the meter's energy left after the cost.
+/// The quick use through the strict meter sub: the meter's energy left after the cost.
 pub fn check_energy(cost: f32, energy: f32) -> Result<f32, Retcode> {
     let enough = cost > 0.0 && cost <= energy;
     if !enough {

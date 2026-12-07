@@ -1,4 +1,4 @@
-//! The quick hit tree widget: official `widgetQuickHitTree`'s checks and the trees it keeps.
+//! The quick hit tree widget: its checks and the trees it keeps.
 
 use std::collections::BTreeMap;
 
@@ -19,7 +19,7 @@ pub struct HitTreeReach {
     pub limit: u32,
 }
 
-/// Official `widgetQuickHitTree` before the scene: the row, its quick-use slot, its reach, armed.
+/// Before the scene: the row, its quick-use slot, its reach, armed.
 pub fn check_armed(world: &World, player: Entity) -> Result<HitTreeReach, Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let row = kind::hit_tree(data.widget()).ok_or(Retcode::FAIL)?;
@@ -46,14 +46,14 @@ pub fn check_armed(world: &World, player: Entity) -> Result<HitTreeReach, Retcod
     Ok(reach)
 }
 
-/// Official clears the flag once the scene, the tree count and the avatar passed.
+/// The flag is cleared once the scene, the tree count and the avatar passed.
 pub fn disarm(world: &mut World, player: Entity) {
     if let Some(mut state) = world.get_mut::<WidgetState>(player) {
         state.hit_tree_armed = false;
     }
 }
 
-/// Each known tree type's trees within reach of `avatar`, farthest first, as official sorts them.
+/// Each known tree type's trees within reach of `avatar`, farthest first.
 pub fn pick_trees(
     reach: &HitTreeReach,
     avatar: Vec3,

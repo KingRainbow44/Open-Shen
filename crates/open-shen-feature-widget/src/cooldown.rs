@@ -1,4 +1,4 @@
-//! `Cooldowns` by cooldown group, as official `group_cool_down_info_map_`.
+//! `Cooldowns` by cooldown group.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -17,7 +17,7 @@ use crate::state::WidgetState;
 /// Lets `is_force_ignore_cd` skip the cooldown check.
 pub const IGNORE_CD_NODE: &str = "testing.widget.ignore_cd";
 
-/// Official defaults for a group with no config row.
+/// Defaults for a group with no config row.
 const DEFAULT_SUCCESS: Duration = Duration::from_secs(60);
 const DEFAULT_FAIL: Duration = Duration::from_secs(5);
 
@@ -79,7 +79,7 @@ impl Clocks {
         }
     }
 
-    /// Official `getPlayerTimeMs` for an `isUnderTimeScale` group, which the 7.2 client reads so.
+    /// The player time in ms for a time-scaled group, which the 7.2 client reads so.
     pub fn for_group(self, tables: &WidgetTables, group: CdGroupId) -> UnixMillis {
         if is_scaled(tables, group) {
             self.game
@@ -104,7 +104,7 @@ pub fn now_of(
     Clocks::of(world, player).for_group(tables, group)
 }
 
-/// Official `checkWidgetGroupCoolDown`: a group with no config row is `NOT_FOUND_CONFIG`.
+/// A group with no config row is `NOT_FOUND_CONFIG`.
 pub fn check(
     cd: &Cooldowns,
     tables: &WidgetTables,
@@ -234,7 +234,7 @@ pub(crate) fn all_to_client(cd: &Cooldowns, tables: &WidgetTables) -> Vec<Widget
         .collect()
 }
 
-/// Official `updateWidgetGroupCoolDown`: starts the group and sends it alone.
+/// Starts the group and sends it alone.
 pub fn start_and_notify(world: &mut World, player: Entity, group: CdGroupId, outcome: UseOutcome) {
     let data = world.resource::<GameData>().0.clone();
     let now = now_of(world, player, data.widget(), group);
@@ -264,7 +264,7 @@ pub fn clear(world: &mut World, player: Entity) -> usize {
         state.last_bonfire_use = None;
     }
 
-    // Time 0 is ready, as official's ignore-cd notify sends it.
+    // Time 0 is ready, as the ignore-cd notify sends it.
     let ready = groups.iter().map(|(group, entry)| WidgetCoolDownData {
         id: group.0,
         cool_down_time: 0,
@@ -283,7 +283,7 @@ pub fn clear(world: &mut World, player: Entity) -> usize {
     groups.len()
 }
 
-/// Official `setClientDetectorCoolDownResult`: `NOT_FOUND_CONFIG` unless the widget detects.
+/// `NOT_FOUND_CONFIG` unless the widget detects.
 pub fn set_detector_result(
     world: &mut World,
     player: Entity,

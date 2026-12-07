@@ -141,7 +141,7 @@ pub fn spend(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `getWeekTime + 604800`: the next Monday at the reset hour, local time.
+/// The next Monday at the reset hour, local time.
 fn next_week_start(now: UnixMillis, rules: DailyRules) -> UnixMillis {
     let reset = i64::from(rules.reset_hour) * 3_600_000;
     let monday = rules.timezone.monday(now, reset);

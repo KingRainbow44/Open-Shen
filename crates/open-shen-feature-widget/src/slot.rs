@@ -50,7 +50,6 @@ pub struct SlotChange {
     pub material: ItemId,
 }
 
-/// Official `commonCheckWidgetBeforeUse`.
 pub fn check_usable(
     world: &World,
     player: Entity,
@@ -74,7 +73,7 @@ pub fn check_usable(
     Ok(config)
 }
 
-/// Official `setSlot`: the config's own tags decide the slots, whatever `tag_list` says.
+/// The config's own tags decide the slots, whatever `tag_list` says.
 pub fn set_slot(
     slots: &mut WidgetSlots,
     data: &ResourcePack,
@@ -104,7 +103,7 @@ pub fn set_slot(
     changes
 }
 
-/// Official `doClearSlot`: an empty slot clears silently.
+/// An empty slot clears silently.
 fn clear(slots: &mut WidgetSlots, tag: SlotTag, changes: &mut Vec<SlotChange>) {
     if let Some(material) = slots.slot_mut(tag).take() {
         changes.push(SlotChange { tag, op: WidgetSlotOp::DETACH, material });
@@ -128,7 +127,7 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
     let mut entity = world.entity_mut(player);
     let mut slots = entity.entry::<WidgetSlots>().or_default().get().clone();
     let changes = set_slot(&mut slots, &data, &config, req.op);
-    // Official order per tag: occupy, check, notify; a two-slot widget flips between its notifies.
+    // Order per tag: occupy, check, notify; a two-slot widget flips between its notifies.
     for &change in &changes {
         if let Some(mut slots) = world.get_mut::<WidgetSlots>(player) {
             let attached = change.op == WidgetSlotOp::ATTACH;
@@ -162,7 +161,7 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
     Retcode::SUCC
 }
 
-/// Official `onLogin` of the generator, feather and trigger: world-ability's groups start empty.
+/// Login of the generator, feather and trigger: world-ability's groups start empty.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     let slots = world
         .get::<WidgetSlots>(player)
@@ -203,7 +202,7 @@ fn light_stone_change(
     })
 }
 
-/// Official light stone `onLogin` adds its group whenever it is slotted, play or not.
+/// The light stone's login adds its group whenever it is slotted, play or not.
 fn light_stone_on_login(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffect> {
     let config = WidgetConfig::find(data, change.material)?;
     if change.tag != SlotTag::QuickUse || config.kind != Some(WidgetKind::LightStone) {
@@ -221,7 +220,7 @@ fn ability_effect(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffec
             config.kind,
             Some(WidgetKind::AbilityGroupGenerator | WidgetKind::WeatherWizard)
         ),
-        // Official's quick hit tree and crystal toy extend the attach ability trigger.
+        // The quick hit tree and crystal toy extend the attach ability trigger.
         SlotTag::QuickUse => matches!(
             config.kind,
             Some(
@@ -257,7 +256,7 @@ fn take_off(
     attach_group::clear(world, player, &config)
 }
 
-/// `is_active` is the attached widget's; official's detach sends material 0, active.
+/// `is_active` is the attached widget's; a detach sends material 0, active.
 pub(crate) fn change_notify(change: SlotChange, is_active: bool) -> WidgetSlotChangeNotify {
     let (material, is_active) = match change.op {
         WidgetSlotOp::DETACH => (ItemId(0), true),
@@ -283,7 +282,7 @@ pub(crate) fn tag_to_client(tag: SlotTag) -> WidgetSlotTag {
     }
 }
 
-/// Official `packSlotInfo`: quick use, then attach avatar, an empty one as material 0, inactive.
+/// Quick use, then attach avatar, an empty one as material 0, inactive.
 pub fn slot_list(world: &World, player: Entity, data: &ResourcePack) -> Vec<WidgetSlotData> {
     let slots = world.get::<WidgetSlots>(player);
     let slot = |tag: SlotTag| {

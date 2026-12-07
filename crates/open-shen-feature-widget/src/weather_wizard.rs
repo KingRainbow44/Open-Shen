@@ -12,7 +12,7 @@ use crate::state::WidgetState;
 use crate::use_plan::WidgetEffect;
 use crate::{ApplyWidgetEffect, send_to};
 
-/// Official `isSlotOccupied(FlyAttach)`, which is when the wizard listens at all.
+/// Whether the fly-attach slot is occupied, which is when the wizard listens at all.
 fn slotted(world: &World, player: Entity) -> Option<WidgetConfig> {
     let data = world.resource::<GameData>().0.clone();
     let material = world.get::<WidgetSlots>(player)?.attach_avatar?;
@@ -20,7 +20,7 @@ fn slotted(world: &World, player: Entity) -> Option<WidgetConfig> {
     (config.kind == Some(WidgetKind::WeatherWizard)).then_some(config)
 }
 
-/// Official `updateRelatedTeamEntitySgv`: nothing while the chain has no record.
+/// Nothing while the chain has no record.
 fn level_value(world: &World, player: Entity, config: &WidgetConfig) -> Option<WidgetEffect> {
     let level = chain_level(world, player, config.gadget_chain?)?;
     Some(WidgetEffect::SetTeamGlobalValue {
@@ -29,7 +29,7 @@ fn level_value(world: &World, player: Entity, config: &WidgetConfig) -> Option<W
     })
 }
 
-/// Official `onAttachAvatar` and `onPostEnterSceneEvent`: the chain level, then the shield.
+/// The chain level, then the shield.
 pub fn refresh(world: &mut World, player: Entity) -> Option<WidgetEffect> {
     let config = slotted(world, player)?;
     let effect = level_value(world, player, &config);
@@ -44,7 +44,7 @@ pub fn refresh(world: &mut World, player: Entity) -> Option<WidgetEffect> {
     effect
 }
 
-/// Official `onGadgetChainSetLevelEvent`, for the wizard's own chain only.
+/// The gadget chain set level event, for the wizard's own chain only.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::GadgetChainLevelChanged { chain_id, .. } = event.kind else {
         return;

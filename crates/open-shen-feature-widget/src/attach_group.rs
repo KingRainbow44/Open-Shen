@@ -18,7 +18,7 @@ use crate::state::WidgetState;
 use crate::use_plan::WidgetEffect;
 use crate::{ApplyWidgetEffect, send_to};
 
-/// Official `useAttachAbilityGroupWidget`, which adds with the none filter whatever `isTeam` says.
+/// Adds with the none filter whatever `isTeam` says.
 pub(crate) fn toggle_effect(config: &WidgetConfig, attached: bool) -> WidgetEffect {
     let Some(group) = config.ability_group_second.clone() else {
         return WidgetEffect::None;
@@ -56,7 +56,7 @@ fn notify(world: &mut World, player: Entity, material: ItemId, is_attach: bool) 
     send_to(world, player, notify);
 }
 
-/// Official `onClearActionPanel`: an attached group comes off with no notify.
+/// An attached group comes off with no notify.
 pub(crate) fn clear(
     world: &mut World,
     player: Entity,
@@ -81,7 +81,7 @@ fn slotted_toggle(world: &World, player: Entity) -> Option<WidgetConfig> {
         .then_some(config)
 }
 
-/// Official `takeoffUseAttachAbilityGroupWidget`, on a vehicle and a scene entry; it always tells.
+/// Takes the group off, on a vehicle and a scene entry; it always tells.
 pub fn take_off(world: &mut World, player: Entity) -> Option<WidgetEffect> {
     let config = slotted_toggle(world, player)?;
     let effect = clear(world, player, &config);
@@ -89,7 +89,7 @@ pub fn take_off(world: &mut World, player: Entity) -> Option<WidgetEffect> {
     effect
 }
 
-/// Official `onChangeAvatarEvent`: the quick-use widget's group comes off unless its row keeps it.
+/// The quick-use widget's group comes off unless its row keeps it.
 pub fn on_avatar_changed(world: &mut World, player: Entity) -> Option<WidgetEffect> {
     let config = slotted_toggle(world, player)?;
     if config.keep_on_avatar_change || config.cd_after_trigger {
@@ -98,7 +98,7 @@ pub fn on_avatar_changed(world: &mut World, player: Entity) -> Option<WidgetEffe
     take_off(world, player)
 }
 
-/// Official `onLoseItemEvent` of the quick-use widget, for a loss of its own material only.
+/// The loss of the quick-use widget, for a loss of its own material only.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsLost { items, .. } = &event.kind else {
         return;
@@ -126,7 +126,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `WidgetAttachAbilityGroup::onDetachAvatar`, which adds the first group, and its notify.
+/// Detaching an avatar adds the first group, and its notify.
 fn detach_avatar(world: &mut World, player: Entity, config: &WidgetConfig) -> Option<WidgetEffect> {
     let change = SlotChange {
         tag: SlotTag::AttachAvatar,
@@ -138,7 +138,7 @@ fn detach_avatar(world: &mut World, player: Entity, config: &WidgetConfig) -> Op
     Some(WidgetEffect::AttachAbility { group, scope: AbilityScope::NoneFilter })
 }
 
-/// Official `doUpdateExtraCDGroup` up to the shared group the request must name.
+/// The extra cooldown group update up to the shared group the request must name.
 fn check_extra_cd(
     world: &World,
     player: Entity,
@@ -167,7 +167,7 @@ fn check_extra_cd(
     Ok(config)
 }
 
-/// Official `doUpdateExtraCDGroup`: the shared group starts and arms a capture widget's skill.
+/// The shared group starts and arms a capture widget's skill.
 pub(crate) fn on_update_extra_cd(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -199,7 +199,7 @@ pub(crate) fn on_update_extra_cd(
     }
 
     cooldown::start_and_notify(world, player, shared, UseOutcome::Success);
-    // Official starts the group, then refuses a widget that is no capture widget.
+    // The group starts, then a widget that is no capture widget is refused.
     if config.kind != Some(WidgetKind::CaptureAnimal) {
         rsp.retcode = Retcode::FAIL.0;
         return rsp;
@@ -213,7 +213,7 @@ pub(crate) fn on_update_extra_cd(
     rsp
 }
 
-/// The group as the client sees it; nothing for a group without a config row, as official.
+/// The group as the client sees it; nothing for a group without a config row.
 fn cool_data(
     world: &World,
     player: Entity,

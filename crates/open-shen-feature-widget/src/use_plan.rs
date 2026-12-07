@@ -80,7 +80,7 @@ pub enum WidgetEffect {
     RetractGadget {
         entity_id: u32,
     },
-    /// On the scene's team entity, official `setServerGlobalValue`.
+    /// On the scene's team entity, as a server global value.
     SetTeamGlobalValue {
         key: String,
         value: f32,
@@ -90,12 +90,12 @@ pub enum WidgetEffect {
 /// What a gadget creator retracts before it creates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Retract {
-    /// The player's oldest gadget of the same id, official `findOldestEntityId`.
+    /// The player's oldest gadget of the same id.
     Oldest,
     Nothing,
 }
 
-/// `WidgetCreatorOpType`; official `doAction` creates on 0, which the proto names `NONE`.
+/// `WidgetCreatorOpType`; a create happens on 0, which the proto names `NONE`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CreatorOp {
     Create,
@@ -188,7 +188,7 @@ pub struct UseContext<'a> {
     pub scene: SceneId,
     pub avatar_pos: Vec3,
     pub avatar_rot: Vec3,
-    /// Official `isInMyPlayerWorld`: the player's own big world, never a home.
+    /// The player's own big world, never a home.
     pub in_own_world: bool,
     pub permissions: &'a PermissionSet,
 }
@@ -212,7 +212,7 @@ struct AnchorPlacement {
     rot: Vec3,
 }
 
-/// Official `quickUseWidgetNew`: slot, use checks, kind, cooldown, param, then the item.
+/// Slot, use checks, kind, cooldown, param, then the item.
 pub fn check_quick_use(
     world: &World,
     player: Entity,
@@ -231,7 +231,7 @@ pub fn check_quick_use(
     check_use(world, player, &data, config, param, ignore_cd, cx)
 }
 
-/// Official `onWidgetDoBagReq` and `doBag`; every other kind's `onDoBagUse` answers `FAIL`.
+/// The widget do-bag request; every other kind's do-bag use answers `FAIL`.
 pub fn check_bag_use(
     world: &World,
     player: Entity,
@@ -274,7 +274,7 @@ fn check_use(
         return check_anchor_use(world, player, data, material, cx);
     }
 
-    // Official `doAction` checks the group only before a create.
+    // The group is checked only before a create.
     let retract_only = matches!(param, UseParam::Creator { op: CreatorOp::Retract, .. });
     let group = match kind {
         WidgetKind::LightStone => {
@@ -315,7 +315,7 @@ fn check_use(
     })
 }
 
-/// Official `checkUseAnchorPoint`: the first anchor row, no group cooldown, the avatar's place.
+/// The first anchor row, no group cooldown, the avatar's place.
 fn check_anchor_use(
     world: &World,
     player: Entity,
@@ -448,7 +448,7 @@ pub fn effect_of(
     Ok(effect)
 }
 
-/// Official `PlayerAvatarComp::addServerBuff`: the buff's type picks the avatar or the team.
+/// The buff's type picks the avatar or the team.
 fn buff_effect(buff: u32, kind: ServerBuffType) -> Result<WidgetEffect, Retcode> {
     match kind {
         ServerBuffType::Avatar => Ok(WidgetEffect::AddAvatarBuff { buff }),
@@ -457,7 +457,7 @@ fn buff_effect(buff: u32, kind: ServerBuffType) -> Result<WidgetEffect, Retcode>
     }
 }
 
-/// Official `WidgetGadgetCreator::doAction`; a retract of entity 0 is refused.
+/// A retract of entity 0 is refused.
 fn creator_effect(
     config: &WidgetConfig,
     op: CreatorOp,
@@ -486,7 +486,7 @@ fn check_consume(
     config: &WidgetConfig,
     kind: WidgetKind,
 ) -> Result<Option<CostToken>, Retcode> {
-    // Official `WidgetAttachAbilityGroup::onQuickUse` pays nothing; a capture pays on the catch.
+    // The attach ability group's quick use pays nothing; a capture pays on the catch.
     if config.consume == ConsumeMode::Keep || kind.toggles_ability_group() {
         return Ok(None);
     }
@@ -565,7 +565,7 @@ pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> Widg
     effect
 }
 
-/// A detection that found nothing restarts the group as a failure, official `coolDownFail`.
+/// A detection that found nothing restarts the group as a failure.
 pub fn on_detect_failed(world: &mut World, player: Entity, material: ItemId) {
     let data = world.resource::<GameData>().0.clone();
     let Some(config) = WidgetConfig::find(&data, material) else {

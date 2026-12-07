@@ -42,7 +42,7 @@ pub const FIREWORKS: PersistEntry = PersistEntry {
     load: load_fireworks,
 };
 
-/// Official `PlayerMiracleRingCompBin`; the placed ring and its last use stay unsaved.
+/// The placed ring and its last use stay unsaved.
 pub const MIRACLE_RING: PersistEntry = PersistEntry {
     tag: "feature-widget/miracle-ring",
     scope: PersistScope::Player,
@@ -345,7 +345,10 @@ fn fireworks_from_bin(bin: FireworksCompBin) -> Fireworks {
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
+    use open_shen_types::EntityId;
+
     use super::*;
+    use crate::miracle_ring::PlacedRing;
 
     fn hint(group: u32) -> DetectorHint {
         DetectorHint {
@@ -445,8 +448,8 @@ mod tests {
         let ring = MiracleRing {
             last_take_reward_s: 1_795_003_200,
             delivered: BTreeMap::from([(MiracleTag::Scoin, 14), (MiracleTag::SkillBook, 3)]),
-            placed: Some(crate::miracle_ring::PlacedRing {
-                entity_id: open_shen_types::EntityId::from_raw(5),
+            placed: Some(PlacedRing {
+                entity_id: EntityId::from_raw(5),
                 pos: Vec3::new(1.0, 2.0, 3.0),
             }),
             last_use_s: 1_795_003_100,

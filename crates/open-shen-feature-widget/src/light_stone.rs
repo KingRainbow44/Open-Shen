@@ -1,4 +1,4 @@
-//! The light stone (official `WidgetLightStone`): level, energy cap, charge and sky crystal hint.
+//! The light stone: level, energy cap, charge and sky crystal hint.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::scene_progress::chain_level;
@@ -12,7 +12,7 @@ use crate::slot::WidgetSlots;
 use crate::state::{DetectorHint, WidgetState};
 use crate::use_plan::WidgetEffect;
 
-/// What the seam's sky crystal search found, in official `doSkyCrystalDetector` order.
+/// What the seam's sky crystal search found, in detector order.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SkyCrystalFound {
     /// The held hint's point is still there.
@@ -24,7 +24,7 @@ pub enum SkyCrystalFound {
     NotFound,
 }
 
-/// Official `checkAndRefreshLightStoneAbilityGroup`: on while slotted with its play enabled.
+/// On while slotted with its play enabled.
 pub fn group_effect(
     config: &WidgetConfig,
     slotted: bool,
@@ -47,32 +47,32 @@ pub fn slotted_group_effect(
     group_effect(&config, true, play_enabled)
 }
 
-/// Official `getLightStoneLevel` of the light stone on the action panel, 0 with none there.
+/// The light stone level of the light stone on the action panel, 0 with none there.
 pub fn slotted_level(world: &World, player: Entity) -> u32 {
     slotted(world, player).map_or(0, |config| level(world, player, &config))
 }
 
-/// Official `getLightStoneLevel`: its gadget chain's level, 0 without a record.
+/// Its gadget chain's level, 0 without a record.
 pub fn level(world: &World, player: Entity, config: &WidgetConfig) -> u32 {
     let chain = config.gadget_chain.unwrap_or_default();
     chain_level(world, player, chain).unwrap_or(0)
 }
 
-/// Official `getQuickUseCdGroupId`: the level's group, the last past the array, 0 for none.
+/// The level's group, the last past the array, 0 for none.
 pub fn cd_group(config: &WidgetConfig, level: u32) -> CdGroupId {
     let groups = &config.level_groups;
     let at = usize::try_from(level).ok().and_then(|at| groups.get(at));
     at.or(groups.last()).copied().unwrap_or(CdGroupId(0))
 }
 
-/// Official `getLightStoneEnergyLimit`: 0 past the array.
+/// 0 past the array.
 pub fn energy_limit(config: &WidgetConfig, level: u32) -> u32 {
     let at = usize::try_from(level).ok();
     let limit = at.and_then(|at| config.level_energy_limits.get(at));
     limit.copied().unwrap_or(0)
 }
 
-/// Official `isVarCanBeModified` and `getMaxVarValue`: `None` off the action panel.
+/// `None` off the action panel.
 pub fn slotted_energy_limit(world: &World, player: Entity) -> Option<f32> {
     let config = slotted(world, player)?;
     let level = level(world, player, &config);
@@ -87,7 +87,7 @@ fn slotted(world: &World, player: Entity) -> Option<WidgetConfig> {
     (config.kind == Some(WidgetKind::LightStone)).then_some(config)
 }
 
-/// Official `onQuickUse` up to the energy spend: the energy left after paying the cost.
+/// The quick use up to the energy spend: the energy left after paying the cost.
 pub fn check_charge(
     config: &WidgetConfig,
     level: u32,
@@ -101,7 +101,7 @@ pub fn check_charge(
         return Err(Retcode::MP_NOT_IN_MY_WORLD);
     }
 
-    // Official adds a float epsilon before truncating, so 2.9999999 still counts as 3.
+    // A float epsilon is added before truncating, so 2.9999999 still counts as 3.
     let energy = (energy + f32::EPSILON) as i64;
     let cost = i64::from(config.quick_use_cost);
     if energy < cost {
@@ -116,7 +116,7 @@ pub fn check_charge(
     Ok((energy - cost) as f32)
 }
 
-/// Official `doSkyCrystalDetector` on the player's side: the hint kept, dropped or replaced.
+/// The sky crystal detector on the player's side: the hint kept, dropped or replaced.
 pub fn settle_search(
     world: &mut World,
     player: Entity,

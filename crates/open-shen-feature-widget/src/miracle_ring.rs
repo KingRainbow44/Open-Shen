@@ -1,4 +1,4 @@
-//! The miracle ring, official `PlayerMiracleRingComp`: checks, delivery, reward roll and notifies.
+//! The miracle ring: checks, delivery, reward roll and notifies.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -14,13 +14,12 @@ use open_shen_types::{DropId, EntityId, GadgetId, ItemCount, ItemId, ItemType, R
 use crate::kind;
 use crate::send_to;
 
-/// Official `OPEN_STATE_MIRACLE_RING`.
 pub const OPEN_STATE: OpenStateId = OpenStateId(1407);
-/// Official `checkPlaceMiracleRing`: the ring goes no farther than this from the avatar.
+/// The ring goes no farther than this from the avatar.
 pub const PLACE_REACH_M: f32 = 20.0;
-/// Official `onTimer`: an avatar this far from the ring takes it away.
+/// An avatar this far from the ring takes it away.
 pub const LEASH_M: f32 = 100.0;
-/// Official `startS(60)`, how often the leash is checked.
+/// How often the leash is checked.
 pub const LEASH_CHECK: Duration = Duration::from_secs(60);
 
 const REWARD_CD: &str = "CONST_VALUE_MIRACLE_RING_CD";
@@ -32,11 +31,11 @@ const ADD_PACK: &str = "CONST_VALUE_MIRACLE_RING_ITEM_ADD_PACK";
 /// The random drop chance's resolution, a chance in ten thousand.
 const PROB_SCALE: u32 = 10_000;
 
-/// Saved as official: the reward time and the delivered tags; the placed ring and use are not.
+/// Saved: the reward time and the delivered tags; the placed ring and use are not.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct MiracleRing {
     pub last_take_reward_s: u32,
-    /// Official `drop_tag_to_count_map_`: filled by a delivery, emptied by the reward.
+    /// Filled by a delivery, emptied by the reward.
     pub delivered: BTreeMap<MiracleTag, u32>,
     pub placed: Option<PlacedRing>,
     pub last_use_s: u32,
@@ -48,7 +47,7 @@ pub struct PlacedRing {
     pub pos: Vec3,
 }
 
-/// The ring's widget row and its const values, official `ConfigWidgetToyMiracleRing`.
+/// The ring's widget row and its const values.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RingRules {
     pub material: ItemId,
@@ -60,14 +59,14 @@ pub struct RingRules {
     pub reward_cd_s: u32,
     pub deliver_value: u32,
     pub drop_count: u32,
-    /// Official `getMiracleRingRandomDropProb`: a roll this likely ignores the delivered tags.
+    /// A roll this likely ignores the delivered tags.
     pub random_drop_prob: f32,
     /// Rewards that always enter the bag, never the ground.
     pub add_pack: Vec<ItemId>,
 }
 
 impl RingRules {
-    /// `None` without the ring's widget row, as official answers `FAIL`.
+    /// `None` without the ring's widget row, which answers `FAIL`.
     pub fn of(pack: &ResourcePack) -> Option<Self> {
         let row = kind::miracle_ring(pack.widget())?;
         let consts = &pack.item().const_values;
@@ -106,20 +105,19 @@ pub struct Delivery {
     pub tags: BTreeMap<MiracleTag, u32>,
 }
 
-/// The rolled reward split as official `chooseDropItemsFromReward`.
+/// The rolled reward split by item type.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Reward {
     pub bag: Vec<ItemCount>,
     pub ground: Vec<ItemCount>,
 }
 
-/// Official `isInMiracleRingCd`: a reward time past now counts as cooling.
+/// A reward time past now counts as cooling.
 pub fn in_reward_cd(ring: &MiracleRing, rules: &RingRules, now_s: u32) -> bool {
     let last = ring.last_take_reward_s;
     last > now_s || now_s - last < rules.reward_cd_s
 }
 
-/// Official `checkBeforeUse`.
 pub fn check_use(
     ring: &MiracleRing,
     open: bool,
@@ -146,7 +144,7 @@ pub fn check_use(
     Ok(())
 }
 
-/// Official `checkPlaceMiracleRing`; `fighters` are the fighting avatars around the scene.
+/// `fighters` are the fighting avatars around the scene.
 pub fn check_place(
     ring: &MiracleRing,
     rules: &RingRules,
@@ -158,7 +156,7 @@ pub fn check_place(
         return Err(Retcode::MIRACLE_RING_HAS_CREATED);
     }
     let avatar = avatar.ok_or(Retcode::FAIL)?;
-    // Not `>`: a NaN spot is too far, as official's `<=` reads it.
+    // Not `>`: a NaN spot is too far.
     let near = pos.distance(avatar) <= PLACE_REACH_M;
     if !near {
         return Err(Retcode::FAIL);
@@ -174,7 +172,7 @@ pub fn check_place(
     Ok(())
 }
 
-/// Official `retractMiracleRing` before the gadget lookup.
+/// Retracts the ring before the gadget lookup.
 pub fn check_retract(ring: &MiracleRing) -> Result<(), Retcode> {
     match ring.placed {
         Some(_) => Ok(()),
@@ -182,7 +180,7 @@ pub fn check_retract(ring: &MiracleRing) -> Result<(), Retcode> {
     }
 }
 
-/// Official `checkBeforeDeliverItems`; a placed ring whose gadget is gone is the seam's 504.
+/// A placed ring whose gadget is gone is the seam's 504.
 pub fn check_deliver<'a>(
     ring: &MiracleRing,
     open: bool,
@@ -208,7 +206,7 @@ pub fn check_deliver<'a>(
     Ok(rules)
 }
 
-/// Official `internalDeliverItems`' check of an owned guid; a reliquary waits for its value lookup.
+/// The check of an owned guid in a delivery; a reliquary waits for its value lookup.
 pub fn check_food_equip(
     pack: &ResourcePack,
     item: ItemId,
@@ -228,7 +226,7 @@ pub fn check_food_equip(
     Ok(item)
 }
 
-/// Official `internalDeliverItems` up to the stock check; each weapon is its guid's lookup.
+/// A delivery up to the stock check; each weapon is its guid's lookup.
 pub fn value_delivery(
     pack: &ResourcePack,
     rules: &RingRules,
@@ -270,7 +268,7 @@ pub fn value_delivery(
     Ok(Delivery { items, tags })
 }
 
-/// Official `randDropIdByTagCount`; `None` for a tag without a drop.
+/// `None` for a tag without a drop.
 pub fn roll_drop(
     pack: &ResourcePack,
     rules: &RingRules,
@@ -298,7 +296,7 @@ pub fn roll_drop(
     drops.get(tag)?.drop_id().filter(|drop| drop.0 != 0)
 }
 
-/// Official `chooseDropItemsFromReward`: what fits the bag goes in, the rest on the ground.
+/// What fits the bag goes in, the rest on the ground.
 pub fn split_reward(
     pack: &ResourcePack,
     items: &[ItemCount],
@@ -341,7 +339,6 @@ pub fn data_notify(ring: &MiracleRing, rules: Option<&RingRules>) -> MiracleRing
     }
 }
 
-/// Official `notifyMiracleRingData`.
 pub fn notify_data(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let rules = RingRules::of(&data);
@@ -352,7 +349,7 @@ pub fn notify_data(world: &mut World, player: Entity) {
     send_to(world, player, data_notify(&ring, rules.as_ref()));
 }
 
-/// Official `notifyMiracleRingCoolDown`: the material's own cooldown, not its group's.
+/// The material's own cooldown, not its group's.
 pub fn notify_cooldown(world: &mut World, player: Entity, rules: &RingRules) {
     let last_use_s = world
         .get::<MiracleRing>(player)
@@ -370,14 +367,14 @@ pub fn notify_cooldown(world: &mut World, player: Entity, rules: &RingRules) {
     send_to(world, player, notify);
 }
 
-/// Official `notifyAllData`, sent only once the ring's open state is open.
+/// Sends all data, only once the ring's open state is open.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     if is_open(world, player, OPEN_STATE) {
         notify_data(world, player);
     }
 }
 
-/// Official `onOpenStateChange` of the ring's own state.
+/// The ring's own open state change.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::OpenStateChanged { id, .. } = event.kind else {
         return;
@@ -387,13 +384,13 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// A row with a real tag: official keeps only those in `item_to_tag_map`.
+/// A row with a real tag: only those in the item-to-tag map are kept.
 fn deliverable(pack: &ResourcePack, item: ItemId) -> Result<&MiracleRingRow, Retcode> {
     let row = pack.item().miracle_rings.get(item);
     row.filter(|row| !row.tags.is_empty()).ok_or(Retcode::FAIL)
 }
 
-/// Official `getMergedItemParamVec`: equal ids summed in first-appearance order.
+/// Equal ids summed in first-appearance order.
 fn merge(items: &[ItemCount]) -> Vec<ItemCount> {
     let mut merged: Vec<ItemCount> = Vec::new();
     for line in items {
@@ -405,7 +402,7 @@ fn merge(items: &[ItemCount]) -> Vec<ItemCount> {
     merged
 }
 
-/// Official `calcDeliverTagCount`: a tag without a drop row counts for nothing.
+/// A tag without a drop row counts for nothing.
 fn tag_counts(
     pack: &ResourcePack,
     counted: &[(&MiracleRingRow, u32)],
@@ -421,7 +418,7 @@ fn tag_counts(
     tags
 }
 
-/// The item types official's reward split knows; any other fails it.
+/// The item types the reward split knows; any other fails it.
 fn reward_type(pack: &ResourcePack, item: ItemId) -> Option<ItemType> {
     if pack.weapon().weapons.contains(item) {
         return Some(ItemType::Weapon);

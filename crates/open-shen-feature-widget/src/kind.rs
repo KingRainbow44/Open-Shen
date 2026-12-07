@@ -36,13 +36,13 @@ pub enum WidgetKind {
 }
 
 impl WidgetKind {
-    /// Official `ConfigWidgetUseAttachAbilityGroup` and the capture class that extends it.
+    /// The attach ability group config and the capture class that extends it.
     pub const fn toggles_ability_group(self) -> bool {
         matches!(self, Self::AttachAbilityGroup | Self::CaptureAnimal)
     }
 }
 
-/// 7.2 `$type`s named by a legacy row, their own fields, or the client's runtime class of their rows.
+/// 7.2 `$type`s named by a legacy row, their own fields, or the client's runtime class.
 const RECOVERED_TYPES: &[(&str, &str)] = &[
     ("AAOGPILGKKL", "ConfigWidgetScanCamera"),
     ("AGAMNLEIMPF", "ConfigWidgetToyClintCollector"),
@@ -55,7 +55,7 @@ const RECOVERED_TYPES: &[(&str, &str)] = &[
     ("DBDDDDGMNND", "ConfigWidgetToyAbilityGroupGenerator"),
     ("DDECJCBIBNB", "ConfigWidgetToyCamera"),
     ("DIIICBCIHNK", "ConfigWidgetUseAttachAbilityTrigger"),
-    // The teapot's Place sends `widget_creator_info`, which only official creators read.
+    // The teapot's Place sends `widget_creator_info`, which only the creators read.
     ("DIKGGOAFEFN", "ConfigWidgetToyAdeptiAbode"),
     ("DLLBAMHDDOL", "ConfigWidgetCoinCollect"),
     ("FAJAABMDEJF", "ConfigWidgetAranaraController"),
@@ -112,7 +112,7 @@ pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
         "UseAttachAbilityTrigger" => WidgetKind::UseAttachAbilityTrigger,
         "Feather" => WidgetKind::ThunderBirdFeather,
         "WeatherWizard" => WidgetKind::WeatherWizard,
-        // Official `WidgetFishing` is a background widget with its own type index only.
+        // Fishing is a background widget with its own type index only.
         "Background" | "Fishing" => WidgetKind::Background,
         "FireworksLauncher" => WidgetKind::FireworksLauncher,
         "ActivityGacha" | "AranaraController" | "CoinCollect" | "DigScanner"
@@ -144,26 +144,26 @@ pub fn kind_of(row: &WidgetRow) -> Option<WidgetKind> {
     }
 }
 
-/// Official `findWidgetConfig<ConfigWidgetToyBonfire>`: the bonfire row, read for its combat reach.
+/// The bonfire row, read for its combat reach.
 pub fn bonfire(tables: &WidgetTables) -> Option<&WidgetRow> {
     let mut rows = tables.widgets.values();
     rows.find(|row| kind_of(row) == Some(WidgetKind::Bonfire))
 }
 
-/// Official `findWidgetConfig<ConfigWidgetToyHitTree>`: the quick hit tree row.
+/// The quick hit tree row.
 pub fn hit_tree(tables: &WidgetTables) -> Option<&WidgetRow> {
     let mut rows = tables.widgets.values();
     rows.find(|row| kind_of(row) == Some(WidgetKind::QuickHitTree))
 }
 
-/// Official `findWidgetConfig<ConfigWidgetToyMiracleRing>`: its kind is shared, so by class.
+/// Its kind is shared, so by class.
 pub fn miracle_ring(tables: &WidgetTables) -> Option<&WidgetRow> {
     let is_ring = |name: &str| class_core(name) == Some("MiracleRing");
     let mut rows = tables.widgets.values();
     rows.find(|row| is_ring(&row.type_name) || row.legacy_type.as_deref().is_some_and(is_ring))
 }
 
-/// Official `findWidgetConfigById<ConfigWidgetToyWaterSprite>`: its kind is shared, so by class.
+/// Its kind is shared, so by class.
 pub fn is_water_sprite(row: &WidgetRow) -> bool {
     let is_sprite = |name: &str| class_core(name) == Some("WaterSprite");
     is_sprite(&row.type_name) || row.legacy_type.as_deref().is_some_and(is_sprite)

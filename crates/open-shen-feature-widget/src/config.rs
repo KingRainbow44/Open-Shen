@@ -16,14 +16,14 @@ pub enum ConsumeMode {
     ConsumeOne,
 }
 
-/// Official `isTeam`: `addTeamAbilityGroup` when set, else `addNoneFilterAbilityGroup`.
+/// `isTeam` adds a team ability group when set, else a none-filter one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AbilityScope {
     Team,
     NoneFilter,
 }
 
-/// Official `ActionPanel` and `FlyAttach`; the client's `WidgetSlotTag` 0 and 1.
+/// The client's `WidgetSlotTag` 0 and 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SlotTag {
     QuickUse,
@@ -49,9 +49,8 @@ pub struct WidgetConfig {
     pub ability_scope: AbilityScope,
     /// What an attach ability group widget's quick use toggles.
     pub ability_group_second: Option<String>,
-    /// Official `isUpdateCDAfterAbilityTrigger`: the quick use leaves the group to the trigger.
+    /// The quick use leaves the group to the trigger.
     pub cd_after_trigger: bool,
-    /// Official `isSkipTakeOffAbilityGroupWhenChangeAvatar`.
     pub keep_on_avatar_change: bool,
     pub shared_group: Option<CdGroupId>,
     pub buff: Option<u32>,
@@ -81,9 +80,9 @@ pub struct WidgetConfig {
     pub quick_use_cost: u32,
     /// What the crystal toy's quick use spends from `meter`.
     pub energy_cost: f32,
-    /// Official `meterType`; `None` for a name this build has no var for.
+    /// `None` for a name this build has no var for.
     pub meter: Option<RegionalPlayVarType>,
-    /// Official `isEnterCodex`: a capture widget's catch unlocks its Archive entry.
+    /// A capture widget's catch unlocks its Archive entry.
     pub enters_codex: bool,
 }
 
