@@ -1,4 +1,6 @@
-//! Summer time float signals and sprint boat races, with stages not built.
+//! Summer time float signals and sprint boat races.
+//!
+//! Stages are not built.
 
 use std::collections::{BTreeMap, BTreeSet};
 

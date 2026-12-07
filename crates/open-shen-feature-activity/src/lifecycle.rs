@@ -56,9 +56,7 @@ pub enum Sends {
     Schedule,
 }
 
-/// Brings one player's records in line with the calendar at `now`.
-///
-/// Returns what changed.
+/// Brings one player's records in line with the calendar at `now`, reporting what changed.
 pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends) -> Refreshed {
     let calendar = world.resource::<ActivityCalendar>();
     // Before the first calendar lands, every record would settle and lose its progress.

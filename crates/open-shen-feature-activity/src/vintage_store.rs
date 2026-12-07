@@ -706,7 +706,7 @@ fn settle_store(
     }))
 }
 
-/// Every per-attr list of the store, its row and the round holds one entry per raised attr.
+/// Fails unless every per-attr list of the store, its row and the round holds one entry per attr.
 fn check_attr_counts(
     store: &VintageStoreBin,
     row: &VintageStoreRow,

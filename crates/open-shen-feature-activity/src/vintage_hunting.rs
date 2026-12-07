@@ -124,7 +124,7 @@ pub struct HuntingSettled {
     pub boss_weak_times: u32,
 }
 
-/// Watchers, the notify, then the record.
+/// Reports a hunting stage settle to the watchers, then tells the client and books the record.
 pub fn hunting_settled(world: &mut World, player: Entity, settled: &HuntingSettled) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Vintage) else {
         return;

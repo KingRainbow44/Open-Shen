@@ -1,4 +1,6 @@
-//! Delivery failed watchers, finished quests and the day, with no daily reward.
+//! Delivery failed watchers, finished quests and the day.
+//!
+//! There is no daily reward.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::api::state;
