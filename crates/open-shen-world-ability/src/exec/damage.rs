@@ -1057,11 +1057,13 @@ mod tests {
             damage: Some(DamageWane { interval: 0.1, ratio: 0.1, min_ratio: 0.3 }),
             unnamed: Vec::new(),
         };
+
         let unnamed = BulletWane {
             wane_delay: 0.7,
             damage: None,
             unnamed: vec![0.05, 0.1],
         };
+
         let waned = |wane: BulletWane| AttackInfo { bullet_wane: Some(wane), ..lazer.clone() };
 
         ConfigEntity {
@@ -1434,6 +1436,7 @@ mod tests {
         let listed = |defaults: DefaultAbilities| {
             let mut stage = stage_listing(defaults);
             let ability = abilities(&mut stage, Vec::new(), Vec::new());
+
             recompute(&mut stage, ability)
         };
 
@@ -2353,6 +2356,7 @@ mod tests {
             damage_extra: Some(DynamicFloat::Const(50.0)),
             ..ModifyDamageParams::default()
         };
+
         let ability = abilities(
             &mut stage,
             Vec::new(),
@@ -2371,6 +2375,7 @@ mod tests {
             true_damage: true,
             ..ModifyDamageParams::default()
         };
+
         let ability = abilities(
             &mut stage,
             Vec::new(),
@@ -2388,6 +2393,7 @@ mod tests {
             min_value: DynamicFloat::Const(0.0),
             max_value: DynamicFloat::Const(0.05),
         };
+
         let ability = abilities(
             &mut stage,
             Vec::new(),

@@ -127,6 +127,7 @@ mod tests {
             equip_affix_data_id: AFFIX,
             cd: DynamicFloat::Key(open_shen_resources::key_hash("CDTime")),
         };
+
         let site = action(
             ActionKind::EquipAffixStart,
             ActionParams::AffixStart(params),

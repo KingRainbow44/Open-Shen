@@ -156,6 +156,7 @@ mod tests {
             is_die: false,
             site: ReactionSite::Modifier,
         };
+
         assert_eq!(level.harness.events::<WatchedReaction>(), [expected]);
     }
 

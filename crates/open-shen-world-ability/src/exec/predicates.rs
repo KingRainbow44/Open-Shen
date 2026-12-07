@@ -641,6 +641,7 @@ mod tests {
             entity_angle: 0.0,
             unresolved: None,
         };
+
         let ctx = PredicateCtx {
             exec: &exec,
             target: Some(stage.monster),

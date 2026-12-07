@@ -440,11 +440,13 @@ fn monster_tables() -> MonsterTables {
         security_level: "BOSS".to_owned(),
         ..MonsterRow::default()
     };
+
     let affix = |id, name: &str, pre_add| MonsterAffixRow {
         id,
         ability_name: vec![name.to_owned()],
         pre_add,
     };
+
     let affixes = vec![
         affix(POST_AFFIX, "Affix_Post", false),
         affix(PRE_AFFIX, "Affix_Pre", true),
@@ -464,6 +466,7 @@ fn gadget_tables() -> GadgetTables {
         has_move,
         ..GadgetRow::default()
     };
+
     let rows = vec![
         row(ROLLING_GADGET, "Gadget_Rolling", true),
         row(STILL_GADGET, "Gadget_Still", true),
@@ -904,6 +907,7 @@ impl Harness {
             authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
         };
+
         let monster = spawn_entities(&mut self.world, vec![(None, spec)], meet()).unwrap()[0];
         self.tick();
 
@@ -962,6 +966,7 @@ impl Harness {
             authority: AuthorityRule::Host,
             id: SpawnId::Allocate,
         };
+
         let level = spawn_entities(&mut self.world, vec![(None, spec)], meet()).unwrap()[0];
         self.world.entity_mut(level).insert(MpLevelEntity);
         self.settle();
@@ -978,6 +983,7 @@ impl Harness {
             authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
         };
+
         let team = spawn_entities(&mut self.world, vec![(None, spec)], meet()).unwrap()[0];
         self.world
             .entity_mut(team)

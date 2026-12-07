@@ -739,6 +739,7 @@ mod tests {
             instanced_modifier_id: modifier_id,
             ..AbilityInvokeEntryHead::default()
         };
+
         let change = AbilityMetaModifierChange {
             modifier_local_id: 1,
             apply_entity_id: 9,
@@ -907,10 +908,12 @@ mod tests {
                 instanced_modifier_id: modifier_id,
                 ..AbilityInvokeEntryHead::default()
             };
+
             let change = AbilityMetaModifierChange {
                 modifier_local_id: local_id,
                 ..AbilityMetaModifierChange::default()
             };
+
             meta.run(head, AbilityData::AbilityMetaModifierChange(change))
                 .unwrap();
         }
@@ -978,6 +981,7 @@ mod tests {
             server_buff_uid: uid,
             ..AbilityInvokeEntryHead::default()
         };
+
         let change = AbilityMetaModifierChange {
             parent_ability_name: Some(named("Test_Guarded")),
             server_buff_uid: uid,

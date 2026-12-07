@@ -647,6 +647,7 @@ mod tests {
                 param_delta: delta.into(),
                 param_ratio: ratio.into(),
             };
+
         let talent_a = vec![
             modify("Test_Guarded", "LimboHPRatio", "%1", "%2"),
             modify("Test_Guarded", "NotASpecial", "%1", "%2"),

@@ -762,6 +762,7 @@ mod tests {
                 remain_durability: 1.0,
                 ..AbilityMetaModifierDurabilityChange::default()
             });
+
         let removed = AbilityData::AbilityMetaModifierChange(AbilityMetaModifierChange {
             action: ModifierAction::REMOVED,
             ..AbilityMetaModifierChange::default()
