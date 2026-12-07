@@ -1182,7 +1182,6 @@ mod tests {
     #[test]
     fn the_battle_score_is_the_budget_left_and_nothing_past_it() {
         let scoring = scoring(900, &[]);
-
         assert_eq!(scoring.battle_score(240), 660);
         assert_eq!(scoring.battle_score(900), 0);
         assert_eq!(scoring.battle_score(901), 0);
@@ -1242,11 +1241,9 @@ mod tests {
     fn titles_go_in_watcher_order_to_the_first_finisher_without_one() {
         let third = Uid(3);
         let done = [(OWNER, 10), (GUEST, 10), (OWNER, 11), (third, 12)];
-
         let titles = assign_titles(&[10, 11, 12], &[OWNER, GUEST, third], |uid, id| {
             done.contains(&(uid, id))
         });
-
         assert_eq!(titles, BTreeMap::from([(OWNER, 10), (third, 12)]));
     }
 

@@ -283,12 +283,10 @@ mod tests {
     fn a_dynamic_dungeon_adjusts_its_revise_level_by_its_world_level() {
         let mut harness = at_world_level(8);
         let scene = dungeon(&mut harness);
-
         harness
             .world
             .entity_mut(scene)
             .insert((SceneReviseLevel(29), DungeonWorldLevel(1)));
-
         assert_eq!(dungeon_revise_level(&harness.world, scene), Some(33));
     }
 
@@ -297,7 +295,6 @@ mod tests {
         let mut harness = at_world_level(8);
         let scene = harness.big_world();
         harness.world.entity_mut(scene).insert(SceneReviseLevel(24));
-
         assert_eq!(dungeon_revise_level(&harness.world, scene), None);
     }
 

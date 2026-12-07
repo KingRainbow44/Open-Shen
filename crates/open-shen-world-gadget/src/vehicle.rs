@@ -1588,19 +1588,15 @@ mod tests {
     #[test]
     fn a_phlogiston_change_that_is_not_finite_leaves_the_vehicles_value() {
         let mut vehicle = Vehicle { cur_phlogiston: Some(10.0), ..Vehicle::default() };
-
         vehicle.change_phlogiston(PhlogistonChange::By(f32::NAN), VEHICLE_PHLOGISTON);
         vehicle.change_phlogiston(PhlogistonChange::To(f32::INFINITY), VEHICLE_PHLOGISTON);
-
         assert_eq!(vehicle.cur_phlogiston, Some(10.0));
     }
 
     #[test]
     fn a_vehicle_holding_no_phlogiston_takes_no_change() {
         let mut vehicle = Vehicle::default();
-
         let moved = vehicle.change_phlogiston(PhlogistonChange::To(12.0), VEHICLE_PHLOGISTON);
-
         assert!(!moved);
         assert_eq!(vehicle.cur_phlogiston, None);
     }
@@ -2149,9 +2145,7 @@ mod tests {
             ],
         )
         .unwrap();
-
         let limits = VehicleLimits::from_const_values(&values);
-
         let expected = VehicleLimits {
             enter_m: Some(30.0),
             create_m: Some(50.0),

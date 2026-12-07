@@ -416,7 +416,6 @@ mod tests {
     #[test]
     fn a_called_train_stands_stopped_at_the_requested_point_from_now() {
         let called = called_state(&requested(ALONG_X, 0, 0.25), LINE_CAP, NOW_MS).unwrap();
-
         let expected = SnezhnayaTrainState {
             start_time: NOW_MS,
             is_started: false,
@@ -428,7 +427,6 @@ mod tests {
     #[test]
     fn a_call_past_the_end_of_its_leg_stands_at_the_end() {
         let past = called_state(&requested(ALONG_X, 0, 1.5), LINE_CAP, NOW_MS).unwrap();
-
         assert_eq!(past.route_progress, 1.0);
     }
 
@@ -508,9 +506,7 @@ mod tests {
             speed: 16.0,
             curve_ids: vec![1, 2],
         };
-
         let state = station_state(&track, vec![vec![21, 22], vec![31]], NOW_MS);
-
         let expected = SnezhnayaTrainState {
             start_time: NOW_MS,
             route_id: 21,
@@ -759,9 +755,7 @@ mod tests {
             train_state: Some(requested(ALONG_X, 0, 0.5)),
             ..SnezhnayaTrainCallReq::default()
         };
-
         harness.notify(OWNER, req);
-
         assert_eq!(trains(&mut harness).len(), 1);
     }
 
@@ -785,7 +779,6 @@ mod tests {
     #[test]
     fn a_station_train_spawns_with_no_state_unless_station_train_state_is_on() {
         let (harness, train) = station_train_harness(SnezhnayaTrainRules::default());
-
         assert!(harness.world.get::<SnezhnayaTrain>(train).is_none());
     }
 

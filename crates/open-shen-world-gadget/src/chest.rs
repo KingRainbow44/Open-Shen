@@ -383,9 +383,7 @@ mod tests {
     #[test]
     fn another_chest_ignores_liyue_s_statue_level() {
         let (mut harness, _, chest) = harness(OPENABLE);
-
         harness.world.insert_resource(CityLevelRead(|_, _| Some(1)));
-
         assert_eq!(
             try_open(&harness, OWNER, chest),
             Ok(InteractEffect::OpenChest)

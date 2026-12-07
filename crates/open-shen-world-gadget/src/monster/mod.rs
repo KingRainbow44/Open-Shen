@@ -1235,7 +1235,6 @@ mod tests {
     #[test]
     fn a_spawned_monster_weapon_holds_its_gadget_config_abilities() {
         let (harness, weapon) = ability_weapon_monster();
-
         let abilities = harness.world.get::<Abilities>(weapon).unwrap();
         let names: Vec<AbilityHash> = abilities
             .iter()

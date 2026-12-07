@@ -739,7 +739,6 @@ mod tests {
     #[test]
     fn more_claims_than_two_or_with_another_cost_type_are_refused() {
         let refused = Err(Retcode::GADGET_INTERACT_PARAM_ERROR);
-
         assert_eq!(claim_times(ResinCostType::NORMAL, 3), refused);
         assert_eq!(claim_times(ResinCostType::CONDENSE, 2), refused);
         assert_eq!(claim_times(ResinCostType::MATERIAL, 2), refused);

@@ -157,9 +157,7 @@ mod tests {
             Self { harness, scene }
         }
 
-        /// A skiff nobody rides, holding `HELD` phlogiston.
-        ///
-        /// One per owner.
+        /// A skiff nobody rides, holding `HELD` phlogiston, one per owner.
         fn saurian(&mut self, owner: Uid) -> Entity {
             let spawn = VehicleSpawn {
                 scene: self.scene,
@@ -240,7 +238,6 @@ mod tests {
 
         fn drive(&mut self, vehicle: Entity, uid: Uid) {
             let player = self.harness.player(uid);
-
             enter(&mut self.harness.world, vehicle, player, DRIVER_SEAT).unwrap();
             self.harness.settle();
         }

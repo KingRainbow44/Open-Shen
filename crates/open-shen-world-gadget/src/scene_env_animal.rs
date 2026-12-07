@@ -785,7 +785,6 @@ mod tests {
             group_distance_m: 50,
             group_max: 7,
         };
-
         assert_eq!(SpawnRules::from_const_values(&values), Some(expected));
     }
 
@@ -1153,9 +1152,7 @@ mod tests {
             Vec3::new(150.0, 0.0, 0.0),
             Vec3::new(90.0, 0.0, 0.0),
         ];
-
         let groups = group_avatars(&avatars, 50.0);
-
         // 150 is exactly 50 from 100 and 90 exactly 50 from 40, so neither pair joins.
         assert_eq!(groups, [vec![0, 2], vec![1, 4], vec![3]]);
         assert!(group_avatars(&[], 50.0).is_empty());

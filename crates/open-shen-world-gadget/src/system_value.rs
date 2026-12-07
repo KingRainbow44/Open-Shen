@@ -514,7 +514,6 @@ mod tests {
     fn an_unset_level_writes_nothing() {
         let element = SystemValueType::ElementLevelCo;
         let shield = SystemValueType::PlayerShieldLevelCo;
-
         assert_eq!(system_value_level(element, None, DUNGEON, Some(90)), None);
         assert_eq!(
             system_value_level(shield, None, Place::OpenWorldMonster, Some(90)),
@@ -525,7 +524,6 @@ mod tests {
     #[test]
     fn an_element_level_co_takes_the_dungeon_revise_level_in_a_dungeon() {
         let element = SystemValueType::ElementLevelCo;
-
         assert_eq!(
             system_value_level(element, Some(-1.0), DUNGEON, Some(90)),
             Some(25)
@@ -536,7 +534,6 @@ mod tests {
     fn an_open_world_element_level_co_falls_back_to_a_monsters_own_level() {
         let element = SystemValueType::ElementLevelCo;
         let monster = Place::OpenWorldMonster;
-
         assert_eq!(
             system_value_level(element, Some(-1.0), monster, Some(72)),
             Some(72)
@@ -547,7 +544,6 @@ mod tests {
     #[test]
     fn an_open_world_element_level_co_on_another_target_writes_nothing() {
         let element = SystemValueType::ElementLevelCo;
-
         assert_eq!(
             system_value_level(element, Some(-1.0), Place::OpenWorld, Some(1)),
             None
@@ -576,7 +572,6 @@ mod tests {
     #[test]
     fn the_area_level_is_the_override_else_the_layout_s() {
         let data = pack();
-
         assert_eq!(
             area_level(&data, 0, held(Some(20), None), Some(30)),
             Some(20)
@@ -588,7 +583,6 @@ mod tests {
     #[test]
     fn the_area_level_is_adjusted_by_the_world_level() {
         let data = pack();
-
         assert_eq!(area_level(&data, 8, held(Some(20), None), None), Some(85));
         assert_eq!(area_level(&data, 1, held(Some(20), None), None), Some(25));
         assert_eq!(area_level(&data, 8, held(None, None), Some(30)), Some(90));
@@ -597,7 +591,6 @@ mod tests {
     #[test]
     fn a_held_world_level_stands_in_for_the_owner_s() {
         let data = pack();
-
         assert_eq!(
             area_level(&data, 8, held(Some(20), Some(0)), None),
             Some(20)
@@ -615,14 +608,12 @@ mod tests {
     #[test]
     fn a_world_level_without_a_row_keeps_the_area_level() {
         let data = pack();
-
         assert_eq!(area_level(&data, 5, held(Some(20), None), None), Some(20));
     }
 
     #[test]
     fn the_adjusted_area_level_never_drops_below_its_base() {
         let data = pack();
-
         assert_eq!(area_level(&data, 1, held(Some(50), None), None), Some(50));
         assert_eq!(area_level(&data, 1, held(None, None), Some(50)), Some(50));
     }
@@ -630,26 +621,21 @@ mod tests {
     #[test]
     fn an_open_world_target_reads_its_layout_area_at_the_world_level() {
         let (harness, slime) = slime_in(laid_out_pack(), 8);
-
         assert_eq!(place_of(&harness, slime), Place::Area { level: 90 });
     }
 
     #[test]
     fn with_layouts_a_monster_outside_every_area_gets_no_level() {
         let (mut harness, slime) = slime_in(laid_out_pack(), 8);
-
         let outside = Vec3::new(1500.0, 0.0, 1500.0);
         harness.world.get_mut::<Transform>(slime).unwrap().pos = outside;
-
         assert_eq!(place_of(&harness, slime), Place::OpenWorld);
     }
 
     #[test]
     fn a_target_without_a_position_reads_no_layout_area() {
         let (mut harness, slime) = slime_in(laid_out_pack(), 8);
-
         harness.world.entity_mut(slime).remove::<Transform>();
-
         assert_eq!(place_of(&harness, slime), Place::OpenWorld);
     }
 
@@ -671,7 +657,6 @@ mod tests {
     #[test]
     fn without_layouts_a_monster_still_stands_in_with_its_own_level() {
         let (harness, slime) = slime_in(pack(), 8);
-
         assert_eq!(place_of(&harness, slime), Place::OpenWorldMonster);
     }
 
@@ -679,7 +664,6 @@ mod tests {
     fn a_player_level_type_ignores_the_area_level_override() {
         let shield = SystemValueType::PlayerShieldLevelCo;
         let overridden = Place::Area { level: 20 };
-
         assert_eq!(
             system_value_level(shield, Some(-1.0), overridden, Some(72)),
             Some(72)
@@ -693,7 +677,6 @@ mod tests {
     #[test]
     fn an_element_level_co_off_any_scene_has_no_level() {
         let element = SystemValueType::ElementLevelCo;
-
         assert_eq!(
             system_value_level(element, Some(-1.0), Place::OffScene, Some(90)),
             None
@@ -732,7 +715,6 @@ mod tests {
     #[test]
     fn an_mp_level_caster_gets_no_level_outside_a_dungeon() {
         let mp_level = CasterSide::MpLevel;
-
         assert_eq!(overgrow_level(mp_level, DUNGEON, None), Some(25));
         assert_eq!(
             overgrow_level(mp_level, Place::Area { level: 90 }, None),
@@ -792,7 +774,6 @@ mod tests {
             player_element_level_co: 1446.85,
             player_shield_level_co: 0.0,
         };
-
         assert!((overgrow_damage(&row, true, 0.5) - 2170.275).abs() < 1e-2);
         assert!((overgrow_damage(&row, false, 0.5) - 3.0).abs() < 1e-6);
     }

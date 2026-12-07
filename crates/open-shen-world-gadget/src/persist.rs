@@ -1023,7 +1023,6 @@ mod tests {
             item_limit: ItemLimitType::ACTIVITY_CHANNELLER_SLAB,
             ..GeneralReward::for_players(RewardId(3_031_008), BTreeSet::from([OWNER]))
         };
-
         assert_eq!(reward_after_reload(reward.clone()), Some(reward));
     }
 
@@ -1118,7 +1117,6 @@ mod tests {
     #[test]
     fn a_load_that_keeps_the_saved_suite_keeps_the_saved_parts() {
         let (mut harness, scene) = saved_in_suite_two();
-
         let group = harness.load(scene, 7);
         assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
         assert_eq!(gear_state(&harness, group), GadgetState::GEAR_START);

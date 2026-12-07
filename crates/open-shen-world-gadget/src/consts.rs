@@ -302,7 +302,6 @@ mod tests {
     #[test]
     fn route_record_mode_values_match_the_official_table() {
         use crate::platform::RecordMode;
-
         let modes = ROUTE_RECORD_MODE
             .members
             .iter()

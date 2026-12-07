@@ -289,9 +289,7 @@ mod tests {
     fn a_poly_drop_monster_with_a_drop_id_keeps_its_spawn_limit() {
         let tables = fungus_tables();
         let fungus = monster(FUNGUS, Some(DropId(1)), Some("蕈兽"));
-
         let died = death_drop(&tables, &fungus, |_| Some(1.0));
-
         assert_eq!(
             died,
             (

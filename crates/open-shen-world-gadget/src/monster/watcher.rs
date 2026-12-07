@@ -194,9 +194,7 @@ mod tests {
     fn a_killed_monster_steps_the_watcher_of_the_killer_and_each_engaged_player() {
         let (mut harness, scene, monster) = fixture(Vec::new());
         let died = died(scene, monster, "Normal", KillSelfType::None);
-
         let added = added(&mut harness, &died);
-
         assert_eq!(added, [step(OWNER), step(GUEST)]);
     }
 

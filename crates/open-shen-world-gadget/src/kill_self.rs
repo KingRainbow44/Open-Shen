@@ -528,9 +528,7 @@ mod tests {
     #[test]
     fn kill_self_removes_an_hp_less_gadget_before_the_next_action() {
         let (mut harness, group, _, gadget) = loaded();
-
         act(&mut harness, gadget, KillSelfParams::default());
-
         assert_eq!(harness.gadget(group, 2), None);
         assert!(harness.world.get::<InScene>(gadget).is_none());
     }

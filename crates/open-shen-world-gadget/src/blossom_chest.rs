@@ -616,7 +616,6 @@ mod tests {
             let (harness, gadget) = created(&[OWNER], blossom_chest_id);
             harness.world.get::<Gadget>(gadget).unwrap().gadget_id
         };
-
         assert_eq!(gadget_of(BLOSSOM_CHEST), BLOSSOM_CHEST_GADGET);
         assert_eq!(gadget_of(FREE_BLOSSOM_CHEST), CHEST);
     }
@@ -739,9 +738,7 @@ mod tests {
         harness
             .world
             .insert_resource(ReunionPrivilegeRead(mora_privilege));
-
         let refused = try_plan(&harness, OWNER, gadget, ResinCostType::REUNION_PRIVILEGE);
-
         assert_eq!(refused, Err(Retcode::FAIL));
     }
 
