@@ -33,9 +33,9 @@ pub enum LevelOutcome {
 pub struct TowerSettle {
     pub attempt: u32,
     pub outcome: LevelOutcome,
-    /// The conditions met at settle; only a success reads them.
+    /// The conditions met at settle, read only by a success.
     pub stars: StarMask,
-    /// The team's values at settle; a pass carries them into the next level.
+    /// The team's values at settle, which a pass carries into the next level.
     pub avatars: BTreeMap<Guid, AvatarState>,
     /// The dungeon's hurt mark: an avatar of the player took a damaging hit in the level.
     pub hurt: bool,
@@ -73,7 +73,7 @@ pub fn on_dungeon_settled(
     notify
 }
 
-/// What a pass reads besides the run; `None` when a row went missing since the entry.
+/// What a pass reads besides the run, `None` when a row went missing since the entry.
 struct Passed<'a> {
     tables: &'a TowerTables,
     sched: Option<CurrentSchedule<'a>>,

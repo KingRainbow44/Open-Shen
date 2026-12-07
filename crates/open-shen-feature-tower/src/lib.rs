@@ -22,7 +22,7 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 /// The 7.2 open state table has no row for it.
 pub const OPEN_STATE: OpenStateId = OpenStateId(42);
 
-/// The game's burst rank; a test pins it to its table.
+/// The game's burst rank, which a test pins to its table.
 const RANK_TOWER: LoginRank = LoginRank(2600);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -34,7 +34,7 @@ pub struct TowerFloorId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TowerBuffId(pub u32);
 
-/// Bit i set means star condition i + 1 of that level was met; 0b111 is three stars.
+/// Bit i set means star condition i + 1 of that level was met, so 0b111 is three stars.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StarMask(pub u8);
 

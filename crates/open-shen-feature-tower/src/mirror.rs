@@ -10,7 +10,7 @@ use crate::progress::TowerProgress;
 /// Revives at or above this HP and kills below it.
 const HP_LEFT: f32 = 0.01;
 
-/// HP and energy as fractions of their max; a dead avatar holds HP 0.
+/// HP and energy as fractions of their max, where a dead avatar holds HP 0.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AvatarState {
     pub hp: f32,

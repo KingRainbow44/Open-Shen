@@ -20,20 +20,20 @@ pub const LASTING_IMMEDIATE: &str = "TOWER_BUFF_LASTING_IMMEDIATE";
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct TowerProgress {
     pub floor: Option<TowerFloorId>,
-    /// The next level to fight, 1 to 3; once the floor is finished, the last one passed.
+    /// The next level to fight, 1 to 3, or the last one passed once the floor is finished.
     pub level_index: u32,
     /// One team per half, in tower team id order.
     pub teams: Vec<Vec<Guid>>,
     /// Picks that last the floor, carried from the levels already passed.
     pub buffs: Vec<TowerBuffId>,
     pub state: RunState,
-    /// A rollover found the run inside a level on a schedule floor; it resets once out of it.
+    /// A rollover found the run inside a level on a schedule floor, so it resets once out of it.
     pub reset_pending: bool,
-    /// Values at the next level's start; missing is full.
+    /// Values at the next level's start, where missing is full.
     pub mirror: BTreeMap<Guid, AvatarState>,
     /// Runtime only: the last accepted `TowerTeamSelectReq`.
     pub last_team_select: UnixMillis,
-    /// Runtime only: the entry the dungeon runs, 0 for none; a settle of another one is stale.
+    /// Runtime only: the entry the dungeon runs, 0 for none, so a settle of another one is stale.
     pub attempt: u32,
     /// Runtime only: cleared on every entry, a retry included.
     pub level_buff: Option<TowerBuffId>,

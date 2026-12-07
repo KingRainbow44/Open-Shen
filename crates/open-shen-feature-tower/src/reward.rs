@@ -17,7 +17,7 @@ use tracing::warn;
 use crate::record::TowerRecords;
 use crate::{TowerFloorId, handlers, schedule};
 
-/// The stars each floor chest needs; a chest's index is its position plus one.
+/// The stars each floor chest needs, where a chest's index is its position plus one.
 pub const STAR_TIERS: [u32; 3] = [3, 6, 9];
 
 /// The mail a reward the bag refuses goes out as.
