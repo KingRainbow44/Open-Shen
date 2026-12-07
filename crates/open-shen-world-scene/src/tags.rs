@@ -158,7 +158,7 @@ pub(crate) fn is_transient_dungeon(world: &World, scene_id: SceneId) -> bool {
         .is_some_and(SceneRow::is_transient_dungeon)
 }
 
-/// Intent `SetSceneTag`.
+/// Handles the `SetSceneTag` intent.
 ///
 /// `UnreachableTags` per `scene_tags_reachable`, `ForeignTag` per row.
 pub fn set_scene_tag(
@@ -229,7 +229,7 @@ pub fn change_level_tag(
     change_level_tag_jumping(world, scene_id, tag, None)
 }
 
-/// `change_level_tag`.
+/// Changes a level tag, optionally with a terrain jump.
 ///
 /// A `jump` reloads `scene_id` when the tag changes a scene tag there.
 pub fn change_level_tag_jumping(

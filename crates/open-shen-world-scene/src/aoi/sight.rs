@@ -180,7 +180,7 @@ impl SceneSight {
         Some((placement.at, at))
     }
 
-    /// Room sight only.
+    /// Moves an entity to another room, for room sight only.
     ///
     /// Any entity's room is kept, so an avatar's room can be an eye.
     pub fn move_room(&mut self, entity: Entity, room: u32) -> Option<(Slot, Slot)> {

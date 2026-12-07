@@ -7,7 +7,7 @@ use crate::aoi::group_vision::{DEFAULT_TYPE, GroupVisionTypes};
 use crate::aoi::sight::{Eye, SceneSight};
 use crate::aoi::vision::{ActiveParentQuests, Visibility};
 
-/// On the player.
+/// A player's view of the scene, held on the player.
 ///
 /// Inactive from scene join until `EnterSceneDoneReq`, and then not a viewer.
 #[derive(Component, Debug, Default)]

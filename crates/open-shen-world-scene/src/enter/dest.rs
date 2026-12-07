@@ -281,7 +281,7 @@ fn point(
     }
 }
 
-/// Last valid spot.
+/// Resumes at the last valid spot.
 ///
 /// A dungeon or return takes this world's `prev_*`.
 fn resume(world: &World, player: Entity) -> Result<(SceneId, Vec3, Vec3), Retcode> {

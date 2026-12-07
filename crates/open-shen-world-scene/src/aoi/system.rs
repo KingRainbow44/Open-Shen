@@ -539,7 +539,7 @@ pub fn update_sight(
     }
 }
 
-/// Room scenes only.
+/// Handles an entity's room move, for room scenes only.
 ///
 /// The sender must control the entity, as for a move. Room 0 is ignored.
 pub(crate) fn on_entity_move_room(

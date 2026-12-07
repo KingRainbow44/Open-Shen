@@ -19,7 +19,7 @@ impl EnterToken {
     }
 }
 
-/// `ENTER_SCENE_NOTIFY` to `DONE`.
+/// The enter handshake states, from `ENTER_SCENE_NOTIFY` to `DONE`.
 ///
 /// None and post are the absence of `Entering`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,7 +63,7 @@ impl EnterError {
     }
 }
 
-/// Pure transition.
+/// Advances the enter state, as a pure transition.
 ///
 /// The token is checked before the state.
 pub fn advance(

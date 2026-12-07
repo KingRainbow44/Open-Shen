@@ -73,7 +73,7 @@ pub struct VisionContext {
     pub param: u32,
 }
 
-/// All or nothing.
+/// Spawns every entity of a batch, or none.
 ///
 /// Inserts onto the given entity when Some, places it and shows it to its viewers.
 pub fn spawn_entities(

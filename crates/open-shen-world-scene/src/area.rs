@@ -21,7 +21,7 @@ use crate::scene::{SceneRoot, scene_entity};
 use crate::tags::{active_scene_tags, own_world_tags, scene_tags_with};
 use crate::world::WorldState;
 
-/// `EnterWorldAreaReq.area_type`.
+/// The `EnterWorldAreaReq.area_type` value this crate records.
 ///
 /// Any other value is answered without recording.
 const AREA_TYPE_LEVEL1: u32 = 1;
