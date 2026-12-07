@@ -285,7 +285,7 @@ fn recent_line(chat: &RecentChat, viewer: Uid) -> ChatInfo {
     line
 }
 
-/// AstaPS notes the client resends it each time the chat shows until it is answered.
+/// The client resends it each time the chat shows, until it is answered.
 pub(crate) fn on_read_private_chat(
     world: &mut World,
     ctx: &HandlerCtx,

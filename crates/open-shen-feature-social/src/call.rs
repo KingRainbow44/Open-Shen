@@ -57,7 +57,7 @@ pub enum SocialRequest {
         count: u32,
     },
     PullRecent,
-    /// Published, but nothing answers it.
+    /// The chat read mark of `peer`, which is only logged.
     ReadChat {
         peer: Uid,
     },
