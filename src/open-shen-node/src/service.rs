@@ -609,7 +609,6 @@ impl Node {
                 })
             })
             .collect();
-
         self.store.player_status(notify.sender.id, &updates);
     }
 

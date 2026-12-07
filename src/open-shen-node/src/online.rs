@@ -255,7 +255,6 @@ impl NodeStore {
         for uid in due {
             self.roll_back(uid);
         }
-
         self.holds.retain(|_, until| *until > now);
     }
 
