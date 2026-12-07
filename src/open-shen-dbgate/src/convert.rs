@@ -26,7 +26,7 @@ const MAX_NICKNAME: usize = 64;
 const MAX_REASON: usize = 1024;
 const DEFAULT_FIND_LIMIT: u32 = 20;
 const MAX_FIND_LIMIT: u32 = 100;
-/// Every 3.4 `GachaType` at once; the history page asks for two.
+/// Every 3.4 `GachaType` at once. The history page asks for two.
 const MAX_GACHA_TYPES: usize = 8;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

@@ -178,7 +178,7 @@ fn describe(operation: &str, uid: Option<Uid>) -> String {
 pub(crate) struct SupersedeTable(Mutex<HashMap<LaneKey, u32>>);
 
 impl SupersedeTable {
-    /// Called before the save is queued; keeps the maximum.
+    /// Called before the save is queued. Keeps the maximum.
     pub(crate) fn queued(&self, key: LaneKey, version: u32) {
         let mut newest = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let entry = newest.entry(key).or_insert(version);

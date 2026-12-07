@@ -14,7 +14,7 @@ const DEFAULT_MAX_NODE_HOLD_MS: u64 = 1000;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DbgateConfig {
-    /// `[dbgate.database]`; dbgate opens its own database, never sdk's.
+    /// `[dbgate.database]`. Dbgate opens its own database, never sdk's.
     pub database: DatabaseConfig,
     pub first_uid: u32,
     pub lanes: usize,
@@ -25,7 +25,7 @@ pub struct DbgateConfig {
     pub max_blocks_per_save: usize,
     /// The hold waits on the player's lane, so a slow node must not stall its saves for long.
     pub max_node_hold_ms: u64,
-    /// Removed with `block.delete`; still read so an old config loads, with a warning.
+    /// Removed with `block.delete`. Still read so an old config loads, with a warning.
     #[serde(rename = "max_blocks_per_delete")]
     pub removed_max_blocks_per_delete: Option<IgnoredAny>,
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.

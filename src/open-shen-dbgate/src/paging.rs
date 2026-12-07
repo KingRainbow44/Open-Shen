@@ -8,7 +8,7 @@ use open_shen_types::{BlockId, Uid};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BlockPage {
     pub blocks: Vec<BlockRecord>,
-    /// The `after_block_id` of the next page; `None` once a page came back short.
+    /// The `after_block_id` of the next page. `None` once a page came back short.
     pub next: Option<BlockId>,
 }
 
@@ -19,7 +19,7 @@ pub(crate) fn page(blocks: Vec<BlockRecord>, page_size: u32) -> BlockPage {
     BlockPage { blocks, next }
 }
 
-/// Far past the game's 30 s login timeout; older entries are logins that ended elsewhere.
+/// Far past the game's 30 s login timeout. Older entries are logins that ended elsewhere.
 const FORGET_AFTER: Duration = Duration::from_secs(60);
 
 /// Pages per login seen whole on this instance.

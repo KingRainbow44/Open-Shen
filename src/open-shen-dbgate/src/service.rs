@@ -36,7 +36,7 @@ use crate::ops::{self, AppendOutcome, ImportError, SaveResult};
 use crate::paging::LoginPages;
 
 const SUCC: i32 = Retcode::SUCC.0;
-/// Under node's 60 s hold cap; each import step renews it.
+/// Under node's 60 s hold cap. Each import step renews it.
 const OFFLINE_HOLD_MS: u32 = 30_000;
 
 type Work<R> = Pin<Box<dyn Future<Output = Result<R, DataError>> + Send>>;
@@ -53,7 +53,9 @@ const MULTI: &[ServiceKind] = &[ServiceKind::Multi];
 const GAME_OR_ADMIN: &[ServiceKind] = &[ServiceKind::Game, ServiceKind::Admin];
 const MULTI_OR_GAME: &[ServiceKind] = &[ServiceKind::Multi, ServiceKind::Game];
 
-/// Why a job failed; each answers its caller with its own `FailStatus`.
+/// Why a job failed.
+///
+/// Each answers its caller with its own `FailStatus`.
 enum JobError {
     Data(DataError),
     NodeUnavailable(BrokerError),
@@ -1196,7 +1198,9 @@ mod tests {
     const MAILBOX: u32 = 1;
     const OWNER: u32 = 100_000_000;
 
-    /// `multi.save` is the last subject but one; a save without a blob is refused there.
+    /// `multi.save` is the last subject but one.
+    ///
+    /// A save without a blob is refused there.
     async fn until_multi_served(client: &Broker) {
         let route = client.route(&dbgate::MULTI_SAVE);
         let invalid = SaveMultiBlobReq::default();

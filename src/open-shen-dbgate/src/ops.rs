@@ -25,7 +25,7 @@ pub enum SaveResult {
     },
     /// A newer save of the same row was queued behind this one, so this one was skipped.
     Superseded,
-    /// The blob failed verification; nothing was written.
+    /// The blob failed verification. Nothing was written.
     Rejected,
 }
 
@@ -74,7 +74,7 @@ pub struct NewOfflineOp {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppendOutcome {
     Appended(OfflineOpSeq),
-    /// The request id was already queued; this is its original seq.
+    /// The request id was already queued. This is its original seq.
     Duplicate(OfflineOpSeq),
     QueueFull,
     NoSuchPlayer,
@@ -95,7 +95,9 @@ pub enum FindBy {
     Nickname(String),
 }
 
-/// What an admin find reports; a nickname match fills only uid, nickname and level.
+/// What an admin find reports.
+///
+/// A nickname match fills only uid, nickname and level.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FoundPlayer {
     pub uid: Uid,
@@ -106,7 +108,9 @@ pub struct FoundPlayer {
     pub sealed_bytes: usize,
 }
 
-/// The record an import begins and commits with; `block_ids` names every block it keeps.
+/// The record an import begins and commits with.
+///
+/// `block_ids` names every block it keeps.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportRequest {
     pub uid: Uid,
