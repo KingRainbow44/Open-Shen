@@ -372,6 +372,7 @@ fn own_show_avatar_info(world: &World, player: Entity, uid: u32) -> GetFriendSho
             rsp.retcode = Retcode::FAIL.0;
             break;
         };
+
         rsp.show_avatar_info_list.push(info);
     }
 
@@ -422,6 +423,7 @@ mod tests {
             const_values: ConstValues::from_rows("constants", vec![row]).unwrap(),
             ..ItemTables::default()
         });
+
         GameData(Arc::new(pack))
     }
 
@@ -445,11 +447,13 @@ mod tests {
                 });
             },
         };
+
         let mut registrar = Registrar::new();
         registrar.add(COUNT);
         let registry = registrar.finish().unwrap();
         let limits = SettleLimits::default();
         settle(world, registry.routes(), &mut Schedule::default(), limits);
+
         world.remove_resource::<Seen>().map_or(0, |seen| seen.0)
     }
 
@@ -502,11 +506,13 @@ mod tests {
             name_cards: BTreeSet::from([ItemId(210_001), ItemId(210_002)]),
             ..Profile::default()
         };
+
         world.entity_mut(player).insert(profile);
         let req = UpdatePlayerShowNameCardListReq {
             show_name_card_id_list: vec![210_002, 210_001],
             ..UpdatePlayerShowNameCardListReq::default()
         };
+
         let locked = UpdatePlayerShowNameCardListReq {
             show_name_card_id_list: vec![210_003],
             ..UpdatePlayerShowNameCardListReq::default()
@@ -546,6 +552,7 @@ mod tests {
         let [equip] = info.equip_list.as_slice() else {
             panic!("one worn weapon expected: {:?}", info.equip_list);
         };
+
         assert_eq!(equip.item_id, 11_101);
         assert!(matches!(equip.detail, Some(show_equip::Detail::Weapon(_))));
         let fetter = AvatarFetterInfo { exp_level: 4, ..AvatarFetterInfo::default() };
@@ -632,6 +639,7 @@ mod tests {
             avatars: vec![KAEYA, AvatarId(10_000_099), AMBER],
             ..Showcase::default()
         };
+
         world.entity_mut(player).insert(showcase);
 
         let published = show_avatar_info_list(&world, player);
@@ -697,6 +705,7 @@ mod tests {
         let asked = |calls: Vec<call::SocialCall>| -> Vec<SocialRequest> {
             calls.into_iter().map(|call| call.request).collect()
         };
+
         let ask = SocialRequest::ShowAvatars { of: OTHER };
         assert_eq!(asked(first), std::slice::from_ref(&ask));
         assert!(answered_at_once.is_empty());

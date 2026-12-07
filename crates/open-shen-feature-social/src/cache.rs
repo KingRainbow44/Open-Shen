@@ -81,6 +81,7 @@ pub(crate) fn fetch(world: &mut World, player: Entity, ctx: Option<HandlerCtx>) 
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let mut cache = cache_mut(world, player);
     if cache.state != CacheState::Ready {
         cache.state = CacheState::Loading;
@@ -102,6 +103,7 @@ pub(crate) fn retry(world: &mut World, player: Entity) {
 pub(crate) fn edit(world: &mut World, player: Entity) -> Mut<'_, SocialCache> {
     let mut cache = cache_mut(world, player);
     cache.generation += 1;
+
     cache
 }
 
@@ -132,6 +134,7 @@ mod tests {
             asks: vec![Uid(100_000_003)],
             blacklist: vec![Uid(100_000_004)],
         };
+
         let reply = Ok(SocialReply::Record(record));
         on_social_reply(&mut world, player, None, call.request.clone(), reply);
 

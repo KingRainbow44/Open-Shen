@@ -31,6 +31,7 @@ pub const EMOJI_COLLECTION: PersistEntry = PersistEntry {
 fn save_showcase(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let showcase = cx.root().get::<Showcase>().cloned().unwrap_or_default();
     to_bin(&showcase).encode(out);
+
     Ok(())
 }
 
@@ -39,12 +40,14 @@ fn load_showcase(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let showcase = from_bin(ShowcaseCompBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(showcase);
+
     Ok(())
 }
 
 fn save_emoji_collection(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let collection = cx.root().get::<EmojiCollection>().cloned();
     emoji_to_bin(&collection.unwrap_or_default()).encode(out);
+
     Ok(())
 }
 
@@ -52,6 +55,7 @@ fn load_emoji_collection(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError>
     let root = cx.root();
     let collection = emoji_from_bin(ChatEmojiCollectionBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(collection);
+
     Ok(())
 }
 

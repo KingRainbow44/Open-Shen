@@ -50,6 +50,7 @@ impl ContactChat {
         if self.lines.len() == HISTORY_LINES {
             self.lines.pop_front();
         }
+
         self.lines.push_back(line.clone());
 
         line
@@ -86,6 +87,7 @@ pub(crate) fn record(world: &mut World, player: Entity, from: Uid, to: Uid, text
             let mut fresh = ContactChat::default();
             let line = fresh.push(line);
             chat.insert(fresh);
+
             line
         }
     };
@@ -94,6 +96,7 @@ pub(crate) fn record(world: &mut World, player: Entity, from: Uid, to: Uid, text
         chat_info: Some(line),
         ..PrivateChatNotify::default()
     };
+
     send(world, Recipient::Player(viewer), notify);
 }
 
@@ -116,6 +119,7 @@ pub(crate) mod tests {
         world.init_resource::<ContactProfile>();
         world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
         let player = spawn_player(&mut world, UID).unwrap();
+
         (world, player)
     }
 
