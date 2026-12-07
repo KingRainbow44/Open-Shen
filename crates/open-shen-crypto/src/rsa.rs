@@ -18,7 +18,7 @@ use crate::mt64::{ClientSeed, ServerSeed, SessionSeed};
 const PKCS1_OVERHEAD: usize = 11;
 /// The first index the PKCS#1 v1.5 separator may sit at: two header bytes, eight of padding.
 const MIN_PADDING_END: usize = 10;
-/// The official gate's limit on the decoded `client_rand_key`.
+/// The limit on the decoded `client_rand_key`.
 const MAX_RAND_KEY_LEN: usize = 512;
 /// The patched client stores the server key in a fixed 2048-bit slot.
 const SERVER_KEY_BITS: usize = 2048;
@@ -46,7 +46,9 @@ pub struct SeedExchange {
     pub sign: String,
 }
 
-/// How `exchange_seed` reads `client_rand_key`; `Strict` is stricter than the official gate.
+/// How `exchange_seed` reads `client_rand_key`.
+///
+/// `Strict` is stricter than the game's gate.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SeedRules {
     #[default]
@@ -85,7 +87,9 @@ impl RsaKeys {
         Ok(Self { server, clients })
     }
 
-    /// Skips `load`'s RSA-2048 check; `sign_server` panics on a key too small for SHA-256.
+    /// Skips `load`'s RSA-2048 check.
+    ///
+    /// `sign_server` panics on a key too small for SHA-256.
     pub fn from_parts(server: PrivateKey, clients: BTreeMap<KeyId, PublicKey>) -> Self {
         Self { server, clients }
     }
@@ -151,7 +155,9 @@ impl RsaKeys {
     }
 }
 
-/// Checks a `sign_server` signature; any failure is `false`.
+/// Checks a `sign_server` signature.
+///
+/// Any failure is `false`.
 pub fn verify_server(key: &PublicKey, data: &[u8], sig: &[u8]) -> bool {
     key.pkcs1v15_verify::<Sha256>(data, sig).is_ok()
 }
@@ -175,7 +181,7 @@ impl PasswordKey {
     }
 }
 
-/// The official gate decrypts every block into a zeroed buffer and reads 8 bytes from its start.
+/// Every block is decrypted into a zeroed buffer and 8 bytes are read from its start.
 fn decrypt_client_seed(
     key: &PrivateKey,
     ciphertext: &[u8],
@@ -205,7 +211,9 @@ fn decrypt_client_seed(
     Ok(ClientSeed(u64::from_be_bytes(seed)))
 }
 
-/// PKCS#1 v1.5 that fails on bad padding; rsa 0.10's own decrypt returns junk instead.
+/// PKCS#1 v1.5 that fails on bad padding.
+///
+/// Rsa 0.10's own decrypt returns junk instead.
 fn decrypt_explicit(key: &PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>, rsa::Error> {
     let len = key.size();
     if ciphertext.len() != len {

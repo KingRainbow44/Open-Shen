@@ -31,7 +31,9 @@ fn inv_sub_bytes(state: &mut [u8; 16]) {
     }
 }
 
-/// The state is column-major (byte `4 * column + row`); row r rotates right by r.
+/// The state is column-major (byte `4 * column + row`).
+///
+/// Row r rotates right by r.
 fn inv_shift_rows(state: &mut [u8; 16]) {
     let old = *state;
     for column in 0..4 {

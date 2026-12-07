@@ -19,12 +19,16 @@ const DATA_LEN_AT: usize = 24;
 const DATA_LEN: u32 = 2048;
 const KEY: Range<usize> = 8..8 + KEY_LEN as usize;
 const DATA: Range<usize> = 28..EC2B_LEN;
-/// Starlight hashes `Starlight-Ec2b` here; ours differs so the two never share a blob.
+/// Starlight hashes `Starlight-Ec2b` here.
+///
+/// Ours differs so the two never share a blob.
 const DOMAIN: &[u8] = b"open-shen-ec2b";
 /// Folded into the pad seed by the client.
 const SEED_MASK: u64 = 0xCEAC_3B5A_8678_37AC;
 
-/// The blob in `client_secret_key`; public, the client derives its first pad from it.
+/// The blob in `client_secret_key`.
+///
+/// Public, the client derives its first pad from it.
 #[derive(Clone)]
 pub struct Ec2b(Box<[u8; EC2B_LEN]>);
 
@@ -81,12 +85,16 @@ impl Ec2b {
         Self(Box::new(blob))
     }
 
-    /// Same blob on every gate and dispatch; pass the region's internal name, never its title.
+    /// Same blob on every gate and dispatch.
+    ///
+    /// Pass the region's internal name, never its title.
     pub fn for_region(name: &str) -> Self {
         Self::generate(name.as_bytes())
     }
 
-    /// For the region list's secret; a region's own key comes from `for_region`.
+    /// For the region list's secret.
+    ///
+    /// A region's own key comes from `for_region`.
     pub fn random() -> Self {
         let mut seed = [0u8; 32];
         rand::fill(&mut seed);
