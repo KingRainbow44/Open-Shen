@@ -138,6 +138,7 @@ fn lock_closed_by(world: &mut World, player: Entity, closes: impl Fn(&World, Que
 
 /// Checks run in a fixed order, each with its own retcode.
 pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Combined, Retcode> {
+    // Step 1: Validate the request.
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
@@ -164,6 +165,7 @@ pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Co
         return Err(Retcode::COMBINE_IS_LOCKED);
     }
 
+    // Step 2: Work out the unit cost and result, then the life effects and the drop.
     let mut unit_cost = BTreeMap::new();
     for line in &row.material_items {
         roll::add(&mut unit_cost, line.item, line.count);
@@ -174,35 +176,8 @@ pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Co
         roll::add(&mut unit_result, row.result_item_id, row.result_item_count);
     }
 
-    let mut extra = BTreeMap::new();
-    let mut returned = BTreeMap::new();
-    for (_, effect) in crate::life::effects_of(world, chosen) {
-        let rng = world.resource_mut::<WorldRng>().into_inner();
-        match effect {
-            LifeEffect::CombineMultiplyOutput { probability_per_10000, combine_types, ratio }
-                if combine_types.contains(&row.combine_type) =>
-            {
-                let hits = roll::binomial(rng, count, f64::from(probability_per_10000) / 10000.0);
-                for (&item, &unit) in &unit_result {
-                    let per_hit = (unit as f32 * ratio).max(1.0);
-                    roll::add(&mut extra, item, (hits as f32 * per_hit) as u32);
-                }
-            }
-            LifeEffect::CombineReturnMaterial { probability_per_10000, combine_types, ratio }
-                if combine_types.contains(&row.combine_type) =>
-            {
-                let batch = roll::binomial(rng, count, f64::from(probability_per_10000) / 10000.0);
-                let Some(back) = return_share(&unit_cost, batch, ratio, rng) else {
-                    warn!("combine return ratio {ratio} is outside 0..=1");
-                    return Err(Retcode::FAIL);
-                };
-                for (item, back) in back {
-                    roll::add(&mut returned, item, back);
-                }
-            }
-            _ => {}
-        }
-    }
+    let LifeBonus { extra, returned } =
+        life_bonus(world, chosen, row, count, &unit_cost, &unit_result)?;
 
     let mut random = BTreeMap::new();
     if row.drop_id.0 != 0 {
@@ -218,6 +193,7 @@ pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Co
         }
     }
 
+    // Step 3: Price the combine and check it.
     let mut cost = Vec::new();
     for (&item, &unit) in &unit_cost {
         let total = unit.saturating_mul(count);
@@ -239,6 +215,7 @@ pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Co
 
     let paid = item::check_cost(world, player, &Cost(cost), reason)?;
 
+    // Step 4: Pay, grant and report.
     let mut granted = BTreeMap::new();
     for (&item, &unit) in &unit_result {
         roll::add(&mut granted, item, unit.saturating_mul(count));
@@ -265,6 +242,53 @@ pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Co
         returned: roll::lines(&returned),
         extra: roll::lines(&extra),
     })
+}
+
+/// The extra output and returned materials the avatar's life effects add to a combine.
+struct LifeBonus {
+    extra: BTreeMap<ItemId, u32>,
+    returned: BTreeMap<ItemId, u32>,
+}
+
+fn life_bonus(
+    world: &mut World,
+    chosen: Entity,
+    row: &CombineRow,
+    count: u32,
+    unit_cost: &BTreeMap<ItemId, u32>,
+    unit_result: &BTreeMap<ItemId, u32>,
+) -> Result<LifeBonus, Retcode> {
+    let mut extra = BTreeMap::new();
+    let mut returned = BTreeMap::new();
+    for (_, effect) in crate::life::effects_of(world, chosen) {
+        let rng = world.resource_mut::<WorldRng>().into_inner();
+        match effect {
+            LifeEffect::CombineMultiplyOutput { probability_per_10000, combine_types, ratio }
+                if combine_types.contains(&row.combine_type) =>
+            {
+                let hits = roll::binomial(rng, count, f64::from(probability_per_10000) / 10000.0);
+                for (&item, &unit) in unit_result {
+                    let per_hit = (unit as f32 * ratio).max(1.0);
+                    roll::add(&mut extra, item, (hits as f32 * per_hit) as u32);
+                }
+            }
+            LifeEffect::CombineReturnMaterial { probability_per_10000, combine_types, ratio }
+                if combine_types.contains(&row.combine_type) =>
+            {
+                let batch = roll::binomial(rng, count, f64::from(probability_per_10000) / 10000.0);
+                let Some(back) = return_share(unit_cost, batch, ratio, rng) else {
+                    warn!("combine return ratio {ratio} is outside 0..=1");
+                    return Err(Retcode::FAIL);
+                };
+                for (item, back) in back {
+                    roll::add(&mut returned, item, back);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    Ok(LifeBonus { extra, returned })
 }
 
 /// Leftover units go by remainder weight.

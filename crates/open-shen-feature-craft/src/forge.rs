@@ -198,6 +198,7 @@ fn return_points(world: &mut World, player: Entity, per_item: u32, unfinished: u
 
 /// Checks run in a fixed order, each with its own retcode.
 pub fn start(world: &mut World, player: Entity, req: &ForgeStartReq) -> Result<u32, Retcode> {
+    // Step 1: Validate the request.
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
@@ -229,6 +230,7 @@ pub fn start(world: &mut World, player: Entity, req: &ForgeStartReq) -> Result<u
         return Err(Retcode::FORGE_WORLD_LEVEL_NOT_MATCH);
     }
 
+    // Step 2: Check the queue room and the output stack.
     let queues = world
         .get::<ForgeQueues>(player)
         .cloned()
@@ -242,29 +244,9 @@ pub fn start(world: &mut World, player: Entity, req: &ForgeStartReq) -> Result<u
         return Err(Retcode::FORGE_QUEUE_CAPACITY);
     }
 
-    if let Some(stack_limit) = data
-        .item()
-        .materials
-        .get(row.result_item_id)
-        .map(|m| m.stack_limit)
-    {
-        let mut future = req.forge_count.saturating_mul(row.result_item_count);
-        future = future.saturating_add(item::count(world, player, row.result_item_id));
-        for queue in queues.queues.values() {
-            let Some(queued) = craft.forges.get(queue.forge_id) else {
-                return Err(Retcode::NOT_FOUND_CONFIG);
-            };
+    check_output_stack(world, player, &data, row, req.forge_count, &queues)?;
 
-            if queued.result_item_id == row.result_item_id {
-                let left = queue.count.saturating_sub(queue.taken);
-                future = future.saturating_add(left.saturating_mul(queued.result_item_count));
-            }
-        }
-        if future > stack_limit {
-            return Err(Retcode::FORGE_OUTPUT_STACK_LIMIT);
-        }
-    }
-
+    // Step 3: Price the forge and check it.
     let point_cost = row.forge_point.saturating_mul(req.forge_count);
     if point_cost > points(world, player) {
         return Err(Retcode::FORGE_POINT_NOT_ENOUGH);
@@ -298,6 +280,7 @@ pub fn start(world: &mut World, player: Entity, req: &ForgeStartReq) -> Result<u
     )?;
     let queue_id = new_queue_id(&queues).ok_or(Retcode::FAIL)?;
 
+    // Step 4: Pay and queue the forge.
     item::pay(world, cost);
     if point_cost > 0 {
         let left = points(world, player) - point_cost;
@@ -329,6 +312,44 @@ pub fn start(world: &mut World, player: Entity, req: &ForgeStartReq) -> Result<u
     sync(world, player);
 
     Ok(queue_id)
+}
+
+/// The queued and new output together must fit the result item's stack limit.
+fn check_output_stack(
+    world: &World,
+    player: Entity,
+    data: &ResourcePack,
+    row: &ForgeRow,
+    forge_count: u32,
+    queues: &ForgeQueues,
+) -> Result<(), Retcode> {
+    let craft = data.craft();
+    let Some(stack_limit) = data
+        .item()
+        .materials
+        .get(row.result_item_id)
+        .map(|m| m.stack_limit)
+    else {
+        return Ok(());
+    };
+
+    let mut future = forge_count.saturating_mul(row.result_item_count);
+    future = future.saturating_add(item::count(world, player, row.result_item_id));
+    for queue in queues.queues.values() {
+        let Some(queued) = craft.forges.get(queue.forge_id) else {
+            return Err(Retcode::NOT_FOUND_CONFIG);
+        };
+
+        if queued.result_item_id == row.result_item_id {
+            let left = queue.count.saturating_sub(queue.taken);
+            future = future.saturating_add(left.saturating_mul(queued.result_item_count));
+        }
+    }
+    if future > stack_limit {
+        return Err(Retcode::FORGE_OUTPUT_STACK_LIMIT);
+    }
+
+    Ok(())
 }
 
 /// One past the highest live id, so ids restart once all are taken.
@@ -363,6 +384,7 @@ pub fn manipulate(
     queue_id: u32,
     stop: bool,
 ) -> Result<ForgeTake, Retcode> {
+    // Step 1: Find the queue.
     sync(world, player);
     let Some(queue) = world
         .get::<ForgeQueues>(player)
@@ -376,6 +398,7 @@ pub fn manipulate(
         return Err(Retcode::NOT_FOUND_CONFIG);
     };
 
+    // Step 2: Collect the output of the finished items.
     let takable = queue.takable();
     let mut output = BTreeMap::new();
     if row.result_item_id.0 != 0 {
@@ -401,6 +424,7 @@ pub fn manipulate(
         }
     }
 
+    // Step 3: Refund the unfinished items on a stop.
     let mut returned = BTreeMap::new();
     if stop && queue.unfinished() > 0 {
         for line in &row.material_items {
@@ -430,12 +454,14 @@ pub fn manipulate(
         return Err(Retcode::FORGE_QUEUE_EMPTY);
     }
 
+    // Step 4: Grant what was taken.
     let return_reason = ActionReason::new(ActionReasonType::FORGE_RETURN);
     item::check_grant(world, player, &take.output, output_reason)?;
     item::check_grant(world, player, &take.returned, return_reason)?;
     item::grant(world, player, &take.output, output_reason);
     item::grant(world, player, &take.returned, return_reason);
 
+    // Step 5: Update the queue and notify.
     let mut queues = world.get_mut::<ForgeQueues>(player).ok_or(Retcode::FAIL)?;
     let Some(live) = queues.queues.get_mut(&queue_id) else {
         return Err(Retcode::FAIL);

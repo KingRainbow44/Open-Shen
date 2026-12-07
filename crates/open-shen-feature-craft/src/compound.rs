@@ -71,11 +71,13 @@ pub fn queue_data(compound_id: u32, queue: &VecDeque<u32>, now: u32) -> Compound
     }
 }
 
+/// Queues `req.count` compounds of one row.
 pub fn enqueue(
     world: &mut World,
     player: Entity,
     req: &PlayerCompoundMaterialReq,
 ) -> Result<CompoundQueueData, Retcode> {
+    // Step 1: Validate the request.
     if req.count == 0 {
         return Err(Retcode::FAIL);
     }
@@ -89,6 +91,7 @@ pub fn enqueue(
         return Err(Retcode::RECIPE_LOCKED);
     }
 
+    // Step 2: Price the compound and check its output.
     let input = scaled(&row.input_vec, req.count).ok_or(Retcode::FAIL)?;
     let cost = item::check_cost(world, player, &Cost(input), ActionReasonType::COMPOUND)
         .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
@@ -104,6 +107,7 @@ pub fn enqueue(
         item::check_grant(world, player, &output, reason())?;
     }
 
+    // Step 3: Check the queue room.
     let max_busy = data
         .item()
         .const_values
@@ -127,6 +131,7 @@ pub fn enqueue(
         return Err(Retcode::COMPOUND_QUEUE_FULL);
     }
 
+    // Step 4: Pay and queue the items.
     item::pay(world, cost);
     let now = now_secs(world);
     let mut entity = world.entity_mut(player);
@@ -152,6 +157,7 @@ pub fn take(
     group_id: u32,
     compound_id: u32,
 ) -> Result<Vec<ItemCount>, Retcode> {
+    // Step 1: Pick the compounds to take.
     let data = world.resource::<GameData>().0.clone();
     let compounds = &data.craft().compounds;
     let ids: BTreeSet<u32> = if group_id != 0 {
@@ -173,6 +179,7 @@ pub fn take(
         _ => false,
     };
 
+    // Step 2: Collect what each queue has finished.
     let now = now_secs(world);
     let queues = world
         .get::<CompoundQueues>(player)
@@ -204,6 +211,7 @@ pub fn take(
         return Err(Retcode::COMPOUND_NOT_FINISH);
     }
 
+    // Step 3: Roll or sum the output and check it.
     let granted = match drop_roll {
         Some((drop_id, count)) => {
             item::check_drop_loose(world, player, drop_id, reason())?;
@@ -221,6 +229,7 @@ pub fn take(
         item::check_grant(world, player, &granted, reason())?;
     }
 
+    // Step 4: Drain the taken items and grant them.
     let mut queues = world
         .get_mut::<CompoundQueues>(player)
         .ok_or(Retcode::FAIL)?;
@@ -275,6 +284,7 @@ pub fn boost(
     player: Entity,
     req: &PlayerCompoundMaterialBoostReq,
 ) -> Result<Boosted, Retcode> {
+    // Step 1: Validate the boost item and the target group.
     let data = world.resource::<GameData>().0.clone();
     let constants = &data.item().const_values;
     let key = ItemId(constants.u32(BOOST_ITEM_ID).unwrap_or(0));
@@ -296,6 +306,7 @@ pub fn boost(
         return Err(Retcode::COMPOUND_BOOST_TARGET_NOT_EXIST);
     }
 
+    // Step 2: Find the queues still waiting and the time they need.
     let now = now_secs(world);
     let queues = world
         .get::<CompoundQueues>(player)
@@ -315,6 +326,7 @@ pub fn boost(
         }
     }
 
+    // Step 3: Work out how much material the boost uses.
     let can_boost = req.consume_material_count.saturating_mul(boost_secs);
     let tolerance = constants.u32(BOOST_TIME_TOLERANCE).unwrap_or(0);
     let mut fixed_now = now;
@@ -328,6 +340,7 @@ pub fn boost(
         return Err(Retcode::FAIL);
     }
 
+    // Step 4: Pay and shorten the queues.
     let material = Cost(vec![ItemCount {
         item: ItemId(req.consume_material_id),
         count: consumed,
@@ -342,6 +355,7 @@ pub fn boost(
         shorten(&mut queues, &waiting, total, now, fixed_now);
     }
 
+    // Step 5: Show the queues and take what finished.
     let queues = world
         .get::<CompoundQueues>(player)
         .cloned()

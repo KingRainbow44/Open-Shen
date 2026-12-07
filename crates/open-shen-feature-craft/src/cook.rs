@@ -127,6 +127,7 @@ pub fn is_recipe_unlocked(world: &World, player: Entity, recipe_id: u32) -> bool
 
 /// Checks run in a fixed order, each with its own retcode.
 pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<CookResult, Retcode> {
+    // Step 1: Validate the request.
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
@@ -163,6 +164,7 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
         return Err(Retcode::AVATAR_CAN_NOT_COOK);
     }
 
+    // Step 2: Pick the quality, rolling it for an auto cook.
     let old = world
         .get::<Cooking>(player)
         .map_or(0, |cooking| cooking.proficiency(recipe.id));
@@ -186,6 +188,7 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
         BTreeMap::from([(qte_quality, 1)])
     };
 
+    // Step 3: Price the cook and work out the dishes.
     let input = scaled(&recipe.input_vec, count).ok_or(Retcode::FAIL)?;
     let cost = item::check_cost(world, player, &Cost(input), ActionReasonType::COOK)
         .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
@@ -197,6 +200,7 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
     granted.extend(outputs.extra.iter().copied());
     item::check_grant(world, player, &granted, reason)?;
 
+    // Step 4: Pay, grant and add the proficiency.
     item::pay(world, cost);
     item::grant(world, player, &granted, reason);
 
