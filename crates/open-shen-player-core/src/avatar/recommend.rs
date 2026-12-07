@@ -439,7 +439,6 @@ mod tests {
             element_type: 7,
             ..Default::default()
         };
-
         assert_eq!(reliquary_answer(&test_pack(), &req), expected);
     }
 

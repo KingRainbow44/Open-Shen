@@ -144,7 +144,6 @@ mod tests {
             is_allow_lua_revise: chain_id == REVISABLE,
             ..GadgetChainRow::default()
         };
-
         let seeded = GadgetChainRow {
             buff_list: SEEDED_BUFFS.to_vec(),
             ..row(SEEDED, 2, 5)

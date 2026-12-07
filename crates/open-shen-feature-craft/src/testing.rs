@@ -388,7 +388,6 @@ fn drop_tables() -> DropTables {
         count: CountRange::Fixed(1),
         weight: 10_000,
     };
-
     let row = DropRow {
         id: DISH_DROP,
         random_type: 1,

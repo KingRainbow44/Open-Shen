@@ -465,7 +465,6 @@ fn exploration_tables() -> ExplorationTables {
         monster_category: category,
         ..InvestigationMonsterRow::default()
     };
-
     let enemies = vec![
         enemy(1, ELITE_MONSTER, MonsterCategory::Elite),
         enemy(6, BOSS_MONSTER, MonsterCategory::Boss),

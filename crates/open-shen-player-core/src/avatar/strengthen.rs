@@ -269,7 +269,6 @@ mod tests {
                 None,
             ],
         };
-
         world.entity_mut(amber).insert(equipment);
 
         amber

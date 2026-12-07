@@ -159,7 +159,6 @@ mod tests {
             avatar_promote_id: 2,
             ..AvatarRow::default()
         };
-
         let promote = AvatarPromoteRow {
             avatar_promote_id: 2,
             promote_level: 6,
@@ -171,7 +170,6 @@ mod tests {
             ],
             ..AvatarPromoteRow::default()
         };
-
         let level_90 = curve(
             90,
             &[("GROW_CURVE_HP_S5", 8.739), ("GROW_CURVE_ATTACK_S5", 8.739)],
@@ -217,7 +215,6 @@ mod tests {
             ],
             ..Default::default()
         };
-
         let level_90 = curve(
             90,
             &[

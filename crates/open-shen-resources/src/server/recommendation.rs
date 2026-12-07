@@ -98,13 +98,11 @@ mod tests {
             use_weapon_id: 11509,
             weapon_tier: 3,
         };
-
         let elemental = RecommendedWeapon {
             element_type: 7,
             use_weapon_id: 11401,
             weapon_tier: 2,
         };
-
         assert_eq!(row.weapons, [plain, elemental]);
     }
 }

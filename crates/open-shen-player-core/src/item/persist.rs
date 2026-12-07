@@ -573,7 +573,6 @@ mod tests {
             schema: SchemaVersion(1),
             data: bin.encode_to_vec().into(),
         };
-
         envelope.components.insert(ITEMS.tag.to_owned(), blob);
 
         Harness::restored(&envelope, NOW, false)

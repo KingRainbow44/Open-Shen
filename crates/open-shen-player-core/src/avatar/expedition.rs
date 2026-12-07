@@ -1518,7 +1518,6 @@ mod tests {
                 started: NOW,
                 shorten_ratio: 0.0,
             });
-
         harness.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
         fire_due(&mut harness.world, &mut |_| {});
         let ctx = harness.ctx();

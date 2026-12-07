@@ -942,7 +942,6 @@ mod tests {
             detail: Some(Detail::AvatarId(testing::FURINA.0)),
             ..RoleCombatAvatarPick::default()
         };
-
         harness.select(RoleCombatSelectAvatarReq {
             pick_list: vec![pick],
             difficulty_id: testing::DIFFICULTY,

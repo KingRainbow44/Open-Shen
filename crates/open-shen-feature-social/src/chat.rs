@@ -928,7 +928,6 @@ mod tests {
             name: EMOJI_COLLECT_NUM_LIMIT.to_owned(),
             value: vec![limit.to_string(), "10".to_owned()],
         };
-
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_item(ItemTables {
             const_values: ConstValues::from_rows("constants", vec![row]).unwrap(),

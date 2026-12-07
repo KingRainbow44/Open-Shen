@@ -1803,7 +1803,6 @@ mod tests {
             creature_ban_drop: true,
             ban_hp_percentage_drop: true,
         };
-
         assert_eq!(params, ActionParams::KillSelf(expected));
         assert_eq!(KillSelfType::Disappear.code(), 2);
     }

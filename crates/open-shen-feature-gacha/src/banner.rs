@@ -792,7 +792,6 @@ mod tests {
             BannerCond::PlayerLevelAtLeast(at_least) => level >= at_least,
             BannerCond::QuestFinished(_) => false,
         };
-
         let set = world.resource::<BannerSet>();
         let windows = world.resource::<BannerWindows>();
 

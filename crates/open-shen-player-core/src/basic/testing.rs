@@ -759,7 +759,6 @@ fn trial_template_rows() -> Vec<TrialAvatarTemplateRow> {
         trial_avatar_skill_level: 1,
         ..TrialAvatarTemplateRow::default()
     };
-
     let high = TrialAvatarTemplateRow {
         trial_avatar_level: 20,
         trial_avatar_skill_level: 2,
@@ -819,7 +818,6 @@ fn reliquary_level_rows() -> Vec<ReliquaryLevelRow> {
             add(FightProp::AttackPercent, 0.07),
         ],
     };
-
     let later = (2..=21).map(|level| ReliquaryLevelRow {
         rank: 5,
         level,
@@ -1268,7 +1266,6 @@ fn material_delete_rows() -> Vec<MaterialDeleteRow> {
         returns: returns.to_vec(),
         round: RoundType::Floor,
     };
-
     let count_down = ExpireRule::CountDown { secs: 60 };
     let weekly = ExpireRule::DelayWeekCountDown { weeks: 1, secs: 3600 };
 
@@ -1289,7 +1286,6 @@ fn costume_rows() -> Vec<AvatarCostumeRow> {
         is_default,
         is_default_unlock: false,
     };
-
     let aether = AvatarCostumeRow {
         is_default_unlock: true,
         ..costume(AETHER_COSTUME, AETHER, ItemId(900_307), false)
@@ -1473,14 +1469,12 @@ fn rename_rows() -> Vec<AvatarRenameRow> {
         ip_reset_mail_id: IP_RESET_MAIL,
         ..Default::default()
     };
-
     let quest_only = AvatarRenameRow {
         id: QUEST_ONLY_RENAME,
         related_avatar_id: LUMINE,
         rename_pre_quest_id: QuestId(RENAME_PRE_QUEST),
         ..Default::default()
     };
-
     let unseeded = AvatarRenameRow {
         id: UNSEEDED_RENAME,
         related_avatar_id: UNARMED_AVATAR,
@@ -1516,7 +1510,6 @@ fn promote_rows() -> Vec<AvatarPromoteRow> {
         unlock_max_level: 20,
         ..Default::default()
     };
-
     let second = AvatarPromoteRow {
         avatar_promote_id: 12,
         promote_level: 1,
@@ -1681,7 +1674,6 @@ fn skill_rows() -> Vec<AvatarSkillRow> {
         proud_skill_group_id,
         ..Default::default()
     };
-
     let energy = AvatarSkillRow {
         cost_elem_type: ElementType::Wind,
         cost_elem_val: 60.0,
@@ -1766,7 +1758,6 @@ fn talent_rows() -> Vec<AvatarTalentRow> {
         open_config: open_config.to_owned(),
         ..Default::default()
     };
-
     let first = AvatarTalentRow {
         add_props: vec![AddProp {
             prop_type: FightProp::ChargeEfficiency,
@@ -2129,7 +2120,6 @@ fn open_state_rows() -> Vec<OpenStateRow> {
         param: 1,
         param2: 2,
     };
-
     let row = |id, default_state, allow_client_open, cond| OpenStateRow {
         id,
         default_state,

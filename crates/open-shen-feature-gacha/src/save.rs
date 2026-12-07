@@ -147,7 +147,6 @@ mod tests {
             radiance_streak: 1,
             ..PityState::default()
         };
-
         let record = GachaRecord {
             pity,
             schedule_id: 12,

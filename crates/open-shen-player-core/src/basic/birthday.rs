@@ -209,14 +209,12 @@ mod tests {
             config_id: BIRTHDAY_MAIL,
             arguments: vec![month.to_string(), day.to_string()],
         };
-
         let item = MailAttachment {
             item: BIRTHDAY_REWARD_ITEM,
             count: 1,
             level: 0,
             promote_level: 0,
         };
-
         let mail = OutgoingMail {
             content,
             items: vec![item],
@@ -236,7 +234,6 @@ mod tests {
             birthday: Some(birthday),
             ..SetPlayerBirthdayReq::default()
         };
-
         on_set_birthday(&mut harness.world, &ctx, req);
     }
 

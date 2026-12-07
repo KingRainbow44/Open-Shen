@@ -846,7 +846,6 @@ mod tests {
             talents: Table::from_rows("talents", vec![talent]).unwrap(),
             ..Default::default()
         });
-
         pack.set_item(ItemTables {
             const_values: ConstValues::from_rows("consts", vec![rare_growth]).unwrap(),
             ..Default::default()
@@ -942,7 +941,6 @@ mod tests {
                 card_changes: Table::from_rows("card changes", rows).unwrap(),
                 ..Default::default()
             });
-
             pack.set_item(ItemTables {
                 const_values: ConstValues::from_rows("consts", vec![rare_growth]).unwrap(),
                 ..Default::default()

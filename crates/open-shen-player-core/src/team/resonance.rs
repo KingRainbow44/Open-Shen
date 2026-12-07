@@ -224,12 +224,10 @@ mod tests {
             min_total_promote_level: 10,
             ..row(FIRE_STRONG, 101, &[(ElementType::Fire, 2)])
         };
-
         let all_different = TeamResonanceRow {
             cond: TeamResonanceCond::AllDifferent,
             ..row(ALL_DIFFERENT, 108, &[])
         };
-
         let rows = vec![
             row(FIRE, 101, &[(ElementType::Fire, 2)]),
             strong_fire,
@@ -320,7 +318,6 @@ mod tests {
             trial_id: TrialId(1),
             grant: TrialGrant::Quest { main: MainQuestId(306), quest: QuestId(30602) },
         };
-
         harness.world.entity_mut(avatar).insert(trial);
 
         avatar

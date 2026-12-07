@@ -378,7 +378,6 @@ mod tests {
             avatars: BTreeMap::from([(harness.guid(KEQING), state)]),
             ..passed(attempt, outcome)
         };
-
         let player = harness.player;
         on_dungeon_settled(&mut harness.world, player, &settle);
         harness.settle();
