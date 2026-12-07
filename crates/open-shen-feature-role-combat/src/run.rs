@@ -157,6 +157,7 @@ impl Run {
 
         self.fight = Fight::UnderWay;
         self.state = RunState::ReadyEnterFight;
+
         true
     }
 
@@ -167,6 +168,7 @@ impl Run {
         }
 
         self.state = RunState::AllFinish;
+
         true
     }
 
@@ -189,6 +191,7 @@ impl Run {
         }
 
         self.coin = next;
+
         Ok(Some(next))
     }
 
@@ -254,6 +257,7 @@ mod tests {
         let mut run = run_with_coin(0);
         run.fight = Fight::Entering(ACT_DUNGEON);
         run.arrive(ACT_DUNGEON);
+
         run
     }
 
@@ -405,6 +409,7 @@ mod tests {
         let cast = vec![CastSource::Own(AvatarId(10_000_089))];
         let mut run = Run::start(ScheduleId(31), DifficultyId(127), cast);
         run.coin = coin;
+
         run
     }
 

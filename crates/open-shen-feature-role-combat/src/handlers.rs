@@ -53,6 +53,7 @@ pub(crate) fn notify_detail(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let Ok(row) = page_season(world, player) else {
         return;
     };
@@ -62,6 +63,7 @@ pub(crate) fn notify_detail(world: &mut World, player: Entity) {
         combat_detail: Some(schedule_detail(&row, zone)),
         ..RoleCombatScheduleDetailNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -119,6 +121,7 @@ fn open_page(
 ) -> Result<(RoleCombatData, RoleCombatScheduleDetail), Retcode> {
     let row = page_season(world, player)?;
     let zone = world.resource::<DailyRules>().timezone;
+
     Ok((data(world, player), schedule_detail(&row, zone)))
 }
 
@@ -309,6 +312,7 @@ pub fn clear_finished_run(world: &mut World, player: Entity) -> bool {
 
     reset_run(world, player);
     notify_detail(world, player);
+
     true
 }
 
@@ -326,6 +330,7 @@ pub fn surrender(world: &mut World, player: Entity) -> bool {
         retcode: Retcode::FAIL.0,
         ..RoleCombatSurrenderRsp::default()
     });
+
     send(world, Recipient::Player(uid), rsp);
 
     if ended {
@@ -360,13 +365,16 @@ pub(crate) fn change_coin(
     let Some(mut role_combat) = world.get_mut::<RoleCombat>(player) else {
         return Err(Retcode::FAIL);
     };
+
     // Marked only once the coin moves, so a no-op skips the save part.
     let Some(run) = role_combat.bypass_change_detection().run.as_mut() else {
         return Err(Retcode::FAIL);
     };
+
     let Some(coin) = run.change_coin(delta)? else {
         return Ok(());
     };
+
     role_combat.set_changed();
 
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
@@ -402,6 +410,7 @@ fn keep_team(world: &mut World, player: Entity, team: Vec<AvatarId>) {
 pub(crate) fn lent_avatar(world: &World, trial: TrialAvatarId) -> Option<AvatarId> {
     let data = &world.resource::<GameData>().0;
     let row = data.avatar().trials.get(trial.0)?;
+
     Some(row.avatar_id())
 }
 
@@ -413,6 +422,7 @@ fn start_run(
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     if run(world, player).is_some_and(|run| !run.is_finished()) {
         return Err(Retcode::FAIL);
     }
@@ -422,9 +432,11 @@ fn start_run(
     let Some(row) = current_row(world) else {
         return Err(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET);
     };
+
     if !row.difficulty_ids.contains(&req.difficulty_id) {
         return Err(Retcode::FAIL);
     }
+
     let Some(config) = tables.avatar_configs.get(row.avatar_config_id) else {
         return Err(Retcode::NOT_FOUND_CONFIG);
     };
@@ -440,6 +452,7 @@ fn start_run(
     world
         .entity_mut(player)
         .insert(RoleCombat { run: Some(run) });
+
     Ok(())
 }
 
@@ -447,6 +460,7 @@ pub(crate) fn current_row(world: &World) -> Option<RoleCombatScheduleRow> {
     let data = &world.resource::<GameData>().0;
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
+
     current_schedule(data.role_combat().schedules.iter(), rules.timezone, now).cloned()
 }
 
@@ -469,8 +483,10 @@ fn data(world: &World, player: Entity) -> RoleCombatData {
             .and_then(|avatar| world.get::<ObjectGuid>(avatar))
             .map(|guid| guid.0)
     };
+
     let acts = &world.resource::<GameData>().0.role_combat().acts;
     let cur_level = cur_level(acts, run);
+
     RoleCombatData {
         level_id: cur_level.as_ref().map_or(0, |cur| cur.level_id),
         coin: run.coin,
@@ -603,6 +619,7 @@ mod tests {
             avatar_id: GUEST_AVATAR.0,
             ..RoleCombatAvatar::default()
         };
+
         assert_eq!(data.avatar_list[1], guest);
         assert_eq!(data.avatar_list[0].avatar_id, FURINA.0);
         assert_eq!(
@@ -787,6 +804,7 @@ mod tests {
             end_time: u32::try_from(end.as_secs()).unwrap(),
             ..RoleCombatScheduleDetail::default()
         };
+
         assert_eq!(rsp.combat_detail, Some(detail));
     }
 
@@ -921,6 +939,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.select(cast_pick(DIFFICULTY, furina_and_the_guest()));
         harness.sent();
+
         harness
     }
 
@@ -1016,8 +1035,10 @@ mod tests {
             harness.fight_in(dungeon);
             crate::on_act_settled(&mut harness.world, player, crate::ActOutcome::Success, 95);
         }
+
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -1069,6 +1090,7 @@ mod tests {
             ..RoleCombatSetFightTeamReq::default()
         };
         let rsp: RoleCombatSetFightTeamRsp = harness.request(req);
+
         rsp.retcode
     }
 
@@ -1268,6 +1290,7 @@ mod tests {
             let rsp = RoleCombatSurrenderRsp::try_from(sent[0].clone()).ok();
             assert_eq!(rsp.map(|rsp| rsp.retcode), Some(Retcode::FAIL.0));
         }
+
         assert_eq!(
             run(&finished).map(|run| run.state),
             Some(RunState::AllFinish)

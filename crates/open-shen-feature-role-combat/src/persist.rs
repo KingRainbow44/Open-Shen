@@ -35,6 +35,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..RoleCombatCompBin::default()
     };
     bin.encode(out);
+
     Ok(())
 }
 
@@ -44,6 +45,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 
     let loaded = RoleCombat { run: bin.run.map(run_from_bin) };
     cx.world().entity_mut(root).insert(loaded);
+
     Ok(())
 }
 
@@ -139,6 +141,7 @@ mod tests {
     fn saved(run: &Run) -> Vec<u8> {
         let mut bytes = Vec::new();
         run_to_bin(run).encode(&mut bytes);
+
         bytes
     }
 

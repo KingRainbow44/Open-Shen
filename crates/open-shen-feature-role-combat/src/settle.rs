@@ -36,6 +36,7 @@ pub fn on_act_settled(
         difficulty_id: run.difficulty.0,
         ..RoleCombatActResult::default()
     };
+
     Some(RoleCombatSettleInfo {
         act_result: Some(act_result),
         difficulty_id: run.difficulty.0,

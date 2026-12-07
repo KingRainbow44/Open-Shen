@@ -91,6 +91,7 @@ pub fn act_waves(world: &World, player: Entity) -> Option<ActWaves> {
     }
 
     let data = &world.resource::<GameData>().0;
+
     act_row(&data.role_combat().acts, run, run.act).and_then(ActWaves::of)
 }
 
@@ -144,9 +145,11 @@ mod tests {
                 wave.push(monster.config_id.0);
                 true
             });
+
             if next == NextWave::AllCleared {
                 return spawned;
             }
+
             spawned.push(wave);
         }
     }

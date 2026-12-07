@@ -141,16 +141,19 @@ mod tests {
             detail: Some(Detail::AvatarId(FURINA.0)),
             ..RoleCombatAvatarPick::default()
         };
+
         let req = RoleCombatSelectAvatarReq {
             pick_list: vec![pick],
             difficulty_id: DIFFICULTY,
             ..RoleCombatSelectAvatarReq::default()
         };
+
         let mut harness = Harness::new();
         harness.select(req);
         let mut role_combat = harness.world.get_mut::<RoleCombat>(harness.player).unwrap();
         role_combat.run.as_mut().unwrap().state = state;
         harness.sent();
+
         harness
     }
 

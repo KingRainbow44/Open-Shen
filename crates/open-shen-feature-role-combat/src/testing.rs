@@ -69,6 +69,7 @@ pub(crate) fn theater_kinds(sent: &[Packet]) -> Vec<MessageKind> {
         RoleCombatScheduleDetailNotify::KIND,
     ];
     let kinds = sent.iter().map(Packet::kind);
+
     kinds.filter(|kind| theater.contains(kind)).collect()
 }
 
@@ -121,6 +122,7 @@ fn role_combat_tables() -> RoleCombatTables {
         waves: Vec::new(),
         ..act.clone()
     };
+
     RoleCombatTables {
         schedules: Table::from_rows("schedules", schedules).unwrap(),
         avatar_configs: Table::from_rows("avatar configs", vec![config]).unwrap(),
@@ -149,6 +151,7 @@ fn reaction_targets() -> Vec<RoleCombatExtraLevelTargetRow> {
         coin: TARGET_ROW_COIN,
     };
     let reaction = "TRIGGER_ELEMENT_REACTION";
+
     vec![
         target(TIME_TARGET, "TIME", ["45".to_owned(), String::new()]),
         target(
@@ -170,15 +173,18 @@ pub(crate) fn in_act() -> Harness {
         detail: Some(Detail::AvatarId(FURINA.0)),
         ..RoleCombatAvatarPick::default()
     };
+
     let req = RoleCombatSelectAvatarReq {
         pick_list: vec![pick],
         difficulty_id: DIFFICULTY,
         ..RoleCombatSelectAvatarReq::default()
     };
+
     let mut harness = Harness::new();
     harness.select(req);
     harness.fight_in(ACT_DUNGEON);
     harness.sent();
+
     harness
 }
 
@@ -200,6 +206,7 @@ fn avatar_tables() -> AvatarTables {
         trial_avatar_level: 1,
         ..TrialAvatarTemplateRow::default()
     };
+
     AvatarTables {
         avatars: Table::from_rows("avatars", avatars).unwrap(),
         skill_depots: Table::from_rows("depots", vec![depot]).unwrap(),
@@ -217,8 +224,10 @@ fn test_pack() -> ResourcePack {
         weapons: Table::from_rows("weapons", vec![blade]).unwrap(),
         ..WeaponTables::default()
     });
+
     pack.set_item(ItemTables::default());
     pack.set_role_combat(role_combat_tables());
+
     pack
 }
 
@@ -242,6 +251,7 @@ impl Harness {
             data: Arc::new(test_pack()),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -269,8 +279,10 @@ impl Harness {
                 AddNotify::Skip,
             );
         }
+
         harness.login();
         harness.sent();
+
         harness
     }
 
@@ -294,12 +306,15 @@ impl Harness {
             client_seq: ClientSeq(1),
             sent_ms: None,
         };
+
         let registry = self.registry.clone();
         let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {
             panic!("no request handler for {:?}", Q::KIND);
         };
+
         let packet = handler(&mut self.world, &ctx, req.into());
         self.settle();
+
         P::try_from(packet).unwrap_or_else(|_| panic!("the response is not the one asked for"))
     }
 
@@ -328,6 +343,7 @@ impl Harness {
             dungeon_id: Some(ROLLED_ACT_DUNGEON),
             ..acts[0].clone()
         };
+
         acts.push(rolled);
         let level = |level_id, weight| RoleCombatRollLevel { level_id, weight };
         let roll = RoleCombatActRollRow {
@@ -336,6 +352,7 @@ impl Harness {
             act_index: 1,
             levels: vec![level(901, 0), level(ROLLED_LEVEL, 1)],
         };
+
         tables.acts = MultiTable::from_rows("acts", acts);
         tables.act_rolls = Table::from_rows("rolls", vec![roll]).unwrap();
 

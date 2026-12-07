@@ -31,6 +31,7 @@ pub(crate) fn check_fight_team(
         CastSource::Own(avatar) => Some(avatar),
         CastSource::Trial(trial) => trial_avatar(trial),
     };
+
     let mut checked = Vec::with_capacity(team.len());
     for &id in team {
         let avatar = AvatarId(id);
@@ -41,9 +42,11 @@ pub(crate) fn check_fight_team(
         if !in_cast {
             return Err(Retcode::CAN_NOT_FIND_AVATAR);
         }
+
         if checked.contains(&avatar) {
             return Err(Retcode::FAIL);
         }
+
         checked.push(avatar);
     }
 
@@ -64,11 +67,13 @@ pub fn act_dungeon(world: &World, player: Entity) -> Result<DungeonId, Retcode> 
     if current != Some(run.schedule) {
         return Err(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET);
     }
+
     if !run.state.is_ready() {
         return Err(Retcode::FAIL);
     }
 
     let data = &world.resource::<GameData>().0;
+
     dungeon_of_act(&data.role_combat().acts, run, run.act).ok_or(Retcode::FAIL)
 }
 
@@ -105,6 +110,7 @@ pub fn arrive_in_act(world: &mut World, player: Entity, dungeon: DungeonId) {
                 .unwrap_or_default();
         }
     });
+
     if started {
         mark_run(world, player);
         notify_data(world, player);
@@ -118,6 +124,7 @@ pub fn leave_act(world: &mut World, player: Entity) {
         run.leave();
         finished = run.finish_waiting();
     });
+
     if finished {
         mark_run(world, player);
         notify_data(world, player);
@@ -229,6 +236,7 @@ pub(crate) fn roll_levels(
             rows.iter()
                 .any(|act| act.level_id == level_id && act.dungeon_id.is_some())
         };
+
         let weighted: Vec<(u32, u32)> = season_roll(rolls, run, act_index)
             .into_iter()
             .flat_map(|roll| &roll.levels)
@@ -251,6 +259,7 @@ fn season_acts<'a>(
     if own.is_empty() {
         return acts.get((0, run.difficulty.0, act_index));
     }
+
     own
 }
 
@@ -786,6 +795,7 @@ mod tests {
     fn sent_states(harness: &mut Harness) -> Vec<RoleCombatState> {
         let sent = harness.sent_of::<RoleCombatDataNotify>();
         let state = |notify: RoleCombatDataNotify| notify.data.unwrap_or_default().state;
+
         sent.into_iter().map(state).collect()
     }
 
@@ -797,6 +807,7 @@ mod tests {
             harness.fight_in(dungeon);
             crate::on_act_settled(&mut harness.world, player, crate::ActOutcome::Success, 95);
         }
+
         harness.settle();
         harness.sent();
 
@@ -936,6 +947,7 @@ mod tests {
             difficulty_id: testing::DIFFICULTY,
             ..RoleCombatSelectAvatarReq::default()
         });
+
         harness
     }
 
