@@ -383,6 +383,7 @@ pub(super) fn place_active(world: &mut World, player: Entity) {
     let active = current.map(|current| ActiveTeam { avatars, current });
 
     let mut entity = world.entity_mut(player);
+
     match active {
         Some(active) if entity.get::<ActiveTeam>() != Some(&active) => {
             entity.insert(active);

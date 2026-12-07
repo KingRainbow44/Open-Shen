@@ -127,6 +127,7 @@ pub fn comparison_factor(skill_levels: &[u32], unlocked_talents: usize) -> f32 {
         0 => 1.0,
         count => total as f32 / count as f32,
     };
+
     let skill_factor = (average - 4.0) * 0.06 + 1.0;
     let talent_factor = TALENT_FACTORS.get(unlocked_talents).copied().unwrap_or(1.0);
 

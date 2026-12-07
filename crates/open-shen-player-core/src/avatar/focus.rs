@@ -29,6 +29,7 @@ pub(crate) fn on_focus_avatar(
         };
     };
     world.entity_mut(avatar).insert(AvatarFocus(req.is_focus));
+
     FocusAvatarRsp {
         avatar_guid: req.avatar_guid,
         is_focus: req.is_focus,

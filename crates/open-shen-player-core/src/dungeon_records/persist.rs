@@ -134,6 +134,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             ..boss_chests_from_bin(bin.boss_chests, bin.total_boss_chest_takes)
         },
     };
+
     let root = cx.root();
     cx.world().entity_mut(root).insert(records);
 

@@ -165,6 +165,7 @@ pub fn submit(
             AuditKind::Signature => Retcode::SIGNATURE_MONTHLY_LIMIT,
         });
     }
+
     *audit = ContentAudit {
         content: text.to_owned(),
         submit_time: now,
@@ -316,6 +317,7 @@ pub(crate) fn send_audit_data(world: &mut World, player: Entity, kind: AuditKind
 
     let info = Some(audit_info(world, player, kind));
     let to = Recipient::Player(uid);
+
     match kind {
         AuditKind::Nickname => send(
             world,

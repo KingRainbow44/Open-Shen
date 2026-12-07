@@ -139,6 +139,7 @@ pub(crate) fn on_avatar_change_trace_effect(
         }
         Err(retcode) => retcode,
     };
+
     AvatarChangeTraceEffectRsp {
         retcode: retcode.0,
         avatar_guid: req.avatar_guid,

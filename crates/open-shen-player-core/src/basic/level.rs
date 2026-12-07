@@ -125,6 +125,7 @@ pub fn apply_exp(
 
     let over = (total_exp(table, level) + exp).saturating_sub(max_total);
     let spilled = over.min(exp);
+
     ExpStep {
         level,
         exp: u32::try_from(exp - spilled).unwrap_or(u32::MAX),

@@ -165,6 +165,7 @@ pub fn auto_pick_drop_info(
                 let added = Stack { count: line.count, ..stack };
                 stack_item(world, player, line.item_id, added, class)
             });
+
         match item {
             Some(item) => item_list.push(item),
             None => {

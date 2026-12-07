@@ -167,6 +167,7 @@ where
             },
         );
     }
+
     if !control.caps.is_unlimited() {
         with_counts(
             world,
@@ -206,10 +207,12 @@ where
     {
         return Some(format!("limit type {limit} handed out its count"));
     }
+
     if !source_admits(control.source, limit) {
         let source = control.source;
         return Some(format!("given under {limit}, its row's source is {source}"));
     }
+
     let caps = control.caps;
     if checked
         && !caps.is_unlimited()
@@ -290,6 +293,7 @@ where
         counts.daily.clear();
         counts.daily_refresh = now;
     }
+
     if let Some(kind) = activity {
         let record = counts.activities.entry(kind.clone()).or_default();
         if began_since(&begins, record.last_refresh, now) {

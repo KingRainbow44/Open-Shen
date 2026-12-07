@@ -772,6 +772,7 @@ pub(crate) fn on_all_data(
         .filter(|row| is_opened(world, player, row))
         .map(|row| row.id)
         .collect();
+
     AvatarExpeditionAllDataRsp {
         open_expedition_list,
         expedition_info_map: busy_map(world, player),
@@ -792,6 +793,7 @@ pub(crate) fn on_start(
             return AvatarExpeditionStartRsp { retcode: retcode.0, ..Default::default() };
         }
     };
+
     AvatarExpeditionStartRsp {
         expedition_info_map: busy_map(world, ctx.player),
         basic_info_list: started.iter().map(StartEntry::basic_info).collect(),
@@ -807,6 +809,7 @@ pub(crate) fn on_call_back(
 ) -> AvatarExpeditionCallBackRsp {
     let guids: Vec<Guid> = req.avatar_guid.into_iter().map(Guid).collect();
     call_back(world, ctx.player, &guids);
+
     AvatarExpeditionCallBackRsp {
         expedition_info_map: busy_map(world, ctx.player),
         ..Default::default()

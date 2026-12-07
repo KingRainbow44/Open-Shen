@@ -255,6 +255,7 @@ fn skill_proud_skill<'a>(
     }
 
     let level = level + extras.get(&group).copied().unwrap_or(0);
+
     tables
         .proud_skills
         .iter()

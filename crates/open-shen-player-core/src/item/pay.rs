@@ -302,6 +302,7 @@ fn pay_equipment(world: &mut World, player: Entity, entity: Entity) -> Option<It
 
     queue_stack_deleted(world, player, guid);
     world.despawn(entity);
+
     Some(ItemCount { item, count: 1 })
 }
 

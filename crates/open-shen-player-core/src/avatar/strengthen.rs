@@ -42,6 +42,7 @@ fn strengthen_point(world: &World, avatar: Entity, point_type: StrengthenPointTy
         StrengthenPointType::Reliquary => {
             let relics = equipment.relics.into_iter().flatten();
             let ranked = relics.filter_map(|relic| gear(world, data, relic, Gear::Reliquary));
+
             ranked
                 .map(|(rank, level)| point(rank, level))
                 .fold(0, u32::saturating_add)
@@ -52,6 +53,7 @@ fn strengthen_point(world: &World, avatar: Entity, point_type: StrengthenPointTy
             let levels = state
                 .into_iter()
                 .flat_map(|state| state.skill_levels.values());
+
             levels
                 .map(|level| point(TALENT_RANK, *level))
                 .fold(0, u32::saturating_add)

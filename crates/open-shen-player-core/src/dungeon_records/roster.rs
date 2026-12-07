@@ -26,6 +26,7 @@ pub fn roster_dungeons(
     let passed_s = now.0 / 1000 - open.0 / 1000;
     let cycles = passed_s / (cycle_ms / 1000);
     let index = (cycles % row.roster_pool.len() as u64) as usize;
+
     row.roster_pool[index]
         .dungeon_list
         .iter()

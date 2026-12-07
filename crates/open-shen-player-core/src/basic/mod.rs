@@ -134,6 +134,7 @@ fn init_world(world: &mut World, _: &WorldInit) {
         {
             warn!("the pack lacks a player const value; its 7.2 default fills in");
         }
+
         insert_missing(world, resin.unwrap_or_default());
         insert_missing(world, names.unwrap_or_default());
         insert_missing(world, stamina.unwrap_or_default());

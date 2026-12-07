@@ -48,6 +48,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         current: TeamId(bin.current),
         backup_order: bin.backup_order.into_iter().map(TeamId).collect(),
     };
+
     let root = cx.root();
     cx.world().entity_mut(root).insert(teams);
 

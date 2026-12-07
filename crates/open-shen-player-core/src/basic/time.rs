@@ -171,6 +171,7 @@ pub(crate) fn start_time_resend(world: &mut World, player: Entity) {
         callback: resend_time,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(_) => {
             world.entity_mut(player).insert(TimeResend);

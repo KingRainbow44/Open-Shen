@@ -181,6 +181,7 @@ fn dress(world: &mut World, player: Entity, avatar: Entity, gear: Vec<TrialGear>
                 .and_then(|row| EquipSlot::from_equip_type(row.equip_type)),
         };
         let spawned = spawn_trial_equip(world, player, avatar, piece);
+
         match (slot, spawned) {
             (Some(EquipSlot::Weapon), Ok(item)) => equipment.weapon = Some(item),
             (Some(slot), Ok(item)) => equipment.relics[slot.code() as usize - 1] = Some(item),

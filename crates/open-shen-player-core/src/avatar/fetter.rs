@@ -466,6 +466,7 @@ pub(crate) fn on_avatar_fetter_level_reward(
         0 => untaken_level(world, ctx.player, guid).unwrap_or(0),
         level => level,
     };
+
     let (reward_id, retcode) = take_level_reward(world, ctx.player, guid, fetter_level);
     // The 7.2 client's reward display reads only the list, never `reward_id`.
     let granted = reward_id.filter(|_| retcode == Retcode::SUCC);

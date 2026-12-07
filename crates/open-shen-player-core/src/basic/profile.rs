@@ -322,6 +322,7 @@ pub(crate) fn set_text(world: &mut World, player: Entity, kind: AuditKind, text:
     };
 
     let to = Recipient::Player(uid);
+
     match kind {
         AuditKind::Nickname => send(
             world,
@@ -475,6 +476,7 @@ fn on_set_signature(
         Err(Retcode::NICKNAME_UTF8_ERROR | Retcode::NICKNAME_TOO_LONG) => String::new(),
         _ => current(world, ctx.player).signature,
     };
+
     SetPlayerSignatureRsp {
         signature,
         retcode: result.err().unwrap_or(Retcode::SUCC).0,
@@ -516,6 +518,7 @@ pub(crate) fn on_set_birthday(
 ) -> SetPlayerBirthdayRsp {
     let wanted = req.birthday.unwrap_or_default();
     let result = set_birthday(world, ctx.player, wanted.month, wanted.day);
+
     SetPlayerBirthdayRsp {
         birthday: result.is_ok().then_some(wanted),
         retcode: result.err().unwrap_or(Retcode::SUCC).0,
@@ -550,6 +553,7 @@ fn on_set_head_image(
     };
     let retcode = result.err().unwrap_or(Retcode::SUCC);
     let head = current(world, ctx.player).head_image;
+
     SetPlayerHeadImageRsp {
         profile_picture: Some(profile_picture(head)),
         retcode: retcode.0,

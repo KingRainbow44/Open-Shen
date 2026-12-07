@@ -65,6 +65,7 @@ pub(super) fn limit_output(
     };
 
     let forbid_all = forbids_all(&data);
+
     with_record(world, player, reason.item_limit, limit.refresh, |record| {
         let mut kept = Vec::new();
         for line in items {
@@ -160,6 +161,7 @@ pub fn limit_drop(
     };
 
     let forbid_all = forbids_all(&data);
+
     with_record(world, player, limit, output.refresh, |record| {
         let allowed = |line: &&ItemCount| {
             capped(&data, output, line.item)

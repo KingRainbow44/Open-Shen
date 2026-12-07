@@ -131,6 +131,7 @@ fn obtain_by_card(
         player,
         PlayerEventKind::AvatarObtained { guid, avatar_id, reason },
     );
+
     ObtainOutcome::Created { guid }
 }
 

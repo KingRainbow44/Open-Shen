@@ -82,6 +82,7 @@ pub(super) fn settle_main_prop(
                         id,
                     ));
                 }
+
                 GuaranteeCount {
                     miss_count: held.miss_count.saturating_add(1),
                     ..held
@@ -109,6 +110,7 @@ pub(super) fn settle_main_prop(
         let guarantee = guarantee.expect("a forced main prop has a guarantee row");
         count.guarantee_count = draw_count(guarantee, below);
     }
+
     *counts = next;
 
     main_prop

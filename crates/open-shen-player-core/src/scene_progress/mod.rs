@@ -164,6 +164,7 @@ pub fn check_client_unlock(
 
     let data = &world.resource::<GameData>().0;
     let gadget = data.gadget().gadgets.get(config.gadget_id);
+
     match gadget.map(|gadget| gadget.gadget_type.as_str()) {
         Some("TransPointFirst" | "TransPointSecond") => Ok(ClientUnlock::Unlock),
         Some("TransPointFirstGadget" | "TransPointSecondGadget") => Ok(ClientUnlock::Ignore),

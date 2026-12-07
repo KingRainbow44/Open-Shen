@@ -175,6 +175,7 @@ pub(crate) fn on_avatar_change_costume(
         }
         Err(retcode) => retcode,
     };
+
     AvatarChangeCostumeRsp {
         retcode: retcode.0,
         avatar_guid: req.avatar_guid,
