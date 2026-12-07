@@ -216,6 +216,7 @@ fn validate(config: &GateConfig) -> Result<(), (&'static str, String)> {
             "a wildcard address reaches no client".into(),
         ));
     }
+
     if let Some(domain) = &config.advertise_domain
         && !is_host_name(domain)
     {
@@ -224,25 +225,31 @@ fn validate(config: &GateConfig) -> Result<(), (&'static str, String)> {
             format!("`{domain}` is not letters, digits, `-`, `.` and `_`"),
         ));
     }
+
     if config.max_sessions == 0 {
         return Err(("max_sessions", "must be at least 1".into()));
     }
+
     if config.kcp.mtu <= MAX_KCP_HEADER {
         return Err(("kcp", format!("mtu must be over {MAX_KCP_HEADER}")));
     }
+
     // KCP keeps one slot of the window free, so 1 leaves no room for a message.
     if config.kcp.receive_window < 2 {
         return Err(("kcp", "receive_window must be at least 2".into()));
     }
+
     if config.kcp.send_window == 0 {
         return Err(("kcp", "send_window of 0 never sends a segment".into()));
     }
+
     if config.limits.token_deadline_ms == 0 {
         return Err((
             "limits",
             "token_deadline_ms of 0 closes every session".into(),
         ));
     }
+
     if Duration::from_millis(config.kcp.idle_timeout_ms)
         <= crate::routing::token::SDK_RETRY_INTERVAL
     {
@@ -252,27 +259,32 @@ fn validate(config: &GateConfig) -> Result<(), (&'static str, String)> {
                 .into(),
         ));
     }
+
     if config.limits.max_head_bytes == 0 {
         return Err((
             "limits",
             "max_head_bytes of 0 drops every client frame".into(),
         ));
     }
+
     if config.limits.bad_frames_before_close == 0 {
         return Err((
             "limits",
             "bad_frames_before_close of 0 closes on the first bad frame".into(),
         ));
     }
+
     if config.limits.window_ms == 0 {
         return Err(("limits", "window_ms of 0 turns the rate limit off".into()));
     }
+
     if config.limits.packets_per_window == 0 {
         return Err((
             "limits",
             "packets_per_window of 0 floods every window".into(),
         ));
     }
+
     check_cmd_frequency(&config.limits.cmd_frequency).map_err(|detail| ("limits", detail))
 }
 
