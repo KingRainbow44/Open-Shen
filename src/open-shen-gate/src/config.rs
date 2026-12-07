@@ -449,7 +449,7 @@ mod tests {
     }
 
     #[test]
-    fn kcp_defaults_match_the_client_values() {
+    fn kcp_defaults_match_the_reference_values() {
         let kcp = KcpSection::default().to_kcp_config(10_000);
         assert_eq!(kcp.mtu, 1200);
         assert_eq!((kcp.send_window, kcp.receive_window), (256, 256));

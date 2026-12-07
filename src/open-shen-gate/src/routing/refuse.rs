@@ -144,7 +144,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn node_refusals_map_to_the_client_retcodes() {
+    fn node_refusals_map_to_the_expected_retcodes() {
         let refusals = [
             (LoginOutcome::NODE_RECOVERING, Retcode::FAIL),
             (LoginOutcome::NO_GAME_SERVER, Retcode::FAIL),

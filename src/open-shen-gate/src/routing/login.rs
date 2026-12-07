@@ -273,7 +273,7 @@ fn overwrite_session_fields(
     request.client_port = u32::from(handle.peer().port());
 }
 
-/// A fresh login names no home: the game reads `target_home_owner_uid` on those.
+/// Zeroes the home target, since the game reads `target_home_owner_uid` on fresh logins too.
 fn zero_transfer_fields(request: &mut PlayerLoginReq) {
     request.is_transfer = false;
     request.target_home_owner_uid = 0;
