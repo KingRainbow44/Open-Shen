@@ -210,6 +210,7 @@ pub(crate) fn spawn_gadget_as(
     spawn: GadgetSpawn,
     appear: VisionContext,
 ) -> Result<Entity, SpawnError> {
+    // Step 1: Check the row and pick the vision level.
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .gadget()
@@ -240,6 +241,7 @@ pub(crate) fn spawn_gadget_as(
         None => vision_level(world, &row.vision_level),
     };
 
+    // Step 2: Insert the gadget's state, kind and drop components.
     let gadget = Gadget {
         gadget_id: spawn.gadget_id,
         kind,
@@ -302,8 +304,11 @@ pub(crate) fn spawn_gadget_as(
         world.entity_mut(entity).insert(GuestBanDrop(ban));
     }
 
+    // Step 3: Set up abilities and tags.
     init_gadget_abilities(world, entity, spawn.gadget_id);
     insert_init_tags(world, entity, spawn.gadget_id);
+
+    // Step 4: Spawn into the scene, undoing a fresh entity on failure.
     let spec = SpawnSpec {
         scene: spawn.scene,
         category: EntityCategory::Gadget,

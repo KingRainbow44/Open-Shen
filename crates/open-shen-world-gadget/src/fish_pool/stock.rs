@@ -44,6 +44,7 @@ pub(super) fn plan_refresh(
     live: &[LiveFish],
     below: &mut impl FnMut(u32) -> u32,
 ) -> RefreshPlan {
+    // Step 1: Collect the stocks in season and the fish owed from the cache.
     let stock_ids: BTreeSet<u32> = row
         .stock_list
         .iter()
@@ -70,6 +71,7 @@ pub(super) fn plan_refresh(
         .map(|(fish_id, count)| (*fish_id, *count))
         .collect();
 
+    // Step 2: Keep the live fish the cache or a hook holds, drop the rest.
     let mut plan = RefreshPlan::default();
     let mut kept: BTreeMap<u32, u32> = BTreeMap::new();
     let mut staying = Vec::new();
@@ -87,6 +89,7 @@ pub(super) fn plan_refresh(
         staying.push(*fish);
     }
 
+    // Step 3: Top up each guaranteed stock.
     let mut cur: u32 = kept.values().sum();
 
     for (&stock_id, &wanted) in &row.stock_guarantee {
@@ -128,6 +131,7 @@ pub(super) fn plan_refresh(
         }
     }
 
+    // Step 4: Trim to the pool's cap, then refill owed and drawn fish.
     for fish in &staying {
         if cur <= row.max_num {
             break;

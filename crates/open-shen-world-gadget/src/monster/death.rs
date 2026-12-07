@@ -178,21 +178,16 @@ fn run_die_hooks(world: &mut World, monster: Entity, hit_element: Option<Element
     }
 }
 
-/// `when` says if `OnDie` and the leaving run inline or queued.
-fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
-    let Death {
-        killer,
-        reason,
-        kill_self_type,
-        ban_drop,
-        hit_element,
-    } = death;
-    let (Some(state), Some(in_scene)) = (
-        world.get::<Monster>(monster).cloned(),
-        world.get::<InScene>(monster).copied(),
-    ) else {
-        return;
-    };
+/// The death record drops, scripts and listeners read, with every drop owner resolved.
+fn died_record(
+    world: &mut World,
+    monster: Entity,
+    state: &Monster,
+    in_scene: InScene,
+    from: Option<FromGroup>,
+    death: Death,
+) -> MonsterDied {
+    let Death { killer, reason, ban_drop, .. } = death;
 
     let mut at = world.get::<Transform>(monster).copied().unwrap_or_default();
     // An abyss death's loot drops at its born position.
@@ -202,7 +197,6 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
         at.pos = born.0;
     }
 
-    let from = world.get::<FromGroup>(monster).copied();
     let owners = drop_owners(world, monster, killer);
     let script_drop_owners = drop_players(
         world,
@@ -229,7 +223,7 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
 
     let data = world.resource::<GameData>().0.clone();
     let value = |key: &str| dynamic_value(world, monster, key_hash(key));
-    let (drop_tag, drop_limit) = death_drop(data.monster(), &state, value);
+    let (drop_tag, drop_limit) = death_drop(data.monster(), state, value);
     let (drop, drop_tag, kill_drop) = if ban_drop {
         (None, None, None)
     } else {
@@ -240,7 +234,7 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
         )
     };
 
-    let died = MonsterDied {
+    MonsterDied {
         scene: in_scene.scene,
         entity_id: in_scene.id,
         pos: at.pos,
@@ -262,7 +256,21 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
         kill_drop,
         kill_score: world.get::<KillScore>(monster).map_or(0, |score| score.0),
         climate_area: world.get::<ClimateArea>(monster).map_or(0, |area| area.0),
+    }
+}
+
+/// `when` says if `OnDie` and the leaving run inline or queued.
+fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
+    let Death { killer, reason, kill_self_type, hit_element, .. } = death;
+    let (Some(state), Some(in_scene)) = (
+        world.get::<Monster>(monster).cloned(),
+        world.get::<InScene>(monster).copied(),
+    ) else {
+        return;
     };
+
+    let from = world.get::<FromGroup>(monster).copied();
+    let died = died_record(world, monster, &state, in_scene, from, death);
 
     crate::boss_chest::on_boss_died(world, monster, died.level, &died.owners);
     emit(world, died);

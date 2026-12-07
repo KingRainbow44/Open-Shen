@@ -108,6 +108,7 @@ pub(crate) struct LocalGadgetOwner {
 
 /// The creator sees it too but gets no appear (`exclude_uid`).
 pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGadgetNotify) {
+    // Step 1: Refuse a request the client should not have sent.
     let Some((scene, scene_id)) = world
         .get::<ScenePresence>(ctx.player)
         .map(|at| (at.scene, at.scene_id))
@@ -142,6 +143,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         return;
     }
 
+    // Step 2: Bind its lifetime to the owner.
     let owner = find(world, scene, notify.owner_entity_id);
     let life = if notify.is_true_life_time_by_owner {
         ClientGadgetLife::ByOwner
@@ -164,6 +166,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         }
     }
 
+    // Step 3: Create the entity with the client's own id.
     let gadget = Gadget {
         gadget_id,
         kind,
@@ -203,6 +206,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         id: SpawnId::FromClient(EntityId::from_raw(notify.entity_id)),
     };
 
+    // Step 4: Appear to everyone but the creator and relay the notify.
     let meet = VisionContext { kind: VisionType::MEET, param: ctx.uid.0 };
     if let Err(error) = spawn_entities_except(world, vec![(Some(entity), spec)], meet, ctx.uid) {
         world.despawn(entity);

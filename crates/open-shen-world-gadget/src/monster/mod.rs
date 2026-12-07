@@ -229,6 +229,7 @@ pub(crate) fn spawn_monster_as(
     vision: VisionContext,
     sight_owner: Option<Entity>,
 ) -> Result<Entity, SpawnError> {
+    // Step 1: Look up the row and check its weapons exist.
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .monster()
@@ -244,6 +245,7 @@ pub(crate) fn spawn_monster_as(
         return Err(SpawnError::UnknownGadget(*missing));
     }
 
+    // Step 2: Resolve the level, affixes and names.
     let script = spawn.script;
     let level = script
         .and_then(|script| script.vision_level)
@@ -261,6 +263,7 @@ pub(crate) fn spawn_monster_as(
         None => MonsterNames::default(),
     };
 
+    // Step 3: Create the monster and its weapons with their components.
     let monster = match spawn.entity {
         Some(entity) => entity,
         None => world.spawn_empty().id(),
@@ -308,29 +311,9 @@ pub(crate) fn spawn_monster_as(
     world
         .entity_mut(monster)
         .insert((state, BornPos(spawn.pos), slots, kill_score));
-    let ban = script.map(|script| script.guest_ban_drop);
-    if let Some(ban) = ban.filter(|ban| *ban != 0) {
-        world.entity_mut(monster).insert(GuestBanDrop(ban));
-    }
+    insert_script_markers(world, monster, script);
 
-    if script.is_some_and(|script| script.ban_excel_drop) {
-        world.entity_mut(monster).insert(BanExcelDrop);
-    }
-
-    let climate_area = script.map_or(0, |script| script.climate_area_id);
-    if climate_area != 0 {
-        world.entity_mut(monster).insert(ClimateArea(climate_area));
-    }
-
-    if script.is_some_and(|script| script.is_light_config) {
-        world.entity_mut(monster).insert(LightConfig);
-    }
-
-    let mark_flag = script.map_or(0, |script| script.mark_flag);
-    if mark_flag != 0 {
-        world.entity_mut(monster).insert(MarkFlag(mark_flag));
-    }
-
+    // Step 4: Initialise props, abilities and tags.
     let mp = level::mp_scale(world);
     if let Err(error) = init_monster_props(world, monster, row, spawn.level, mp) {
         warn!("monster {} spawns without HP: {error}", spawn.monster_id.0);
@@ -349,6 +332,8 @@ pub(crate) fn spawn_monster_as(
     }
 
     insert_init_tags(world, monster, row);
+
+    // Step 5: Spawn into the scene, rolling back on failure.
     let transform = Transform { pos: spawn.pos, rot: spawn.rot };
     let spec = |category, visibility| SpawnSpec {
         scene: spawn.scene,
@@ -378,20 +363,51 @@ pub(crate) fn spawn_monster_as(
     match spawn_entities(world, specs, vision) {
         Ok(spawned) => Ok(spawned[0]),
         Err(error) => {
-            for weapon in weapons {
-                world.despawn(weapon);
-            }
-
-            if spawn.entity.is_none() {
-                world.despawn(monster);
-            } else {
-                world
-                    .entity_mut(monster)
-                    .remove::<(Monster, BornPos, Abilities, SummonSlots)>();
-            }
+            undo_spawn(world, monster, &weapons, spawn.entity.is_some());
 
             Err(error.into())
         }
+    }
+}
+
+/// Marker components a script row asks for; all stay off when its field is zero or false.
+fn insert_script_markers(world: &mut World, monster: Entity, script: Option<&MonsterScript>) {
+    let ban = script.map(|script| script.guest_ban_drop);
+    if let Some(ban) = ban.filter(|ban| *ban != 0) {
+        world.entity_mut(monster).insert(GuestBanDrop(ban));
+    }
+
+    if script.is_some_and(|script| script.ban_excel_drop) {
+        world.entity_mut(monster).insert(BanExcelDrop);
+    }
+
+    let climate_area = script.map_or(0, |script| script.climate_area_id);
+    if climate_area != 0 {
+        world.entity_mut(monster).insert(ClimateArea(climate_area));
+    }
+
+    if script.is_some_and(|script| script.is_light_config) {
+        world.entity_mut(monster).insert(LightConfig);
+    }
+
+    let mark_flag = script.map_or(0, |script| script.mark_flag);
+    if mark_flag != 0 {
+        world.entity_mut(monster).insert(MarkFlag(mark_flag));
+    }
+}
+
+/// Rolls a failed spawn back; a monster entity handed in by the caller is kept, stripped.
+fn undo_spawn(world: &mut World, monster: Entity, weapons: &[Entity], caller_owned: bool) {
+    for weapon in weapons {
+        world.despawn(*weapon);
+    }
+
+    if caller_owned {
+        world
+            .entity_mut(monster)
+            .remove::<(Monster, BornPos, Abilities, SummonSlots)>();
+    } else {
+        world.despawn(monster);
     }
 }
 
