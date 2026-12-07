@@ -899,11 +899,8 @@ fn on_prepared(world: &mut World, fired: Fired) {
     }
 }
 
-fn do_start(world: &mut World, gallery: Entity) {
-    let held = world.get::<Gallery>(gallery).expect("start spawned it");
-    let (id, scene, kind, owner) = (held.id, held.scene, held.kind, held.owner);
-    let (players, player_count, duration_s) =
-        (held.players.clone(), held.player_count, held.duration_s);
+/// Starts the stage now on the scene clock, with no timer for a 0 duration.
+fn mark_started(world: &mut World, gallery: Entity, scene: Entity, duration_s: u32) -> (u32, u32) {
     let start_s = scene_s(world, scene);
     let end_s = start_s.saturating_add(duration_s);
     let timer = if duration_s == 0 {
@@ -915,6 +912,16 @@ fn do_start(world: &mut World, gallery: Entity) {
     let mut held = world.get_mut::<Gallery>(gallery).expect("start spawned it");
     held.timer = timer;
     held.stage = GalleryStage::Started { start_s, end_s };
+
+    (start_s, end_s)
+}
+
+fn do_start(world: &mut World, gallery: Entity) {
+    let held = world.get::<Gallery>(gallery).expect("start spawned it");
+    let (id, scene, kind, owner) = (held.id, held.scene, held.kind, held.owner);
+    let (players, player_count, duration_s) =
+        (held.players.clone(), held.player_count, held.duration_s);
+    let (start_s, end_s) = mark_started(world, gallery, scene, duration_s);
 
     let data = world.resource::<GameData>().0.clone();
     if let Some(row) = data.dungeon().galleries.get(id.0) {
