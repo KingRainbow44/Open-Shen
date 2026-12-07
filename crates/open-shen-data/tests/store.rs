@@ -1925,6 +1925,7 @@ async fn a_lower_trim_never_lowers_the_trim_mark(db: &TestDb) {
                 "payload": payload,
                 "created_at": 1_i64,
             };
+
             let ops = db.mongo().await.collection::<Document>("offline_op");
             ops.insert_one(stray).await.unwrap();
         }
