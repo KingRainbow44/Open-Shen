@@ -116,6 +116,7 @@ mod tests {
                 }
             };
         }
+
         for_each_enum!(check);
     }
 
@@ -128,6 +129,7 @@ mod tests {
                 }
             };
         }
+
         for_each_enum!(check);
     }
 
@@ -164,6 +166,7 @@ mod tests {
                 assert_eq!($name::from_code(0), Some($name::default()));
             };
         }
+
         for_each_enum!(check);
     }
 
@@ -176,6 +179,7 @@ mod tests {
                 }
             };
         }
+
         for_each_enum!(check);
     }
 
