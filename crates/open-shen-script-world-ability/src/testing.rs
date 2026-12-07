@@ -110,6 +110,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
         authority: AuthorityRule::Host,
         id: SpawnId::Allocate,
     };
+
     Ok(spawn_entities(world, vec![(Some(spec.entity), scene_spec)], MEET)?[0])
 }
 
@@ -153,6 +154,7 @@ fn pack() -> ResourcePack {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes.into()).unwrap(),
         ..SceneTables::default()
     });
+
     pack
 }
 
@@ -207,6 +209,7 @@ impl Harness {
             data: Arc::new(pack()),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(0.0, 0.0),
             size: Vec2::new(2000.0, 2000.0),
@@ -214,6 +217,7 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(table());
             world.insert_resource(inputs.clone());
@@ -271,6 +275,7 @@ impl Harness {
             scene_id: root.id,
             kind: root.kind,
         });
+
         let spec = SceneSpawnSpec {
             scene,
             category: EntityCategory::Team,
@@ -279,6 +284,7 @@ impl Harness {
             authority: AuthorityRule::Owner(OWNER),
             id: SpawnId::Allocate,
         };
+
         let team = spawn_entities(&mut self.world, vec![(None, spec)], MEET).unwrap()[0];
         self.world
             .entity_mut(team)

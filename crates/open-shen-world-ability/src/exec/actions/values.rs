@@ -27,13 +27,13 @@ use crate::values::{
     write_server_global_value,
 };
 
-/// Official `findTopOwner` gives up past this many owners.
+/// The top owner search gives up past this many owners.
 const MAX_OWNER_HOPS: usize = 10;
 
-/// Official `calcAbilityFormula`'s launch angle.
+/// The throw formula's launch angle.
 const THROW_ANGLE_RAD: f64 = 0.942_477_76;
 
-/// Official `CopyGlobalValueImpl`: under the switch, an `Applier` copy into a reaction damage key.
+/// Under the switch, an `Applier` copy into a reaction damage key.
 pub(super) fn copy_global_value(
     world: &mut World,
     ctx: &ExecCtx,
@@ -62,18 +62,20 @@ pub(super) fn copy_global_value(
 
     let value = read_dynamic_float(world, applier, &params.src_key);
     set_server_dynamic_value(world, ctx.target, key_hash(&params.dst_key), value);
+
     Ok(())
 }
 
-/// Official `getApplyEntityId`, looked up in the target's scene; 0 names nobody.
+/// The applier looked up in the target's scene; 0 names nobody.
 pub fn modifier_applier(world: &World, ctx: &ExecCtx) -> Option<Entity> {
     let key = ctx.modifier?;
     let applied = world.get::<Modifiers>(ctx.entity)?.get(key)?;
     let scene = world.get::<InScene>(ctx.target)?.scene;
+
     resolve(world, scene, applied.apply_entity_id)
 }
 
-/// Official `setServerFloatParam`: the server's own map, read only under the switch.
+/// The server's own map, read only under the switch.
 pub(super) fn set_override_map_value(
     world: &mut World,
     ctx: &ExecCtx,
@@ -91,10 +93,11 @@ pub(super) fn set_override_map_value(
     }
 
     set_server_override(world, ctx, &params.override_map_key, value);
+
     Ok(())
 }
 
-/// Official `setGlobalValueToOverrideMapHandler`; a target without the value writes nothing.
+/// A target without the value writes nothing.
 pub(super) fn set_global_value_to_override_map(
     world: &mut World,
     ctx: &ExecCtx,
@@ -121,10 +124,11 @@ pub(super) fn set_global_value_to_override_map(
         AbilityFormula::DummyThrowSpeed => dummy_throw_speed(value),
     };
     set_server_override(world, ctx, &params.override_map_key, value);
+
     Ok(())
 }
 
-/// Official `findTopOwner`: `None` for an unowned entity or a chain past 10 owners.
+/// `None` for an unowned entity or a chain past 10 owners.
 pub(crate) fn top_owner(world: &World, entity: Entity) -> Option<Entity> {
     let owner_of = world.get_resource::<KillHooks>()?.gadget_owner?;
     let mut owner = owner_of(world, entity)?;
@@ -134,16 +138,17 @@ pub(crate) fn top_owner(world: &World, entity: Entity) -> Option<Entity> {
             None => return Some(owner),
         }
     }
+
     None
 }
 
-/// Official `calcAbilityFormula`, a throw speed from a distance.
+/// A throw speed from a distance.
 fn dummy_throw_speed(distance: f32) -> f32 {
     let sin = THROW_ANGLE_RAD.sin() as f32;
     ((distance * 30.0) / (10.0 * (10.0 * sin))).sqrt() - 1.0
 }
 
-/// Official `setRandomOverrideMapValueHandler`: the client's roll, refused outside the range.
+/// The client's roll, refused outside the range.
 pub(super) fn set_random_override_map_value(
     world: &mut World,
     ctx: &ExecCtx,
@@ -170,10 +175,11 @@ pub(super) fn set_random_override_map_value(
     }
 
     set_server_override(world, ctx, &params.override_map_key, roll);
+
     Ok(())
 }
 
-/// Official `setGlobalValueByTargetDistanceHandler`, written on the invoke's entity.
+/// Written on the invoke's entity.
 pub(super) fn set_global_value_by_target_distance(
     world: &mut World,
     ctx: &ExecCtx,
@@ -197,10 +203,11 @@ pub(super) fn set_global_value_by_target_distance(
         source.distance(target)
     };
     set_dynamic_value(world, ctx.entity, key_hash(&params.key), distance);
+
     Ok(())
 }
 
-/// Official `getTeamTotalMaxEnergyToOverridemapHandler`; the invoke's owner stands for its sender.
+/// The invoke's owner stands for its sender.
 pub(super) fn get_team_total_max_energy(
     world: &mut World,
     ctx: &ExecCtx,
@@ -227,15 +234,17 @@ pub(super) fn get_team_total_max_energy(
         .map(|(_, _, max)| max)
         .sum();
     set_server_override(world, ctx, &params.override_map_key, total);
+
     Ok(())
 }
 
-/// Official `foreachAvatarInSceneTeam`: the field avatars of every player in `player`'s scene.
+/// The field avatars of every player in `player`'s scene.
 pub(super) fn big_team(world: &World, player: Entity) -> Vec<Entity> {
     let Some(presence) = world.get::<ScenePresence>(player) else {
         return Vec::new();
     };
     let index = world.resource::<PlayerIndex>();
+
     players_in_scene(world, presence.scene)
         .into_iter()
         .filter_map(|uid| index.get(uid))
@@ -243,7 +252,7 @@ pub(super) fn big_team(world: &World, player: Entity) -> Vec<Entity> {
         .collect()
 }
 
-/// Official `setTeamFightPropertyToOverrideMapKeyHandler`.
+/// Writes a team fight property into the override map.
 pub(super) fn set_team_fight_property(
     world: &mut World,
     ctx: &ExecCtx,
@@ -280,10 +289,11 @@ pub(super) fn set_team_fight_property(
         value = value.max(min).min(max);
     }
     set_server_override(world, ctx, &params.override_map_key, value);
+
     Ok(())
 }
 
-/// Official `resetAbilitySpecialHandler`: the config's special, not the overridden one.
+/// Resets to the config's special, not the overridden one.
 pub(super) fn reset_ability_special(
     world: &mut World,
     ctx: &ExecCtx,
@@ -302,10 +312,11 @@ pub(super) fn reset_ability_special(
         .unwrap_or(0.0);
 
     set_server_override(world, ctx, &params.key_name, special);
+
     Ok(())
 }
 
-/// Official `setCrashDamageHandler`, which deals no damage itself.
+/// Sets the crash damage; it deals none itself.
 pub(super) fn set_crash_damage(
     world: &mut World,
     ctx: &ExecCtx,
@@ -330,6 +341,7 @@ pub(super) fn set_crash_damage(
         let key = key_hash(&format!("{}_{axis}", params.key));
         set_dynamic_value(world, ctx.target, key, value);
     }
+
     Ok(())
 }
 
@@ -370,6 +382,7 @@ pub(super) fn get_fight_property(
     set_dynamic_value(world, target, key, value);
     set_server_override(world, ctx, &params.global_value_key, value);
     write_server_global_value(world, target, key, value);
+
     Ok(())
 }
 
@@ -409,6 +422,7 @@ pub(super) fn set_global_value_v2(
         ..ServerUpdateGlobalValueNotify::default()
     };
     send(world, Recipient::Scene { scene, except: None }, notify);
+
     Ok(())
 }
 
@@ -421,7 +435,7 @@ fn warn_unknown_prop(kind: &ConfigTypeName) {
     }
 }
 
-/// Official `setServerFloatParam` on the running ability, read under `use_server_override_map`.
+/// Sets a server float on the running ability, read under `use_server_override_map`.
 pub fn set_server_override(world: &mut World, ctx: &ExecCtx, key: &str, value: f32) {
     let instance = world
         .get_mut::<Abilities>(ctx.caster)
@@ -501,6 +515,7 @@ mod tests {
             min_value: DynamicFloat::Const(0.0),
             max_value: DynamicFloat::Const(5.0),
         };
+
         let site = action(
             ActionKind::SetOverrideMapValue,
             ActionParams::SetOverrideMapValue(Box::new(params)),
@@ -545,6 +560,7 @@ mod tests {
             gadget_owner: Some(test_owner),
             ..KillHooks::default()
         });
+
         let middle = world.spawn(TestOwner(avatar)).id();
         world.entity_mut(monster).insert(TestOwner(middle));
         set_dynamic_value(world, avatar, key_hash("_Charge"), 3.0);
@@ -552,6 +568,7 @@ mod tests {
             is_from_owner: true,
             ..GlobalValueToOverrideMapParams::default()
         };
+
         let sites = vec![
             (on_added(1), to_override("_Charge", from_owner.clone())),
             (on_added(2), to_override("_Missing", from_owner)),
@@ -585,6 +602,7 @@ mod tests {
             ability_formula: AbilityFormula::DummyThrowSpeed,
             ..GlobalValueToOverrideMapParams::default()
         };
+
         let id = stage.ability(
             avatar,
             vec![(on_added(1), to_override("_Throw", formula))],
@@ -607,6 +625,7 @@ mod tests {
             value_range_min: -0.5,
             value_range_max: 1.0,
         };
+
         let site = action(
             ActionKind::SetRandomOverrideMapValue,
             ActionParams::RandomOverrideMapValue(Box::new(params)),
@@ -626,7 +645,7 @@ mod tests {
         assert_eq!(server_override(&stage, id, "Roll"), Some(0.5));
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
 
-        // An empty payload reads 0, as official's parse of no bytes.
+        // An empty payload reads 0.
         assert_eq!(server_override(&stage, id, "Roll"), Some(0.0));
     }
 
@@ -647,6 +666,7 @@ mod tests {
                 ActionParams::TargetDistance(params),
             )
         };
+
         let sites = vec![
             (on_added(1), distance("_Full", false)),
             (on_added(2), distance("_Ground", true)),
@@ -688,6 +708,7 @@ mod tests {
                 ActionParams::TeamMaxEnergy(params),
             )
         };
+
         let sites = vec![
             (on_added(1), total("Mine", TeamType::CurTeam)),
             (on_added(2), total("Big", TeamType::BigTeam)),
@@ -732,6 +753,7 @@ mod tests {
                 ActionParams::TeamFightProperty(Box::new(params)),
             )
         };
+
         let sites = vec![
             (on_added(1), team("Max", TeamPropPick::Max, false)),
             (on_added(2), team("Min", TeamPropPick::Min, false)),
@@ -762,6 +784,7 @@ mod tests {
                 ActionParams::ResetAbilitySpecial(params),
             )
         };
+
         let sites = vec![
             (on_added(1), reset("Base")),
             (on_added(2), reset("Missing")),
@@ -822,6 +845,7 @@ mod tests {
                 ActionParams::FightProperty(params),
             )
         };
+
         let sites = vec![
             (on_added(1), fight(FightProp::MaxHp)),
             (on_added(2), fight(FightProp::Unknown)),
@@ -854,6 +878,7 @@ mod tests {
             value: DynamicFloat::Key(key_hash("Step")),
             ..GlobalValueV2Params::default()
         };
+
         let site = action(
             ActionKind::SetGlobalValueV2,
             ActionParams::GlobalValueV2(params),
@@ -949,6 +974,7 @@ mod tests {
             gadget_owner: Some(test_owner),
             ..KillHooks::default()
         });
+
         world.entity_mut(turret).insert(TestOwner(avatar));
         let sites = vec![(
             on_added(1),
@@ -982,6 +1008,7 @@ mod tests {
             gadget_owner: Some(test_owner),
             ..KillHooks::default()
         });
+
         let sites = vec![
             (on_added(1), fight_property(FightPropSource::Other)),
             (
@@ -1042,6 +1069,7 @@ mod tests {
         for site in [on_added(1), on_added(2)] {
             stage.invoke(avatar, id, site, Some(monster), AbilityData::default());
         }
+
         assert_eq!(global(&stage, monster, "_Phase"), None);
         assert!(
             stage
@@ -1085,6 +1113,7 @@ mod tests {
             use_server_dynamic_value: server_switch,
             ..AbilitySwitches::default()
         });
+
         let world = &mut stage.harness.world;
         set_dynamic_value(world, avatar, key_hash(REACTION_DAMAGE), 99.0);
         set_server_dynamic_value(world, avatar, key_hash(REACTION_DAMAGE), 40.0);
@@ -1095,15 +1124,18 @@ mod tests {
             apply_entity_id: stage.harness.entity_id(avatar),
             ..modifier(avatar, id, 7)
         };
+
         apply_modifier(&mut stage.harness.world, monster, applied).unwrap();
         let head = AbilityInvokeEntryHead {
             instanced_modifier_id: 7,
             local_id: local.encode(),
             ..AbilityInvokeEntryHead::default()
         };
+
         stage.harness.clear_sent();
 
         stage.invoke_head(monster, head, AbilityData::default());
+
         stage
     }
 

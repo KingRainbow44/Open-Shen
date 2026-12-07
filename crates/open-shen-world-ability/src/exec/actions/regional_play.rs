@@ -10,9 +10,9 @@ type VarFn = fn(&mut World, Entity, RegionalPlayVarType, f32);
 /// feature-exploration's var calls on a player; the seam inserts them when that feature runs.
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct RegionalPlayVarHooks {
-    /// Official `setVarValue`.
+    /// Sets the var.
     pub set: VarFn,
-    /// Official `addVarValue`, or `subVarValue` for a negative amount.
+    /// Adds to the var, or subtracts for a negative amount.
     pub add: VarFn,
 }
 
@@ -32,7 +32,7 @@ pub(super) fn add_regional_play_var(
     change_var(world, ctx, action, |hooks| hooks.add)
 }
 
-/// Official `setRegionalPlayVarValueHandler` and `addRegionalPlayVarValueHandler`.
+/// Sets or adds to a regional play var.
 fn change_var(
     world: &mut World,
     ctx: &ExecCtx,

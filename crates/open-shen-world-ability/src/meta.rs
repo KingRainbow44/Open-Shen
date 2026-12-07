@@ -33,7 +33,7 @@ use crate::reaction_source;
 use crate::sync::PoseParameters;
 use crate::values::{KeyNames, clear_global_value, float_of, key_of, set_global_value};
 
-/// Official `metaRemoteInvokeHandler`; every argument not matched here is relayed only.
+/// Every argument not matched here is relayed only.
 pub(crate) fn handle(
     world: &mut World,
     sender: &InvokeCtx,
@@ -75,6 +75,7 @@ fn handle_state(
                 debug!("{entity}: override {key:?} without a finite float, dropped");
                 return Ok(());
             };
+
             instance_mut(world, entity, &head, |instance| {
                 instance.overrides.set(key, value)
             })
@@ -94,6 +95,7 @@ fn handle_state(
                     values.push((key, value));
                 }
             }
+
             instance_mut(world, entity, &head, |instance| {
                 instance.overrides.clear();
                 for (key, value) in values {
@@ -147,19 +149,23 @@ fn handle_state(
             let Some(modifier) = modifier_mut(world, entity, &head) else {
                 return Err(missing_modifier(world, entity, parent, &head));
             };
+
             if !finite {
                 debug!("{entity}: modifier {key:?} durability is not finite, dropped");
                 return Ok(());
             }
+
             // 7.2 names neither float, so its values arrive as unknown fields 5 and 9.
             if change.remain_durability == 0.0 && change.reduce_durability == 0.0 {
                 debug!("{entity}: modifier {key:?} durability without named values, kept");
                 return Ok(());
             }
+
             modifier.durability = Some(Durability {
                 remaining: change.remain_durability,
                 reduce_ratio: change.reduce_durability,
             });
+
             Ok(())
         }
         AbilityData::AbilityMetaDurabilityIsZero(zero) => {
@@ -283,7 +289,7 @@ fn modifier_mut<'w>(
         .get_mut(modifier_key(head))
 }
 
-/// Official `metaHandlerModifierChange`: stored on the entry entity, parent on `target_id`.
+/// Stored on the entry entity, parent on `target_id`.
 fn modifier_change(
     world: &mut World,
     sender: &InvokeCtx,
@@ -300,7 +306,7 @@ fn modifier_change(
         };
     }
 
-    // An unresolved `target_id` has no parent instance, as official; only the name is left.
+    // An unresolved `target_id` has no parent instance; only the name is left.
     let parent_ability = InstancedAbilityId(head.instanced_ability_id);
     let held = parent
         .and_then(|parent| world.get::<Abilities>(parent))
@@ -313,6 +319,7 @@ fn modifier_change(
                 Ok((key, _)) => key.0,
                 Err(_) => AbilityHash(0),
             };
+
             let data = world.resource::<GameData>().0.clone();
             let Some(config) = data.ability().configs.by_hash(name).cloned() else {
                 if let Some(parent) = parent.filter(|&parent| has_unseen_adds(world, parent)) {
@@ -320,6 +327,7 @@ fn modifier_change(
                 }
                 return Err(AbilityError::UnknownAbility(name));
             };
+
             let parent_override = key_of(change.parent_ability_override.as_ref())
                 .map_or(DEFAULT_OVERRIDE, |(key, _)| key);
             (config, parent_override)
@@ -422,7 +430,7 @@ fn modifier_change(
     Ok(())
 }
 
-/// Official `metaHandleAddNewAbility`: the client's id, or the next free one for 0.
+/// The client's id, or the next free one for 0.
 fn add_new_ability(
     world: &mut World,
     entity: Entity,
@@ -444,6 +452,7 @@ fn add_new_ability(
         let Ok((key, key_name)) = key_of(value.key.as_ref()) else {
             continue;
         };
+
         world.resource_mut::<KeyNames>().remember(key, key_name);
         if let Some(value) = float_of(value) {
             overrides.push((key, value));
@@ -483,6 +492,7 @@ fn add_new_ability(
     }
     seed_talent_specials(world, entity, &[id]);
     attach_ability(world, entity, id);
+
     Ok(())
 }
 
@@ -531,6 +541,7 @@ mod tests {
             let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
             let ctx = harness.ctx(OWNER);
             let sender = crate::invoke::invoke_ctx(&harness.world, &ctx).unwrap();
+
             Self { harness, avatar, sender }
         }
 
@@ -614,6 +625,7 @@ mod tests {
             }],
             ..AbilityMetaModifierChange::default()
         };
+
         meta.run(head, AbilityData::AbilityMetaModifierChange(change))
     }
 
@@ -693,10 +705,12 @@ mod tests {
             instanced_modifier_id: 7,
             ..AbilityInvokeEntryHead::default()
         };
+
         let change = AbilityMetaModifierChange {
             modifier_local_id: 2,
             ..AbilityMetaModifierChange::default()
         };
+
         meta.run(head, AbilityData::AbilityMetaModifierChange(change))
             .unwrap();
 
@@ -727,10 +741,12 @@ mod tests {
             instanced_modifier_id: 7,
             ..AbilityInvokeEntryHead::default()
         };
+
         let change = AbilityMetaModifierChange {
             modifier_local_id: 3,
             ..AbilityMetaModifierChange::default()
         };
+
         meta.run(head, AbilityData::AbilityMetaModifierChange(change))
             .unwrap();
 
@@ -740,6 +756,7 @@ mod tests {
             value: 0.35,
             limited: false,
         };
+
         assert_eq!(modifier.ability_properties, [buff]);
         assert_eq!(modifier.duration, Some(Duration::from_secs(5)));
     }
@@ -822,6 +839,7 @@ mod tests {
 
         let buff = heal_buff(meta);
         assert!(!buff.modifier_added);
+
         buff.uid.0
     }
 
@@ -841,6 +859,7 @@ mod tests {
             server_buff_uid: uid,
             ..AbilityMetaModifierChange::default()
         };
+
         (head, AbilityData::AbilityMetaModifierChange(change))
     }
 
@@ -944,6 +963,7 @@ mod tests {
             instanced_modifier_id: 4,
             ..AbilityInvokeEntryHead::default()
         };
+
         let change = AbilityMetaModifierChange {
             modifier_local_id: 1,
             ..AbilityMetaModifierChange::default()
@@ -991,12 +1011,15 @@ mod tests {
             instanced_modifier_id: 5,
             ..AbilityInvokeEntryHead::default()
         };
+
         let change = AbilityMetaModifierChange {
             modifier_local_id: 4,
             ..AbilityMetaModifierChange::default()
         };
+
         meta.run(head, AbilityData::AbilityMetaModifierChange(change))
             .unwrap();
+
         meta.modifier(5).unwrap()
     }
 
@@ -1016,6 +1039,7 @@ mod tests {
             evaluate_global_value_abilities: vec!["Test_Guarded".to_owned()],
             ..DefaultAbilities::default()
         };
+
         let global_value = holder_element(global_value, &HOLDER, &[]);
 
         for modifier in [level_element, global_value] {
@@ -1059,6 +1083,7 @@ mod tests {
             instanced_modifier_id: 4,
             ..AbilityInvokeEntryHead::default()
         };
+
         let change = AbilityMetaModifierChange {
             parent_ability_name: Some(named("Test_Guarded")),
             modifier_local_id: 1,
@@ -1073,6 +1098,7 @@ mod tests {
             origin: 0,
             bytes: Vec::new(),
         };
+
         meta.run(on(1), remove).unwrap();
 
         let modifier = meta.modifier(4).unwrap();
@@ -1091,10 +1117,12 @@ mod tests {
             origin: 72,
             bytes: Vec::new(),
         };
+
         let change = AbilityData::AbilityMetaModifierChange(AbilityMetaModifierChange {
             modifier_local_id: 1,
             ..AbilityMetaModifierChange::default()
         });
+
         let head = AbilityInvokeEntryHead {
             instanced_ability_id: 40,
             instanced_modifier_id: 4,
@@ -1209,6 +1237,7 @@ mod tests {
             }),
             ..scalar("Hidden", 1.0)
         };
+
         let map = AbilityMetaReInitOverrideMap {
             override_map: vec![scalar("Speed", 4.0), hashed],
             ..AbilityMetaReInitOverrideMap::default()
@@ -1285,10 +1314,12 @@ mod tests {
             param_name_list: vec!["LimboHPRatio".to_owned()],
             param_value_list: vec![0.5],
         };
+
         let tables = AbilityTables {
             special_overrides: SpecialOverrides::from_rows("test", vec![row]).unwrap(),
             ..crate::testing::ability_tables()
         };
+
         let mut pack = crate::testing::pack();
         pack.set_ability(watch_guarded_adds(&mut meta.harness.world, tables));
         meta.harness.world.insert_resource(GameData(Arc::new(pack)));
@@ -1372,11 +1403,13 @@ mod tests {
             }),
             ..AbilityMetaAddAbility::default()
         };
+
         let head = AbilityInvokeEntryHead {
             instanced_ability_id: id.0,
             instanced_modifier_id: 7,
             ..AbilityInvokeEntryHead::default()
         };
+
         let change = AbilityMetaModifierChange {
             modifier_local_id: 3,
             ..AbilityMetaModifierChange::default()
@@ -1395,6 +1428,7 @@ mod tests {
             value: 0.25,
             limited: false,
         };
+
         assert_eq!(meta.modifier(7).unwrap().ability_properties, [buff]);
     }
 
@@ -1433,6 +1467,7 @@ mod tests {
             origin: 0,
             bytes: Vec::new(),
         };
+
         meta.run(on(1), remove).unwrap();
         let added = AbilityMetaAddAbility {
             ability: Some(AbilityAppliedAbility {
@@ -1477,6 +1512,7 @@ mod tests {
             origin: 0,
             bytes: Vec::new(),
         };
+
         assert_eq!(
             meta.instance(1).config.hash,
             crate::testing::AVATAR_CONFIG_ABILITY
@@ -1540,6 +1576,7 @@ mod tests {
                 AbilityMetaModifierDurabilityChange::default(),
             )
         };
+
         let change = AbilityMetaModifierDurabilityChange {
             remain_durability: 20.0,
             reduce_durability: 0.5,
@@ -1587,6 +1624,7 @@ mod tests {
             element_reaction_type: 3,
             ..AbilityMetaTriggerElementReaction::default()
         };
+
         let entry = AbilityInvokeEntry {
             head: Some(on(0)),
             ability_data: AbilityData::AbilityMetaTriggerElementReaction(trigger),
@@ -1604,6 +1642,7 @@ mod tests {
             source_uid: Some(OWNER),
             by_avatar: true,
         };
+
         assert_eq!(
             meta.harness.events::<ElementReactionTriggered>(),
             [triggered]

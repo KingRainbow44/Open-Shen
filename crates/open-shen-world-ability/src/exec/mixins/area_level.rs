@@ -77,6 +77,7 @@ fn list_override(
     overrides.0.push(listed);
 
     world.insert_resource(overrides);
+
     Ok(())
 }
 
@@ -92,6 +93,7 @@ fn drop_override(
             .0
             .retain(|listed| listed.holder != holder || listed.slot != slot);
     }
+
     Ok(())
 }
 

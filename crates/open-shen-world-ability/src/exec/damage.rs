@@ -1,4 +1,4 @@
-//! S4: the hit's attack site and the damage mixins world-combat's recompute runs.
+//! The hit's attack site and the damage mixins world-combat's recompute runs.
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::seam::Avatar;
@@ -59,17 +59,17 @@ const ATTACKER_7_2: [&str; 4] = [
 /// 7.2 only: sets the area level the 7.2 client's override map values read.
 const AREA_LEVEL_OVERRIDE: &str = "AreaLevelOverrideMixin";
 
-/// The excel `type` of official `EntityType` 3, the only attacker `bulletWane` applies to.
+/// The excel `type` of the only attacker `bulletWane` applies to.
 const BULLET_TYPE: &str = "Bullet";
 
-/// Official `AbilityMonsterDefendMixin`: a client number under this was a blocked hit.
+/// A client number under this was a blocked hit.
 const BLOCKED_DAMAGE: f32 = 0.01;
 
-/// Official `tryCostEliteShield`'s floors for the cost minus ratio and the shield ratio.
+/// Floors for the cost minus ratio and the shield ratio.
 const MIN_SHIELD_COST_MINUS: f32 = -0.999;
 const MIN_SHIELD_RATIO: f32 = 0.001;
 
-/// Official `checkConditionAndPredicates`, or `Unread` when a listed mixin hides a field.
+/// The condition and predicate check, or `Unread` when a listed mixin hides a field.
 enum Check {
     Skip,
     Apply,
@@ -84,7 +84,7 @@ pub(crate) fn install(world: &mut World) {
     world.get_resource_or_init::<KillHooks>().dead_modifiers = Some(dead_modifiers);
 }
 
-/// Official `AttackResult::fromClient`'s lookups: the caster's ability, then the modifier.
+/// The caster's ability, then the modifier.
 fn hit_source(world: &World, scene: Entity, id: &AbilityIdentifier) -> HitSource {
     let ability = InstancedAbilityId(id.instanced_ability_id);
     let config = resolve(world, scene, id.ability_caster_id)
@@ -114,7 +114,7 @@ fn modifier_applier(world: &World, scene: Entity, id: &AbilityIdentifier) -> Opt
     living.or_else(|| recorded_applier(world, scene, id.modifier_owner_id, key))
 }
 
-/// Official `ActorModifier::getApplyEntityId`, else the owner.
+/// The modifier's applier, else the owner.
 fn applier_of(world: &World, owner: Entity, applied: &AppliedModifier) -> Option<EntityId> {
     match applied.apply_entity_id {
         0 => world.get::<InScene>(owner).map(|in_scene| in_scene.id),
@@ -161,7 +161,7 @@ fn recompute_on(world: &World) -> bool {
         .is_some_and(|limits| limits.recompute_damage)
 }
 
-/// Official `AttackResult::fromClient`'s attack; None keeps the client's number.
+/// The attack of the hit; None keeps the client's number.
 fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Option<AttackConfig> {
     let world = &*world;
     if !recompute_on(world) {
@@ -223,10 +223,11 @@ fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Op
     let ctx = hook_ctx(caster, caster, ability, None);
     let float =
         |value: &DynamicFloat| Some(crate::exec::eval(world, &ctx, &action.type_name, value));
+
     fill(world, attack, attacker, (&config.name, ""), info, float)
 }
 
-/// Official `findAttackEventConfig`: the attacker config's anim event of the hit's hash.
+/// The attacker config's anim event of the hit's hash.
 fn anim_event_attack(
     world: &World,
     attack: &AttackResult,
@@ -248,7 +249,7 @@ fn anim_event_attack(
     fill(world, attack, attacker, (name, name), info, fixed)
 }
 
-/// Official `Gadget::getTriggerAction`, read only for a `ConfigGadgetDamageByAttackValue`.
+/// The gadget's trigger action, read only for a `ConfigGadgetDamageByAttackValue`.
 fn gadget_damage_attack(
     world: &World,
     attack: &AttackResult,
@@ -267,7 +268,7 @@ fn gadget_damage_attack(
     fill(world, attack, attacker, (name, ""), info, fixed)
 }
 
-/// The avatar, monster or gadget config official's attack lookups read.
+/// The avatar, monster or gadget config the attack lookups read.
 fn entity_config<'a>(
     world: &World,
     data: &'a ResourcePack,
@@ -289,10 +290,11 @@ fn entity_config<'a>(
 
     let gadget_id = (world.get_resource::<LuaCallHooks>()?.gadget_id?)(world, entity)?;
     let row = data.gadget().gadgets.get(gadget_id)?;
+
     data.ability().gadgets.get(&row.json_name)
 }
 
-/// Official `fillByAttackInfo`; a float `float` cannot evaluate keeps the client number.
+/// Fills the hit from its attack info; a float that cannot evaluate keeps the client number.
 fn fill(
     world: &World,
     attack: &AttackResult,
@@ -351,7 +353,7 @@ fn fill(
     })
 }
 
-/// Official reads `bulletWane` only for an attacker of excel type `Bullet`.
+/// `bulletWane` is read only for an attacker of excel type `Bullet`.
 fn bullet_wane(
     world: &World,
     attack: &AttackResult,
@@ -367,12 +369,13 @@ fn bullet_wane(
     }
 
     let ratio = wane.damage_ratio(attack.bullet_fly_time_ms);
+
     ratio
         .map(Some)
         .ok_or("a bulletWane whose 7.2 damage keys are unnamed")
 }
 
-/// Official's `fixed_value`: outside an ability only a constant has one the server knows.
+/// Outside an ability only a constant has a value the server knows.
 fn fixed(value: &DynamicFloat) -> Option<f32> {
     match value {
         DynamicFloat::Const(value) => Some(*value),
@@ -385,7 +388,7 @@ fn kept(attack: &str, reason: &str) -> Option<AttackConfig> {
     None
 }
 
-/// One actor's damage mixins at `hook`, in official `foreachMixin` order.
+/// One actor's damage mixins at `hook`, in config order.
 fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitCalc) {
     if !recompute_on(world) {
         return;
@@ -401,12 +404,15 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
         let Some(config) = slot_config(world, actor, slot) else {
             continue;
         };
+
         let Some(Site::Mixin(mixin)) = config.sites.get(slot.local_id) else {
             continue;
         };
+
         let Some(ctx) = slot_ctx(world, actor, slot) else {
             continue;
         };
+
         match (mixin.kind, hook, &mixin.params) {
             (
                 MixinKind::ModifyDamage,
@@ -486,7 +492,7 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
     }
 }
 
-/// Walks the player's team entity, as official `AbilityGlobalSubShieldMixin::onBeingHit` does.
+/// Walks the player's team entity.
 fn team_overrides_area_level(world: &World, actor: Entity) -> bool {
     let Some(team) = team_of(world, actor) else {
         return false;
@@ -500,7 +506,7 @@ fn team_overrides_area_level(world: &World, actor: Entity) -> bool {
     })
 }
 
-/// Official `ModifyDamageMixin::checkConditionAndPredicates`, predicates on `target`.
+/// The mixin's condition and predicates, evaluated on `target`.
 fn check(
     world: &World,
     ctx: &ExecCtx,
@@ -547,7 +553,7 @@ fn check(
     }
 }
 
-/// Official `applyModifiedAttackPropertyByMixin`; `onBeHittingOther` skips the two it never reads.
+/// Applies the modified attack property; `onBeHittingOther` skips the two it never reads.
 fn modify(
     world: &World,
     ctx: &ExecCtx,
@@ -592,7 +598,7 @@ fn modify(
     }
 }
 
-/// Official `tryCostEliteShield`: the shield it costs and the damage that cost absorbs.
+/// The shield a hit costs and the damage that cost absorbs.
 fn shield_cost(
     table: &EliteShieldTable,
     shield_type: &str,
@@ -655,11 +661,11 @@ struct PendingAbsorb {
     event: ShieldAbsorbed,
     caster: Entity,
     heal: f32,
-    /// Official sends the heal entry from a global main shield only, never an elite one.
+    /// The heal entry comes from a global main shield only, never an elite one.
     global_main: bool,
 }
 
-/// Official `onBeingHit` of an elite or global main shield; the count and heal wait.
+/// A hit on an elite or global main shield; the count and heal wait.
 fn shield_hit(
     world: &mut World,
     shield: &HeldShield,
@@ -692,7 +698,7 @@ fn shield_hit(
     })
 }
 
-/// Official `AbilityGlobalSubShieldMixin::onBeingHit`: the team's main shield of its modifier.
+/// A hit on the team's main shield of its modifier.
 fn sub_shield_hit(
     world: &mut World,
     actor: Entity,
@@ -711,15 +717,19 @@ fn sub_shield_hit(
         let Some(config) = slot_config(world, team, team_slot) else {
             continue;
         };
+
         let Some(Site::Mixin(mixin)) = config.sites.get(team_slot.local_id) else {
             continue;
         };
+
         let MixinParams::Shield(params) = &mixin.params else {
             continue;
         };
+
         if mixin.kind != MixinKind::GlobalMainShield || params.child_shield_modifier_name != name {
             continue;
         }
+
         let ctx = slot_ctx(world, team, team_slot)?;
         let shield = HeldShield {
             holder: team,
@@ -728,18 +738,21 @@ fn sub_shield_hit(
             params,
             ctx: &ctx,
         };
+
         return shield_hit(world, &shield, ori_damage, calc);
     }
+
     None
 }
 
 fn modifier_name(world: &World, holder: Entity, key: ModifierKey) -> Option<String> {
     let modifier = world.get::<Modifiers>(holder)?.get(key)?;
     let config = modifier_config(world, modifier)?;
+
     Some(config.modifier(modifier.config_index)?.name.clone())
 }
 
-/// Official `onBeingHit`'s heal by `amountByGetDamage` of the damage the shield absorbed.
+/// The heal by `amountByGetDamage` of the damage the shield absorbed.
 fn absorb_heal(world: &World, shield: &HeldShield, defender: Entity, absorbed: f32) -> f32 {
     let HeldShield { mixin, params, ctx, .. } = shield;
     let caster = ctx.caster;
@@ -760,7 +773,7 @@ fn absorb_heal(world: &World, shield: &HeldShield, defender: Entity, absorbed: f
     (heal * bonus).max(0.0)
 }
 
-/// Official order: the challenge hears of the absorb, then the defender heals.
+/// The challenge hears of the absorb first, then the defender heals.
 fn land(world: &mut World, absorb: PendingAbsorb) {
     let PendingAbsorb { event, caster, heal, global_main } = absorb;
     let defender = event.defender;
@@ -784,7 +797,7 @@ fn land(world: &mut World, absorb: PendingAbsorb) {
     }
 }
 
-/// Applies official `tryCostEliteShield` to the hit and the shield.
+/// Applies the shield cost to the hit and the shield.
 fn absorb(
     world: &mut World,
     shield: &HeldShield,
@@ -823,7 +836,7 @@ fn absorb(
     })
 }
 
-/// Official `setServerFloatParam(costShieldRatioName)` on the shield's ability.
+/// Sets the cost ratio on the shield's ability.
 fn set_cost_ratio(world: &mut World, ctx: &ExecCtx, params: &ShieldParams, ratio: f32) {
     if params.cost_shield_ratio_name.is_empty() {
         return;
@@ -898,12 +911,14 @@ mod tests {
             name: name.to_owned(),
             value: value.map(str::to_owned).to_vec(),
         };
+
         let mastery = ConstValueRow {
             name: "CONST_VALUE_ELEMENT_MASTERY_PARAM".to_owned(),
             value: ["16.00", "2000", "2.78", "1400"]
                 .map(str::to_owned)
                 .to_vec(),
         };
+
         let rows = vec![
             row("CONST_VALUE_DEFENSE_RESIST_RATIO", ["5", "500", "99999999"]),
             row("CONST_VALUE_CRITICAL_LIMIT", ["0", "1", ""]),
@@ -913,11 +928,13 @@ mod tests {
             const_values: ConstValues::from_rows("consts", rows).unwrap(),
             ..ItemTables::default()
         });
+
         let melt = HashMap::from([("Fire".to_owned(), 1.0), ("Ice".to_owned(), 0.5)]);
         let half = EliteShieldRatios {
             damage_ratio: vec![0.5],
             ..EliteShieldRatios::default()
         };
+
         pack.set_ability(AbilityTables {
             reactions: ElementReactions {
                 amplify: HashMap::from([("Melt".to_owned(), melt)]),
@@ -941,11 +958,13 @@ mod tests {
             defaults,
             ..AbilityTables::default()
         });
+
         let world = &mut stage.harness.world;
         world.insert_resource(GameData(Arc::new(pack)));
         world.insert_resource(CombatLimits { recompute_damage: true, ..CombatLimits::default() });
         world.entity_mut(stage.avatar).insert(CreatureLevel(90));
         world.entity_mut(stage.monster).insert(CreatureLevel(90));
+
         stage
     }
 
@@ -963,11 +982,13 @@ mod tests {
             value if value < 0.0 => DynamicFloat::Key(key_hash("Keyed")),
             value => DynamicFloat::Const(value),
         };
+
         let mut config = ConfigEntity::default();
         for (name, percentage) in events {
             let info = tagged(name, float(*percentage));
             config.combat.anim_events.insert((*name).to_owned(), info);
         }
+
         config
     }
 
@@ -985,6 +1006,7 @@ mod tests {
             unnamed: vec![0.05, 0.1],
         };
         let waned = |wane: BulletWane| AttackInfo { bullet_wane: Some(wane), ..lazer.clone() };
+
         ConfigEntity {
             damage_actions: vec![
                 None,
@@ -1037,6 +1059,7 @@ mod tests {
                 .collect();
             stage.ability(monster, sites, &[]);
         }
+
         id.0
     }
 
@@ -1066,6 +1089,7 @@ mod tests {
             apply_entity_id: stage.harness.entity_id(avatar),
             ..crate::testing::modifier(monster, InstancedAbilityId(ability), 5)
         };
+
         let owned = crate::testing::modifier(monster, InstancedAbilityId(ability), 6);
         let world = &mut stage.harness.world;
         crate::modifier::apply_modifier(world, monster, applied).unwrap();
@@ -1076,6 +1100,7 @@ mod tests {
             instanced_modifier_id: modifier,
             ..attack(&stage, ability, SITE).ability_identifier.unwrap()
         };
+
         let unknown = AbilityIdentifier { instanced_ability_id: ability + 1, ..id(5) };
 
         let world = &stage.harness.world;
@@ -1104,6 +1129,7 @@ mod tests {
             apply_entity_id: stage.harness.entity_id(avatar),
             ..crate::testing::modifier(monster, InstancedAbilityId(ability), 8)
         };
+
         let world = &mut stage.harness.world;
         crate::modifier::apply_modifier(world, monster, buff).unwrap();
         let scene = world.get::<InScene>(avatar).unwrap().scene;
@@ -1134,11 +1160,13 @@ mod tests {
             apply_entity_id: stage.harness.entity_id(avatar),
             ..crate::testing::modifier(monster, InstancedAbilityId(ability), 5)
         };
+
         let id = |modifier: u32| AbilityIdentifier {
             modifier_owner_id: stage.harness.entity_id(monster),
             instanced_modifier_id: modifier,
             ..attack(&stage, ability, SITE).ability_identifier.unwrap()
         };
+
         let (recorded, unknown) = (id(5), id(6));
         let raw = Some(EntityId::from_raw(stage.harness.entity_id(avatar)));
         let world = &mut stage.harness.world;
@@ -1256,6 +1284,7 @@ mod tests {
                 .entity_mut(gadget)
                 .insert(GadgetEntityType(kind.to_owned()));
         }
+
         gadget
     }
 
@@ -1348,16 +1377,19 @@ mod tests {
             let ability = abilities(&mut stage, Vec::new(), Vec::new());
             recompute(&mut stage, ability)
         };
+
         let names = || vec!["Test_Exec".to_owned()];
 
         let level_element = listed(DefaultAbilities {
             level_element_abilities: names(),
             ..DefaultAbilities::default()
         });
+
         let global_value = listed(DefaultAbilities {
             evaluate_global_value_abilities: names(),
             ..DefaultAbilities::default()
         });
+
         let level_default = listed(DefaultAbilities {
             level_default_abilities: names(),
             ..DefaultAbilities::default()
@@ -1399,6 +1431,7 @@ mod tests {
             entity_angle: 0.0,
             unresolved: None,
         };
+
         let before = calc.clone();
         hooks.mixins.unwrap()(world, avatar, MixinHook::HittingOther, &mut calc);
         assert_eq!(calc, before);
@@ -1464,17 +1497,20 @@ mod tests {
                 value: DynamicFloat::Const(90.0),
             }),
         };
+
         let mixin = Site::Mixin(ConfigMixin {
             kind: MixinKind::ModifyDamage,
             type_name: ConfigTypeName("ModifyDamageMixin".into()),
             predicates: vec![forward],
             params: MixinParams::ModifyDamage(Box::new(ratio(&["Normal"], 0.5))),
         });
+
         let ability = abilities(&mut stage, vec![mixin], Vec::new());
         let collision = HitCollision {
             attackee_hit_entity_angle: entity_angle,
             ..HitCollision::default()
         };
+
         let hit = AttackResult {
             hit_collision: Some(collision),
             ..attack(&stage, ability, SITE)
@@ -1508,6 +1544,7 @@ mod tests {
             attackee_hit_force_angle: force_angle,
             ..HitCollision::default()
         };
+
         let hit = AttackResult {
             hit_collision: Some(collision),
             ..attack(&stage, ability, SITE)
@@ -1557,6 +1594,7 @@ mod tests {
         let mut stage = stage();
         let params = MixinParams::Shield(Box::new(shield_params(angle, heal)));
         let ability = abilities(&mut stage, Vec::new(), vec![mixin(kind, params)]);
+
         (stage, ability)
     }
 
@@ -1606,6 +1644,7 @@ mod tests {
             attackee_hit_force_angle: 90.0,
             ..HitCollision::default()
         };
+
         let hit = AttackResult {
             hit_collision: Some(collision),
             ..attack(&stage, ability, SITE)
@@ -1648,6 +1687,7 @@ mod tests {
             &mut calc,
         );
         stage.harness.settle();
+
         calc
     }
 
@@ -1680,6 +1720,7 @@ mod tests {
                 child_shield_modifier_name: child.to_owned(),
                 ..shield_params(360.0, 0.0)
             };
+
             let main = shield_site(MixinKind::GlobalMainShield, params);
             stage.ability(team, vec![(MIXIN, main)], &[]);
             let avatar = stage.avatar;
@@ -1720,6 +1761,7 @@ mod tests {
                 heal_limited_by_local_creature_max_hp_ratio: DynamicFloat::Const(local),
                 ..shield_params(360.0, 0.1)
             };
+
             stage.ability(monster, vec![(MIXIN, shield_site(kind, params))], &[]);
             wound(&mut stage, monster, 500.0);
 
@@ -1743,6 +1785,7 @@ mod tests {
             attacker: stage.monster,
             amount: 100.0,
         };
+
         assert_eq!(stage.harness.events::<ShieldAbsorbed>(), [absorbed]);
     }
 
@@ -1755,6 +1798,7 @@ mod tests {
             child_shield_modifier_name: "M0".to_owned(),
             ..shield_params(360.0, 0.0)
         };
+
         let main = shield_site(MixinKind::GlobalMainShield, params);
         stage.ability(team, vec![(MIXIN, main)], &[]);
         let sub = mixin(MixinKind::GlobalSubShield, MixinParams::None);
@@ -1785,6 +1829,7 @@ mod tests {
             child_shield_modifier_name: "M0".to_owned(),
             ..params
         };
+
         let main = shield_site(MixinKind::GlobalMainShield, params);
         stage.ability(team, vec![(MIXIN, main)], &[]);
         stage
@@ -1792,6 +1837,7 @@ mod tests {
             .world
             .entity_mut(team)
             .insert(FightProps::default());
+
         team
     }
 
@@ -1804,6 +1850,7 @@ mod tests {
                 heal_limited_by_local_creature_max_hp_ratio: DynamicFloat::Const(local),
                 ..shield_params(360.0, 0.1)
             };
+
             let team = team_shielded(&mut stage, params);
             stage.props(team, &[(FightProp::BaseHp, 2000.0)]);
             let avatar = stage.avatar;
@@ -1884,9 +1931,11 @@ mod tests {
             let mut guards = world.get_mut::<HpGuards>(monster).unwrap();
             guards.lock_heal.set(PileSlot::Base, true);
         };
+
         let kill = |world: &mut World, monster: Entity| {
             world.get_mut::<Life>(monster).unwrap().state = LifeState::Dead;
         };
+
         let guards: [fn(&mut World, Entity); 2] = [lock, kill];
         for guard in guards {
             let (mut stage, _) = shielded_by(MixinKind::EliteShield, 360.0, 0.1);
@@ -2022,10 +2071,12 @@ mod tests {
             damage_ratio: vec![1.0, 0.5],
             damage_suffer_ratio: vec![0.8],
         };
+
         let table = EliteShieldTable {
             row: vec!["None".to_owned(), "Fire".to_owned()],
             ratios: HashMap::from([("Half".to_owned(), half)]),
         };
+
         let cost =
             |element, minus, ori, shield| shield_cost(&table, "Half", element, minus, ori, shield);
 

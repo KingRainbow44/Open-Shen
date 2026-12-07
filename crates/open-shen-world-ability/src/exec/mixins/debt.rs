@@ -49,6 +49,7 @@ fn limit_added(
     let ratio = hook_eval(world, ctx, mixin, ratio);
 
     set_hp_debt_limit(world, ctx.entity, ratio, params.hp_debt_tags.clone());
+
     Ok(())
 }
 
@@ -64,6 +65,7 @@ fn limit_removed(
     if params.max_hp_debt_ratio.is_some() {
         clear_hp_debt_limit(world, ctx.entity);
     }
+
     Ok(())
 }
 
@@ -109,6 +111,7 @@ fn switch_invoke(
     };
 
     switch_one(world, ctx, mixin, ctx.entity, amount, &tag);
+
     Ok(())
 }
 
@@ -136,6 +139,7 @@ fn decode_switch(bytes: &[u8]) -> Option<(f32, String)> {
     }
     // A client heal is never negative, and NaN would poison the debt prop.
     let amount = amount.filter(|amount| amount.is_finite() && *amount >= 0.0)?;
+
     Some((amount, tag.unwrap_or_default()))
 }
 
@@ -155,12 +159,15 @@ pub(crate) fn switch_heal(world: &mut World, avatar: Entity, amount: f32, tag: &
         let Some(config) = slot_config(world, avatar, slot) else {
             continue;
         };
+
         let Some(Site::Mixin(mixin)) = config.sites.get(slot.local_id) else {
             continue;
         };
+
         let ctx = slot_ctx(world, avatar, slot);
         switched |= switch_one(world, &ctx, mixin, avatar, amount, tag);
     }
+
     switched
 }
 
@@ -214,6 +221,7 @@ fn switch_one(
 
     let ratio = hook_eval(world, ctx, mixin, &params.ratio);
     change(world, avatar, amount * ratio, tag);
+
     true
 }
 
@@ -228,6 +236,7 @@ fn holds(predicates: &[ConfigPredicate], kind: PredicateKind) -> bool {
 fn length_delimited(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     let (len, rest) = varint(bytes)?;
     let len = usize::try_from(len).ok()?;
+
     (rest.len() >= len).then(|| rest.split_at(len))
 }
 
@@ -239,6 +248,7 @@ fn varint(bytes: &[u8]) -> Option<(u64, &[u8])> {
             return Some((value, &bytes[i + 1..]));
         }
     }
+
     None
 }
 
@@ -282,6 +292,7 @@ mod tests {
             unreachable!();
         };
         switch.predicates = predicates;
+
         Site::Mixin(switch)
     }
 
@@ -315,6 +326,7 @@ mod tests {
         let id = stage.ability_with(avatar, sites, &[], 1);
         stage.apply(avatar, id, 0, 3);
         open_shen_world_combat::set_hp_ratio(&mut stage.harness.world, avatar, 0.5);
+
         (stage, id)
     }
 
@@ -380,11 +392,13 @@ mod tests {
                 local_id: MIXIN.encode(),
                 ..AbilityInvokeEntryHead::default()
             };
+
             let payload = AbilityData::Raw {
                 argument: AbilityInvokeArgument(123),
                 origin: 72,
                 bytes,
             };
+
             stage.invoke_head(avatar, head, payload);
         };
 
@@ -454,11 +468,13 @@ mod tests {
             local_id: MIXIN.encode(),
             ..AbilityInvokeEntryHead::default()
         };
+
         let payload = AbilityData::Raw {
             argument: AbilityInvokeArgument(123),
             origin: 72,
             bytes,
         };
+
         stage.invoke_head(avatar, head, payload);
 
         assert_eq!(debt(&stage), 100.0);
@@ -472,6 +488,7 @@ mod tests {
             max_hp_debt_ratio: Some(DynamicFloat::Const(0.5)),
             hp_debt_tags: vec!["Mark".to_owned()],
         };
+
         let limit = mixin(
             MixinKind::LimitHpDebtsByTag,
             MixinParams::LimitHpDebts(named),

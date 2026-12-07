@@ -14,7 +14,7 @@ use tracing::debug;
 
 use crate::exec::{ExecCtx, ExecError, eval};
 
-/// Official `addClimateMeterHandler` on the target's player.
+/// Adds to the climate meter of the target's player.
 pub(super) fn add_climate_meter(
     world: &mut World,
     ctx: &ExecCtx,
@@ -33,10 +33,11 @@ pub(super) fn add_climate_meter(
 
     let delta = eval(world, ctx, &action.type_name, &params.value);
     change_climate_meter(world, player, climate_type, delta);
+
     Ok(())
 }
 
-/// Official `resetClimateMeterHandler` on the target's player.
+/// Resets the climate meter of the target's player.
 pub(super) fn reset_climate_meter_of_target(
     world: &mut World,
     ctx: &ExecCtx,
@@ -48,7 +49,7 @@ pub(super) fn reset_climate_meter_of_target(
     Ok(())
 }
 
-/// Official `changeEnviroWeatherHander`: the named area, else the avatar's player's, else the one
+/// Changes the weather of the named area, else the avatar's player's, else the one
 /// at the entity's position.
 pub(super) fn change_enviro_weather(
     world: &mut World,
@@ -73,10 +74,11 @@ pub(super) fn change_enviro_weather(
     if let Err(error) = set_ability_climate(world, scene, area, ability) {
         debug!("{}: weather area {area:?} not changed: {error}", ctx.entity);
     }
+
     Ok(())
 }
 
-/// The scene and height area `ChangeEnviroWeather` names, `area_id` 0 resolving as official.
+/// The scene and height area `ChangeEnviroWeather` names; 0 is the player's or position's.
 fn enviro_area(world: &World, ctx: &ExecCtx, area_id: u32) -> Option<(SceneId, WeatherAreaId)> {
     let scene_entity = world.get::<InScene>(ctx.entity)?.scene;
     let scene = world.get::<SceneRoot>(scene_entity)?.id;
@@ -90,6 +92,7 @@ fn enviro_area(world: &World, ctx: &ExecCtx, area_id: u32) -> Option<(SceneId, W
         return (area != WeatherAreaId::default()).then_some((scene, area));
     }
     let pos = world.get::<Transform>(ctx.entity)?.pos;
+
     weather_area_by_position(world, scene, pos).map(|area| (scene, area))
 }
 
@@ -135,12 +138,14 @@ mod tests {
         let id = stage.ability(avatar, Vec::new(), &[]);
         let mut config = stage.harness.world.resource_mut::<WorldSceneConfig>();
         config.climate_meter = true;
+
         (stage, hook_ctx(avatar, avatar, id, None))
     }
 
     fn meter(stage: &mut Stage) -> Option<(u32, f32)> {
         let player = stage.harness.player(OWNER);
         let meter = stage.harness.world.get::<ClimateMeter>(player)?;
+
         Some((meter.climate_type, meter.meter))
     }
 
@@ -194,6 +199,7 @@ mod tests {
             climate_type: 5,
             trans_duration_s: 2.0,
         };
+
         let weather = config(
             ActionKind::ChangeEnviroWeather,
             ActionParams::EnviroWeather(params),

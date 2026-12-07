@@ -101,7 +101,7 @@ pub enum MixinSource {
 }
 
 impl MixinSource {
-    /// Official `foreachMixin`: abilities, then server buff modifiers, then ability modifiers.
+    /// Abilities first, then server buff modifiers, then ability modifiers.
     fn rank(self) -> (u8, u32) {
         match self {
             Self::Ability(id) => (0, id.0),
@@ -123,14 +123,14 @@ impl PartialOrd for MixinSource {
     }
 }
 
-/// One mixin of one ability or modifier on its actor, as official `BaseAbilityMixin`.
+/// One mixin of one ability or modifier on its actor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct MixinSlot {
     pub source: MixinSource,
     pub local_id: i32,
 }
 
-/// What a held mixin keeps between invokes; the data official `fillRecoverInfo` reads.
+/// What a held mixin keeps between invokes; the data its recover info reads.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MixinState {
     /// `ElementShieldMixin` and `ShieldBarMixin`: the client's `player_num`.
@@ -147,7 +147,7 @@ pub enum MixinState {
     MassiveProps(BTreeMap<i64, BTreeMap<i32, MassivePropParam>>),
 }
 
-/// Held stateful mixins in `MixinSource` order, as official `foreachMixin` walks them.
+/// Held stateful mixins in `MixinSource` order.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct MixinStates(BTreeMap<MixinSlot, (MixinKind, MixinState)>);
 
@@ -191,7 +191,7 @@ pub(super) fn remove_state(world: &mut World, actor: Entity, slot: MixinSlot) {
     }
 }
 
-/// Official `addMixins` for an ability instance just added to `holder`.
+/// Adds the mixins of an ability instance just added to `holder`.
 pub(crate) fn attach_ability(world: &mut World, holder: Entity, id: InstancedAbilityId) {
     let Some(config) = instance_config(world, holder, id) else {
         return;
@@ -206,7 +206,7 @@ pub(crate) fn attach_ability(world: &mut World, holder: Entity, id: InstancedAbi
     }
 }
 
-/// Official `ActorAbility::detach` for an instance still held: its mixins and resistances go.
+/// Detaches an instance still held: its mixins and resistances go.
 pub(crate) fn detach_ability(world: &mut World, holder: Entity, id: InstancedAbilityId) {
     detach_resistances(world, holder, ResistanceContext::Ability(id));
     let Some(config) = instance_config(world, holder, id) else {
@@ -223,12 +223,12 @@ pub(crate) fn detach_ability(world: &mut World, holder: Entity, id: InstancedAbi
     }
 }
 
-/// Official `addMixins` for a modifier just applied to `holder`.
+/// Adds the mixins of a modifier just applied to `holder`.
 pub(crate) fn attach_modifier(world: &mut World, holder: Entity, modifier: &AppliedModifier) {
     modifier_hooks(world, holder, modifier, Hook::Added);
 }
 
-/// Official `removeMixins` for a modifier just taken off `holder`.
+/// Removes the mixins of a modifier just taken off `holder`.
 pub(crate) fn detach_modifier(world: &mut World, holder: Entity, modifier: &AppliedModifier) {
     modifier_hooks(world, holder, modifier, Hook::Removed);
 }
@@ -318,7 +318,7 @@ fn instance_config(
     Some(abilities.get(id)?.config.clone())
 }
 
-/// The parent's held config, else the named one, as official `getParentConfig`.
+/// The parent's held config, else the named one.
 pub(crate) fn modifier_config(
     world: &World,
     modifier: &AppliedModifier,
@@ -331,6 +331,7 @@ pub(crate) fn modifier_config(
         return held;
     }
     let data = world.resource::<GameData>().0.clone();
+
     data.ability()
         .configs
         .by_hash(modifier.parent_name)
@@ -352,16 +353,18 @@ pub(crate) fn slot_config(
     }
 }
 
-/// Official `Creature::onDie`'s `onKill` on each of the dead creature's mixins.
+/// Runs `onKill` on each of the dead creature's mixins.
 pub fn owner_killed(world: &mut World, died: &CreatureDied) {
     let entity = died.entity;
     for slot in mixin_slots(world, entity) {
         let Some(config) = slot_config(world, entity, slot) else {
             continue;
         };
+
         let Some(Site::Mixin(mixin)) = config.sites.get(slot.local_id) else {
             continue;
         };
+
         let Some(run) = world
             .resource::<Executors>()
             .hooks(mixin.kind)
@@ -369,9 +372,11 @@ pub fn owner_killed(world: &mut World, died: &CreatureDied) {
         else {
             continue;
         };
+
         let Some(ctx) = slot_ctx(world, entity, slot) else {
             continue;
         };
+
         if let Err(error) = run(world, &ctx, mixin, slot, died) {
             debug!(
                 "{entity}: mixin {} kill hook failed: {error}",
@@ -406,6 +411,7 @@ pub(crate) fn mixin_slots(world: &World, actor: Entity) -> Vec<MixinSlot> {
         slots.extend(ids.iter().map(|&local_id| MixinSlot { source, local_id }));
     }
     slots.sort_by_key(|slot| slot.source);
+
     slots
 }
 
@@ -441,6 +447,7 @@ pub(crate) fn hook_eval(
     let specials = instance
         .map(|instance| &instance.config.specials)
         .or(named.as_ref().map(|config| &config.specials));
+
     eval_with(
         world,
         ctx.caster,
@@ -452,7 +459,7 @@ pub(crate) fn hook_eval(
     )
 }
 
-/// Official `toClient`'s `mixin_recover_infos`, for the mixins whose `isNeedRecover` is true.
+/// The `mixin_recover_infos` of the mixins that need recovering.
 pub(crate) fn recover_infos(world: &World, entity: Entity) -> Vec<AbilityMixinRecoverInfo> {
     let Some(states) = world.get::<MixinStates>(entity) else {
         return Vec::new();
@@ -479,14 +486,15 @@ pub(crate) fn recover_infos(world: &World, entity: Entity) -> Vec<AbilityMixinRe
             ..recovered
         });
     }
+
     infos
 }
 
-/// Official `fillRecoverInfo` of each mixin kind that has one, where `isNeedRecover` holds.
+/// The recover info of each mixin kind that has one and needs recovering.
 fn recover_data(kind: MixinKind, state: &MixinState) -> Option<AbilityMixinRecoverInfo> {
     let data = match (kind, state) {
         (MixinKind::ElementShield | MixinKind::ShieldBar, MixinState::PlayerNum(num)) => vec![*num],
-        // Official divides in float, so a full shield reads 10000, not 9999.
+        // Divides in float, so a full shield reads 10000, not 9999.
         (MixinKind::EliteShield, MixinState::Shield { cur, max }) => {
             vec![(10_000.0 * (cur / (max + 1e-6))) as i32 as u32]
         }
@@ -541,6 +549,7 @@ mod tests {
             on_owner_killed: Some(killed),
             ..MixinHooks::default()
         };
+
         let world = &mut stage.harness.world;
         world.init_resource::<Killed>();
         world
@@ -579,10 +588,12 @@ mod tests {
             source: MixinSource::Ability(id),
             local_id: of_ability(1).encode(),
         };
+
         let modifier = MixinSlot {
             source: MixinSource::Modifier(key),
             local_id: of_modifier.encode(),
         };
+
         let seen = &stage.harness.world.resource::<Killed>().0;
         let disappear = KillSelfType::Disappear;
         assert_eq!(seen, &[(ability, disappear), (modifier, disappear)]);

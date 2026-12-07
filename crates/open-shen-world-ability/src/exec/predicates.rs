@@ -1,4 +1,4 @@
-//! Stage 1 predicates, as official `config_ability_predicate_impl.cpp` checks them.
+//! Stage 1 predicates.
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -25,17 +25,17 @@ use crate::modifier::{AbilitySwitches, Modifiers};
 use crate::state::{AbilityStates, TalentParams};
 use crate::values::{GlobalValues, ServerGlobalValues};
 
-/// Official's float `Equal` tolerance in `RelationalOperate`.
+/// Float `Equal` tolerance in `relate`.
 const EQUAL_EPSILON: f32 = 1.192_092_9e-7;
 
 /// One predicate check on `ctx.target`, already resolved.
 pub type PredicateFn = fn(&World, &PredicateCtx, &ConfigPredicate) -> bool;
 
-/// Official `PredicateParam`: the source is the hook's entity, the target is resolved per entry.
+/// The source is the hook's entity, the target is resolved per entry.
 #[derive(Clone, Copy)]
 pub struct PredicateCtx<'a> {
     pub exec: &'a ExecCtx<'a>,
-    /// `None` is official's null `target_ptr`, which nearly every check reads as false.
+    /// `None` is no target, which nearly every check reads as false.
     pub target: Option<Entity>,
     /// The attack's `attackee_hit_entity_angle`; `None` outside a hit.
     pub attack_angle: Option<f32>,
@@ -45,7 +45,7 @@ pub struct PredicateCtx<'a> {
     pub heal_tag: Option<&'a str>,
 }
 
-/// The excel feature tags of an avatar or monster, as official `TxtConfigMgr` keeps them.
+/// The excel feature tags of an avatar or monster.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct FeatureTags(pub BTreeSet<u32>);
 
@@ -87,14 +87,14 @@ pub(super) fn register(executors: &mut Executors) {
     }
 }
 
-/// Official `evaluatePredicates`: every entry, each on its own target; an empty list passes.
+/// Every entry, each on its own target; an empty list passes.
 pub fn run_predicates(world: &World, ctx: &PredicateCtx, predicates: &[ConfigPredicate]) -> bool {
     predicates
         .iter()
         .all(|predicate| evaluate(world, ctx, predicate))
 }
 
-/// Official `evaluatePredicate`: resolve the entry's `target`, then check.
+/// Resolves the entry's `target`, then checks.
 fn evaluate(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
     let resolved = PredicateCtx {
         target: resolve_target(world, ctx, predicate.target),
@@ -103,7 +103,7 @@ fn evaluate(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> b
     check(world, &resolved, predicate)
 }
 
-/// A kind with no check passes, as official's base `ConfigAbilityPredicate::check`.
+/// A kind with no check passes.
 fn check(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
     static UNCHECKED: AtomicU32 = AtomicU32::new(0);
 
@@ -117,10 +117,11 @@ fn check(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool
             predicate.type_name
         );
     }
+
     true
 }
 
-/// Official `getSelectedPredicateParam`; any other name keeps the target.
+/// Any other name keeps the target.
 fn resolve_target(world: &World, ctx: &PredicateCtx, target: ActionTarget) -> Option<Entity> {
     let source = ctx.exec.entity;
     match target {
@@ -139,6 +140,7 @@ pub(crate) fn team_of(world: &World, entity: Entity) -> Option<Entity> {
     let (_, uid) = owner_of(world, entity)?;
     let scene = world.get::<InScene>(entity)?.scene;
     let mut teams = world.try_query::<(Entity, &TeamEntity, &InScene)>()?;
+
     teams
         .iter(world)
         .find(|(_, team, in_scene)| team.owner == uid && in_scene.scene == scene)
@@ -148,6 +150,7 @@ pub(crate) fn team_of(world: &World, entity: Entity) -> Option<Entity> {
 fn mp_level_of(world: &World, entity: Entity) -> Option<Entity> {
     let scene = world.get::<InScene>(entity)?.scene;
     let mut levels = world.try_query_filtered::<(Entity, &InScene), With<MpLevelEntity>>()?;
+
     levels
         .iter(world)
         .find(|(_, in_scene)| in_scene.scene == scene)
@@ -177,7 +180,7 @@ fn by_any(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> boo
             .any(|child| check(world, ctx, child))
 }
 
-/// Official is a NOR over the children on this target, not a NOT of their AND.
+/// A NOR over the children on this target, not a NOT of their AND.
 fn by_not(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
     ctx.target.is_some()
         && !nested(predicate)
@@ -199,7 +202,7 @@ fn by_target_is_caster(_: &World, ctx: &PredicateCtx, predicate: &ConfigPredicat
     (target == ctx.exec.caster) == *is_caster
 }
 
-/// Official `getClientEntityType`, by its config name.
+/// The client entity type, by its config name.
 fn client_type(world: &World, entity: Entity) -> &str {
     if world.get::<Avatar>(entity).is_some() {
         return "Avatar";
@@ -223,6 +226,7 @@ fn by_entity_types(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicat
     };
     let kind = client_type(world, target);
     let listed = params.entity_types.iter().any(|name| name == kind);
+
     listed != params.reject
 }
 
@@ -267,7 +271,7 @@ fn by_target_global_value(world: &World, ctx: &PredicateCtx, predicate: &ConfigP
     }
 }
 
-/// Official `RelationalOperate`.
+/// Applies the relational operator.
 fn relate(logic: RelationalOperator, value: f32, config: f32) -> bool {
     match logic {
         RelationalOperator::Greater => value > config,
@@ -281,6 +285,7 @@ fn relate(logic: RelationalOperator, value: f32, config: f32) -> bool {
 fn hp_ratio(world: &World, entity: Entity) -> Option<f32> {
     let props = world.get::<FightProps>(entity)?;
     let max = props.max_hp();
+
     Some(if max > EQUAL_EPSILON {
         props.cur_hp() / max
     } else {
@@ -288,7 +293,7 @@ fn hp_ratio(world: &World, entity: Entity) -> Option<f32> {
     })
 }
 
-/// `Equal` is false here, as official logs it an invalid logic type.
+/// `Equal` is false here; it is an invalid logic type.
 fn by_target_hp_ratio(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
     let (Some(target), PredicateParams::HpRatio(params)) = (ctx.target, &predicate.params) else {
         return false;
@@ -297,6 +302,7 @@ fn by_target_hp_ratio(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredi
         return false;
     }
     let ratio = eval(world, ctx.exec, &predicate.type_name, &params.hp_ratio);
+
     hp_ratio(world, target).is_some_and(|held| relate(params.logic, held, ratio))
 }
 
@@ -310,7 +316,7 @@ fn by_has_ability_state(world: &World, ctx: &PredicateCtx, predicate: &ConfigPre
         .is_some_and(|states| states.has(*state))
 }
 
-/// Official `hasElementTypeModifiers(element, true)` reads only the durability-zero flag.
+/// Reads only the durability-zero flag.
 fn by_has_element(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
     let (Some(target), PredicateParams::Element(element)) = (ctx.target, &predicate.params) else {
         return false;
@@ -318,6 +324,7 @@ fn by_has_element(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate
     let Some(modifiers) = world.get::<Modifiers>(target) else {
         return false;
     };
+
     modifiers.iter().any(|modifier| {
         modifier
             .element
@@ -335,7 +342,7 @@ fn by_has_feature_tag(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredi
         .is_some_and(|tags| wanted.iter().any(|tag| tags.0.contains(tag)))
 }
 
-/// Official checks the shield mixin is held, not what is left of it.
+/// Checks the shield mixin is held, not what is left of it.
 fn by_has_shield(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
     let (Some(target), PredicateParams::Shield(kind)) = (ctx.target, &predicate.params) else {
         return false;
@@ -373,12 +380,13 @@ fn by_unlock_talent_param(world: &World, ctx: &PredicateCtx, predicate: &ConfigP
     } else {
         top_owner(world, caster).filter(|owner| world.get::<Avatar>(*owner).is_some())
     };
+
     avatar
         .and_then(|avatar| world.get::<TalentParams>(avatar))
         .is_some_and(|params| params.has(ability, key_hash(param)))
 }
 
-/// `Equal` is exact here, and only official's one `property`, `HPRatio`, compares.
+/// `Equal` is exact here, and only the one `property`, `HPRatio`, compares.
 fn by_compare_with_target(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
     let (Some(target), PredicateParams::CompareWithTarget(params)) =
         (ctx.target, &predicate.params)
@@ -410,7 +418,7 @@ fn by_compare_with_target(world: &World, ctx: &PredicateCtx, predicate: &ConfigP
     }
 }
 
-/// Climate areas are not loaded, so a monster is in official's default `Normal` climate, area 0.
+/// Climate areas are not loaded, so a monster is in the default `Normal` climate, area 0.
 fn by_target_layout_area(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
     let (Some(target), PredicateParams::LayoutArea(params)) = (ctx.target, &predicate.params)
     else {
@@ -419,6 +427,7 @@ fn by_target_layout_area(world: &World, ctx: &PredicateCtx, predicate: &ConfigPr
     let monster = world
         .get::<EntityKind>(target)
         .is_some_and(|kind| kind.0 == EntityCategory::Monster);
+
     monster && params.climate_type == "Normal" && params.area_id == 0
 }
 
@@ -428,6 +437,7 @@ fn by_target_forward(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredic
         return false;
     };
     let value = eval(world, ctx.exec, &predicate.type_name, &params.value);
+
     relate(params.logic, angle, value)
 }
 
@@ -471,6 +481,7 @@ fn by_element_reaction_type(
     };
     let data = &world.resource::<GameData>().0;
     let reactions = &data.ability().reactions.by_attack_tag;
+
     reactions.get(&hit.attack.attack_tag) == Some(reaction)
 }
 
@@ -550,6 +561,7 @@ mod tests {
             hit: None,
             heal_tag: None,
         };
+
         run_predicates(world, &ctx, list)
     }
 
@@ -607,6 +619,7 @@ mod tests {
             hit: Some(&hit),
             heal_tag: None,
         };
+
         run_predicates(&stage.harness.world, &ctx, list)
     }
 
@@ -627,6 +640,7 @@ mod tests {
             hit: None,
             heal_tag: tag,
         };
+
         run_predicates(&stage.harness.world, &ctx, list)
     }
 
@@ -703,14 +717,14 @@ mod tests {
     }
 
     #[test]
-    fn an_unimplemented_predicate_is_true_as_official() {
+    fn an_unimplemented_predicate_is_true() {
         let stage = stage();
 
         assert!(holds(&stage, Some(stage.monster), &[unknown()]));
     }
 
     #[test]
-    fn a_predicate_target_resolves_as_official() {
+    fn a_predicate_target_resolves_from_its_name() {
         let mut stage = stage();
         let (avatar, monster) = (stage.avatar, stage.monster);
         let scene = stage.harness.big_world();
@@ -799,6 +813,7 @@ mod tests {
                 PredicateParams::EntityTypes(params),
             )
         };
+
         let gadget = stage
             .harness
             .world
@@ -842,6 +857,7 @@ mod tests {
                 PredicateParams::GlobalValue(Box::new(params)),
             )
         };
+
         let on = |predicate| holds(&stage, Some(monster), &[predicate]);
 
         assert!(on(compare("_Phase", RelationType::Equal, 2.0, 0.0)));
@@ -868,11 +884,13 @@ mod tests {
             use_server_dynamic_value: true,
             ..AbilitySwitches::default()
         });
+
         let params = GlobalValueParams {
             key: "_Phase".to_owned(),
             value: DynamicFloat::Const(2.0),
             ..GlobalValueParams::default()
         };
+
         let equal = predicate(
             PredicateKind::TargetGlobalValue,
             PredicateParams::GlobalValue(Box::new(params)),
@@ -949,6 +967,7 @@ mod tests {
             is_durability_zero,
             ..crate::testing::modifier(avatar, InstancedAbilityId(1), id)
         };
+
         let has = |stage: &Stage, name: &str| {
             let check = predicate(
                 PredicateKind::HasElement,
@@ -956,6 +975,7 @@ mod tests {
             );
             holds(stage, Some(monster), &[check])
         };
+
         let world = &mut stage.harness.world;
         crate::modifier::apply_modifier(world, monster, wet(1, 25.0, true)).unwrap();
         assert!(!has(&stage, "Water"));
@@ -976,6 +996,7 @@ mod tests {
                 PredicateParams::FeatureTags(list),
             )
         };
+
         assert!(!holds(&stage, Some(monster), &[tags(vec![1051])]));
 
         stage
@@ -997,6 +1018,7 @@ mod tests {
             source: MixinSource::Ability(InstancedAbilityId(1)),
             local_id: 2,
         };
+
         assert!(!holds(&stage, Some(monster), &[shield(HasShieldType::All)]));
 
         let state = MixinState::Shield { cur: 0.0, max: 10.0 };

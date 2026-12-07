@@ -22,7 +22,7 @@ pub enum Origin {
     Config,
     /// A `ConfigGlobalCombat` default list, a level entity config list, or monster affixes.
     Default,
-    /// 020's `GrantedAbilities`.
+    /// The entity's `GrantedAbilities`.
     Granted,
     /// A target ability of an ability group the owning player holds (`group.rs`).
     Group,
@@ -44,7 +44,7 @@ pub struct AbilityInstance {
     pub config: Arc<ConfigAbility>,
     pub override_name: AbilityKey,
     pub overrides: OverrideMap,
-    /// Official `server_override_map_`: `SetOverrideMapValue` writes here, never the client's map.
+    /// `SetOverrideMapValue` writes here, never the client's map.
     pub server_overrides: OverrideMap,
     pub origin: Origin,
     /// `ABILITY_META_SPECIAL_FLOAT_ARGUMENT` while `is_on`.
@@ -59,7 +59,7 @@ pub enum InitState {
     Finished,
 }
 
-/// An entry of official `target_ability_id_list_`, the server's own list behind the control block.
+/// An entry of the server's own list behind the control block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Embryo {
     pub id: InstancedAbilityId,
@@ -137,9 +137,11 @@ impl Abilities {
             origin,
             special_argument: None,
         };
+
         if let Some(replaced) = self.instances.insert(id, instance) {
             debug!("ability {id:?} ({}) replaced", replaced.config.name);
         }
+
         id
     }
 
@@ -168,6 +170,7 @@ pub fn add_ability(
     let id = abilities.insert(None, config, override_name, origin);
     seed_talent_specials(world, entity, &[id]);
     attach_ability(world, entity, id);
+
     Ok(id)
 }
 
@@ -182,6 +185,7 @@ pub fn remove_ability(world: &mut World, entity: Entity, id: InstancedAbilityId)
     }
 
     remove_child_modifiers(world, entity, id);
+
     true
 }
 
@@ -323,6 +327,7 @@ mod tests {
                 .map(|modifier| modifier.id)
                 .collect::<Vec<_>>()
         };
+
         assert!(left(owner).is_empty());
         assert_eq!(left(other), [InstancedModifierId(3)]);
         let shield_modifier = harness

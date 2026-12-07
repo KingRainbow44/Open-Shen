@@ -368,6 +368,7 @@ mod tests {
             },
             vision: VisionContext { kind: VisionType::MEET, param: 0 },
         };
+
         world.entity_mut(standing.player).insert(entering);
 
         for hook in world.resource::<InfoHooks>().joining.clone() {

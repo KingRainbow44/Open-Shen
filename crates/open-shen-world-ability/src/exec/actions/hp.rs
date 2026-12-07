@@ -19,10 +19,10 @@ use crate::exec::{ExecCtx, ExecError, eval, prop};
 use crate::instance::Abilities;
 use crate::modifier::Modifiers;
 
-/// Official `calcLoseHpAmount` caps every loss here.
+/// Caps every loss.
 const MAX_LOSS: f32 = 9_999_999.0;
 
-/// Official `healHPHandler`.
+/// Heals the target.
 pub(super) fn heal_hp(
     world: &mut World,
     ctx: &ExecCtx,
@@ -89,7 +89,9 @@ pub(crate) fn land_heal(
     Some(real)
 }
 
-/// Official `notifyClientBeingHealed`, which sends nothing without the invoking player.
+/// Tells the client the target was healed.
+///
+/// Sends nothing without the invoking player.
 pub(super) fn notify_healed(
     world: &mut World,
     ctx: &ExecCtx,
@@ -110,7 +112,7 @@ fn full_without_debt(world: &World, avatar: Entity) -> bool {
     })
 }
 
-/// Official `calcHealHpAmount` on `target`.
+/// The amount a heal gives `target`.
 pub(super) fn heal_amount(
     world: &World,
     ctx: &ExecCtx,
@@ -130,10 +132,11 @@ pub(super) fn heal_amount(
     } else {
         1.0 + prop(world, caster, FightProp::HealAdd) + prop(world, target, FightProp::HealedAdd)
     };
+
     (amount * params.heal_ratio * bonus).max(0.0)
 }
 
-/// Official `loseHPHandler` with `calcLoseHpAmount`; `disableWhenLoading` is not read.
+/// Takes HP off the target; `disableWhenLoading` is not read.
 pub(super) fn lose_hp(
     world: &mut World,
     ctx: &ExecCtx,
@@ -197,10 +200,11 @@ pub(super) fn lose_hp(
         ..HpChange::new(-amount, HpReason::SubAbility)
     };
     change_hp(world, target, change);
+
     Ok(())
 }
 
-/// Official `fixed_value`, what `LoseHP` reads with no parent ability: 0 for a key or expression.
+/// What `LoseHP` reads with no parent ability: 0 for a key or expression.
 fn fixed(value: &DynamicFloat) -> f32 {
     match value {
         DynamicFloat::Const(value) => *value,
@@ -208,7 +212,7 @@ fn fixed(value: &DynamicFloat) -> f32 {
     }
 }
 
-/// Official `attackByEnergyHandler`: energy first, the uncovered rest is lost as HP.
+/// Energy goes first, the uncovered rest is lost as HP.
 pub(super) fn attack_by_energy(
     world: &mut World,
     ctx: &ExecCtx,
@@ -249,16 +253,17 @@ pub(super) fn attack_by_energy(
         ..HpChange::new(-loss, HpReason::AttackByEnergy)
     };
     change_hp(world, target, change);
+
     Ok(())
 }
 
-/// Official `param->ability_ptr`, the instance the action runs on.
+/// The ability instance the action runs on.
 fn ability_config(world: &World, ctx: &ExecCtx) -> Option<Arc<ConfigAbility>> {
     let abilities = world.get::<Abilities>(ctx.caster)?;
     Some(abilities.get(ctx.ability)?.config.clone())
 }
 
-/// Official `changeCurEnergy(-amount, notify)`, which names no reason.
+/// Spends energy with a notify that names no reason.
 fn spend_energy(world: &mut World, entity: Entity, amount: f32) {
     let gain = EnergyGain::Flat(-amount);
     add_energy(world, entity, gain, PropChangeReason::NONE, &[]);
@@ -326,6 +331,7 @@ mod tests {
             amount_by_target_current_hp_ratio: DynamicFloat::Const(0.5),
             ..HealHpParams::default()
         };
+
         let id = stage.ability(avatar, vec![(on_added(1), heal(params))], &[]);
 
         stage.invoke(
@@ -351,6 +357,7 @@ mod tests {
             ignore_ability_property: true,
             ..HealHpParams::default()
         };
+
         let id = stage.ability(avatar, vec![(on_added(1), heal(params))], &[]);
 
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
@@ -376,6 +383,7 @@ mod tests {
             amount: DynamicFloat::Const(100.0),
             ..HealHpParams::default()
         };
+
         let id = stage.ability(avatar, vec![(on_added(1), heal(params))], &[]);
 
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
@@ -419,6 +427,7 @@ mod tests {
             mute_heal_effect: true,
             ..HealHpParams::default()
         };
+
         let id = stage.ability(avatar, vec![(on_added(1), heal(params))], &[]);
 
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
@@ -445,14 +454,17 @@ mod tests {
                 .into_iter()
                 .map(move |entry| (recipient.clone(), entry))
         });
+
         let (recipient, entry) = entries.next()?;
         assert!(entries.next().is_none(), "more than one combat entry");
         let CombatData::BeingHealedNtf(healed) = entry.combat_data else {
             panic!("not a being healed entry: {entry:?}");
         };
+
         let Recipient::Players(uids) = recipient else {
             panic!("sent to {recipient:?}");
         };
+
         Some((uids, healed))
     }
 
@@ -470,6 +482,7 @@ mod tests {
             ignore_ability_property: true,
             ..HealHpParams::default()
         };
+
         let id = stage.ability(avatar, vec![(on_added(1), heal(params))], &[]);
         stage.harness.sent::<CombatInvocationsNotify>();
 
@@ -500,6 +513,7 @@ mod tests {
             heal_tag: "Clorinde_ElementalArt_Heal".to_owned(),
             ..HealHpParams::default()
         };
+
         let id = stage.ability(avatar, vec![(on_added(1), heal(params))], &[]);
         stage.harness.sent::<CombatInvocationsNotify>();
 
@@ -526,6 +540,7 @@ mod tests {
             ignore_ability_property: true,
             ..HealHpParams::default()
         };
+
         let id = stage.ability(avatar, vec![(on_added(1), heal(params))], &[]);
         stage.harness.sent::<CombatInvocationsNotify>();
 
@@ -545,6 +560,7 @@ mod tests {
             amount: DynamicFloat::Const(100.0),
             ..HealHpParams::default()
         };
+
         let id = stage.ability(avatar, vec![(on_added(1), heal(params))], &[]);
         stage.harness.sent::<CombatInvocationsNotify>();
 
@@ -570,11 +586,13 @@ mod tests {
             amount_by_target_current_hp_ratio: DynamicFloat::Const(0.2),
             ..LoseHpParams::default()
         };
+
         let spared = LoseHpParams {
             amount: DynamicFloat::Const(5000.0),
             lethal: false,
             ..LoseHpParams::default()
         };
+
         let sites = vec![(on_added(1), lose(params)), (on_added(2), lose(spared))];
         let id = stage.ability(avatar, sites, &[]);
 
@@ -605,6 +623,7 @@ mod tests {
             amount_by_target_max_hp_ratio: DynamicFloat::Const(0.1),
             ..LoseHpParams::default()
         };
+
         let id = stage.ability(avatar, vec![(on_added(1), lose(params))], &[]);
 
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
@@ -621,6 +640,7 @@ mod tests {
             limbo_by_target_max_hp_ratio: DynamicFloat::Const(0.3),
             ..LoseHpParams::default()
         };
+
         let id = stage.ability(avatar, vec![(on_added(1), lose(params))], &[]);
 
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
@@ -635,6 +655,7 @@ mod tests {
             lethal: true,
             ..LoseHpParams::default()
         };
+
         for site in [lose(lethal), attack_by_energy(5000.0)] {
             let mut stage = Stage::new(&BASE);
             let avatar = stage.avatar;
@@ -753,10 +774,12 @@ mod tests {
             enable_invincible: true,
             ..LoseHpParams::default()
         };
+
         let ignored = LoseHpParams {
             amount: DynamicFloat::Const(100.0),
             ..LoseHpParams::default()
         };
+
         let sites = vec![(on_added(1), lose(honoured)), (on_added(2), lose(ignored))];
         let id = stage.ability(avatar, sites, &[]);
 

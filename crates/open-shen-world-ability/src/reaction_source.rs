@@ -1,4 +1,4 @@
-//! Official `recordElementReactionModifierSource`: whose reaction a level modifier carries.
+//! Whose reaction a level modifier carries.
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::AbilityState;
@@ -95,6 +95,7 @@ mod tests {
             let scene = harness.big_world();
             let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
             let monster = harness.monster(scene, OWNER);
+
             Self { harness, scene, avatar, monster }
         }
 
@@ -195,6 +196,7 @@ mod tests {
             apply_entity_id: shocker,
             ..crate::testing::modifier(conductor, crate::ids::InstancedAbilityId(1), 1)
         };
+
         crate::modifier::apply_modifier(&mut level.harness.world, conductor, shock).unwrap();
 
         let conductor_id = level.harness.entity_id(conductor);

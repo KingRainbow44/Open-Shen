@@ -1,4 +1,4 @@
-//! `ServerLuaCall`: the ability half of official `handleAbilityLuaCall`, handed on as an intent.
+//! `ServerLuaCall`: the ability half of a Lua call, handed on as an intent.
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{ActionParams, ConfigAction, LuaCallType};
@@ -20,9 +20,9 @@ pub struct AbilityLuaCall {
     pub scene: Entity,
     /// None when the entity, or its owner under the `Owner` call types, is gone.
     pub src: Option<LuaCallSrc>,
-    /// Official `context.source_entity_id`, the invoking entity.
+    /// The invoking entity.
     pub source_id: EntityId,
-    /// None when the target is off the scene, official 0.
+    /// None when the target is off the scene.
     pub target_id: Option<EntityId>,
     pub ability: Option<AbilityHash>,
     /// The marked group that gave the source this ability, which `AbilityGroupSourceGroup` runs.
@@ -33,21 +33,21 @@ pub struct AbilityLuaCall {
     pub param_num: u32,
     /// The groups `SpecificGroup` calls.
     pub call_param_list: Vec<u32>,
-    /// The invoke's sender, official `context.uid`; None from a server hook.
+    /// The invoke's sender; None from a server hook.
     pub uid: Option<Uid>,
 }
 
 impl Intent for AbilityLuaCall {}
 
-/// The entity official `getLuaCallScriptAndCtxVec` looks the script up from.
+/// The entity the script is looked up from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LuaCallSrc {
     pub entity_id: EntityId,
-    /// Official `Entity::getGroup` with the entity's config id in it; group members only.
+    /// The group with the entity's config id in it; group members only.
     pub config: Option<ConfigRef>,
-    /// The key official `Gadget::getScript` finds the controller by; gadgets only.
+    /// The key the controller is found by; gadgets only.
     pub gadget_id: Option<GadgetId>,
-    /// Official `getAncestryOwnerPlayer`, the uid `CurGalleryControlGroup` passes instead.
+    /// The ancestry owner player, the uid `CurGalleryControlGroup` passes instead.
     pub owner_uid: Option<Uid>,
 }
 
@@ -69,7 +69,7 @@ pub(super) fn server_lua_call(
     Ok(())
 }
 
-/// The call `action` asks for; none past the three params official passes or off any scene.
+/// The call `action` asks for; none past three params or off any scene.
 fn lua_call(
     world: &World,
     ctx: &ExecCtx,
@@ -194,6 +194,7 @@ mod tests {
     fn ctx(stage: &mut Stage) -> ExecCtx<'static> {
         let (avatar, monster) = (stage.avatar, stage.monster);
         let id = stage.ability(avatar, Vec::new(), &[("Radius", 6.0)]);
+
         ExecCtx {
             target: monster,
             sender: Some(OWNER),
@@ -254,6 +255,7 @@ mod tests {
             gadget_id: None,
             owner_uid: None,
         };
+
         let expected = AbilityLuaCall {
             call_type: LuaCallType::FromGroup,
             scene,
@@ -268,6 +270,7 @@ mod tests {
             call_param_list: vec![7],
             uid: Some(OWNER),
         };
+
         assert_eq!(calls, [expected]);
     }
 
@@ -297,11 +300,13 @@ mod tests {
             group: open_shen_types::GroupId(133_001),
             config: open_shen_types::ConfigId(42),
         };
+
         let world = &mut stage.harness.world;
         world.insert_resource(LuaCallHooks {
             group_member: Some(test_member),
             gadget_id: Some(test_gadget_id),
         });
+
         world
             .entity_mut(monster)
             .insert(TestMember(config, GadgetId(70_210_101)));
@@ -318,6 +323,7 @@ mod tests {
             gadget_id: Some(GadgetId(70_210_101)),
             owner_uid: None,
         };
+
         assert_eq!(call.src, Some(src));
         assert_eq!(call.source_id, entity_id(&stage, stage.avatar));
     }
@@ -331,6 +337,7 @@ mod tests {
             gadget_owner: Some(test_owner),
             ..KillHooks::default()
         });
+
         world.entity_mut(monster).insert(TestOwner(avatar));
         let ctx = ExecCtx { target: monster, ..ctx(&mut stage) };
         let action = call(LuaCallParams {
@@ -349,6 +356,7 @@ mod tests {
             gadget_id: None,
             owner_uid: Some(OWNER),
         };
+
         assert_eq!(call.src, Some(src));
     }
 

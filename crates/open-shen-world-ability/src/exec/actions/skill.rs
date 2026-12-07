@@ -10,10 +10,10 @@ use crate::exec::actions::change_avatar_stamina;
 use crate::exec::actions::cooldown::start_skill_cd;
 use crate::exec::{ExecCtx, ExecError, eval};
 
-/// Official `cost_elem_val` floor below which a skill spends no energy.
+/// A skill spends no energy below this `cost_elem_val`.
 const NO_ENERGY_COST: f32 = 1e-7;
 
-/// Official `AbilityAvatarSkillStartEvent`, which the avatar's owner hears.
+/// A skill start, which the avatar's owner hears.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AvatarSkillStarted {
     pub avatar: Entity,
@@ -22,7 +22,7 @@ pub struct AvatarSkillStarted {
 
 impl Event for AvatarSkillStarted {}
 
-/// Official `avatarSkillStartHandler`.
+/// Starts the avatar's skill.
 pub(super) fn avatar_skill_start(
     world: &mut World,
     ctx: &ExecCtx,
@@ -57,6 +57,7 @@ pub(super) fn avatar_skill_start(
     if spends_special_energy(world, ctx, action, params, skill.special_energy_cost_start) {
         clear_special_energy(world, avatar);
     }
+
     Ok(())
 }
 
@@ -75,7 +76,7 @@ fn spends_special_energy(
     eval(world, ctx, &action.type_name, &params.cost_energy_ratio) > NO_ENERGY_COST
 }
 
-/// Official `reviveElemEnergyHandler`.
+/// Revives the avatar's elemental energy.
 pub(super) fn revive_elem_energy(
     world: &mut World,
     ctx: &ExecCtx,
@@ -92,6 +93,7 @@ pub(super) fn revive_elem_energy(
         PropChangeReason::ABILITY,
         &[],
     );
+
     Ok(())
 }
 

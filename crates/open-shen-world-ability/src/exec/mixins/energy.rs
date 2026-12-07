@@ -6,7 +6,7 @@ use open_shen_world_combat::{EnergyGain, add_energy};
 use crate::exec::mixins::MixinSlot;
 use crate::exec::{ExecCtx, ExecError, eval};
 
-/// Official `AbilityReviveElemEnergyMixin::handleMixinInvokeEntry`; the client keeps the period.
+/// Revives elemental energy; the client keeps the period.
 pub(super) fn revive_elem_energy(
     world: &mut World,
     ctx: &ExecCtx,
@@ -26,6 +26,7 @@ pub(super) fn revive_elem_energy(
         PropChangeReason::ABILITY,
         &[],
     );
+
     Ok(())
 }
 
@@ -47,6 +48,7 @@ mod tests {
             base_energy: DynamicFloat::Const(1.0),
             ratio: DynamicFloat::Key(key_hash("Ratio")),
         };
+
         let site = LocalId::ModifierMixin { modifier: 0, mixin: 0, config: 0, action: 0 };
         let revive = mixin(
             MixinKind::ReviveElemEnergy,

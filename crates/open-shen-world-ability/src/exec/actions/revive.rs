@@ -13,7 +13,7 @@ use crate::exec::actions::hp::{heal_amount, notify_healed};
 use crate::exec::actions::values::{big_team, top_owner};
 use crate::exec::{ExecCtx, ExecError};
 
-/// Official `reviveAvatarHandler`: the target revives in place once its die animation ends.
+/// The target revives in place once its die animation ends.
 pub(super) fn revive_avatar(
     world: &mut World,
     ctx: &ExecCtx,
@@ -31,10 +31,11 @@ pub(super) fn revive_avatar(
     if let Err(error) = mark_revive_after_die(world, target, hp, Some(ctx.entity)) {
         debug!("{target}: ReviveAvatar refused, {error}");
     }
+
     Ok(())
 }
 
-/// Official `reviveDeadAvatarHandler`; `skillID` and its cooldown are not read.
+/// Revives a dead avatar; `skillID` and its cooldown are not read.
 pub(super) fn revive_dead_avatar(
     world: &mut World,
     ctx: &ExecCtx,
@@ -68,6 +69,7 @@ pub(super) fn revive_dead_avatar(
         if is_alive(world, avatar) || !within(world, avatar, origin, params.range) {
             continue;
         }
+
         let hp = heal_amount(world, ctx, &action.type_name, &params.heal, avatar);
         let cur = world
             .get::<FightProps>(avatar)
@@ -77,21 +79,23 @@ pub(super) fn revive_dead_avatar(
             debug!("{avatar}: ReviveDeadAvatar refused, {error}");
             continue;
         }
+
         let revived = world
             .get::<FightProps>(avatar)
             .map_or(0.0, FightProps::cur_hp);
         notify_healed(world, ctx, avatar, hp, revived - cur, "");
     }
+
     Ok(())
 }
 
-/// Official `findTopOwnerOrSelf` on the ability's caster, kept only when it is an avatar.
+/// The ability's top owner or caster, kept only when it is an avatar.
 fn caster_avatar(world: &World, caster: Entity) -> Option<Entity> {
     let top = top_owner(world, caster).unwrap_or(caster);
     world.get::<Avatar>(top).map(|_| top)
 }
 
-/// Official measures from each avatar's player location, not from the avatar itself.
+/// Measured from each avatar's player location, not from the avatar itself.
 fn within(world: &World, avatar: Entity, origin: Vec3, range: f32) -> bool {
     owner_of(world, avatar)
         .and_then(|(player, _)| location(world, player))
@@ -146,6 +150,7 @@ mod tests {
             range,
         };
         let params = ActionParams::ReviveDead(Box::new(params));
+
         action(ActionKind::ReviveDeadAvatar, params)
     }
 
@@ -173,6 +178,7 @@ mod tests {
             .insert((Life::ALIVE, HpGuards::default()));
         kill(world, avatar, HpReason::SubFall, None);
         locate(stage, GUEST, pos);
+
         avatar
     }
 
@@ -192,6 +198,7 @@ mod tests {
             .entity_mut(avatar)
             .insert((Life::ALIVE, HpGuards::default()));
         kill(world, avatar, HpReason::SubFall, None);
+
         avatar
     }
 
@@ -281,6 +288,7 @@ mod tests {
             is_revive_other_player_avatar: true,
             range: 40.0,
         };
+
         let params = ActionParams::ReviveDead(Box::new(params));
         let site = action(ActionKind::ReviveDeadAvatar, params);
         let id = stage.ability(avatar, vec![(on_added(1), site)], &[]);
@@ -296,9 +304,11 @@ mod tests {
         let [entry] = entries.as_slice() else {
             panic!("one entry, got {entries:?}");
         };
+
         let CombatData::BeingHealedNtf(healed) = &entry.combat_data else {
             panic!("not a being healed entry: {entry:?}");
         };
+
         let id_of = |entity| stage.harness.world.get::<InScene>(entity).unwrap().id.raw();
         assert_eq!(
             (healed.source_id, healed.target_id),

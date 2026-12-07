@@ -1,4 +1,4 @@
-//! Official `Skill` cooldowns on the seam's `SkillCooldowns`, and the share cooldown actions.
+//! Skill cooldowns on the seam's `SkillCooldowns`, and the share cooldown actions.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -18,12 +18,12 @@ use crate::exec::actions::top_owner;
 use crate::exec::mixins::MixinSlot;
 use crate::exec::{ExecCtx, ExecError, eval};
 
-/// The `AbilityPropExcelConfigData` row official clamps `SKILL_CD_MINUS_RATIO` into.
+/// The `AbilityPropExcelConfigData` row `SKILL_CD_MINUS_RATIO` is clamped into.
 const CD_MINUS_ROW: &str = "Actor_SkillCDMinusRatio";
-/// Official `onSkillStart` queues no charge past this many.
+/// A skill start queues no charge past this many.
 const MAX_QUEUED_CHARGES: usize = 100;
 
-/// Official `Skill::onSkillStart`'s cooldown half; outside the avatar's depot nothing queues.
+/// Starts the skill's cooldown; outside the avatar's depot nothing queues.
 pub(super) fn start_skill_cd(world: &mut World, avatar: Entity, skill: SkillId, cd_ratio: f32) {
     static WRONG: AtomicU32 = AtomicU32::new(0);
 
@@ -57,9 +57,11 @@ pub(super) fn start_skill_cd(world: &mut World, avatar: Entity, skill: SkillId, 
             );
             return;
         }
+
         if charges == 0 {
             cooling.start_ms = now;
         }
+
         let full_cd_ms = full_cd_ms(world, avatar, row, cd_ratio);
         cooling.full_cd_ms.push_back(full_cd_ms);
     }
@@ -76,7 +78,7 @@ pub(super) fn start_skill_cd(world: &mut World, avatar: Entity, skill: SkillId, 
     store(world, avatar, skill, cooling);
 }
 
-/// Official `changeCurrentSkillCdTime`: only the oldest queued charge changes.
+/// Only the oldest queued charge changes.
 fn change_skill_cd(world: &mut World, avatar: Entity, skill: SkillId, delta_s: f32, ratio: f32) {
     let Some(now) = player_now(world, avatar) else {
         return;
@@ -94,7 +96,7 @@ fn change_skill_cd(world: &mut World, avatar: Entity, skill: SkillId, delta_s: f
     store(world, avatar, skill, cooling);
 }
 
-/// Official `(int) max(0, 1000 * ((1 + ratio) * (cdTime + delta) * ((1 - minus) * cdRatio)))`.
+/// `(int) max(0, 1000 * ((1 + ratio) * (cdTime + delta) * ((1 - minus) * cdRatio)))`.
 fn full_cd_ms(world: &World, avatar: Entity, row: &AvatarSkillRow, cd_ratio: f32) -> u32 {
     let minus = if row.ignore_cd_minus_ratio {
         0.0
@@ -108,7 +110,7 @@ fn full_cd_ms(world: &World, avatar: Entity, row: &AvatarSkillRow, cd_ratio: f32
     (1000.0 * (cd_s * multiplier)).max(0.0) as u32
 }
 
-/// Clamped into its prop row, or into 0 to 1 when the pack lacks the row, as official.
+/// Clamped into its prop row, or into 0 to 1 when the pack lacks the row.
 fn cd_minus_ratio(world: &World, avatar: Entity) -> f32 {
     let value = world.get::<FightProps>(avatar).map_or(0.0, |props| {
         props.get(FightProp::SkillCdMinusRatio, Layer::WithAbility)
@@ -123,7 +125,7 @@ fn cd_minus_ratio(world: &World, avatar: Entity) -> f32 {
     value.max(min).min(max)
 }
 
-/// Official `getMaxChargeCount`: the row plus each granted `ModifySkillPoint` for the skill.
+/// The row plus each granted `ModifySkillPoint` for the skill.
 fn max_charge_count(world: &World, avatar: Entity, row: &AvatarSkillRow) -> usize {
     let mut delta = 0;
     for mixin in granted_talent_mixins(world, avatar) {
@@ -137,7 +139,7 @@ fn max_charge_count(world: &World, avatar: Entity, row: &AvatarSkillRow) -> usiz
     row.max_charge_num.saturating_add_signed(delta) as usize
 }
 
-/// Official `cd_time_delta_` and `cd_time_ratio_`, the sum of the skill's `ModifySkillCD`s.
+/// The sum of the skill's `ModifySkillCD`s: a time delta and a ratio.
 #[derive(Clone, Copy, Debug, Default)]
 struct TalentCdChange {
     delta_s: f32,
@@ -200,7 +202,7 @@ fn store(world: &mut World, avatar: Entity, skill: SkillId, cooling: SkillCooldo
     }
 }
 
-/// The current depot's skills and slots in id order, as official `SkillComp::skill_map_`.
+/// The current depot's skills and slots in id order.
 fn depot_slots(world: &World, avatar: Entity) -> Vec<(SkillId, u32)> {
     let Some(info) = world.get::<AvatarSceneInfo>(avatar) else {
         return Vec::new();
@@ -214,10 +216,11 @@ fn depot_slots(world: &World, avatar: Entity) -> Vec<(SkillId, u32)> {
         .map_or_else(Vec::new, |row| row.skill_slots());
 
     slots.sort_by_key(|(skill, _)| *skill);
+
     slots
 }
 
-/// Official `getSkillsOnSameSlot`: `skill` and each depot skill sharing its non-zero `cdSlot`.
+/// `skill` and each depot skill sharing its non-zero `cdSlot`.
 fn skills_on_same_slot(world: &World, avatar: Entity, skill: SkillId) -> Vec<SkillId> {
     let data = &world.resource::<GameData>().0;
     let rows = &data.avatar().skills;
@@ -233,7 +236,7 @@ fn skills_on_same_slot(world: &World, avatar: Entity, skill: SkillId) -> Vec<Ski
     same
 }
 
-/// Official `findSkillBySlot`: the first depot skill by id at `slot`.
+/// The first depot skill by id at `slot`.
 fn skill_by_slot(world: &World, avatar: Entity, slot: u32) -> Option<SkillId> {
     depot_slots(world, avatar)
         .into_iter()
@@ -241,7 +244,7 @@ fn skill_by_slot(world: &World, avatar: Entity, slot: u32) -> Option<SkillId> {
         .map(|(skill, _)| skill)
 }
 
-/// Official `modifyAvatarSkillCDHandler` on an avatar target.
+/// Modifies a skill cooldown on an avatar target.
 pub(super) fn modify_avatar_skill_cd(
     world: &mut World,
     ctx: &ExecCtx,
@@ -269,10 +272,11 @@ pub(super) fn modify_avatar_skill_cd(
     for skill in skills {
         change_skill_cd(world, avatar, skill, delta_s, ratio);
     }
+
     Ok(())
 }
 
-/// Official `AbilityModifySkillCDByModifierCountMixin::handleMixinInvokeEntry`, per client invoke.
+/// Modifies a skill cooldown by the modifier count, per client invoke.
 pub(crate) fn modify_skill_cd_by_modifier_count(
     world: &mut World,
     ctx: &ExecCtx,
@@ -305,7 +309,7 @@ pub(crate) fn modify_skill_cd_by_modifier_count(
     Ok(())
 }
 
-/// Official `avatarShareCDSkillStartHandler`: the skill row's share cooldown, no skill cooldown.
+/// Starts the skill row's share cooldown, with no skill cooldown.
 pub(super) fn avatar_share_cd_skill_start(
     world: &mut World,
     ctx: &ExecCtx,
@@ -337,10 +341,11 @@ pub(super) fn avatar_share_cd_skill_start(
     }
 
     emit(world, AvatarSkillStarted { avatar, skill_id });
+
     Ok(())
 }
 
-/// 7.2's `ClearShareCD`, no official handler: the share cooldown of the top owner's player.
+/// 7.2's `ClearShareCD`: clears the share cooldown of the top owner's player.
 pub(super) fn clear_share_cd(
     world: &mut World,
     ctx: &ExecCtx,
@@ -356,6 +361,7 @@ pub(super) fn clear_share_cd(
     };
 
     clear_player_share_cd(world, player, ShareCdId(params.share_cd_id));
+
     Ok(())
 }
 
@@ -386,6 +392,7 @@ mod tests {
             skill_depot_id: CD_DEPOT.0,
             ..SceneAvatarInfo::default()
         };
+
         let avatar = stage.avatar;
         stage
             .harness
@@ -393,6 +400,7 @@ mod tests {
             .entity_mut(avatar)
             .insert(AvatarSceneInfo(info));
         set_player_time(&mut stage, 10_000);
+
         stage
     }
 
@@ -447,6 +455,7 @@ mod tests {
     fn cooldown(stage: &Stage, skill: SkillId) -> Option<(u64, Vec<u32>)> {
         let cooldowns = stage.harness.world.get::<SkillCooldowns>(stage.avatar)?;
         let cooling = cooldowns.0.get(&skill)?;
+
         Some((
             cooling.start_ms,
             cooling.full_cd_ms.iter().copied().collect(),
@@ -575,6 +584,7 @@ mod tests {
             open_config: open_config.to_owned(),
             params: Vec::new(),
         };
+
         let avatar = stage.avatar;
         let mut entity = stage.harness.world.entity_mut(avatar);
         let mut granted = entity.entry::<GrantedTalents>().or_default().into_mut();
@@ -657,6 +667,7 @@ mod tests {
     fn share_charges(stage: &mut Stage) -> Vec<ShareCharge> {
         let player = stage.harness.player(OWNER);
         let cooldowns = stage.harness.world.get::<ShareCooldowns>(player);
+
         cooldowns.map_or_else(Vec::new, |cooldowns| {
             cooldowns.charges(ShareCdId(SHARE_CD)).to_vec()
         })

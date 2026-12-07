@@ -23,7 +23,7 @@ impl AbilityStates {
 pub struct TalentParams(pub(crate) BTreeSet<(AbilityHash, AbilityKey)>);
 
 impl TalentParams {
-    /// Official `ByUnlockTalentParam`, asked of the caster's top owner avatar.
+    /// Asked of the caster's top owner avatar.
     pub fn has(&self, ability: AbilityHash, param: AbilityKey) -> bool {
         self.0.contains(&(ability, param))
     }
@@ -35,7 +35,7 @@ pub enum StateChange {
     Removed,
 }
 
-/// Emitted when a state's count leaves or returns to 0 (047 reads `ElementFrozen`).
+/// Emitted when a state's count leaves or returns to 0; `ElementFrozen` is read from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AbilityStateChanged {
     pub entity: Entity,
@@ -45,7 +45,7 @@ pub struct AbilityStateChanged {
 
 impl Event for AbilityStateChanged {}
 
-/// Official `state_first_source_entity_id_map_` and `state_start_player_time_ms_map_`.
+/// Who first gave a holder each state, and when it started in player time.
 #[derive(Component, Clone, Debug, Default)]
 pub(crate) struct StateSources(BTreeMap<AbilityState, StateSource>);
 
@@ -56,13 +56,13 @@ struct StateSource {
     start: Option<(Uid, u64)>,
 }
 
-/// Which holders official times a state on; the game installs its non-animal monster test.
+/// Which holders a state is timed on; the game installs its non-animal monster test.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct StateTimerHooks {
     pub timed: Option<fn(&World, Entity) -> bool>,
 }
 
-/// Official `triggerAbilityStatePassTime`'s input, for the player who started a timed state.
+/// For the player who started a timed state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AbilityStatePassed {
     pub uid: Uid,
@@ -72,14 +72,15 @@ pub struct AbilityStatePassed {
 
 impl Event for AbilityStatePassed {}
 
-/// Official `findAbilityStateFirstSource`: who first gave `holder` the state, in its scene.
+/// Who first gave `holder` the state, in its scene.
 pub fn first_source(world: &World, holder: Entity, state: AbilityState) -> Option<Entity> {
     let first = world.get::<StateSources>(holder)?.0.get(&state)?.first;
     let scene = world.get::<InScene>(holder)?.scene;
+
     entity_by_id(world, scene, first)
 }
 
-/// `apply_entity_id` 0 is the holder, as official's `real_apply_entity_id`.
+/// `apply_entity_id` 0 is the holder.
 pub(crate) fn push_state(
     world: &mut World,
     entity: Entity,
@@ -142,7 +143,7 @@ fn record_source(world: &mut World, holder: Entity, state: AbilityState, apply_e
     sources.0.insert(state, StateSource { first, start });
 }
 
-/// Official `removeAbilityState` at 0: a start at or past now passes 0 ms.
+/// A start at or past now passes 0 ms.
 fn report_pass_time(world: &mut World, holder: Entity, state: AbilityState) {
     let source = world
         .get_mut::<StateSources>(holder)
@@ -162,13 +163,13 @@ fn report_pass_time(world: &mut World, holder: Entity, state: AbilityState) {
     emit(world, passed);
 }
 
-/// Official `getPlayerTimeMs`; `None` once the player is gone, as official's expired `weak_ptr`.
+/// `None` once the player is gone.
 fn player_ms(world: &World, uid: Uid) -> Option<u64> {
     let player = world.resource::<PlayerIndex>().get(uid)?;
     Some(world.get::<PausableClock>(player)?.now_ms())
 }
 
-/// Official `addAbilityState` and `removeAbilityState`; official reads `Limbo` as the state.
+/// Adds or removes the state; `Limbo` counts as the state.
 fn set_guard(world: &mut World, entity: Entity, state: AbilityState, on: bool) {
     let (pile, slot): (fn(&mut HpGuards) -> &mut Pile, PileSlot) = match state {
         AbilityState::Invincible => (|guards| &mut guards.invincible, PileSlot::InvincibleState),
@@ -182,7 +183,7 @@ fn set_guard(world: &mut World, entity: Entity, state: AbilityState, on: bool) {
     pile(&mut guards).set(slot, on);
 }
 
-/// Official `Actor_HpThresholdRatio` pile: 0 at index 0, each modifier at the lowest free index.
+/// The `Actor_HpThresholdRatio` pile: 0 at index 0, each modifier at the lowest free index.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub(crate) struct HpThresholdRatios {
     by_index: BTreeMap<u32, f32>,
@@ -190,7 +191,7 @@ pub(crate) struct HpThresholdRatios {
 }
 
 impl HpThresholdRatios {
-    /// Official `PileValue::updateValue` with stack method `Top`.
+    /// The top value of the pile.
     fn top(&self) -> f32 {
         self.by_index.values().next_back().copied().unwrap_or(0.0)
     }
@@ -251,6 +252,7 @@ mod tests {
             let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
             let monster = harness.monster(scene, OWNER);
             let player = harness.player(OWNER);
+
             Self { harness, player, avatar, monster }
         }
 
@@ -322,6 +324,7 @@ mod tests {
             state: AbilityState::ElementFrozen,
             pass_time_ms: 4_000,
         };
+
         assert_eq!(shocked.harness.events::<AbilityStatePassed>(), [passed]);
     }
 

@@ -26,10 +26,11 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         add_by_entity_id,
     )?;
     bind(lua, lib, "AddTeamEntityGlobalFloatValue", add_team)?;
+
     bind(lua, lib, "SetTeamEntityGlobalFloatValue", set_team)
 }
 
-/// Official sends to each creature's authority player and, unlike the others, takes any key.
+/// Sends to each creature's authority player and, unlike the others, takes any key.
 fn add_by_config_id(
     cx: &mut ScriptCx,
     (config_ids, key, delta): (Vec<u32>, String, f32),
@@ -76,7 +77,7 @@ fn set_team(
     to_teams(cx, &uids, &key, GlobalValueUpdate::Set(value))
 }
 
-/// Official `Scene::findPlayer`, then the team entity; a uid that misses is skipped.
+/// The team entity of each uid in the scene; a uid that misses is skipped.
 fn to_teams(
     cx: &mut ScriptCx,
     uids: &[u32],
@@ -95,7 +96,7 @@ fn to_teams(
     Ok(0)
 }
 
-/// Official `Scene::findPeerPlayer` of the creature's authority; none is skipped with a log.
+/// The creature's authority player; none is skipped with a log.
 fn to_authority(cx: &mut ScriptCx, creature: Entity, key: AbilityKey, update: GlobalValueUpdate) {
     let holder = cx
         .world
@@ -109,7 +110,7 @@ fn to_authority(cx: &mut ScriptCx, creature: Entity, key: AbilityKey, update: Gl
     send_global_value_update(cx.world, creature, Recipient::Player(uid), key, update);
 }
 
-/// Official refuses keys its ability string table lacks; without that table, only the empty one.
+/// Refuses keys the ability string table lacks; without that table, only the empty one.
 fn named_key(key: &str) -> Result<AbilityKey, ScriptError> {
     let hashed = key_hash(key);
     if hashed.0.0 == 0 {
@@ -118,6 +119,7 @@ fn named_key(key: &str) -> Result<AbilityKey, ScriptError> {
             message: format!("{key:?} hashes to 0"),
         });
     }
+
     Ok(hashed)
 }
 

@@ -11,7 +11,7 @@ use tracing::{debug, warn};
 use crate::exec::mixins::{MixinSlot, MixinState, MixinStates, set_state};
 use crate::exec::{ExecCtx, ExecError, MixinHooks};
 
-/// Official clears the whole map past this many ids, after logging it.
+/// The whole map is cleared past this many ids, after logging it.
 const MAX_MASSIVE_IDS: usize = 6000;
 
 pub(super) const FIELD_ENTITY_COUNT: MixinHooks = MixinHooks {
@@ -30,7 +30,7 @@ pub(super) const SCENE_PROP_SYNC: MixinHooks = MixinHooks {
 
 type MassiveProps = BTreeMap<i64, BTreeMap<i32, MassivePropParam>>;
 
-/// Official `isNeedRecover` is always true, so a fresh mixin recovers its constructor's 0.
+/// A fresh mixin always recovers its constructor's 0.
 fn field_added(
     world: &mut World,
     ctx: &ExecCtx,
@@ -45,10 +45,11 @@ fn field_added(
         MixinKind::FieldEntityCountChange,
         state,
     );
+
     Ok(())
 }
 
-/// Official `AbilityFieldEntityCountChangeMixin::handleMixinInvokeEntry`.
+/// Handles the field entity count change invoke.
 fn field_entity_count(
     world: &mut World,
     ctx: &ExecCtx,
@@ -71,10 +72,11 @@ fn field_entity_count(
         MixinKind::FieldEntityCountChange,
         state,
     );
+
     Ok(())
 }
 
-/// Official `AbilityScenePropSyncMixin::handleMixinInvokeEntry`: clear, delete, then merge.
+/// Handles the scene prop sync invoke: clear, delete, then merge.
 fn scene_prop_sync(
     world: &mut World,
     ctx: &ExecCtx,
@@ -109,6 +111,7 @@ fn scene_prop_sync(
 
     let state = MixinState::MassiveProps(props);
     set_state(world, ctx.entity, slot, MixinKind::ScenePropSync, state);
+
     Ok(())
 }
 
@@ -122,7 +125,7 @@ fn merge(held: &mut BTreeMap<i32, MassivePropParam>, props: &[MassivePropParam])
     }
 }
 
-/// Official `fillRecoverInfo`; nothing while the map is empty (`isNeedRecover`).
+/// The recover info; nothing while the map is empty.
 pub(super) fn massive_props(props: &MassiveProps) -> Option<AbilityMixinRecoverInfo> {
     if props.is_empty() {
         return None;
@@ -136,6 +139,7 @@ pub(super) fn massive_props(props: &MassiveProps) -> Option<AbilityMixinRecoverI
             ..MassivePropSyncInfo::default()
         })
         .collect();
+
     Some(AbilityMixinRecoverInfo {
         massive_prop_list,
         ..AbilityMixinRecoverInfo::default()
@@ -198,6 +202,7 @@ mod tests {
                 .data_list
                 .clone()
         };
+
         assert_eq!(data(&stage), [0]);
 
         stage.invoke(avatar, id, SITE, None, count(3));

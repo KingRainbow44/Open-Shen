@@ -11,7 +11,7 @@ use tracing::{debug, trace};
 use crate::exec::mixins::MixinSlot;
 use crate::exec::{ExecCtx, ExecError, MixinHooks};
 
-/// How long official holds stamina recovery after a steer that may not revive it.
+/// How long stamina recovery is held after a steer that may not revive it.
 const STAMINA_HOLD: Duration = Duration::from_secs(1);
 
 pub(super) const HOOKS: MixinHooks = MixinHooks {
@@ -21,7 +21,7 @@ pub(super) const HOOKS: MixinHooks = MixinHooks {
     on_owner_killed: None,
 };
 
-/// Official `AbilityAvatarSteerByCameraMixin::handleMixinInvokeEntry`, without its move and turn.
+/// Handles the steer by camera invoke, without its move and turn.
 fn steer_by_camera(
     world: &mut World,
     ctx: &ExecCtx,
@@ -62,6 +62,7 @@ fn steer_by_camera(
     let mut player = world.entity_mut(player);
     let mut recovery = player.entry::<StaminaRecovery>().or_default().into_mut();
     recovery.last_cost = now.saturating_add(STAMINA_HOLD);
+
     Ok(())
 }
 
@@ -102,6 +103,7 @@ mod tests {
             vec![(SITE, mixin(MixinKind::AvatarSteerByCamera, params))],
             &[],
         );
+
         (stage, id)
     }
 

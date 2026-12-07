@@ -18,7 +18,7 @@ pub struct PlayerTrainCalled {
 
 impl Event for PlayerTrainCalled {}
 
-/// Post-3.4, so no official handler; 7.2 runs it on the caller's avatar, `CurLocalAvatar`.
+/// Post-3.4; 7.2 runs it on the caller's avatar, `CurLocalAvatar`.
 pub(super) fn call_player_snezhnaya_train(
     world: &mut World,
     ctx: &ExecCtx,
@@ -64,6 +64,7 @@ mod tests {
         let site = action(ActionKind::CallPlayerSnezhnayaTrain, ActionParams::None);
         let id = stage.ability(entity, vec![(on_added(1), site)], &[]);
         stage.invoke(entity, id, on_added(1), target, payload);
+
         stage.harness.events::<PlayerTrainCalled>()
     }
 
@@ -91,10 +92,12 @@ mod tests {
             point_index: 3,
             ..SnezhnayaTrainState::default()
         };
+
         let body = AbilityActionCallPlayerSnezhnayaTrain {
             train_state: Some(state.clone()),
             ..AbilityActionCallPlayerSnezhnayaTrain::default()
         };
+
         let payload = AbilityData::AbilityActionCallPlayerSnezhnayaTrain(body);
 
         let called = called_with(&mut stage, avatar, None, payload);

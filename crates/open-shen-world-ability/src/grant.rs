@@ -99,10 +99,11 @@ pub(crate) fn avatar_wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
     {
         wanted.extend(avatar_group_wanted(world, player, id));
     }
+
     wanted
 }
 
-/// Official `findConfigLevelEntityPtrVec`: the scene's level entity configs in the order added.
+/// The scene's level entity configs in the order added.
 pub(crate) fn scene_levels<'a>(
     world: &World,
     data: &'a ResourcePack,
@@ -121,7 +122,7 @@ pub(crate) fn scene_levels<'a>(
 }
 
 /// Diffs the entity's embryo list against `wanted`, returning whether it changed; new
-/// instances take the talent specials into their server map, as official `ActorAbility::init`.
+/// instances take the talent specials into their server map.
 pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) -> bool {
     let current: Vec<Embryo> = world
         .get::<Abilities>(entity)
@@ -151,6 +152,7 @@ pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) ->
             if live.is_some_and(|instance| instance.config.hash == embryo.name) {
                 remove_ability(world, entity, embryo.id);
             }
+
             changed = true;
         }
     }
@@ -168,6 +170,7 @@ pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) ->
             }
             continue;
         };
+
         let mut abilities = world.get_mut::<Abilities>(entity).expect("inserted above");
         added.push(abilities.insert(None, config.clone(), want.override_name, want.origin));
     }
@@ -212,7 +215,7 @@ struct UntoldGrants {
     field_slot: usize,
 }
 
-/// Official `RefreshAbilityGuard` of a team change: each avatar's grants, told after the update.
+/// Each avatar's grants on a team change, told after the update.
 pub fn sync_field_grants(world: &mut World, avatars: &[Entity]) {
     for (field_slot, &avatar) in avatars.iter().enumerate() {
         if refresh_grants(world, avatar, true) {
@@ -268,7 +271,7 @@ pub(crate) fn insert_avatar_inputs(world: &mut World, avatar: Entity) {
     }
 }
 
-/// Official `getAvatarFeatures`: the excel row's `featureTagGroupID` tags.
+/// The excel row's `featureTagGroupID` tags.
 fn insert_avatar_feature_tags(world: &mut World, avatar: Entity) {
     let Some(id) = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id) else {
         return;
@@ -289,11 +292,11 @@ fn insert_avatar_feature_tags(world: &mut World, avatar: Entity) {
     world.entity_mut(avatar).insert(FeatureTags(tags));
 }
 
-/// The monster row whose config official `findAttackEventConfig` reads anim events from.
+/// The monster row whose config anim events are read from.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct MonsterConfigId(pub MonsterId);
 
-/// What a monster's embryos depend on beyond its excel row; `affixes` sorted, as official.
+/// What a monster's embryos depend on beyond its excel row; `affixes` sorted.
 pub struct MonsterEmbryos<'a> {
     pub monster_id: MonsterId,
     pub affixes: &'a [u32],
@@ -301,7 +304,7 @@ pub struct MonsterEmbryos<'a> {
     pub is_light_config: bool,
 }
 
-/// Official `getAllCommonAbility` for a monster; none while the pack hides the non-humanoid list.
+/// The common abilities of a monster; none while the pack hides the non-humanoid list.
 pub fn init_monster_abilities(world: &mut World, monster: Entity, embryos: &MonsterEmbryos) {
     let data = world.resource::<GameData>().0.clone();
     let group = data
@@ -358,14 +361,14 @@ pub fn init_monster_abilities(world: &mut World, monster: Entity, embryos: &Mons
     }
     wanted.extend(default_wanted(affix_names(false)));
 
-    // The 7.2 client builds a repeat once and spends no id on it; official 3.4 numbers it.
+    // The 7.2 client builds a repeat once and spends no id on it; 3.4 numbers it.
     let mut seen = HashSet::new();
     wanted.retain(|want| seen.insert((want.name, want.override_name)));
 
     reconcile(world, monster, &wanted);
 }
 
-/// Official `Gadget::initAbility`; a moving gadget waits on the non-humanoid list as a monster.
+/// A moving gadget waits on the non-humanoid list as a monster does.
 pub fn init_gadget_abilities(world: &mut World, gadget: Entity, gadget_id: GadgetId) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.gadget().gadgets.get(gadget_id) else {
@@ -396,7 +399,7 @@ pub fn init_gadget_abilities(world: &mut World, gadget: Entity, gadget_id: Gadge
     reconcile(world, gadget, &wanted);
 }
 
-/// Official `PlayTeamEntity::initAbility`: its gadget's config `abilities`, nothing else.
+/// Its gadget's config `abilities`, nothing else.
 pub fn init_play_team_abilities(world: &mut World, entity: Entity, gadget_id: GadgetId) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.gadget().gadgets.get(gadget_id) else {
@@ -409,7 +412,7 @@ pub fn init_play_team_abilities(world: &mut World, entity: Entity, gadget_id: Ga
     reconcile(world, entity, &config_wanted(config, Origin::Config));
 }
 
-/// The moves official `Gadget::initAbility` counts as non-humanoid, matched by exact type.
+/// The moves a gadget counts as non-humanoid, matched by exact type.
 const NON_HUMANOID_MOVES: [&str; 4] = [
     "ConfigSimpleMove",
     "ConfigRigidbodyMove",
@@ -424,6 +427,7 @@ fn non_humanoid_list(data: &ResourcePack) -> Option<&Vec<String>> {
     if list.is_none() && !UNNAMED.swap(true, Ordering::Relaxed) {
         debug!("nonHumanoidMoveAbilities unnamed, no monster or moving gadget abilities");
     }
+
     list
 }
 
@@ -434,7 +438,7 @@ struct SpecialChange {
     ratio: f32,
 }
 
-/// Official `target_ability_special_map_` and the `UnlockTalentParam`s of every granted talent.
+/// The ability specials and the `UnlockTalentParam`s of every granted talent.
 #[derive(Default)]
 struct TalentEffects {
     specials: BTreeMap<(AbilityHash, AbilityKey), SpecialChange>,
@@ -470,7 +474,7 @@ fn talent_effects(data: &ResourcePack, granted: &GrantedTalents) -> TalentEffect
     effects
 }
 
-/// Official `refreshServerTalentOverrideMap`: the top owner's talent change, then the excel value.
+/// The top owner's talent change, then the excel value.
 pub(crate) fn seed_talent_specials(world: &mut World, entity: Entity, ids: &[InstancedAbilityId]) {
     let data = world.resource::<GameData>().0.clone();
     let top = top_owner(world, entity).unwrap_or(entity);
@@ -487,6 +491,7 @@ pub(crate) fn seed_talent_specials(world: &mut World, entity: Entity, ids: &[Ins
         let Some(instance) = abilities.get_mut(*id) else {
             continue;
         };
+
         let config = instance.config.clone();
         for (key, value) in &config.specials {
             let change = specials.get(&(config.hash, *key));
@@ -498,6 +503,7 @@ pub(crate) fn seed_talent_specials(world: &mut World, entity: Entity, ids: &[Ins
             let changed = change.map_or(*value, |change| {
                 (1.0 + change.ratio) * (value + change.delta)
             });
+
             instance
                 .server_overrides
                 .set(*key, changed + added.unwrap_or(0.0));
@@ -524,7 +530,7 @@ fn refresh_talents(world: &mut World, avatar: Entity) -> bool {
         .get::<Abilities>(avatar)
         .map(|abilities| abilities.iter().map(|instance| instance.id).collect())
         .unwrap_or_default();
-    // Official builds every instance anew on scene entry, so a removed talent leaves nothing.
+    // Every instance is built anew on scene entry, so a removed talent leaves nothing.
     if world.get::<InScene>(avatar).is_none()
         && let Some(mut abilities) = world.get_mut::<Abilities>(avatar)
     {
@@ -624,6 +630,7 @@ mod tests {
             param_delta: 0.5.into(),
             param_ratio: "%1".into(),
         }];
+
         let gated = vec![TalentMixin::ModifyAbility {
             ability_name: "Test_Guarded".to_owned(),
             condition: Some("Hexenzirkel".to_owned()),
@@ -631,10 +638,12 @@ mod tests {
             param_delta: 1.0.into(),
             param_ratio: 0.0.into(),
         }];
+
         let unlock = vec![TalentMixin::UnlockTalentParam {
             ability_name: "Test_Guarded".to_owned(),
             talent_param: "Unlock_Test".to_owned(),
         }];
+
         let file = [
             ("Talent_A".to_owned(), talent_a),
             ("Talent_B".to_owned(), talent_b),
@@ -647,6 +656,7 @@ mod tests {
             open_configs: OpenConfigTable::from_files(vec![file.into_iter().collect()]),
             ..AvatarTables::default()
         });
+
         pack.set_ability(ability);
         harness.world.insert_resource(GameData(Arc::new(pack)));
     }
@@ -689,6 +699,7 @@ mod tests {
         GrantedTalents::set(&mut granted, AbilitySource::Talent, talents);
 
         harness.make_avatar(avatar, OWNER);
+
         avatar
     }
 
@@ -799,6 +810,7 @@ mod tests {
             gadget_owner: Some(test_owner),
             ..KillHooks::default()
         });
+
         let middle = harness.world.spawn(TestOwner(avatar)).id();
         let gadget = harness.world.spawn(TestOwner(middle)).id();
         let wanted = Wanted::named("Test_Guarded", "Default", Origin::Config);
@@ -935,6 +947,7 @@ mod tests {
             authority: AuthorityRule::Owner(OWNER),
             id: SpawnId::Allocate,
         };
+
         let vision = VisionContext { kind: VisionType::MEET, param: 0 };
         spawn_entities(&mut harness.world, vec![(Some(avatar), spec)], vision).unwrap();
 
@@ -1231,6 +1244,7 @@ mod tests {
             authority: AuthorityRule::Owner(OWNER),
             id: SpawnId::Allocate,
         };
+
         spawn_entities(&mut harness.world, vec![(Some(avatar), spec)], vision).unwrap();
         harness.settle();
     }
@@ -1442,6 +1456,7 @@ mod tests {
             let mut granted = entity.entry::<GrantedAbilities>().or_default().into_mut();
             GrantedAbilities::set(&mut granted, AbilitySource::Talent, vec![GRANTED]);
         }
+
         harness.clear_sent();
 
         harness.settle();
@@ -1468,6 +1483,7 @@ mod tests {
             team_resonance_list: vec![10101],
             ..SceneAvatarInfo::default()
         };
+
         let mut entity = harness.world.entity_mut(avatar);
         entity.insert(AvatarSceneInfo(shown));
         let mut granted = entity.entry::<GrantedAbilities>().or_default().into_mut();
@@ -1495,6 +1511,7 @@ mod tests {
             ability_name: "Test_Guarded".to_owned(),
             talent_param: "Unlock_Test".to_owned(),
         }];
+
         let file = [("Talent_Unlock".to_owned(), unlock)];
 
         let mut pack = testing::pack();
@@ -1503,6 +1520,7 @@ mod tests {
             open_configs: OpenConfigTable::from_files(vec![file.into_iter().collect()]),
             ..AvatarTables::default()
         });
+
         harness.world.insert_resource(GameData(Arc::new(pack)));
     }
 

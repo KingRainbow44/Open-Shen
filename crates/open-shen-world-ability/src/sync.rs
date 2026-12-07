@@ -30,7 +30,7 @@ use crate::values::{GlobalValues, KeyNames, ServerGlobalValues, scalar_entries};
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct PoseParameters(pub BTreeMap<i32, AnimatorParameterValueInfoPair>);
 
-/// Official `getProtoAbilityControlBlock`: the server's embryo list, never the live instances.
+/// The server's embryo list, never the live instances.
 pub fn ability_control_block(world: &World, entity: Entity) -> AbilityControlBlock {
     let ability_embryo_list = world
         .get::<Abilities>(entity)
@@ -53,7 +53,7 @@ pub fn ability_control_block(world: &World, entity: Entity) -> AbilityControlBlo
     }
 }
 
-/// Official `toClient`: under the switch, the server's entries and then the client's others.
+/// Under the switch, the server's entries and then the client's others.
 fn synced_overrides(instance: &AbilityInstance, server_first: bool) -> Vec<(AbilityKey, f32)> {
     if !server_first {
         return instance.overrides.iter().collect();
@@ -63,6 +63,7 @@ fn synced_overrides(instance: &AbilityInstance, server_first: bool) -> Vec<(Abil
         .overrides
         .iter()
         .filter(|(key, _)| server.get(*key).is_none());
+
     server.iter().chain(client).collect()
 }
 
@@ -103,10 +104,11 @@ pub fn ability_sync_state(world: &World, entity: Entity) -> AbilitySyncStateInfo
         info.sgv_dynamic_value_map = scalar_entries(sorted(values.iter()));
     }
     info.mixin_recover_infos = recover_infos(world, entity);
+
     info
 }
 
-/// Official `refreshAbilityOnGuardFinish`: only the owner hears it, a team entity has no viewers.
+/// Only the owner hears it; a team entity has no viewers.
 pub fn send_ability_change(world: &mut World, entity: Entity) {
     let Some(owner) = owner_uid(world, entity) else {
         return;
@@ -155,7 +157,7 @@ fn applied_modifier(
     }
 }
 
-/// Official `ActorModifier::toClient`: 0 for the owner's own ability, all ones for a gone caster.
+/// 0 for the owner's own ability, all ones for a gone caster.
 fn parent_entity_id(world: &World, owner: Entity, parent: Option<Entity>) -> u32 {
     match parent {
         None => 0,
@@ -170,6 +172,7 @@ fn sorted(
 ) -> impl Iterator<Item = (AbilityKey, f32)> {
     let mut values: Vec<_> = values.collect();
     values.sort_by_key(|(key, _)| key.0.0);
+
     values.into_iter()
 }
 
@@ -180,7 +183,7 @@ fn hash_string(hash: u32) -> AbilityString {
     }
 }
 
-/// Official `toClient` leaves `"Default"` out; the 7.2 client never writes an empty string.
+/// `"Default"` is left out; the 7.2 client never writes an empty string.
 fn override_string(key: AbilityKey) -> Option<AbilityString> {
     (key != DEFAULT_OVERRIDE).then(|| hash_string(key.0.0))
 }
@@ -200,6 +203,7 @@ fn shared_sync_state(world: &World, entity: Entity) -> AbilitySyncStateInfo {
     if world.get::<Avatar>(entity).is_some() {
         info.is_inited = false;
     }
+
     info
 }
 
@@ -216,7 +220,7 @@ pub(crate) fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityI
     }
 }
 
-/// Official `AvatarWeaponGadget` ability comp's `toClient`; empty until the weapon has spawned.
+/// The weapon gadget's sync state; empty until the weapon has spawned.
 fn weapon_sync_state(world: &World, avatar: Entity) -> AbilitySyncStateInfo {
     let (Some(field), Some(in_scene)) =
         (world.get::<OnField>(avatar), world.get::<InScene>(avatar))
@@ -305,6 +309,7 @@ fn peer_state(
             state.extend(instances.filter_map(|instance| override_reinit(names, *id, instance)));
             continue;
         }
+
         let invokes: Vec<AbilityInvokeEntry> = instances
             .filter_map(|instance| ability_add(names, *id, instance))
             .collect();
@@ -323,6 +328,7 @@ fn peer_state(
             .flat_map(Modifiers::iter);
         state.extend(modifiers.filter_map(|modifier| modifier_add(world, id, holder, modifier)));
     }
+
     (team_abilities, state)
 }
 
@@ -527,10 +533,12 @@ mod tests {
             source: MixinSource::Modifier((ModifierScope::Ability, InstancedModifierId(4))),
             local_id: 7,
         };
+
         let ability = MixinSlot {
             source: MixinSource::Ability(InstancedAbilityId(2)),
             local_id: 3,
         };
+
         let world = &mut harness.world;
         set_state(
             world,
@@ -558,6 +566,7 @@ mod tests {
             source: MixinSource::Modifier((ModifierScope::ServerBuff, InstancedModifierId(9))),
             local_id: 1,
         };
+
         set_state(
             world,
             entity,
@@ -589,6 +598,7 @@ mod tests {
             name_id,
             ..AnimatorParameterValueInfoPair::default()
         };
+
         let poses = PoseParameters(BTreeMap::from([(9, pair(9)), (-2, pair(-2))]));
         let entity = harness.world.spawn(poses).id();
 
@@ -605,7 +615,7 @@ mod tests {
     }
 
     #[test]
-    fn the_default_override_name_is_left_out_as_official() {
+    fn the_default_override_name_is_left_out() {
         assert_eq!(override_string(DEFAULT_OVERRIDE), None);
         assert_eq!(
             override_string(key_hash("Elite")),
@@ -625,6 +635,7 @@ mod tests {
             applied_at: UnixMillis(start.0 - 1500),
             ..testing::modifier(avatar, InstancedAbilityId(1), 3)
         };
+
         apply_modifier(&mut harness.world, avatar, modifier).unwrap();
         apply_modifier(
             &mut harness.world,
@@ -928,6 +939,7 @@ mod tests {
             weapon: Some(SceneWeaponInfo::default()),
             ..SceneAvatarInfo::default()
         };
+
         harness
             .world
             .entity_mut(avatar)
@@ -938,6 +950,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Avatar(shown)) = info.entity else {
             panic!("the avatar appears as no avatar");
         };
+
         let expected = ability_sync_state(&harness.world, weapon);
         assert!(expected.is_inited);
         assert_eq!(shown.weapon.unwrap().ability_info, Some(expected));
@@ -1016,23 +1029,28 @@ mod tests {
             config_index: 2,
             ..testing::modifier(host, InstancedAbilityId(1), 3)
         };
+
         let muted = AppliedModifier {
             is_mute_remote: true,
             ..testing::modifier(host, InstancedAbilityId(1), 4)
         };
+
         let buff = AppliedModifier {
             scope: ModifierScope::ServerBuff,
             ..testing::modifier(host, InstancedAbilityId(1), 5)
         };
+
         let shield = AppliedModifier {
             apply_entity_id: host_id,
             is_attached_parent_ability: true,
             config_index: 1,
             ..testing::modifier(host, InstancedAbilityId(1), 6)
         };
+
         for (holder, modifier) in [(host, own), (host, muted), (host, buff), (team, shield)] {
             apply_modifier(world, holder, modifier).unwrap();
         }
+
         let guests = testing::modifier(guest, InstancedAbilityId(1), 7);
         apply_modifier(world, guest, guests).unwrap();
         let mut abilities = world.get_mut::<Abilities>(host).unwrap();
@@ -1049,6 +1067,7 @@ mod tests {
         names.remember(key_hash("ShieldTime"), Some("ShieldTime"));
         names.remember(key_hash("Unnamed"), None);
         harness.clear_sent();
+
         Peers { harness, host_id, team_id, team_ability, guest_id }
     }
 
@@ -1066,6 +1085,7 @@ mod tests {
             forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
             ..AbilityInvokeEntry::default()
         };
+
         let reinit = entry(
             peers.host_id,
             AbilityInvokeEntryHead {
@@ -1117,6 +1137,7 @@ mod tests {
                 ..AbilityMetaModifierChange::default()
             }),
         );
+
         vec![reinit, own_add, shield_add]
     }
 
@@ -1132,11 +1153,13 @@ mod tests {
             r#type: Some(ability_string::Type::Str(name.to_owned())),
             ..AbilityString::default()
         };
+
         let overrides = vec![AbilityScalarValueEntry {
             key: Some(named("BuffDuration")),
             value: Some(ability_scalar_value_entry::Value::FloatValue(20.0)),
             ..AbilityScalarValueEntry::default()
         }];
+
         let add = AbilityInvokeEntry {
             entity_id: peers.team_id,
             head: Some(AbilityInvokeEntryHead::default()),

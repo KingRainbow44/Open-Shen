@@ -24,6 +24,7 @@ pub(super) fn change_phlogiston(
     };
 
     route_phlogiston(world, ctx, params.target_type, change);
+
     Ok(())
 }
 
@@ -58,6 +59,7 @@ mod tests {
         let avatar = stage.avatar;
         let id = stage.ability(avatar, vec![(SITE, site)], &[]);
         stage.invoke(avatar, id, SITE, None, AbilityData::default());
+
         stage.harness.events::<PhlogistonChanged>()
     }
 
@@ -72,6 +74,7 @@ mod tests {
             player: stage.harness.player(OWNER),
             change: PhlogistonChange::By(-16.0),
         };
+
         assert_eq!(changed, [spent]);
     }
 

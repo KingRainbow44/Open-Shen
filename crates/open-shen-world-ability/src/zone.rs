@@ -382,6 +382,7 @@ mod tests {
                 .map(|instance| instance.id)
                 .collect()
         };
+
         let before = ids(&standing);
 
         let location = PlayerLocation { pos: IN_GROUP_ZONE, ..PlayerLocation::default() };
@@ -405,12 +406,14 @@ mod tests {
                 .map(|instance| instance.id)
                 .collect()
         };
+
         let before = ids(&standing);
         let area = CurrentArea {
             scene: SceneId(3),
             level1: AreaId(GROUP_AREA),
             level2: AreaId(0),
         };
+
         let location = PlayerLocation::default();
         let mut player = standing.harness.world.entity_mut(standing.player);
         player.insert((area, location));
@@ -442,6 +445,7 @@ mod tests {
             },
             vision: VisionContext { kind: VisionType::MEET, param: 0 },
         };
+
         world.entity_mut(standing.player).insert(entering);
 
         for hook in world.resource::<InfoHooks>().joining.clone() {

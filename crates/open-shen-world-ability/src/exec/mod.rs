@@ -46,7 +46,7 @@ pub type MixinFn = fn(&mut World, &ExecCtx, &ConfigMixin, MixinSlot) -> Result<(
 pub type KillFn =
     fn(&mut World, &ExecCtx, &ConfigMixin, MixinSlot, &CreatureDied) -> Result<(), ExecError>;
 
-/// Official `BaseAbilityMixin` hooks the server runs; a mixin has no tick.
+/// The mixin hooks the server runs; a mixin has no tick.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MixinHooks {
     /// `handleMixinInvokeEntry`.
@@ -91,6 +91,7 @@ impl Executors {
             return Err(ExecError::Duplicate(kind.type_name()));
         }
         *slot = Some(f);
+
         Ok(())
     }
 
@@ -100,6 +101,7 @@ impl Executors {
             return Err(ExecError::Duplicate(kind.type_name()));
         }
         *slot = hooks;
+
         Ok(())
     }
 
@@ -109,6 +111,7 @@ impl Executors {
             return Err(ExecError::Duplicate(kind.type_name()));
         }
         *slot = Some(f);
+
         Ok(())
     }
 
@@ -144,15 +147,15 @@ pub enum ExecError {
 
 /// One invoke site being run.
 pub struct ExecCtx<'a> {
-    /// The invoke's entity, official `this->creature_`.
+    /// The invoke's entity.
     pub entity: Entity,
-    /// Holder of the ability instance, official `ActorAbility::getCaster`.
+    /// Holder of the ability instance.
     pub caster: Entity,
     pub target: Entity,
     pub ability: InstancedAbilityId,
     pub modifier: Option<ModifierKey>,
     pub payload: &'a AbilityData,
-    /// The invoke's sender, official `from_player_ptr`; None from a server hook.
+    /// The invoke's sender; None from a server hook.
     pub sender: Option<Uid>,
 }
 
@@ -175,7 +178,7 @@ pub(crate) fn init(world: &mut World) {
     hooks.entity.push(actions::entity_info as EntityInfoFn);
 }
 
-/// Official `serverCommonInvokeHandler` and `commonInvokeEntryDispatch` for a non-zero `local_id`.
+/// Runs an invoke entry with a non-zero `local_id`.
 pub(crate) fn run_site(
     world: &mut World,
     sender: &InvokeCtx,
@@ -246,7 +249,7 @@ pub(crate) fn run_site(
     }
 }
 
-/// Official `getMixin`: the modifier's own mixins, then the ability's, else the invoke fails.
+/// The modifier's own mixins, then the ability's, else the invoke fails.
 fn invoke_slot(
     world: &World,
     config: &ConfigAbility,
@@ -264,13 +267,14 @@ fn invoke_slot(
     }
 
     let held = config.sites.ability_mixins().contains(&local_id);
+
     held.then_some(MixinSlot {
         source: MixinSource::Ability(ctx.ability),
         local_id,
     })
 }
 
-/// Official `metaHandleLoseHp`: a `LoseHP` site of the modifier's instance or named config.
+/// A `LoseHP` site of the modifier's instance or named config.
 pub(crate) fn run_lose_hp(
     world: &mut World,
     sender: &InvokeCtx,
@@ -402,12 +406,13 @@ pub(crate) fn note_unimplemented(world: &mut World, kind: &ConfigTypeName) {
     *hits += 1;
 }
 
-/// Official `evaluateFloatSpecial`; a malformed expression is 0.
+/// Evaluates a dynamic float; a malformed expression is 0.
 pub fn eval(world: &World, ctx: &ExecCtx, kind: &ConfigTypeName, value: &DynamicFloat) -> f32 {
     let instance = world
         .get::<Abilities>(ctx.caster)
         .and_then(|abilities| abilities.get(ctx.ability));
     let specials = instance.map(|instance| &instance.config.specials);
+
     eval_with(world, ctx.caster, None, instance, specials, kind, value)
 }
 
@@ -450,6 +455,7 @@ pub(crate) fn eval_with(
     if count == 1 || count.is_power_of_two() {
         debug!("{what}: malformed config expression read as 0 ({count} so far)");
     }
+
     0.0
 }
 
@@ -506,15 +512,19 @@ impl<'a> KeySources<'a> {
         if let Some(value) = server.and_then(|instance| instance.server_overrides.get(key)) {
             return Some(value);
         }
+
         if let Some(value) = instance.and_then(|instance| instance.overrides.get(key)) {
             return Some(value);
         }
+
         if let Some(value) = global_source.and_then(|source| self.dynamic(source, key)) {
             return Some(value);
         }
+
         if let Some(value) = specials.and_then(|specials| specials.get(&key)) {
             return Some(*value);
         }
+
         if let Some(value) = self.dynamic(caster, key) {
             return Some(value);
         }
@@ -542,6 +552,7 @@ impl<'a> KeySources<'a> {
             .world
             .get::<ServerGlobalValues>(entity)
             .and_then(|values| values.get(key));
+
         (client.is_some() || server.is_some()).then(|| {
             server
                 .filter(|_| self.server_dynamic)
@@ -621,6 +632,7 @@ pub(crate) mod testing {
             let mut stage = Self { harness, avatar, monster };
             stage.props(avatar, base);
             stage.props(monster, base);
+
             stage
         }
 
@@ -659,6 +671,7 @@ pub(crate) mod testing {
                 is_limited_properties: false,
                 element: None,
             };
+
             let config = ConfigAbility {
                 name: "Test_Exec".to_owned(),
                 hash: TESTED,
@@ -670,11 +683,13 @@ pub(crate) mod testing {
                     .collect::<BTreeMap<_, _>>(),
                 sites: sites.into_iter().collect::<Sites>(),
             };
+
             let world = &mut self.harness.world;
             let mut holder = world.entity_mut(entity);
             let mut abilities = holder.entry::<Abilities>().or_default().into_mut();
             let id = abilities.insert(None, Arc::new(config), DEFAULT_OVERRIDE, Origin::Config);
             crate::exec::mixins::attach_ability(world, entity, id);
+
             id
         }
 
@@ -693,6 +708,7 @@ pub(crate) mod testing {
             };
             let key = modifier.key();
             crate::modifier::apply_modifier(&mut self.harness.world, holder, modifier).unwrap();
+
             key
         }
 
@@ -883,6 +899,7 @@ mod tests {
                 .overrides
                 .set(key_hash("Both"), 9.0);
         }
+
         let global = AbilityScalarValueEntry {
             key: Some(AbilityString {
                 r#type: Some(ability_string::Type::Str("Global".to_owned())),
@@ -891,6 +908,7 @@ mod tests {
             value: Some(ability_scalar_value_entry::Value::FloatValue(4.0)),
             ..AbilityScalarValueEntry::default()
         };
+
         set_global_value(&mut stage.harness.world, avatar, &global).unwrap();
 
         for action in 1..=5 {
@@ -961,6 +979,7 @@ mod tests {
         let read = set_value("Out", DynamicFloat::Key(key_hash(name)));
         let id = stage.ability(avatar, vec![(on_added(1), read)], &[]);
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
         server_override_of(stage, avatar, id, "Out")
     }
 
@@ -975,6 +994,7 @@ mod tests {
             use_server_dynamic_value: true,
             ..AbilitySwitches::default()
         });
+
         assert_eq!(eval_out(&mut stage, "SGV_Level"), Some(3.0));
     }
 
@@ -991,6 +1011,7 @@ mod tests {
             use_server_dynamic_value: true,
             ..AbilitySwitches::default()
         });
+
         assert_eq!(eval_out(&mut stage, "_Damage"), Some(7.0));
     }
 
@@ -1029,6 +1050,7 @@ mod tests {
             payload: &payload,
             sender: None,
         };
+
         let kind = ConfigTypeName("Test".into());
         let read = |value: DynamicFloat| try_eval(&stage.harness.world, &ctx, &kind, &value);
         let key = |name: &str| DynamicFloat::Key(key_hash(name));
@@ -1046,6 +1068,7 @@ mod tests {
         let id = stage.ability(avatar, vec![(local, site)], &[]);
         let applied = AppliedModifier { parent_name: TESTED, ..modifier(avatar, id, 7) };
         apply_modifier(&mut stage.harness.world, monster, applied).unwrap();
+
         local
     }
 
@@ -1090,6 +1113,7 @@ mod tests {
             specials: BTreeMap::new(),
             sites: [(local, site)].into_iter().collect(),
         };
+
         let mut tables = crate::testing::ability_tables();
         tables.configs = AbilityConfigs::from_configs("test", [config]).unwrap();
         let mut pack = crate::testing::pack();
@@ -1111,6 +1135,7 @@ mod tests {
             amount_by_target_max_hp_ratio: DynamicFloat::Key(key_hash("Ratio")),
             ..LoseHpParams::default()
         };
+
         let site = action(ActionKind::LoseHp, ActionParams::LoseHp(Box::new(params)));
         pack_lose_hp_site(&mut stage, local, site);
         let world = &mut stage.harness.world;
@@ -1119,11 +1144,13 @@ mod tests {
             parent_name: TESTED,
             ..modifier(monster, InstancedAbilityId(3), 7)
         };
+
         apply_modifier(world, monster, unparented).unwrap();
         let uninstanced = AppliedModifier {
             parent_name: TESTED,
             ..modifier(monster, InstancedAbilityId(3), 8)
         };
+
         apply_modifier(world, monster, uninstanced).unwrap();
         set_global_value(world, monster, &global("Ratio", 0.5)).unwrap();
 
@@ -1145,6 +1172,7 @@ mod tests {
             amount_by_target_max_hp_ratio: DynamicFloat::Key(key_hash("Ratio")),
             ..LoseHpParams::default()
         };
+
         let site = action(ActionKind::LoseHp, ActionParams::LoseHp(Box::new(params)));
         pack_lose_hp_site(&mut stage, local, site);
         let unrelated = stage.ability(monster, Vec::new(), &[("Ratio", 0.5)]);
@@ -1153,6 +1181,7 @@ mod tests {
             parent_name: TESTED,
             ..modifier(monster, unrelated, 7)
         };
+
         apply_modifier(&mut stage.harness.world, monster, unparented).unwrap();
 
         meta_lose_hp(&mut stage, 7, local);
@@ -1170,6 +1199,7 @@ mod tests {
             parent_name: AbilityHash::of("Test_Unknown"),
             ..modifier(monster, InstancedAbilityId(3), 8)
         };
+
         apply_modifier(&mut stage.harness.world, monster, unknown).unwrap();
 
         meta_lose_hp(&mut stage, 8, local);
@@ -1225,6 +1255,7 @@ mod tests {
             target_id: 0x0100_0999,
             ..AbilityInvokeEntryHead::default()
         };
+
         stage.invoke_head(avatar, head, AbilityData::default());
 
         assert_eq!(fails(&mut stage).len(), 3);
@@ -1244,6 +1275,7 @@ mod tests {
             target_id,
             ..AbilityInvokeEntryHead::default()
         };
+
         let avatar_id = stage.harness.entity_id(avatar);
 
         stage.invoke_head(monster, head(avatar_id), AbilityData::default());
@@ -1281,6 +1313,7 @@ mod tests {
             predicates: Vec::new(),
             params: ActionParams::None,
         });
+
         let id = stage.ability(avatar, vec![(on_added(1), other)], &[]);
 
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
@@ -1345,6 +1378,7 @@ mod tests {
             on_added: Some(|_, _, _, _| Ok(())),
             ..MixinHooks::default()
         };
+
         executors.mixin(MixinKind::Debug, hooks).unwrap();
         assert!(executors.mixin(MixinKind::Debug, hooks).is_err());
     }
@@ -1356,12 +1390,14 @@ mod tests {
         let Site::Action(mut set) = set_value("Out", DynamicFloat::Const(3.0)) else {
             unreachable!();
         };
+
         set.predicates = vec![open_shen_resources::ConfigPredicate {
             kind: PredicateKind::TargetIsSelf,
             type_name: ConfigTypeName("ByTargetIsSelf".into()),
             target: open_shen_resources::ActionTarget::Target,
             params: open_shen_resources::PredicateParams::Is(false),
         }];
+
         let id = stage.ability(avatar, vec![(on_added(1), Site::Action(set))], &[]);
 
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
@@ -1394,12 +1430,14 @@ mod tests {
             local_id: local.encode(),
             ..AbilityInvokeEntryHead::default()
         };
+
         let entering = || {
             AbilityData::AbilityMixinAvatarCombat(AbilityMixinAvatarCombat {
                 is_enter_combat: true,
                 ..AbilityMixinAvatarCombat::default()
             })
         };
+
         let held = |stage: &Stage| {
             let states = stage.harness.world.get::<MixinStates>(avatar).unwrap();
             states
@@ -1407,10 +1445,12 @@ mod tests {
                 .map(|(slot, _, state)| (slot, state))
                 .collect::<Vec<_>>()
         };
+
         let ability_slot = MixinSlot {
             source: MixinSource::Ability(id),
             local_id: of_ability.encode(),
         };
+
         let modifier_slot = MixinSlot {
             source: MixinSource::Modifier(key),
             local_id: of_modifier(0).encode(),
@@ -1467,6 +1507,7 @@ mod tests {
             local_id: site.encode(),
             ..AbilityInvokeEntryHead::default()
         };
+
         let entering = AbilityData::AbilityMixinAvatarCombat(AbilityMixinAvatarCombat {
             is_enter_combat: true,
             ..AbilityMixinAvatarCombat::default()
@@ -1480,6 +1521,7 @@ mod tests {
             source: MixinSource::Ability(id),
             local_id: site.encode(),
         };
+
         let states = held.iter().map(|(slot, _, state)| (slot, state));
         assert_eq!(
             states.collect::<Vec<_>>(),

@@ -10,10 +10,10 @@ use crate::exec::actions::change_avatar_stamina;
 use crate::exec::mixins::MixinSlot;
 use crate::exec::{ExecCtx, ExecError, eval};
 
-/// Official `AbilityCostStaminaMixin::INTERVAL_TIME`, seconds per client invoke.
+/// Seconds per client invoke.
 const INTERVAL: f32 = 0.3;
 
-/// Official `AbilityCostStaminaMixin::handleMixinInvokeEntry`, on an avatar's player or a vehicle.
+/// Costs stamina, on an avatar's player or a vehicle.
 pub(super) fn cost_stamina(
     world: &mut World,
     ctx: &ExecCtx,
@@ -47,6 +47,7 @@ pub(super) fn cost_stamina(
     };
 
     change_avatar_stamina(world, avatar, -((ratio * max + delta) * INTERVAL), is_swim);
+
     Ok(())
 }
 

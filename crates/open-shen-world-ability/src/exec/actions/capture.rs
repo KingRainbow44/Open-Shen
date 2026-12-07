@@ -19,7 +19,7 @@ pub struct AvatarCaptureRequested {
 
 impl Event for AvatarCaptureRequested {}
 
-/// Post-3.4, so no official handler; 7.2 runs it on Linnea's arrow, aimed at the animal.
+/// Post-3.4; 7.2 runs it on Linnea's arrow, aimed at the animal.
 pub(super) fn capture_animal_by_avatar(
     world: &mut World,
     ctx: &ExecCtx,
@@ -59,6 +59,7 @@ fn catcher(world: &World, entity: Entity) -> Option<(Uid, AvatarId)> {
     };
     let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
     let uid = original_player(world, avatar)?;
+
     Some((uid, avatar_id))
 }
 
@@ -93,6 +94,7 @@ mod tests {
         let site = action(ActionKind::CaptureAnimalByAvatar, params);
         let id = stage.ability(entity, vec![(on_added(1), site)], &[]);
         stage.invoke(entity, id, on_added(1), target, AbilityData::default());
+
         stage.harness.events::<AvatarCaptureRequested>()
     }
 
@@ -108,6 +110,7 @@ mod tests {
         let world = &mut stage.harness.world;
         world.resource_mut::<KillHooks>().gadget_owner = Some(test_owner);
         world.entity_mut(arrow).insert(TestOwner(avatar));
+
         arrow
     }
 
@@ -125,6 +128,7 @@ mod tests {
             target: animal,
             capture_tags: TAGS.to_vec(),
         };
+
         assert_eq!(netted, [expected]);
     }
 

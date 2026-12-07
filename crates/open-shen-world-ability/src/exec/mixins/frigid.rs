@@ -175,6 +175,7 @@ fn player_of(world: &World, entity: Entity) -> Option<Entity> {
         return world.resource::<PlayerIndex>().get(team.owner);
     }
     world.get::<Avatar>(entity)?;
+
     owner_of(world, entity).map(|(player, _)| player)
 }
 
@@ -189,6 +190,7 @@ pub(crate) fn meter_owner(world: &World, ctx: &ExecCtx) -> Option<Entity> {
 
     // A scene gadget's invokes come from its authority, so in co-op this can be the host.
     let sender = ctx.sender?;
+
     world.resource::<PlayerIndex>().get(sender)
 }
 
@@ -387,7 +389,7 @@ fn remove_resist(
     Ok(())
 }
 
-/// Official `onKill` runs `onRemoved`.
+/// A kill runs the removal.
 fn remove_on_kill(
     world: &mut World,
     ctx: &ExecCtx,
@@ -537,6 +539,7 @@ mod tests {
             frigid_key: FRIGID_KEY.to_owned(),
             energy_key: ENERGY_KEY.to_owned(),
         };
+
         assert_eq!(consts(&data), Some(read));
         assert_eq!(consts(&bare), None);
     }
@@ -578,6 +581,7 @@ mod tests {
         let scene = stage.harness.big_world();
         let team = stage.harness.team_entity(OWNER, scene);
         init_server_entity_abilities(&mut stage.harness.world, team, ServerEntity::Team);
+
         team
     }
 

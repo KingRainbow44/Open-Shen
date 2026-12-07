@@ -105,6 +105,7 @@ mod tests {
     fn hooked() -> Stage {
         let mut stage = Stage::new(&[(FightProp::BaseHp, 1000.0)]);
         stage.harness.world.resource_mut::<HpDebtHooks>().change = Some(record);
+
         stage
     }
 
@@ -184,6 +185,7 @@ mod tests {
             amount: DynamicFloat::Const(100.0),
             ..HealHpParams::default()
         };
+
         let sites = vec![
             (on_added(1), debts(ActionKind::AddHpDebts, 300.0)),
             (

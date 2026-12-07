@@ -49,6 +49,7 @@ pub(super) fn change_phlogiston(
     };
 
     route(world, ctx, params.target_type, change);
+
     Ok(())
 }
 
@@ -107,6 +108,7 @@ mod tests {
     fn changed(stage: &mut Stage, holder: Entity, site: Site) -> Vec<PhlogistonChanged> {
         let id = stage.ability(holder, vec![(SITE, site)], &[]);
         stage.invoke(holder, id, SITE, None, AbilityData::default());
+
         stage.harness.events::<PhlogistonChanged>()
     }
 
@@ -160,6 +162,7 @@ mod tests {
             value: Some(ability_scalar_value_entry::Value::FloatValue(1.0)),
             ..AbilityScalarValueEntry::default()
         };
+
         let speed = [
             Token::Num(12.0),
             Token::Key(key_hash("NyxFreeze")),
@@ -171,6 +174,7 @@ mod tests {
             interval: 0.5,
             target_type: PhlogistonTarget::Team,
         };
+
         let site = mixin(
             MixinKind::ChangePhlogiston,
             MixinParams::ChangePhlogiston(params),

@@ -60,10 +60,11 @@ fn scene_level_wanted(world: &World, scene: Entity, data: &ResourcePack) -> Vec<
     for level in scene_levels(world, data, scene) {
         wanted.extend(entries_wanted(&level.abilities, Origin::Default));
     }
+
     wanted
 }
 
-/// Official `getAllDynamicConfigAbilities`: its scene's level `teamAbilities`, dungeons included.
+/// Its scene's level `teamAbilities`, dungeons included.
 fn team_level_wanted(world: &World, team: Entity, data: &ResourcePack) -> Vec<Wanted> {
     let Some(in_scene) = world.get::<InScene>(team) else {
         return Vec::new();
@@ -72,6 +73,7 @@ fn team_level_wanted(world: &World, team: Entity, data: &ResourcePack) -> Vec<Wa
     for level in scene_levels(world, data, in_scene.scene) {
         wanted.extend(entries_wanted(&level.team_abilities, Origin::Default));
     }
+
     wanted
 }
 
@@ -100,6 +102,7 @@ mod tests {
                 .iter()
                 .all(|instance| instance.origin == Origin::Default)
         );
+
         abilities
             .iter()
             .map(|instance| (instance.id.0, instance.config.hash))
