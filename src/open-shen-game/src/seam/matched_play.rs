@@ -1,4 +1,4 @@
-//! Official `onHostUnitMatchSucc` and `onGeneralMatchSucc`, for feature-match's matched plays.
+//! Starts the play a feature-match match ended with: an mp play or an activity's general match.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_match::join::StartMatchedPlay;
@@ -10,10 +10,12 @@ use open_shen_feature_match::request::{ActivityMatch, ActivityMatchCheck, Activi
 use open_shen_types::{Retcode, Uid};
 use tracing::warn;
 
-/// Official `MATCH_SUB_TYPE_BOUNCE_CONJURING`.
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+use super::hide_and_seek::HIDE_MATCH_SUB_TYPE;
+
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 const BOUNCE_CONJURING_MATCH_SUB_TYPE: &str = "MATCH_SUB_TYPE_BOUNCE_CONJURING";
-/// Official `MATCH_SUB_TYPE_CHAR_AMUSEMENT`.
+
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 const CHAR_AMUSEMENT_MATCH_SUB_TYPE: &str = "MATCH_SUB_TYPE_CHAR_AMUSEMENT";
 
@@ -21,7 +23,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(start_matched_play);
 }
 
-/// With world-play and feature-activity, the activities answer their general match starts.
+/// Lets the activities answer their general match checks.
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 pub(super) fn register_activity(r: &mut Registrar) {
     r.init_world(|world, _| {
@@ -29,7 +31,9 @@ pub(super) fn register_activity(r: &mut Registrar) {
     });
 }
 
-/// Official `checkGeneralMatch`'s switch on the row's `matchSubType`; any other sub type is closed.
+/// Checks a general match by the row's sub type.
+///
+/// Any other sub type is closed.
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 pub(super) fn check_general_match(
     world: &World,
@@ -39,9 +43,7 @@ pub(super) fn check_general_match(
 ) -> ActivityMatchResult {
     let unlimited = || ActivityMatch { params: params.to_vec(), limited: false };
     match sub_type {
-        super::hide_and_seek::HIDE_MATCH_SUB_TYPE => {
-            super::hide_and_seek::check_general_match(world, player, params)
-        }
+        HIDE_MATCH_SUB_TYPE => super::hide_and_seek::check_general_match(world, player, params),
         BOUNCE_CONJURING_MATCH_SUB_TYPE => {
             open_shen_feature_activity::bounce_conjuring::check_match(world, player, params)?;
             Ok(unlimited())
@@ -67,7 +69,7 @@ fn start_matched_play(world: &mut World, intent: StartMatchedPlay) {
     }
 }
 
-/// Official `onGeneralMatchSucc`: the host's mp mode check, then the drawn map or stage.
+/// Checks the host's mp mode, then starts the drawn map or stage.
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 fn start_general(world: &mut World, intent: &StartMatchedPlay, match_id: u32, param: u32) {
     let host = world.resource::<PlayerIndex>().get(intent.host);
@@ -80,7 +82,7 @@ fn start_general(world: &mut World, intent: &StartMatchedPlay, match_id: u32, pa
     let data = world.resource::<GameData>().0.clone();
     let row = data.dungeon().matches.get(match_id);
     match row.map(|row| row.match_sub_type.as_str()) {
-        Some(super::hide_and_seek::HIDE_MATCH_SUB_TYPE) => {
+        Some(HIDE_MATCH_SUB_TYPE) => {
             start_hide_and_seek(world, intent, match_id, param);
         }
         Some(CHAR_AMUSEMENT_MATCH_SUB_TYPE) => {
@@ -91,19 +93,20 @@ fn start_general(world: &mut World, intent: &StartMatchedPlay, match_id: u32, pa
                 warn!("{intent:?}: char amusement by match refused: {retcode:?}");
             }
         }
-        // Official's default case: the team, now in the host's world, starts a run as ever.
+        // The team, now in the host's world, starts a run as ever.
         Some(BOUNCE_CONJURING_MATCH_SUB_TYPE) => {}
         _ => warn!("{intent:?}: no open play to start"),
     }
 }
 
-/// Official `onGeneralMatchSucc`'s hide and seek case.
+/// Starts hide and seek for the matched team.
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 fn start_hide_and_seek(world: &mut World, intent: &StartMatchedPlay, match_id: u32, map_id: u32) {
     let Some(host) = world.resource::<PlayerIndex>().get(intent.host) else {
         warn!("{intent:?}: the host is not in this world");
         return;
     };
+
     let team: Vec<(Uid, u32)> = intent
         .players
         .iter()
@@ -123,7 +126,7 @@ fn start_general(_: &mut World, intent: &StartMatchedPlay, _: u32, _: u32) {
     warn!("{intent:?}: no open play to start");
 }
 
-/// Official only logs a play that is not open, and no play opens without world-play.
+/// No play opens without world-play, so a match only logs.
 #[cfg(not(feature = "world-play"))]
 fn start_matched_play(_: &mut World, intent: StartMatchedPlay) {
     warn!("{intent:?}: no open play to start");
@@ -179,6 +182,7 @@ mod tests {
             activity_type: TypeName::Known(kind),
             ..NewActivityRow::default()
         };
+
         let activities = vec![
             activity(BOUNCE_ACTIVITY, NewActivityType::BounceConjuring),
             activity(AMUSEMENT_ACTIVITY, NewActivityType::CharAmusement),
@@ -189,11 +193,13 @@ mod tests {
             trial_avatar_list: vec![TRIAL],
             ..CharAmusementLevelRow::default()
         };
+
         let stage = CharAmusementStageRow {
             stage_id: STAGE,
             level_list: vec![AMUSEMENT_LEVEL],
             ..CharAmusementStageRow::default()
         };
+
         let overall = CharAmusementOverallRow { schedule_id: AMUSEMENT_SCHEDULE };
         pack.set_activity(ActivityTables {
             activities: Table::from_rows("activities", activities).unwrap(),
@@ -211,6 +217,7 @@ mod tests {
             dungeon_type: dungeon_type.to_owned(),
             ..DungeonRow::default()
         };
+
         let dungeons = vec![
             dungeon(PLOT_DUNGEON, "DUNGEON_PLOT"),
             dungeon(AMUSEMENT_DUNGEON, "DUNGEON_CHAR_AMUSEMENT"),
@@ -220,6 +227,7 @@ mod tests {
             scene_id: DUNGEON_SCENE,
             ..GalleryRow::default()
         };
+
         let row = |id, sub_type: &str| MatchRow {
             id,
             min_player_num: 1,
@@ -227,6 +235,7 @@ mod tests {
             confirm_secs: 20,
             match_sub_type: sub_type.to_owned(),
         };
+
         let matches = vec![
             row(BOUNCE_MATCH, BOUNCE_CONJURING_MATCH_SUB_TYPE),
             row(AMUSEMENT_MATCH, CHAR_AMUSEMENT_MATCH_SUB_TYPE),
@@ -237,10 +246,11 @@ mod tests {
             matches: Table::from_rows("matches", matches).unwrap(),
             ..DungeonTables::default()
         });
+
         pack
     }
 
-    /// The owner alone in its big world's scene 3, the dungeon scene laid out, both activities open.
+    /// The owner alone in scene 3, the dungeon scene laid out, both activities open.
     fn fixture() -> (World, Entity) {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
@@ -257,6 +267,7 @@ mod tests {
             data: Arc::new(pack()),
             now: NOW,
         };
+
         let preset = scene_three_preset("");
         let mut world = registry
             .new_world(&init, &|world| preset.insert(world))
@@ -277,6 +288,7 @@ mod tests {
             scene_id: SceneId(3),
             kind: SceneKind::BigWorld,
         };
+
         world.entity_mut(owner).insert(presence);
 
         let entry = |id, ref_id| RawActivityEntry {
@@ -287,6 +299,7 @@ mod tests {
             conditions: Vec::new(),
             payload: Vec::new(),
         };
+
         let bounce = entry(BOUNCE_ACTIVITY * 1000 + 1, BOUNCE_ACTIVITY);
         let amusement = entry(AMUSEMENT_SCHEDULE, AMUSEMENT_ACTIVITY);
         apply_calendar(&mut world, 1, [bounce, amusement]);
@@ -371,6 +384,7 @@ mod tests {
             scene_id: DUNGEON_SCENE,
             kind: SceneKind::Dungeon,
         };
+
         world.entity_mut(owner).insert(presence);
 
         start_matched_play(&mut world, matched(AMUSEMENT_MATCH, STAGE));

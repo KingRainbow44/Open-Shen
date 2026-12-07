@@ -27,12 +27,14 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| register_gallery_kind(world, DEF));
 }
 
-/// Official `FungusFighterCaptureGallery::updatePlayerScore`, for the gallery owner.
+/// Counts a capture for the gallery owner.
 fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {
     let held = world.get::<Gallery>(gallery).ok_or(Retcode::FAIL)?;
     let (owner, scene) = (held.owner, held.scene);
+
     let (group, config) = named(update).ok_or(Retcode::FAIL)?;
     let group = find_active_group(world, scene, group).ok_or(Retcode::FAIL)?;
+
     let monster = member(world, group, MemberKind::Monster, config);
     let monster = monster.and_then(|monster| world.get::<Monster>(monster));
     let monster_id = monster.ok_or(Retcode::FAIL)?.monster_id;
@@ -40,7 +42,7 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     capture_for(world, owner, monster_id)
 }
 
-/// The update's `group_id` and `config_id`; official refuses the update without either.
+/// The update's `group_id` and `config_id`, or None when either is missing.
 fn named(update: &ScoreUpdate) -> Option<(GroupId, ConfigId)> {
     let id = |key| {
         update

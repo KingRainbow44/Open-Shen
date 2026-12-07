@@ -58,6 +58,7 @@ pub(super) fn register(r: &mut Registrar) {
             .push(on_group_created);
         world.resource_mut::<InfoHooks>().leaving.push(on_leaving);
     });
+
     r.on_event(on_monster_died);
     r.on_event(on_wave_monster_left);
     r.on_event(on_settled);
@@ -113,10 +114,12 @@ fn on_group_created(world: &mut World, group: Entity) {
     let Some(held) = world.get::<Group>(group) else {
         return;
     };
+
     let (scene, group_id) = (held.key.scene, held.key.group);
     if reset_unarrived(world, scene) {
         return;
     }
+
     let Some(stage) = world.get::<ActStage>(scene) else {
         return;
     };
@@ -135,6 +138,7 @@ fn clear_scene_monsters(world: &mut World, scene: Entity) {
         .filter(|(_, group)| group.key.scene == scene)
         .map(|(entity, _)| entity)
         .collect();
+
     for group in loaded {
         clear_monsters(world, group);
     }
@@ -152,6 +156,7 @@ fn clear_monsters(world: &mut World, group: Entity) {
                 .collect()
         })
         .unwrap_or_default();
+
     for monster in monsters {
         remove_member(world, monster, RemoveMode::Silent);
     }
@@ -186,6 +191,7 @@ fn spawn_in(world: &mut World, group: Entity, monster: &RoleCombatActMonster, wa
     script.monster_id = monster.monster_id;
     script.level = monster.level;
     script.affix.clone_from(&monster.affix_ids);
+
     if let Some(existing) = world
         .get::<GroupMembers>(group)
         .and_then(|members| members.get(MemberKind::Monster, monster.config_id))
@@ -223,6 +229,7 @@ fn on_leaving(world: &mut World, entity: Entity) {
     ) else {
         return;
     };
+
     let unloading = world
         .get::<Group>(from.group)
         .is_some_and(|group| group.life == GroupLife::Unloading);

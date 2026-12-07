@@ -1,4 +1,4 @@
-//! The miracle ring's world side: official `PlayerMiracleRingComp` and `MiracleRingComp`.
+//! The miracle ring's world side: placing, delivering, retracting and its reward.
 
 use std::collections::BTreeSet;
 
@@ -11,6 +11,7 @@ use open_shen_player_core::item::{
     self, ActionReason, Cost, EquipLock, Reliquary, Weapon, check_cost, check_equipment_cost,
 };
 use open_shen_player_watcher::{Step, report_with};
+use open_shen_proto::Command;
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, MiracleRingDeliverItemReq, MiracleRingDeliverItemRsp,
     MiracleRingDestroyNotify, MiracleRingDropResultNotify, MiracleRingTakeRewardReq,
@@ -38,22 +39,22 @@ use tracing::{debug, warn};
 
 use super::{avatar_pos, retcode};
 
-/// Official `UseMiracleRingReq.miracle_ring_op_type`.
+/// The `miracle_ring_op_type` values of `UseMiracleRingReq`.
 const OP_PLACE: u32 = 1;
 const OP_RETRACT: u32 = 2;
 
-/// Official sets the placed ring to this state once something was delivered.
+/// The placed ring's gadget state once something was delivered.
 const DELIVERED_STATE: u32 = 201;
 
 const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
-/// Official `MiracleRingComp`: the gadget answers its owner only.
+/// The gadget answers its owner only.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct RingGadget {
     owner: Uid,
 }
 
-/// Official `tryDestroyMiracleRingGadgetAndQuitScene`'s flag: a retract stays silent.
+/// A retract stays silent, anything else notifies the owner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Destroy {
     Silent,
@@ -81,7 +82,7 @@ fn on_use(world: &mut World, ctx: &HandlerCtx, req: UseMiracleRingReq) -> UseMir
     }
 }
 
-/// Official `onUseMiracleRingReq`: the checks, the op, then the material's cooldown.
+/// Checks the use, runs the op, then notifies the material's cooldown.
 fn use_ring(world: &mut World, ctx: &HandlerCtx, req: &UseMiracleRingReq) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let rules = RingRules::of(&data);
@@ -105,6 +106,7 @@ fn use_ring(world: &mut World, ctx: &HandlerCtx, req: &UseMiracleRingReq) -> Res
     }
 
     ring::notify_cooldown(world, ctx.player, &rules);
+
     Ok(())
 }
 
@@ -117,7 +119,7 @@ fn use_site(world: &World, player: Entity) -> UseSite {
     }
 }
 
-/// Official `placeMiracleRing`, then `tryCreateMiracleRingGadgetAndEnterScene`.
+/// Checks the spot, spawns the ring gadget and records the placed ring.
 fn place(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -157,15 +159,19 @@ fn place(
         .entity_mut(gadget)
         .insert(RingGadget { owner: ctx.uid });
     start_leash(world, gadget);
-    let now = now_s(world);
-    let mut entity = world.entity_mut(ctx.player);
-    let mut state = entity.entry::<MiracleRing>().or_default().into_mut();
-    state.placed = Some(PlacedRing { entity_id, pos });
-    state.last_use_s = now;
-    ring::notify_data(world, ctx.player);
+    record_placed(world, ctx.player, PlacedRing { entity_id, pos });
 
     count(world, ctx.player, WatcherTriggerType::PlaceMiracleRing);
     Ok(())
+}
+
+fn record_placed(world: &mut World, player: Entity, placed: PlacedRing) {
+    let now = now_s(world);
+    let mut entity = world.entity_mut(player);
+    let mut state = entity.entry::<MiracleRing>().or_default().into_mut();
+    state.placed = Some(placed);
+    state.last_use_s = now;
+    ring::notify_data(world, player);
 }
 
 /// The current avatars in combat in `scene`, the requester's included.
@@ -176,6 +182,7 @@ fn fighters(world: &mut World, scene: Entity) -> Vec<Vec3> {
         .filter(|(_, at)| at.scene == scene)
         .map(|(player, _)| player)
         .collect();
+
     in_scene
         .into_iter()
         .filter_map(|player| current_avatar(world, player))
@@ -184,11 +191,12 @@ fn fighters(world: &mut World, scene: Entity) -> Vec<Vec3> {
         .collect()
 }
 
-/// Official `retractMiracleRing`: the ring goes silently and the use restarts.
+/// Removes the ring silently and restarts the use cooldown.
 fn retract(world: &mut World, ctx: &HandlerCtx) -> Result<(), Retcode> {
     if world.get::<ScenePresence>(ctx.player).is_none() {
         return Err(Retcode::FAIL);
     }
+
     ring::check_retract(&state(world, ctx.player))?;
     let gadget = ring_gadget(world, ctx.uid).ok_or(Retcode::ENTITY_NOT_EXIST)?;
 
@@ -197,14 +205,16 @@ fn retract(world: &mut World, ctx: &HandlerCtx) -> Result<(), Retcode> {
     if let Some(mut state) = world.get_mut::<MiracleRing>(ctx.player) {
         state.last_use_s = now;
     }
+
     Ok(())
 }
 
-/// Official `tryDestroyMiracleRingGadgetAndQuitScene`.
+/// Despawns the ring gadget and clears the placed ring, telling the owner unless silent.
 fn destroy(world: &mut World, player: Entity, gadget: Option<Entity>, how: Destroy) {
     if let Some(gadget) = gadget {
         despawn_entities(world, &[gadget], MISS);
     }
+
     let old = world
         .get_mut::<MiracleRing>(player)
         .and_then(|mut state| state.placed.take());
@@ -233,7 +243,7 @@ fn on_deliver_item(
     }
 }
 
-/// Official `onMiracleRingDeliverItemReq`: the checks, the value, the stock, then the pay.
+/// Checks the delivery, values it, then pays the food and records the delivered tags.
 fn deliver(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -260,22 +270,7 @@ fn deliver(
         .collect();
     let delivery = ring::value_delivery(&data, rules, &weapons, &items)?;
 
-    let reason = ActionReasonType::MIRACLE_RING_REWARD;
-    let weapons_paid = (!guids.is_empty())
-        .then(|| check_equipment_cost(world, ctx.player, &guids, reason))
-        .transpose()
-        .map_err(|code| Retcode(code.0))?;
-    let items_paid = (!delivery.items.is_empty())
-        .then(|| check_cost(world, ctx.player, &Cost(delivery.items.clone()), reason))
-        .transpose()
-        .map_err(|code| Retcode(code.0))?;
-    if delivery.tags.is_empty() {
-        return Err(Retcode::FAIL);
-    }
-
-    for token in items_paid.into_iter().chain(weapons_paid) {
-        item::pay(world, token);
-    }
+    pay_delivery(world, ctx.player, &guids, &delivery)?;
     if let Some(mut state) = world.get_mut::<MiracleRing>(ctx.player) {
         state.delivered = delivery.tags;
     }
@@ -292,7 +287,34 @@ fn deliver(
     Ok(())
 }
 
-/// Official `internalDeliverItems`' guid checks, in request order, before any value.
+/// Checks and pays the food weapons and items; nothing is paid unless every check passes.
+fn pay_delivery(
+    world: &mut World,
+    player: Entity,
+    guids: &[Guid],
+    delivery: &ring::Delivery,
+) -> Result<(), Retcode> {
+    let reason = ActionReasonType::MIRACLE_RING_REWARD;
+    let weapons_paid = (!guids.is_empty())
+        .then(|| check_equipment_cost(world, player, guids, reason))
+        .transpose()
+        .map_err(|code| Retcode(code.0))?;
+    let items_paid = (!delivery.items.is_empty())
+        .then(|| check_cost(world, player, &Cost(delivery.items.clone()), reason))
+        .transpose()
+        .map_err(|code| Retcode(code.0))?;
+    if delivery.tags.is_empty() {
+        return Err(Retcode::FAIL);
+    }
+
+    for token in items_paid.into_iter().chain(weapons_paid) {
+        item::pay(world, token);
+    }
+
+    Ok(())
+}
+
+/// Resolves each food guid in request order, before any value is computed.
 fn food_equips(
     world: &World,
     player: Entity,
@@ -329,10 +351,11 @@ fn equip_of(world: &World, entity: Entity) -> Option<(ItemId, ItemType)> {
         return Some((weapon.item_id, ItemType::Weapon));
     }
     let relic = world.get::<Reliquary>(entity)?;
+
     Some((relic.item_id, ItemType::Reliquary))
 }
 
-/// Official `onMiracleRingTakeRewardReq` answers success and does nothing.
+/// Answers success and does nothing, as the reward is granted when the ring dies.
 fn on_take_reward(
     _: &mut World,
     _: &HandlerCtx,
@@ -341,11 +364,12 @@ fn on_take_reward(
     MiracleRingTakeRewardRsp::default()
 }
 
-/// Official `MiracleRingComp::onDie`: the owner, still in the scene, gets the reward.
+/// Grants the owner the reward when the ring dies.
 fn ring_died(world: &mut World, gadget: Entity) {
     let Some(RingGadget { owner }) = world.get::<RingGadget>(gadget).copied() else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return warn!("miracle ring of {owner} died with its owner gone");
     };
@@ -358,6 +382,7 @@ fn ring_died(world: &mut World, gadget: Entity) {
         last_take_reward_time,
         ..MiracleRingDropResultNotify::default()
     };
+
     send_to_player(world, player, notify);
     if !own {
         return;
@@ -366,6 +391,7 @@ fn ring_died(world: &mut World, gadget: Entity) {
     if let Some(mut state) = world.get_mut::<MiracleRing>(player) {
         state.placed = None;
     }
+
     ring::notify_data(world, player);
 }
 
@@ -374,19 +400,22 @@ fn is_placed(world: &World, player: Entity, gadget: Entity) -> bool {
     placed.is_some() && placed == world.get::<InScene>(gadget).map(|at| at.id)
 }
 
-/// Official `grantMiracleRingDropItems` and `checkAndGetDropItemVec`.
+/// Rolls the delivered rewards and gives them to the bag, the rest to the ground.
 fn grant(world: &mut World, player: Entity, owner: Uid, gadget: Entity) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     if !is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     if !is_placed(world, player, gadget) {
         return Err(Retcode::ENTITY_NOT_EXIST);
     }
+
     let state = state(world, player);
     if state.delivered.is_empty() {
         return Err(Retcode::MIRACLE_RING_NOT_DELIVER);
     }
+
     let rules = RingRules::of(&data).ok_or(Retcode::FAIL)?;
     if rules.drop_count == 0 {
         return Err(Retcode::FAIL);
@@ -396,6 +425,7 @@ fn grant(world: &mut World, player: Entity, owner: Uid, gadget: Entity) -> Resul
     let reward = ring::split_reward(&data, &rolled, &rules.add_pack, |item| {
         item::room_for(world, player, item)
     })?;
+
     let reason = ActionReason::limited(ActionReasonType::MIRACLE_RING_REWARD, REWARD_LIMIT);
     item::grant(world, player, &reward.bag, reason);
     drop_on_ground(world, owner, gadget, &reward.ground);
@@ -405,14 +435,17 @@ fn grant(world: &mut World, player: Entity, owner: Uid, gadget: Entity) -> Resul
         state.last_take_reward_s = now;
         state.delivered.clear();
     }
+
     count(world, player, WatcherTriggerType::MiracleRingTakeReward);
+
     Ok(())
 }
 
-/// Official `ITEM_LIMIT_MIRACLE_RING_REWARD`.
 const REWARD_LIMIT: ItemLimitType = ItemLimitType::MIRACLE_RING_REWARD;
 
-/// Official `dropItems` once per `drop_count`, each on a drop the tags pick; one failure ends it.
+/// Rolls one drop per `drop_count`, each picked by the delivered tags.
+///
+/// One failed roll ends it.
 fn roll_rewards(
     world: &mut World,
     player: Entity,
@@ -427,23 +460,26 @@ fn roll_rewards(
             let mut rng = world.resource_mut::<WorldRng>();
             ring::roll_drop(&data, rules, &state.delivered, &mut rng)
         };
+
         let drop = drop.ok_or(Retcode::FAIL)?;
         let rolled = item::roll_drop(world, player, drop, 1, level, REWARD_LIMIT);
         let rolled = rolled.map_err(|error| {
             debug!("miracle ring drop {drop} granted nothing: {error}");
             Retcode::FAIL
         })?;
+
         items.extend(rolled);
     }
 
     Ok(items)
 }
 
-/// Official `Scene::dropItems` at the ring, for what the bag could not take.
+/// Drops what the bag could not take at the ring.
 fn drop_on_ground(world: &mut World, owner: Uid, gadget: Entity, ground: &[ItemCount]) {
     if ground.is_empty() {
         return;
     }
+
     let reason = ActionReasonType::MIRACLE_RING_REWARD;
     let Some(origin) = drop_origin(world, gadget, owner, reason) else {
         return;
@@ -469,6 +505,7 @@ fn left_scene(world: &mut World, event: &LeftScene) {
         }
         return;
     };
+
     if gadget.is_none() && state(world, player).placed.is_none() {
         return;
     }
@@ -476,13 +513,14 @@ fn left_scene(world: &mut World, event: &LeftScene) {
     destroy(world, player, gadget, Destroy::Notify);
 }
 
-/// Official `MiracleRingComp::onExitPlayerView`: its owner losing sight of it takes it.
+/// The owner losing sight of the ring takes it.
 fn left_view(world: &mut World, uid: Uid, entities: &[Entity]) {
     for &gadget in entities {
         let owned = world.get::<RingGadget>(gadget) == Some(&RingGadget { owner: uid });
         if !owned || !in_sight(world, gadget) {
             continue;
         }
+
         if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
             destroy(world, player, Some(gadget), Destroy::Notify);
         }
@@ -497,7 +535,7 @@ fn in_sight(world: &World, gadget: Entity) -> bool {
         .is_some_and(|sight| sight.placement(gadget).is_some())
 }
 
-/// Official `onEnterCombat`: the owner's avatar starting a fight takes the ring.
+/// The owner's avatar starting a fight takes the ring.
 pub(super) fn on_enter_combat(world: &mut World, player: Entity, uid: Uid) {
     let Some(gadget) = ring_gadget(world, uid) else {
         return;
@@ -519,14 +557,16 @@ fn start_leash(world: &mut World, gadget: Entity) {
     }
 }
 
-/// Official `onTimer`: an avatar past the leash takes the ring; no avatar spares it.
+/// An avatar past the leash takes the ring; no avatar spares it.
 fn leash_checked(world: &mut World, fired: Fired) {
     let Some(RingGadget { owner }) = world.get::<RingGadget>(fired.owner).copied() else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return;
     };
+
     let placed = state(world, player).placed;
     let (Some(placed), Some(avatar)) = (placed, avatar_pos(world, player)) else {
         return;
@@ -557,12 +597,12 @@ fn now_s(world: &World) -> u32 {
     (world.resource::<WallClock>().now().0 / 1000) as u32
 }
 
-/// Official `PlayerWatcherComp::trigger*MiracleRing*`: each adds one.
+/// Reports one more use of the ring to the watcher trigger.
 fn count(world: &mut World, player: Entity, kind: WatcherTriggerType) {
     report_with(world, player, kind, &(), |_, _| Some(Step::Add(1)));
 }
 
-fn send_to_player<M: open_shen_proto::Command>(world: &mut World, player: Entity, message: M) {
+fn send_to_player<M: Command>(world: &mut World, player: Entity, message: M) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -615,6 +655,7 @@ mod tests {
             stack_limit: 9999,
             ..MaterialRow::default()
         };
+
         let ring = WidgetRow {
             material: RING,
             type_name: "ConfigWidgetToyMiracleRing".to_owned(),
@@ -623,6 +664,7 @@ mod tests {
             create_gadget_id: RING_GADGET,
             ..WidgetRow::default()
         };
+
         let gadget = GadgetRow { id: RING_GADGET, ..GadgetRow::default() };
         let roll = DropRow {
             id: MORA_DROP,
@@ -642,15 +684,18 @@ mod tests {
             materials: Table::from_rows("materials", vec![ore]).unwrap(),
             ..ItemTables::default()
         });
+
         pack.set_widget([ring].into_iter().collect::<WidgetTables>());
         pack.set_gadget(GadgetTables {
             gadgets: Table::from_rows("gadgets", vec![gadget]).unwrap(),
             ..GadgetTables::default()
         });
+
         pack.set_drops(DropTables {
             drops: Table::from_rows("drops", vec![roll]).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 
@@ -667,6 +712,7 @@ mod tests {
             data: Arc::new(ring_pack()),
             now: NOW,
         };
+
         let preset = scene_three_preset("");
         let mut world = registry
             .new_world(&init, &|world| preset.insert(world))
@@ -687,6 +733,7 @@ mod tests {
             script: None,
             level: 1,
         };
+
         let gadget = spawn_gadget(&mut world, spawn).unwrap();
         world.entity_mut(gadget).insert(RingGadget { owner: HOST });
         let entity_id = world.get::<InScene>(gadget).unwrap().id;
@@ -695,6 +742,7 @@ mod tests {
             placed: Some(PlacedRing { entity_id, pos: Vec3::default() }),
             ..MiracleRing::default()
         };
+
         world.entity_mut(player).insert(ring);
         testing::sent(&mut world);
 
@@ -765,6 +813,7 @@ mod tests {
             Packet::MiracleRingDestroyNotify(notify) => Some(notify.entity_id),
             _ => None,
         });
+
         assert_eq!(destroyed.collect::<Vec<_>>(), [entity_id.raw()]);
         assert!(drop_results(&sent).is_empty());
         assert_eq!(item::count(&world, player, ORE), 0);

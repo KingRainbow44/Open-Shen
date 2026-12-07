@@ -22,11 +22,12 @@ use tracing::debug;
 use super::avatar_pos;
 use super::detect::{DeadOneoffs, every_point_got, unit};
 
-/// Official `onSetActionPanel` and `onClearActionPanel` past the slot: the SGVs, then the group.
+/// Updates the play's variables when a stone is slotted or cleared, then its ability group.
 pub(super) fn slot_changed(world: &mut World, event: &LightStoneSlotChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let enabled = light_stone_slot_changed(world, player, event.slotted);
     let data = world.resource::<GameData>().0.clone();
     let Some(config) = WidgetConfig::find(&data, event.material) else {
@@ -38,7 +39,7 @@ pub(super) fn slot_changed(world: &mut World, event: &LightStoneSlotChanged) {
     }
 }
 
-/// The light stone play's `onEnabled` and `onDisabled`: the slotted stone's group follows.
+/// The slotted stone's group follows the light stone play being enabled or disabled.
 pub(crate) fn play_status_changed(world: &mut World, player: Entity, enabled: bool) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -49,7 +50,9 @@ pub(crate) fn play_status_changed(world: &mut World, player: Entity, enabled: bo
     }
 }
 
-/// Official `WidgetLightStone::onQuickUse` past the cooldown; the search's retcode rides the Rsp.
+/// Spends the stone's energy, then searches for a sky crystal.
+///
+/// Runs after the cooldown; an error is the response's retcode.
 pub(super) fn use_light_stone(
     world: &mut World,
     player: Entity,
@@ -70,12 +73,13 @@ pub(super) fn use_light_stone(
     if level < config.detector_open_level {
         return Ok(None);
     }
+
     let found = look_for_sky_crystal(world, player, &config);
 
     Ok(Some(settle_search(world, player, found)))
 }
 
-/// Official `doSkyCrystalDetector` up to the find, in its order.
+/// The sky crystal search up to the find: old hint, collected points, avatar, nearest point.
 fn look_for_sky_crystal(
     world: &mut World,
     player: Entity,
@@ -92,9 +96,11 @@ fn look_for_sky_crystal(
     let Some(scripts) = world.get_resource::<SceneScripts>().cloned() else {
         return SkyCrystalFound::NotFound;
     };
+
     if every_point_got(world, &scripts, config.gather_point_type, &mut dead) {
         return SkyCrystalFound::AllCollected;
     }
+
     let Some(from) = avatar_pos(world, player) else {
         return SkyCrystalFound::NoAvatar;
     };
@@ -103,6 +109,7 @@ fn look_for_sky_crystal(
     let Some(groups) = scene.and_then(|scene| scripts.0.get(&scene)) else {
         return SkyCrystalFound::NotFound;
     };
+
     let scene = scene.unwrap_or_default();
     let range = config.grid_search_range;
     let near = groups
@@ -127,7 +134,7 @@ fn look_for_sky_crystal(
     SkyCrystalFound::Found(hint)
 }
 
-/// Official keeps any height: the nearest point closer than `nearby_radius` in 3D.
+/// The nearest point closer than `nearby_radius` in 3D, whatever its height.
 fn nearest_within<'a>(
     from: Vec3,
     nearby_radius: u32,
@@ -140,6 +147,7 @@ fn nearest_within<'a>(
         if distance >= radius {
             continue;
         }
+
         if best.is_none_or(|(closest, _)| distance < closest) {
             best = Some((distance, point));
         }
@@ -148,7 +156,7 @@ fn nearest_within<'a>(
     best.map(|(_, point)| point)
 }
 
-/// Official moves the hint on x and height, not z, by up to half `hintRadius`.
+/// Moves the hint on x and height, not z, by up to half the hint radius.
 fn scatter_sky(centre: Vec3, hint_radius: u32, turn: f32, reach: f32) -> Vec3 {
     let angle = turn * TAU;
     let distance = hint_radius as f32 * reach / 2.0;

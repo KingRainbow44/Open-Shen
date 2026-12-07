@@ -1,4 +1,4 @@
-//! With world-play and feature-activity, a bounce conjuring settle's watcher and chapter best.
+//! A bounce conjuring settle's chapter best and the leaver's punishment.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::bounce_conjuring::{ChapterSettle, gallery_settled, report_score};
@@ -27,23 +27,25 @@ fn punish_leaver(world: &mut World, player: Entity) {
     if host_left_first(world, player) {
         return;
     }
+
     if let Some(match_id) = force_quit_match(world, player) {
         force_quit(world, player, match_id);
     }
 }
 
-/// The host's scene leave ahead of its dissolve, as official's host leaves before its guests.
+/// Punishes the host's leave ahead of its dissolve, before its guests leave.
 pub(crate) fn punish_host(world: &mut World, host: Uid) {
     if let Some(player) = world.resource::<PlayerIndex>().get(host) {
         punish_leaver(world, player);
     }
 }
 
-/// A dissolve's guest in the host's scene: official's host left it first and stopped its runs.
+/// A dissolve's guest in the host's scene: the host left first and stopped its runs.
 fn host_left_first(world: &World, player: Entity) -> bool {
     if !world.contains_resource::<Dissolving>() {
         return false;
     }
+
     let host = world
         .resource::<PlayerIndex>()
         .get(world.resource::<WorldOwner>().uid);
@@ -52,14 +54,16 @@ fn host_left_first(world: &World, player: Entity) -> bool {
     host.is_some_and(|host| scene(host) == scene(player))
 }
 
-/// Official raises the settle event on each gallery player standing in its scene.
+/// Reports the settle for each gallery player standing in the settled scene.
 fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
     let SettleDetail::BounceConjuring(settle) = &event.result.detail else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let in_scene = world
         .get::<ScenePresence>(player)
         .is_some_and(|presence| presence.scene == event.scene);
@@ -72,7 +76,7 @@ fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
     gallery_settled(world, player, &chapter_settle(gallery_id, settle));
 }
 
-/// Official `toSettleInfo` per player; the player card and exhibition cards are not filled.
+/// Each player's settle info; the player card and exhibition cards are not filled.
 fn chapter_settle(gallery_id: u32, settle: &BounceConjuringSettle) -> ChapterSettle {
     let settle_info = |held: &BounceConjuringPlayer| BounceConjuringGallerySettleInfo {
         gadget_count_map: held.gadget_counts.clone().into_iter().collect(),

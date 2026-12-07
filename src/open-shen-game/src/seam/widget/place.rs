@@ -1,4 +1,4 @@
-//! The player's place official `WidgetBase::checkIsWidgetActive` reads, for feature-widget.
+//! The player's place that feature-widget reads to check whether a widget is active.
 
 use std::collections::BTreeSet;
 
@@ -11,7 +11,7 @@ use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::world::WorldState;
 
-/// `None` while the player stands in no scene, as official's null current scene.
+/// `None` while the player stands in no scene.
 pub(super) fn widget_place(world: &World, player: Entity) -> Option<WidgetPlace> {
     let presence = world.get::<ScenePresence>(player)?;
     let uid = world.get::<PlayerUid>(player)?.0;
@@ -25,7 +25,7 @@ pub(super) fn widget_place(world: &World, player: Entity) -> Option<WidgetPlace>
     })
 }
 
-/// Official `getCurCityId`: the city listing the current level 1 area, else 0.
+/// The city listing the current level 1 area, else 0.
 #[cfg(feature = "feature-exploration")]
 fn city(world: &World, player: Entity, scene: SceneId) -> u32 {
     use open_shen_feature_exploration::city::city_of_area;
@@ -37,6 +37,7 @@ fn city(world: &World, player: Entity, scene: SceneId) -> u32 {
     };
 
     let data = &world.resource::<GameData>().0;
+
     city_of_area(data, area.level1.0).map_or(0, |city| city.0)
 }
 
@@ -45,11 +46,12 @@ fn city(_: &World, _: Entity, _: SceneId) -> u32 {
     0
 }
 
-/// Official `player_in_region_set_`: the regions holding the current avatar.
+/// The regions holding the current avatar.
 fn regions(world: &World, player: Entity) -> BTreeSet<(GroupId, ConfigId)> {
     let Some(avatar) = current_avatar(world, player) else {
         return BTreeSet::new();
     };
+
     let Some(mut regions) = world.try_query::<(&RegionMembers, &FromGroup)>() else {
         return BTreeSet::new();
     };
@@ -62,7 +64,7 @@ fn regions(world: &World, player: Entity) -> BTreeSet<(GroupId, ConfigId)> {
         .collect()
 }
 
-/// Official `getAllStartedGalleryIdSet` of the scene.
+/// The ids of the scene's started galleries.
 #[cfg(feature = "world-play")]
 fn started_galleries(world: &World, scene: Entity) -> BTreeSet<u32> {
     use open_shen_world_play::{Gallery, SceneGalleries};
@@ -75,6 +77,7 @@ fn started_galleries(world: &World, scene: Entity) -> BTreeSet<u32> {
             .get::<Gallery>(**gallery)
             .is_some_and(|held| held.stage.is_running())
     });
+
     started.map(|(id, _)| id.0).collect()
 }
 

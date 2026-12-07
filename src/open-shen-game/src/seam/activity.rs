@@ -46,6 +46,7 @@ pub(super) fn register(r: &mut Registrar) {
     }
     r.on_event(challenge_finished);
     r.on_event(challenge_marked);
+
     r.on_intent(send_expedition_assist);
     r.on_intent(send_vintage_dividend);
     r.on_intent(change_activity_ability_groups);
@@ -53,8 +54,10 @@ pub(super) fn register(r: &mut Registrar) {
     if !has_social(r) {
         r.on_intent(no_friend_briefs);
     }
+
     r.init_world(|world, _| world.insert_resource(TreasureReads { worktop_pos }));
     r.init_world(install_group_gate);
+
     // Gacha's or shop's glue already fetches the calendar, and one fetch feeds every kind.
     #[cfg(feature = "feature-gacha")]
     if r.has(open_shen_feature_gacha::PLUGIN.name) {
@@ -64,12 +67,13 @@ pub(super) fn register(r: &mut Registrar) {
     if r.has(open_shen_feature_shop::PLUGIN.name) {
         return;
     }
+
     r.init_world(|world, _| calendar::refresh(world));
     // A sleeping world reused for a returning player missed every push since it slept.
     r.on_player(PlayerPhase::Spawned, |world, _| calendar::refresh(world));
 }
 
-/// The forbid half of official `isGroupValid`'s activity cond check.
+/// Keeps a group out while an activity cond that forbids it is met.
 fn install_group_gate(world: &mut World, init: &WorldInit) {
     world.insert_resource(ActivityGroupGate {
         forbidding: forbidding_conds(init.data.activity().conds.iter()),
@@ -87,7 +91,7 @@ fn has_social(_: &Registrar) -> bool {
     false
 }
 
-/// Official answers a refused lock with -1, which the bartender only logs.
+/// A refused lock is only logged; the bartender gets no reply.
 fn lock_room_scene(world: &mut World, intent: LockRoomScene) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
@@ -102,10 +106,11 @@ fn no_friend_briefs(world: &mut World, fetch: FetchFriendBriefs) {
     on_friend_briefs(world, fetch, Err(Retcode::FAIL));
 }
 
-/// Official sends the assist through the offline message service, so an offline friend gets it too.
+/// Sent through the offline message service, so an offline friend gets it too.
 fn send_expedition_assist(world: &mut World, intent: SendExpeditionAssist) {
     let SendExpeditionAssist { to, record } = intent;
     let from = Uid(record.target_uid);
+
     let assist = ExpeditionAssist {
         avatar_id: record.avatar_id,
         assist_time: record.assist_time,
@@ -114,6 +119,7 @@ fn send_expedition_assist(world: &mut World, intent: SendExpeditionAssist) {
         online_id: record.online_id,
         ..ExpeditionAssist::default()
     };
+
     let request = AddOfflineOpReq {
         uid: to.0,
         op: Some(OfflineOp {
@@ -138,7 +144,7 @@ fn send_expedition_assist(world: &mut World, intent: SendExpeditionAssist) {
     );
 }
 
-/// Official `ExpeditionActivity::onExpeditionAssist`.
+/// Stores an expedition assist a friend sent as a record on the player.
 pub(crate) fn on_expedition_assist(
     world: &mut World,
     player: Entity,
@@ -160,7 +166,7 @@ pub(crate) fn on_expedition_assist(
     Ok(())
 }
 
-/// Official `sendDividendByOfflineOp`: queued through the offline service, and only to a friend.
+/// Queued through the offline service, and only to a friend.
 fn send_vintage_dividend(world: &mut World, intent: SendVintageDividend) {
     let SendVintageDividend { from, to, .. } = intent;
     let Some(request) = dividend_request(world, &intent) else {
@@ -192,6 +198,7 @@ fn dividend_request(world: &World, intent: &SendVintageDividend) -> Option<AddOf
         schedule_id: intent.schedule_id,
         ..VintageDividend::default()
     };
+
     Some(AddOfflineOpReq {
         uid: intent.to.0,
         op: Some(OfflineOp {
@@ -216,7 +223,7 @@ fn is_dividend_friend(_: &World, _: Entity, _: Uid) -> bool {
     false
 }
 
-/// Official `VintageActivity::onOfflineOpExec`.
+/// Takes a vintage dividend a friend sent.
 pub(crate) fn on_vintage_dividend(
     world: &mut World,
     player: Entity,
@@ -248,7 +255,7 @@ fn general_reward_taken(world: &mut World, event: &GeneralRewardTaken) {
     on_general_reward_taken(world, event.uid, event.group_id, event.gadget_id);
 }
 
-/// Official `ChestOpenEvent` reaches the scene's own player, as the watcher seam's.
+/// Only the world owner's activities see a chest open.
 fn chest_opened(world: &mut World, event: &ChestOpened) {
     let owner = world.resource::<WorldOwner>().uid;
     if let Some(player) = world.resource::<PlayerIndex>().get(owner) {
@@ -257,30 +264,34 @@ fn chest_opened(world: &mut World, event: &ChestOpened) {
     }
 }
 
-/// Official `ChallengeFinishEvent` reaches each player of the challenge.
+/// Reaches each player of the challenge.
 fn challenge_finished(world: &mut World, event: &ChallengeFinished) {
     let success = event.result == ChallengeResult::Success;
     let owner = world.resource::<WorldOwner>().uid;
+
     for uid in &event.uids {
         let Some(player) = world.resource::<PlayerIndex>().get(*uid) else {
             continue;
         };
+
         let (group, index) = (event.group_id, event.index.0);
         treasure_map::on_challenge_finished(world, player, group, index, success);
-        // Official's Graven Innocence camps count only in the player's own world.
+
+        // Graven Innocence camps count only in the player's own world.
         if *uid == owner {
             graven_innocence::on_challenge_finished(world, player, group, index, success);
         }
     }
 }
 
-/// Official's sprint boat races listen; the flight marks have no 7.2 listener built.
+/// Only sprint boat races listen; the flight marks have no listener built.
 fn challenge_marked(world: &mut World, event: &ChallengeMarked) {
     let kind = match event.mark {
         EventMark::SprintBoatTime => SprintBoatMarkKind::Time,
         EventMark::SprintBoatGatherPoint => SprintBoatMarkKind::GatherPoint,
         EventMark::FlightTime | EventMark::FlightGatherPoint => return,
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.owner) else {
         return;
     };
@@ -295,9 +306,10 @@ fn challenge_marked(world: &mut World, event: &ChallengeMarked) {
     summer_time::sprint_boat_marked(world, player, &mark);
 }
 
-/// Official iterates the group's gadget configs and stops at the first of the gadget id.
+/// The first gadget config of that id, in config id order.
 fn worktop_pos(world: &mut World, group: GroupId, gadget: GadgetId) -> Option<Vec3> {
     let script = block_group_script(world, group)?;
+
     let mut gadgets: Vec<_> = script.gadgets.iter().collect();
     gadgets.sort_by_key(|config| config.config_id);
     let worktop = gadgets
@@ -317,7 +329,9 @@ pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(irodori_poetry_min_reached);
     r.on_event(irodori_poetry_filled);
     r.on_event(exhibition_accumulated);
+
     r.on_intent(set_activity_cond_state);
+
     r.init_world(|world, _| install_quest_reads(world));
 }
 
@@ -338,7 +352,7 @@ fn install_quest_reads(world: &mut World) {
     world.insert_resource(reads);
 }
 
-/// Official `isMeetCond` and `isExpiredCond`: a record holds a cond state only while opening.
+/// A record holds a cond state only while opening.
 fn cond_in(
     record: &ActivityRecord,
     now: UnixMillis,
@@ -348,19 +362,21 @@ fn cond_in(
     record.is_opening(now) && record.conds.get(&cond) == Some(&state)
 }
 
-/// Official `getActivitySetByCondId`: a record only ever holds its own activity's conds.
+/// A record only ever holds its own activity's conds, so any record holding it will do.
 fn any_cond_in(world: &World, player: Entity, cond: u32, state: CondState) -> bool {
     let Some(activities) = world.get::<Activities>(player) else {
         return false;
     };
+
     let now = world.resource::<WallClock>().now();
     let cond = ActivityCondId(cond);
+
     activities
         .iter()
         .any(|(_, record)| cond_in(record, now, cond, state))
 }
 
-/// Official `checkCond`: the schedule's activity is opening on that very schedule, its cond met.
+/// The schedule's activity is opening on that very schedule, with the cond met.
 fn schedule_cond_met(world: &World, player: Entity, schedule: u32, cond: u32) -> bool {
     let schedule = ActivityScheduleId(schedule);
     let calendar = world.resource::<ActivityCalendar>();
@@ -379,7 +395,7 @@ fn schedule_cond_met(world: &World, player: Entity, schedule: u32, cond: u32) ->
     record.schedule_id == schedule && cond_in(record, now, ActivityCondId(cond), CondState::Met)
 }
 
-/// Official `isActivityOpen`: the player's record of the activity is opening.
+/// The player's record of the activity is opening.
 fn activity_open(world: &World, player: Entity, activity: u32) -> bool {
     let record = world
         .get::<Activities>(player)
@@ -389,14 +405,15 @@ fn activity_open(world: &World, player: Entity, activity: u32) -> bool {
     record.is_some_and(|record| record.is_opening(now))
 }
 
-/// Official `getScheduleEndTime` against now; one nobody entered has ended once a calendar arrived.
+/// A schedule nobody entered has ended once a calendar arrived.
 fn schedule_ended(world: &World, schedule: u32) -> bool {
     let now = world.resource::<WallClock>().now();
     let calendar = world.resource::<ActivityCalendar>();
+
     calendar.schedule_ended(ActivityScheduleId(schedule), now)
 }
 
-/// Official `refreshActivity`: an open re-runs the `PERSONAL_LINE_UNLOCK` accepts, login's too.
+/// An open re-runs the `PERSONAL_LINE_UNLOCK` accepts, login's too.
 fn activity_started(world: &mut World, event: &ActivityStarted) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -404,7 +421,7 @@ fn activity_started(world: &mut World, event: &ActivityStarted) {
     trigger(world, player, QuestTrigger::ActivityStarted);
 }
 
-/// Official `refreshActivity`: a settle re-runs the `ACTIVITY_END` accepts.
+/// A settle re-runs the `ACTIVITY_END` accepts.
 fn activity_settled(world: &mut World, event: &ActivitySettled) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -471,7 +488,7 @@ fn irodori_poetry(world: &mut World, uid: Uid, kind: IrodoriKind, theme_id: u32)
     trigger(world, player, QuestTrigger::Irodori { kind, theme_id });
 }
 
-/// Official `onQuestChangeCondState` and `setCondDefaultState`: an opening activity listing it.
+/// An opening activity that lists the cond takes the state.
 fn takes_cond_state(
     record: Option<&ActivityRecord>,
     listed: &[ActivityId],
@@ -485,6 +502,7 @@ fn set_activity_cond_state(world: &mut World, intent: SetActivityCondState) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
     };
+
     let (activity, cond) = (
         ActivityId(intent.activity_id),
         ActivityCondId(intent.cond_id),

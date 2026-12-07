@@ -1,4 +1,4 @@
-//! Official `PlayerMpPlayComp` over 071's records: the groups, the activity execs, the GM.
+//! The mp play records' groups, the activity toggles and the GM.
 
 use open_shen_ecs::prelude::*;
 #[cfg(feature = "feature-activity")]
@@ -15,7 +15,7 @@ use super::quest_exec::own_world;
 use super::scene_play::{entry, entry_of, load, unload};
 use crate::login::{LoginInfo, LoginKind};
 
-/// `[game.groups] mp_play_head_groups`; official 3.4 never registers an entry's head groups.
+/// `[game.groups] mp_play_head_groups`: registers an entry's head groups too, off by default.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct MpPlayHeadGroups(pub bool);
 
@@ -30,7 +30,7 @@ pub(super) fn register_activity(r: &mut Registrar) {
     r.init_world(|world, _| world.insert_resource(MpPlayReads { target_pos }));
 }
 
-/// Official `findMpPlayPtrByType` then `findTargetPos`: the first record of the type, even closed.
+/// The target position of the first record of the type, even a closed one.
 #[cfg(feature = "feature-activity")]
 fn target_pos(world: &World, player: Entity, play_type: u32) -> Option<open_shen_types::Vec3> {
     let records = world.get::<PlayRecords>(player)?;
@@ -43,7 +43,7 @@ fn target_pos(world: &World, player: Entity, play_type: u32) -> Option<open_shen
     Some(target.unwrap_or_default())
 }
 
-/// Official `execAction`'s `OPEN_MP_PLAY` and `CLOSE_MP_PLAY`, which only log a refusal.
+/// Opens or closes a play for an activity; a refusal only logs.
 #[cfg(feature = "feature-activity")]
 fn toggle_by_activity(world: &mut World, intent: ToggleMpPlay) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
@@ -59,7 +59,7 @@ fn toggle_by_activity(world: &mut World, intent: ToggleMpPlay) {
     }
 }
 
-/// Official `openMpPlay`; its groups load only on the player's own main world.
+/// Opens the play; its groups load only on the player's own main world.
 pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     let play_type = world
@@ -77,6 +77,7 @@ pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<()
         play_type,
         ..PlayRecord::default()
     };
+
     open_mp_play(world, player, play_id, record).map_err(refusal_text)?;
     if own_world(world, uid) {
         load(world, uid, &play_groups(world, &entry), entry.revise_id);
@@ -85,7 +86,7 @@ pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<()
     Ok(())
 }
 
-/// Official `closeMpPlay`; closed already or outside the own world, no group unloads.
+/// Closes the play; closed already or outside the own world, no group unloads.
 pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     let Some(closed) = close_mp_play(world, player, play_id).map_err(refusal_text)? else {
@@ -98,8 +99,8 @@ pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) -> Result<(
     }
 
     let entry = entry(world, entry_id).ok_or_else(|| format!("no entry {entry_id}"))?;
-
     unload(world, uid, &play_groups(world, &entry));
+
     Ok(())
 }
 
@@ -122,6 +123,7 @@ fn play_groups(world: &World, entry: &MpPlayGroupRow) -> Vec<GroupId> {
             groups.push(head);
         }
     }
+
     groups
 }
 
@@ -132,7 +134,7 @@ fn refusal_text(refusal: MpPlayRefusal) -> String {
     }
 }
 
-/// Official `BaseMpPlay::onLogin`: groups and an owed reward gadget, none on a relogin or as guest.
+/// Reloads each open play's groups and owed reward gadget, none on a relogin or as guest.
 fn reload_groups(world: &mut World, player: Entity) {
     let relogin = world
         .get::<LoginInfo>(player)
@@ -140,6 +142,7 @@ fn reload_groups(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     if relogin || !own_world(world, uid) {
         return;
     }
@@ -159,9 +162,11 @@ fn reload_groups(world: &mut World, player: Entity) {
         if let Some(entry) = entry(world, entry_id) {
             load(world, uid, &play_groups(world, &entry), entry.revise_id);
         }
+
         if !owed {
             continue;
         }
+
         if let Err(error) = super::mp_play_battle::create_reward_gadget(world, player, play_id) {
             warn!("mp play {play_id}: reward gadget not recreated at login: {error}");
         }

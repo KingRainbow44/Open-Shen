@@ -1,4 +1,4 @@
-//! 054's `IS_WEATHER_LOCKED` prop of the world owner mirrored onto 039's world weather lock.
+//! The world owner's `IS_WEATHER_LOCKED` prop mirrored onto the world weather lock.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::prop;
@@ -18,12 +18,13 @@ fn prop_changed(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official reads the scene owner's prop alone, so a guest's never touches the host's weather.
+/// Only the world owner's prop counts, so a guest's never touches the host's weather.
 fn follow_prop(world: &mut World, player: Entity) {
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
         return;
     }
+
     let lock = match prop(world, player, PlayerProp::IsWeatherLocked) {
         0 => WeatherLock::Free,
         _ => WeatherLock::Locked,

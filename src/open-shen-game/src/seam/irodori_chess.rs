@@ -1,4 +1,4 @@
-//! With world-play and feature-activity, the Irodori chess settle's level record from 062.
+//! With world-play and feature-activity, the Irodori chess settle's level record.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::irodori::chess_dungeon_settled;

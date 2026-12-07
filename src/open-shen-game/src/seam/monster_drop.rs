@@ -1,4 +1,4 @@
-//! Official `Monster::dropDie`, `dropChangeHp`, `Gadget::dropDie`, `subfieldDropItem`, per owner.
+//! Monster, gadget, HP threshold and subfield drops, rolled per owner.
 
 use std::slice;
 
@@ -22,7 +22,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_subfield_dropped);
 }
 
-/// Official `dropDie` names these three, which never roll their script drop.
+/// These three monsters never roll their script drop.
 const SCRIPT_DROP_BANNED: [(GroupId, ConfigId); 3] = [
     (GroupId(133_103_545), ConfigId(545_001)),
     (GroupId(133_103_545), ConfigId(545_009)),
@@ -88,7 +88,7 @@ fn on_subfield_dropped(world: &mut World, dropped: &SubfieldDropped) {
     }
 }
 
-/// Official `findDropIdCountByFallbackDropIdOrDropTag`: `drop_id` once, else the tag's level row.
+/// `drop_id` rolled once, else the drop tag's row for the monster's level.
 fn script_drop(
     data: &ResourcePack,
     drop: Option<DropId>,
@@ -99,14 +99,16 @@ fn script_drop(
         return Some((drop, 1));
     }
     let row = data.drops().monster_drop_tags.find(drop_tag?, level)?;
+
     Some((row.drop_id, row.drop_count))
 }
 
-/// Rolled once per owner at that owner's level, as official `Gadget::dropDie`.
+/// Rolls the gadget's drop once per owner, at that owner's level.
 fn on_gadget_died(world: &mut World, died: &GadgetDied) {
     let Some(DieDrop { drop, item_limit }) = died.drop else {
         return;
     };
+
     for owner in &died.owners {
         let origin = DropOrigin {
             scene: died.scene,
@@ -132,7 +134,9 @@ pub(super) fn player_level(world: &World, uid: Uid) -> u32 {
         .map_or(1, |level| level.0)
 }
 
-/// Official `dropItemsForPlayers` for one owner, returning the roll; it checks no bag space.
+/// Rolls one owner's drop and returns the items.
+///
+/// Checks no bag space.
 pub(super) fn drop_for(
     world: &mut World,
     origin: &DropOrigin,
@@ -143,6 +147,7 @@ pub(super) fn drop_for(
     let Some(player) = world.resource::<PlayerIndex>().get(origin.owner) else {
         return Vec::new();
     };
+
     let rolled = roll_drop(world, player, drop, count, level, origin.item_limit);
     let items = match rolled {
         Ok(items) => items,
@@ -165,6 +170,7 @@ pub(super) fn drop_for(
     }
 
     spawn_world_drops(world, origin, &drops);
+
     items
 }
 
@@ -376,7 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn the_three_monsters_official_bans_roll_only_their_kill_drop() {
+    fn the_three_banned_monsters_roll_only_their_kill_drop() {
         let (mut world, owner, _, died) = killed();
         let banned = MonsterDied {
             group_id: GroupId(133_103_545),

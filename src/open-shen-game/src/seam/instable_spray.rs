@@ -1,4 +1,4 @@
-//! With world-play and feature-activity, the instable spray entry, its copies, rounds and gallery.
+//! The instable spray dungeon: its entry, avatar copies, rounds and gallery.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
@@ -56,6 +56,7 @@ pub(super) fn register(r: &mut Registrar) {
         register_gallery_kind(world, DEF);
         world.resource_mut::<InfoHooks>().joining.push(on_joining);
     });
+
     r.on_notify(instable_spray_enter_dungeon);
     r.on_event(on_scene_init_finished);
     r.on_event(on_left_scene);
@@ -80,7 +81,7 @@ fn instable_spray_enter_dungeon(
     }
 }
 
-/// The entry as official checks it: the opening activity first, then world and dungeon.
+/// Checks the opening activity first, then the world and the dungeon, and enters.
 fn enter(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -89,6 +90,7 @@ fn enter(
     if opening_of_type(world, ctx.player, NewActivityType::InstableSpray).is_none() {
         return Err(Retcode::ACTIVITY_CLOSE);
     }
+
     let mode = world.resource::<WorldState>().mode;
     in_own_single_world(*world.resource::<WorldOwner>(), mode, ctx.uid)?;
     if dungeon_of(world, ctx.player).is_some() {
@@ -96,6 +98,7 @@ fn enter(
     }
 
     let start = start_instable_spray(world, ctx.player, req)?;
+
     enter_activity_dungeon(world, ctx.player, start, PointId(0)).map(|_| ())
 }
 
@@ -112,14 +115,16 @@ fn put_run(world: &mut World, scene: Entity, run: InstableSprayRun) {
         .insert(ActivityDungeon::InstableSpray(run));
 }
 
-/// Official `initEnterSceneAvatar` and `createAvatars`: each copy made once, the copies fielded.
+/// Makes each avatar copy once, then fields the copies as the entry team.
 fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     let Some(scene) = scene_entity(world, scene_id) else {
         return;
     };
+
     let Some(mut run) = run_of(world, scene) else {
         return;
     };
+
     if run.in_dungeon_guids().is_empty() && !make_copies(world, player, &mut run) {
         warn!("the instable spray keeps the player's team: its copies were not made");
         recall(world, player);
@@ -149,14 +154,16 @@ fn make_copies(world: &mut World, player: Entity, run: &mut InstableSprayRun) ->
     true
 }
 
-/// Official `onPostEnterSceneEvent`: the round's level notify.
+/// Sends the round's level notify once the scene is ready.
 fn on_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     let Some(scene) = scene_entity(world, event.scene_id) else {
         return;
     };
+
     let Some(run) = run_of(world, scene) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(notify) = entry_notify(&data, &run) else {
         return debug!(
@@ -168,7 +175,7 @@ fn on_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     send(world, Recipient::Player(event.uid), notify);
 }
 
-/// Official `onLeaveSceneEvent` of the instable spray dungeon.
+/// Takes the copies and buff groups off a player who left the dungeon.
 fn on_left_scene(world: &mut World, event: &LeftScene) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         leave(world, player);
@@ -181,7 +188,7 @@ fn leave(world: &mut World, player: Entity) {
     recall(world, player);
 }
 
-/// Official `recallInDungeonAvatars`: the copies go and the player's own team comes back.
+/// Removes the copies and brings the player's own team back.
 fn recall(world: &mut World, player: Entity) {
     let trials = trial::remove_by_grant(world, player, GRANT, DelNotify::Send);
     let mirrors = mirror::remove_kind(world, player, KIND);
@@ -204,14 +211,16 @@ fn creator(world: &World, scene: Entity) -> Option<Entity> {
     world.resource::<PlayerIndex>().get(uid)
 }
 
-/// Official `onStart`: the round's level cached and its buff groups on the team.
+/// Caches the round's level and puts its buff groups on the team.
 fn on_gallery_start(world: &mut World, gallery: Entity) {
     let Some(scene) = world.get::<Gallery>(gallery).map(|held| held.scene) else {
         return;
     };
+
     let Some(run) = run_of(world, scene) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(level) = start_level(&data, &run) else {
         return warn!(
@@ -219,6 +228,7 @@ fn on_gallery_start(world: &mut World, gallery: Entity) {
             run.stage_id, run.round
         );
     };
+
     let groups = team_groups(&data, level.level_id);
     world.entity_mut(gallery).insert(level);
     let Some(player) = creator(world, scene) else {
@@ -235,20 +245,24 @@ fn on_gallery_start(world: &mut World, gallery: Entity) {
     world.entity_mut(player).insert(TeamGroups(groups));
 }
 
-/// Official `onStop`: the groups go; a success or time up ends the round.
+/// Takes the groups off; a success or time up ends the round.
 fn on_gallery_stop(world: &mut World, gallery: Entity, reason: StopReason) {
     let Some(scene) = world.get::<Gallery>(gallery).map(|held| held.scene) else {
         return;
     };
+
     if let Some(player) = creator(world, scene) {
         drop_team_groups(world, player);
     }
+
     if !matches!(reason, StopReason::LuaSuccess | StopReason::TimeUp) {
         return;
     }
+
     let Some(mut run) = run_of(world, scene) else {
         return;
     };
+
     let score = world
         .get::<InstableSprayLevel>(gallery)
         .map_or(0, |level| level.score);
@@ -269,7 +283,7 @@ fn on_gallery_stop(world: &mut World, gallery: Entity, reason: StopReason) {
     }
 }
 
-/// Official `updatePlayerScore`: a kill's score, then a rolled buff's time.
+/// Adds a kill's score, then updates a rolled buff's time.
 fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {
     let held = world.get::<Gallery>(gallery).ok_or(Retcode::FAIL)?;
     let (gallery_id, scene) = (held.id, held.scene);
@@ -281,24 +295,48 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     };
 
     if let Some(monster_id) = number("monster_id") {
-        let data = world.resource::<GameData>().0.clone();
-        let param = data.dungeon().galleries.get(gallery_id.0);
-        let param = param.map(|row| row.param.clone()).unwrap_or_default();
-        let mut level = world
-            .get_mut::<InstableSprayLevel>(gallery)
-            .ok_or(Retcode::FAIL)?;
-        let score = level.add_kill(&param, monster_id).ok_or(Retcode::FAIL)?;
-
-        let notify =
-            InstableSprayGalleryInfoNotify { score, ..InstableSprayGalleryInfoNotify::default() };
-        for uid in recipients(world, gallery) {
-            send(world, Recipient::Player(uid), notify.clone());
-        }
+        add_kill_score(world, gallery, gallery_id.0, monster_id)?;
     }
 
     let (Some(buff_id), Some(time_s)) = (number("buff_id"), number("buff_max_time")) else {
         return Ok(());
     };
+
+    update_rolled_buff(world, gallery, scene, buff_id, time_s);
+
+    Ok(())
+}
+
+fn add_kill_score(
+    world: &mut World,
+    gallery: Entity,
+    gallery_id: u32,
+    monster_id: u32,
+) -> Result<(), Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let param = data.dungeon().galleries.get(gallery_id);
+    let param = param.map(|row| row.param.clone()).unwrap_or_default();
+    let mut level = world
+        .get_mut::<InstableSprayLevel>(gallery)
+        .ok_or(Retcode::FAIL)?;
+    let score = level.add_kill(&param, monster_id).ok_or(Retcode::FAIL)?;
+
+    let notify =
+        InstableSprayGalleryInfoNotify { score, ..InstableSprayGalleryInfoNotify::default() };
+    for uid in recipients(world, gallery) {
+        send(world, Recipient::Player(uid), notify.clone());
+    }
+
+    Ok(())
+}
+
+fn update_rolled_buff(
+    world: &mut World,
+    gallery: Entity,
+    scene: Entity,
+    buff_id: u32,
+    time_s: u32,
+) {
     let rolled = world
         .get::<InstableSprayBuffs>(gallery)
         .cloned()
@@ -309,16 +347,16 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     if let Some(mut level) = world.get_mut::<InstableSprayLevel>(gallery) {
         level.update_buff(&rolled.0, buff_id, time_s, now_ms);
     }
-    mark_info(world, gallery);
 
-    Ok(())
+    mark_info(world, gallery);
 }
 
-/// Official `toClient`: the shown score and each level buff's times.
+/// Fills the shown score and each level buff's times.
 fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     let Some(level) = world.get::<InstableSprayLevel>(gallery) else {
         return;
     };
+
     let buff = |buff: &InstableSprayBuffTime| SceneGalleryInstableSprayBuffInfo {
         buff_id: buff.buff_id,
         buff_end_time: buff.end_ms,
@@ -331,5 +369,6 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
         buff_info_list: level.buffs.iter().map(buff).collect(),
         ..SceneGalleryInstableSprayInfo::default()
     };
+
     info.info = Some(scene_gallery_info::Info::InstableSprayInfo(instable_spray));
 }

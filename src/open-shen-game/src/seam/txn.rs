@@ -20,6 +20,7 @@ pub(crate) fn transact<P>(
 ) -> Result<(), Rejected> {
     let plan = check(world)?;
     apply(world, plan);
+
     Ok(())
 }
 

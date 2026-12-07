@@ -1,4 +1,4 @@
-//! With world-play and feature-activity, the mist trial's lent team, floor level, stats and settle.
+//! The mist trial dungeon: lent team, floor level, stats and settle.
 
 use std::collections::HashMap;
 
@@ -53,6 +53,7 @@ pub(super) fn register(r: &mut Registrar) {
         // Ahead of world-dungeon's hook, whose settle event arrives once the scene is gone.
         hooks.despawning.insert(0, keep_despawned_trial);
     });
+
     r.on_event(on_left_scene);
     r.on_player(PlayerPhase::Leaving, recall);
     r.on_event(on_gallery_settled);
@@ -73,20 +74,23 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     let Some(ActivityDungeon::MistTrial { level_id, lends }) = context.cloned() else {
         return;
     };
+
     lend(world, player, &lends);
     if let Some(scene) = scene {
         enable_stats(world, scene, level_id);
     }
 }
 
-/// Official `enableMistTrialStat` on the dungeon's first entry, with the level's stat list.
+/// Enables the level's stat list on the dungeon's first entry.
 fn enable_stats(world: &mut World, scene: Entity, level_id: u32) {
     if world.get::<MistTrialStats>(scene).is_some() {
         return;
     }
+
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;
     };
+
     let (dungeon, owner) = (instance.def.id, instance.creator);
     let data = world.resource::<GameData>().0.clone();
     let Some(level) = data.activity().mist_trial_levels.get(level_id) else {
@@ -96,7 +100,7 @@ fn enable_stats(world: &mut World, scene: Entity, level_id: u32) {
     mist_trial::enable(world, scene, dungeon, owner, &level.statistics_id_list);
 }
 
-/// Official `checkGrantDungeonAvatars`: what is lent already is kept, the rest lent now.
+/// Lends the team's avatars, keeping the ones already lent.
 fn lend(world: &mut World, player: Entity, lends: &[MistTrialLend]) {
     let mut guids = Vec::with_capacity(lends.len());
     for lend in lends {
@@ -105,13 +109,14 @@ fn lend(world: &mut World, player: Entity, lends: &[MistTrialLend]) {
             recall(world, player);
             return;
         };
+
         guids.push(guid);
     }
 
     set_entry_team(world, player, &guids);
 }
 
-/// A trial avatar of reason 4, or official `createMistTrialMirrorAvatar`'s snapshot.
+/// A forced trial grant, or a snapshot of the formal avatar.
 fn lend_one(world: &mut World, player: Entity, lend: MistTrialLend) -> Option<Guid> {
     match lend {
         MistTrialLend::Trial(trial_id) => {
@@ -122,6 +127,7 @@ fn lend_one(world: &mut World, player: Entity, lend: MistTrialLend) -> Option<Gu
             if let Some((guid, _)) = held {
                 return Some(guid);
             }
+
             let mode = GrantMode::Force;
             trial::grant(world, player, trial_id, TrialGrant::MistTrial, mode).ok()?
         }
@@ -130,7 +136,7 @@ fn lend_one(world: &mut World, player: Entity, lend: MistTrialLend) -> Option<Gu
     }
 }
 
-/// Official `onLeaveSceneEvent`'s `checkRecallDungeonAvatars`: the player's own team comes back.
+/// Brings the player's own team back.
 fn on_left_scene(world: &mut World, event: &LeftScene) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         recall(world, player);
@@ -145,7 +151,7 @@ fn recall(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onGallerySettleEvent` of a mist trial gallery to its dungeon's creator.
+/// Settles a mist trial gallery for its dungeon's creator.
 fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
     let data = world.resource::<GameData>().0.clone();
     let row = data.dungeon().galleries.get(event.gallery_id.0);
@@ -156,6 +162,7 @@ fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
     let Some(dungeon) = instance.map(|instance| instance.def.id) else {
         return;
     };
+
     let player = world.resource::<PlayerIndex>().get(event.uid);
     let Some(player) = player.filter(|_| is_mist_trial) else {
         return;
@@ -176,14 +183,16 @@ fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
         burst_count: stats.burst_count,
         reaction_counts: stats.reaction_counts,
     };
+
     gallery_settled(world, player, dungeon, &settle);
 }
 
-/// Official `updatePlayerStat`: the watcher moves only while the player is in the dungeon.
+/// The stat watcher moves only while the player is in the dungeon.
 fn on_stat_raised(world: &mut World, event: &MistTrialStatRaised) {
     if !players_in_scene(world, event.scene).contains(&event.uid) {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
@@ -193,6 +202,7 @@ fn on_stat_raised(world: &mut World, event: &MistTrialStatRaised) {
         stat_id: event.stat_id,
         delta: event.delta,
     };
+
     activity::report_stat(world, player, delta);
 }
 
@@ -226,7 +236,7 @@ fn keep_despawned_trial(world: &mut World, scene: Entity) {
         .insert(scene, level_id);
 }
 
-/// Official `onMistTrialDungeonSettle`, for each player the dungeon settles.
+/// Settles the mist trial for each player the dungeon settles.
 fn on_dungeon_settled(world: &mut World, event: &DungeonSettled) {
     let kept = world
         .resource_mut::<DespawnedTrials>()
@@ -236,9 +246,11 @@ fn on_dungeon_settled(world: &mut World, event: &DungeonSettled) {
         Some(ActivityDungeon::MistTrial { level_id, .. }) => Some(*level_id),
         _ => kept,
     };
+
     let Some(level_id) = level_id else {
         return;
     };
+
     mist_trial::settle(world, event.scene);
     let stats = world.get::<MistTrialStats>(event.scene);
     let values: Vec<_> = event
@@ -259,7 +271,7 @@ fn on_dungeon_settled(world: &mut World, event: &DungeonSettled) {
     }
 }
 
-/// Official `informal_avatar_guid_vec_`: the scene team as lent, in order.
+/// The scene team as lent, in order.
 fn lent_team(world: &World, player: Entity) -> Vec<MistTrialBestAvatar> {
     let Some(team) = world.get::<ActiveTeam>(player) else {
         return Vec::new();
@@ -287,11 +299,12 @@ fn on_start(world: &mut World, gallery: Entity) {
     start_floor_level(world, owner, scene);
 }
 
-/// Official `MistTrialGallery::onStart`: the level row's key at 1 on the owner's team entity.
+/// Sets the level row's key to 1 on the owner's team entity.
 fn start_floor_level(world: &mut World, owner: Uid, scene: Entity) -> bool {
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return false;
     };
+
     let Some(dungeon) = world
         .get::<DungeonScene>(scene)
         .map(|instance| instance.def.id)
@@ -299,15 +312,18 @@ fn start_floor_level(world: &mut World, owner: Uid, scene: Entity) -> bool {
         debug!("mist trial gallery started off a dungeon, no floor level");
         return false;
     };
+
     let Some(schedule) = opening_schedule(world, player) else {
         debug!("{owner} has no opening mist trial, no floor level in dungeon {dungeon}");
         return false;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = level(&data, schedule, dungeon) else {
         debug!("no mist trial level for schedule {schedule:?} and dungeon {dungeon}");
         return false;
     };
+
     let Some(team) = team_entity(world, owner, scene) else {
         debug!("{owner} has no team entity in the mist trial dungeon, no floor level");
         return false;
@@ -369,6 +385,7 @@ mod tests {
             activity_type: TypeName::Known(NewActivityType::Misttrial),
             ..NewActivityRow::default()
         };
+
         let level = ActivityMistTrialLevelRow {
             id: LEVEL_ID,
             schedule_id: SCHEDULE,
@@ -376,17 +393,20 @@ mod tests {
             server_global_value_key: KEY.to_owned(),
             ..ActivityMistTrialLevelRow::default()
         };
+
         pack.set_activity(ActivityTables {
             activities: Table::from_rows("activities", vec![mist_trial]).unwrap(),
             mist_trial_levels: Table::from_rows("levels", vec![level]).unwrap(),
             ..ActivityTables::default()
         });
+
         let dungeon = |id| DungeonRow { id, ..DungeonRow::default() };
         pack.set_dungeon(DungeonTables {
             dungeons: Table::from_rows("dungeons", vec![dungeon(DUNGEON), dungeon(OTHER_DUNGEON)])
                 .unwrap(),
             ..DungeonTables::default()
         });
+
         pack
     }
 
@@ -407,6 +427,7 @@ mod tests {
             data: Arc::new(pack()),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let (mut world, react) = (parts.world, parts.react);
         registry
@@ -425,6 +446,7 @@ mod tests {
                 .entity_mut(scene)
                 .insert(DungeonScene::new(def, OWNER, None));
         }
+
         let in_scene = InScene { scene, id: EntityId::from_raw(0x0400_0001) };
         let team = world.spawn((TeamEntity { owner: OWNER }, in_scene)).id();
 

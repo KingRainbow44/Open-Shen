@@ -57,6 +57,7 @@ fn heal_avatar(world: &mut World, intent: HealAvatar) {
     let Some(avatar) = avatar_of(world, intent.avatar) else {
         return;
     };
+
     let amount = match intent.amount {
         HealAmount::Flat(hp) => combat::HealAmount::Flat(hp),
         HealAmount::MaxHpRatio(ratio) => combat::HealAmount::MaxHpRatio(ratio),
@@ -68,6 +69,7 @@ fn add_avatar_energy(world: &mut World, intent: AddAvatarEnergy) {
     let Some(avatar) = avatar_of(world, intent.avatar) else {
         return;
     };
+
     let gain = EnergyGain::Flat(intent.amount);
     add_energy(world, avatar, gain, PropChangeReason::NONE, &[]);
 }
@@ -76,6 +78,7 @@ fn revive_avatar(world: &mut World, intent: ReviveAvatar) {
     let Some(avatar) = avatar_of(world, intent.avatar) else {
         return;
     };
+
     let hp = ReviveHp::Ratio(intent.hp_ratio);
     if let Err(error) = revive(world, avatar, hp, HpReason::AddRevive) {
         debug!("{intent:?} revived nobody: {error}");
@@ -86,6 +89,7 @@ fn add_server_buff(world: &mut World, intent: AddServerBuff) {
     let Some(avatar) = avatar_of(world, intent.avatar) else {
         return;
     };
+
     let buff = BuffId(intent.buff_id);
     let duration_ms = (1000.0 * intent.secs) as i32 as u32;
     if let Err(error) = combat::add_server_buff(world, avatar, buff, duration_ms) {
@@ -97,10 +101,11 @@ fn del_server_buff(world: &mut World, intent: DelServerBuff) {
     let Some(avatar) = avatar_of(world, intent.avatar) else {
         return;
     };
+
     del_avatar_buff(world, avatar, BuffId(intent.buff_id));
 }
 
-/// Official `useItemHandler`'s `subItem`: at most what the bag holds, a refusal only logs.
+/// Takes at most what the bag holds; a refusal only logs.
 fn use_item_from_ability(world: &mut World, intent: UseItemFromAbility) {
     let UseItemFromAbility { uid, item, count } = intent;
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
@@ -130,6 +135,7 @@ fn avatar_of(world: &World, guid: Guid) -> Option<Entity> {
     if avatar.is_none() {
         debug!("intent for {guid}, no avatar here, dropped");
     }
+
     avatar
 }
 
@@ -144,14 +150,17 @@ fn submit_audit(world: &mut World, intent: SubmitAudit) {
         debug!("audit for {uid}, who left this world, dropped");
         return;
     };
+
     defer(world, move |cx| {
         let env = cx.env();
         let Some(online) = env.login.locator.get(uid) else {
             debug!("audit for {uid}, who went offline, dropped");
             return;
         };
+
         request.account = online.account;
         request.region = env.broker.scope().as_str().to_owned();
+
         let http = env.http.clone();
         env.audits
             .spawn(async move { audit::submit(&http, &callout, &request).await });
@@ -181,8 +190,10 @@ fn submit_rename_audit(world: &mut World, intent: SubmitRenameAudit) {
             debug!("rename audit for {uid}, who went offline, dropped");
             return;
         };
+
         request.account = online.account;
         request.region = env.broker.scope().as_str().to_owned();
+
         let http = env.http.clone();
         env.audits
             .spawn(async move { rename_audit::submit(&http, &callout, &request).await });
@@ -201,13 +212,15 @@ fn audit_request(
         AuditKind::Nickname => AuditKind::Signature,
         AuditKind::Signature => AuditKind::Nickname,
     };
-    // Official `getAuditSignature`: only a text still waiting, never a rejected one.
+
+    // Only a text still waiting counts, never a rejected one.
     let other_pending = world
         .get::<ContentAudits>(player)
         .map(|audits| audits.get(other))
         .filter(|audit| audit.state == AuditState::Waiting)
         .map(|audit| audit.content.clone())
         .unwrap_or_default();
+
     Some(AuditRequest {
         queue: Queue::of(intent.kind),
         uid: intent.uid,

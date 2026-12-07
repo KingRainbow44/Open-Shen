@@ -16,7 +16,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(refresh_photo_groups);
 }
 
-/// Official `broadcastActiveGroupLuaEvent`: each of the bundle's groups active in its scene.
+/// Raises the refresh event on each of the bundle's groups that is active in its scene.
 fn refresh_photo_groups(world: &mut World, intent: RefreshPhotoGroups) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.exploration().group_link_bundles.get(intent.bundle_id) else {
@@ -29,6 +29,7 @@ fn refresh_photo_groups(world: &mut World, intent: RefreshPhotoGroups) {
         let Some(group) = scene.and_then(|scene| find_active_group(world, scene, group_id)) else {
             continue;
         };
+
         let evt = ScriptEvent { uid: Some(intent.uid), ..ScriptEvent::default() };
         let target = GroupTarget::Group(group);
         raise(

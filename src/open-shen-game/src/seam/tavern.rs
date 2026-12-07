@@ -30,11 +30,11 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(settle_option);
 }
 
-/// Official `getLastDungeonId` names the duel dungeon: the scene left last was a duel table.
+/// The scene left last was a duel table.
 #[derive(Component, Clone, Copy, Debug)]
 struct LeftDuelLast;
 
-/// The owner left their own tavern; official `onLeaveScene` reads the destination at once.
+/// The owner left their own tavern, and the destination is read at once.
 #[derive(Component, Clone, Copy, Debug)]
 struct LeftTavernLast;
 
@@ -42,9 +42,11 @@ fn on_left_scene(world: &mut World, left: &LeftScene) {
     let Some(ids) = tavern_ids(world) else {
         return;
     };
+
     if left.scene_id != ids.scene_id || world.resource::<WorldState>().owner != left.uid {
         return;
     }
+
     if let Some(player) = world.resource::<PlayerIndex>().get(left.uid) {
         world.entity_mut(player).insert(LeftTavernLast);
     }
@@ -54,18 +56,20 @@ fn on_dungeon_left(world: &mut World, left: &DungeonLeft) {
     if left.dungeon_id != DUEL_DUNGEON {
         return;
     }
+
     if let Some(player) = world.resource::<PlayerIndex>().get(left.uid) {
         world.entity_mut(player).insert(LeftDuelLast);
         tavern::on_owner_leave_duel(world, player, left.uid);
     }
 }
 
-/// Official `updateLastDungeonId` runs after every entry, so the mark lasts one scene entry.
+/// Takes the last-scene marks, which last one scene entry, and enters the tavern.
 fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
     let index = world.resource::<PlayerIndex>();
     let (Some(player), owner) = (index.get(entered.uid), index.get(entered.owner_uid)) else {
         return;
     };
+
     let after_duel = world.entity_mut(player).take::<LeftDuelLast>().is_some();
     let left_tavern = world.entity_mut(player).take::<LeftTavernLast>().is_some();
     if left_tavern && !in_duel_dungeon(world, player) {
@@ -76,12 +80,23 @@ fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
         tavern::on_owner_enter_duel(world, player, entered.uid);
     }
 
+    enter_tavern(world, entered, owner, after_duel);
+}
+
+fn enter_tavern(
+    world: &mut World,
+    entered: &EnteredScene,
+    owner: Option<Entity>,
+    after_duel: bool,
+) {
     let Some(ids) = tavern_ids(world) else {
         return;
     };
+
     if entered.scene_id != ids.scene_id {
         return;
     }
+
     let Some(owner) = owner else {
         return debug!("{entered:?} names a player outside this world, ignored");
     };
@@ -92,11 +107,12 @@ fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
         after_duel,
         owner_in_duel_dungeon: in_duel_dungeon(world, owner),
     };
+
     tavern::on_enter_tavern(world, entered.uid, owner);
     scene::on_enter_tavern(world, entered.uid, owner, entered.owner_uid, entry);
 }
 
-/// Official `onPostEnterSceneEvent` briefs a running duel only outside `isInGCGDungeon`.
+/// Briefs a running duel, only outside the duel dungeon.
 fn brief_running_duel(world: &mut World, entered: &EnteredScene) {
     let Some(player) = world.resource::<PlayerIndex>().get(entered.uid) else {
         return;
@@ -106,30 +122,35 @@ fn brief_running_duel(world: &mut World, entered: &EnteredScene) {
     }
 }
 
-/// Official `onOpenStateChange`: 3309 opening while someone is in the owner's tavern reseats it.
+/// Reseats the owner's tavern when the scene builder state opens while someone is in it.
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::OpenStateChanged { id, value } = event.kind else {
         return;
     };
+
     if id != SCENE_BUILDER_OPEN_STATE || value == 0 {
         return;
     }
+
     let Some(tavern) = own_tavern(world, event.uid) else {
         return;
     };
+
     if !players_in_scene(world, tavern).is_empty() {
         scene::reseat_and_broadcast(world, event.player, event.uid);
     }
 }
 
-/// Official `notifyGroupRefreshSuite`: only a loaded group hears it, as official.
+/// Tells the tavern group to refresh its suite; only a loaded group hears it.
 fn refresh_cats(world: &mut World, intent: RefreshTavernCats) {
     let Some(ids) = tavern_ids(world) else {
         return;
     };
+
     let Some(tavern) = own_tavern(world, intent.uid) else {
         return debug!("{intent:?} outside the owner's own world, ignored");
     };
+
     let Some(group) = find_group(world, tavern, ids.group_id) else {
         return debug!("{intent:?} finds tavern group {} unloaded", ids.group_id.0);
     };
@@ -140,6 +161,7 @@ fn refresh_cats(world: &mut World, intent: RefreshTavernCats) {
         uid: Some(intent.uid),
         ..Default::default()
     };
+
     notify_lua(world, GroupTarget::Group(group), event);
 }
 
@@ -180,6 +202,7 @@ fn own_tavern(world: &World, owner: Uid) -> Option<Entity> {
     if world.resource::<WorldState>().owner != owner {
         return None;
     }
+
     scene_entity(world, tavern_ids(world)?.scene_id)
 }
 

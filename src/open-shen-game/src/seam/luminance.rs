@@ -8,11 +8,12 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_gallery_settled);
 }
 
-/// Official raises the luminance settle event on each player the gallery settles.
+/// Reports a settled luminance stone gallery to each player it settles.
 fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
     let SettleDetail::LuminanceStone(info) = &event.result.detail else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
@@ -23,5 +24,6 @@ fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
         interrupted: event.result.reason == StopReason::ClientInterrupt,
         in_own_world: world.resource::<WorldOwner>().uid == event.uid,
     };
+
     final_gallery_settled(world, player, &settle);
 }

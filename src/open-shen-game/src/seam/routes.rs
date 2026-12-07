@@ -24,7 +24,7 @@ pub(super) fn register_gadget(r: &mut Registrar) {
     r.on_event(player_left_world);
 }
 
-/// Official `disconnectSession(13)`, unheld: a held entity would keep its world-scene kick mark.
+/// Kicks without holding the entity, which would keep its world-scene kick mark.
 fn speed_kick(world: &mut World, event: &SpeedKick) {
     let uid = event.uid;
     defer(world, move |cx| {
@@ -55,7 +55,7 @@ fn player_joined_world(world: &mut World, _: &PlayerJoinedWorld) {
     rescale_monsters(world);
 }
 
-/// Official skips the owner's own leave; 033 raises `PlayerLeftWorld` for guests only.
+/// Only guests raise `PlayerLeftWorld`, so the owner's own leave never rescales.
 fn player_left_world(world: &mut World, _: &PlayerLeftWorld) {
     rescale_monsters(world);
 }

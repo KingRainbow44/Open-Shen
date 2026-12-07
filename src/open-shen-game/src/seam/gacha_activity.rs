@@ -15,17 +15,17 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(boss_killed_by_hate);
 }
 
-/// Official `onGatherEvent`: the gather row's item.
+/// Counts the gathered item toward gather targets.
 fn gathered(world: &mut World, event: &Gathered) {
     update_for(world, event.uid, GachaTargetType::Gather, event.item.0);
 }
 
-/// Official `onTrifleEvent`: the picked item, counted as a gather target.
+/// Counts the picked trifle item toward gather targets.
 fn trifle_picked(world: &mut World, event: &TriflePicked) {
     update_for(world, event.uid, GachaTargetType::Gather, event.item.0);
 }
 
-/// Official `onMonsterBeKilledByHateListEvent`, for each uid on the list.
+/// Counts the boss kill toward monster targets of each uid on the hate list.
 fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
     for &uid in &event.uids {
         update_for(world, uid, GachaTargetType::Monster, event.monster_id.0);

@@ -1,4 +1,4 @@
-//! `QuestTransmitReq`: a quest's transmit point, after official 3.4 `onQuestTransmitReq`.
+//! `QuestTransmitReq`: teleports the player to a quest's transmit point.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::scripts::{ScriptPoint, TransmitPointScript};
@@ -67,12 +67,13 @@ fn transmit(
     let Resolved::Here(at) = resolve(world, player, &dest).map_err(Refusal::Transfer)? else {
         return Err(Refusal::Fail("the point is in another world"));
     };
+
     let current = world
         .get::<ScenePresence>(player)
         .map(|presence| presence.scene_id);
     entered_scene(&at, current).map_err(Refusal::Fail)?;
 
-    // Official `jumpToScene` skips `isInTransfer`; 7.2 can leave a same-scene jump unanswered.
+    // Replaces a running transfer: the 7.2 client can leave a same-scene jump unanswered.
     begin_transfer_replacing(world, player, dest, TransferReason::ClientTransmit)
         .map_err(Refusal::Transfer)?;
     Ok(())
@@ -87,10 +88,11 @@ fn running_parent(
     if state != Some(ParentQuestState::None) {
         return Err("parent not running");
     }
+
     Ok(main)
 }
 
-/// Official reuses the current scene only by id, and never creates a dungeon scene here.
+/// A dungeon scene is reused only when it is the current one; none is created here.
 fn entered_scene(dest: &Destination, current: Option<SceneId>) -> Result<(), &'static str> {
     if dest.kind == SceneKind::Dungeon && current != Some(dest.scene_id) {
         return Err("dungeon scene not entered");
@@ -109,7 +111,7 @@ fn destination(point: &ScriptPoint) -> Option<TransferDest> {
     })
 }
 
-/// Official `findTransmitPointConfig` looks in `quest_data` only, never in `rewind_data`.
+/// Looks in `quest_data` only, never in `rewind_data`.
 fn transmit_point(
     scripts: &QuestScripts,
     main: MainQuestId,

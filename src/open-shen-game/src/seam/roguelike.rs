@@ -59,21 +59,25 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         world.resource_mut::<InfoHooks>().joining.push(on_joining);
     });
+
     r.on_notify(roguelike_select_avatar_and_enter_dungeon);
+
     r.on_request(trigger_roguelike_rune);
     r.on_request(rogue_switch_avatar);
+
     r.on_event(on_left_scene);
     r.on_event(on_entered_level);
     r.on_event(on_team_value_changed);
     r.on_event(on_rooms_changed);
     r.on_event(on_monster_died);
     r.on_event(on_avatar_died);
+
     // A logout despawns the player before its `LeftScene` drains, so the copies go here first.
     r.on_player(PlayerPhase::Leaving, leave);
     r.on_intent(enter_next_level);
 }
 
-/// Official `PostEnterRogueDungeonEvent`, on every entry of a run's level, a re-entry included.
+/// Raises the enter trigger on every entry of a run's level, a re-entry included.
 pub(super) fn register_quest(r: &mut Registrar) {
     r.init_world(|world, _| {
         world
@@ -98,18 +102,9 @@ fn roguelike_select_avatar_and_enter_dungeon(
     ctx: &HandlerCtx,
     req: RoguelikeSelectAvatarAndEnterDungeonReq,
 ) {
-    let onstage: Vec<Guid> = req
-        .onstage_avatar_guid_list
-        .iter()
-        .copied()
-        .map(Guid)
-        .collect();
-    let backstage: Vec<Guid> = req
-        .backstage_avatar_guid_list
-        .iter()
-        .copied()
-        .map(Guid)
-        .collect();
+    let onstage = guids(&req.onstage_avatar_guid_list);
+    let backstage = guids(&req.backstage_avatar_guid_list);
+
     let entered = in_own_single_world(world, ctx.uid)
         .and_then(|()| start_stage(world, ctx.player, req.stage_id, &onstage, &backstage))
         .and_then(|start| enter_activity_dungeon(world, ctx.player, start, PointId(0)));
@@ -121,12 +116,17 @@ fn roguelike_select_avatar_and_enter_dungeon(
     }
 }
 
-/// Official `isInMyPlayerWorld`, false in a home world, then `checkMpStatus`.
+fn guids(raw: &[u64]) -> Vec<Guid> {
+    raw.iter().copied().map(Guid).collect()
+}
+
+/// Only the player's own big world, outside co-op.
 fn in_own_single_world(world: &World, uid: Uid) -> Result<(), Retcode> {
     let owner = world.resource::<WorldOwner>();
     if owner.uid != uid || owner.kind == WorldKind::Home {
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
+
     if world.resource::<WorldState>().mode == WorldMode::Multi {
         return Err(Retcode::MP_IN_MP_MODE);
     }
@@ -134,7 +134,9 @@ fn in_own_single_world(world: &World, uid: Uid) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// Official `triggerRoguelikeRune` needs the player in the run's dungeon; the reply always echoes.
+/// Triggers a rune of the run the player is in.
+///
+/// The reply always echoes the rune id.
 fn trigger_roguelike_rune(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -159,18 +161,13 @@ fn trigger_roguelike_rune(
     }
 }
 
-/// Official `switchAvatar`; the reply echoes the request's room and lists.
+/// The reply echoes the request's room and lists.
 fn rogue_switch_avatar(
     world: &mut World,
     ctx: &HandlerCtx,
     req: RogueSwitchAvatarReq,
 ) -> RogueSwitchAvatarRsp {
-    let onstage: Vec<Guid> = req
-        .onstage_avatar_guid_list
-        .iter()
-        .copied()
-        .map(Guid)
-        .collect();
+    let onstage = guids(&req.onstage_avatar_guid_list);
     let cur = Guid(req.cur_avatar_guid);
     let switched = switch_avatar(
         world,
@@ -180,10 +177,12 @@ fn rogue_switch_avatar(
         &onstage,
         cur,
     );
+
     let mut rsp = RogueSwitchAvatarRsp {
         retcode: Retcode::SUCC.0,
         ..RogueSwitchAvatarRsp::default()
     };
+
     match switched {
         Ok(backstage) => {
             rsp.cell_id = req.cell_id;
@@ -201,7 +200,9 @@ fn rogue_switch_avatar(
     rsp
 }
 
-/// Official `onRogueHealAvatarsReq`, which waits on a 7.2 command id for `RogueHealAvatarsReq`.
+/// Heals the team at a spring room.
+///
+/// Waits on a 7.2 command id for `RogueHealAvatarsReq`.
 #[expect(dead_code, reason = "no 7.2 command id reaches it")]
 fn heal_spring_room(
     world: &mut World,
@@ -211,10 +212,12 @@ fn heal_spring_room(
     cell_id: u32,
 ) -> Result<(), Retcode> {
     let spring = heal_spring(world, player, dungeon_id, cell_id)?;
+
     for copy in spring.copies {
         let Some(avatar) = mirror::by_guid(world, player, copy) else {
             continue;
         };
+
         let dead = world
             .get::<Life>(avatar)
             .is_some_and(|life| life.state == LifeState::Dead);
@@ -222,6 +225,7 @@ fn heal_spring_room(
         if dead && let Err(error) = revive(world, avatar, ReviveHp::Kept, reason) {
             debug!("roguelike spring did not revive {copy:?}: {error}");
         }
+
         heal(world, avatar, HealAmount::MaxHpRatio(spring.ratio), reason);
     }
 
@@ -231,10 +235,11 @@ fn heal_spring_room(
     {
         raise_cell_state_change(world, scene, uid, spring.state);
     }
+
     change_cell_state(world, player, spring.state, None)
 }
 
-/// Official `EVENT_ROGUE_CELL_STATE_CHANGE`, raised before the room's state applies.
+/// Raised before the room's state applies.
 fn raise_cell_state_change(world: &mut World, scene: Entity, uid: Uid, event: CellStateEvent) {
     let Some(group) = find_group(world, scene, GroupId(event.group_id)) else {
         return debug!("roguelike room group {} is not loaded", event.group_id);
@@ -249,44 +254,57 @@ fn raise_cell_state_change(world: &mut World, scene: Entity, uid: Uid, event: Ce
     raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 }
 
-/// Official `onPostEnterSceneEvent`: each room's group hears its kind, then the level is sent.
+/// Each room's group hears its kind, then the level is sent.
 fn on_entered_level(world: &mut World, event: &EnteredScene) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(scene) = scene_entity(world, event.scene_id) else {
         return;
     };
+
     if !matches!(
         world.get::<ActivityDungeon>(scene),
         Some(ActivityDungeon::Roguelike(_))
     ) {
         return;
     }
+
     spawn_room_gadgets(world, player, event.uid, scene);
+    raise_cell_constructs(world, player, event.uid, scene);
+    send_entered_level(world, player, event.uid, scene);
+}
+
+fn raise_cell_constructs(world: &mut World, player: Entity, uid: Uid, scene: Entity) {
     for cell in constructed_cells(world, player) {
         let Some(group) = find_group(world, scene, GroupId(cell.group_id)) else {
             debug!("roguelike room group {} is not loaded", cell.group_id);
             continue;
         };
+
         let evt = ScriptEvent {
             param1: cell.cell_id.into(),
             param2: cell.cell_type.into(),
-            uid: Some(event.uid),
+            uid: Some(uid),
             ..ScriptEvent::default()
         };
+
         let kind = EventType::RogueCellConstruct;
         raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
     }
+}
 
+fn send_entered_level(world: &mut World, player: Entity, uid: Uid, scene: Entity) {
     let revise_level = world
         .get::<SceneReviseLevel>(scene)
         .map_or(0, |level| level.0);
     if let Some(notify) = enter_notify(world, player, revise_level) {
-        send(world, Recipient::Player(event.uid), notify);
+        send(world, Recipient::Player(uid), notify);
     }
+
     let values = entered_level(world, player);
-    set_run_values(world, scene, event.uid, &values);
+    set_run_values(world, scene, uid, &values);
     notify_entered_level(world, player);
 }
 
@@ -310,12 +328,13 @@ impl RoomGadgetOf {
     }
 }
 
-/// Official `buildCellEntities`' doors and operators; a re-entry keeps the ones already there.
+/// Spawns the rooms' doors and operators; a re-entry keeps the ones already there.
 fn spawn_room_gadgets(world: &mut World, player: Entity, uid: Uid, scene: Entity) {
     if !placed_room_gadgets(world, scene, uid).is_empty() {
         return;
     }
-    // Official passes the revise level plus one as the gadgets' level.
+
+    // The gadgets' level is the revise level plus one.
     let level = world
         .get::<SceneReviseLevel>(scene)
         .map_or(0, |level| level.0)
@@ -326,6 +345,7 @@ fn spawn_room_gadgets(world: &mut World, player: Entity, uid: Uid, scene: Entity
         if let Some(room) = gadget.operator {
             world.entity_mut(entity).insert(operator(room));
         }
+
         let spawn = GadgetSpawn {
             entity: Some(entity),
             scene,
@@ -339,6 +359,7 @@ fn spawn_room_gadgets(world: &mut World, player: Entity, uid: Uid, scene: Entity
             script: None,
             level,
         };
+
         if let Err(error) = spawn_gadget(world, spawn) {
             debug!(
                 "roguelike room {} gadget not spawned: {error}",
@@ -349,17 +370,19 @@ fn spawn_room_gadgets(world: &mut World, player: Entity, uid: Uid, scene: Entity
     }
 }
 
-/// Official `afterChangeCellState`, `banSpring` and `recoverSpring` on the placed gadgets.
+/// Brings the placed gadgets to the rooms' new states, springs included.
 fn on_rooms_changed(world: &mut World, event: &RoguelikeRoomsChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(scene) = world
         .get::<ScenePresence>(player)
         .map(|presence| presence.scene)
     else {
         return;
     };
+
     let wanted = room_gadgets(world, player);
 
     for (entity, of) in placed_room_gadgets(world, scene, event.uid) {
@@ -369,12 +392,15 @@ fn on_rooms_changed(world: &mut World, event: &RoguelikeRoomsChanged) {
         let Some(gadget) = gadget else {
             continue;
         };
+
         if let Some(room) = gadget.operator {
             world.entity_mut(entity).insert(operator(room));
         }
+
         if gadget_state(world, entity) == Some(gadget.state) {
             continue;
         }
+
         if let Err(error) = set_state(world, entity, gadget.state) {
             debug!(
                 "roguelike room {} gadget kept its state: {error}",
@@ -402,7 +428,7 @@ fn operator(room: RoomOperator) -> RoguelikeOperator {
     }
 }
 
-/// Official `onTeamServerGlobalValueChangeEvent`, which keeps a run's dynamic values live.
+/// Keeps a run's dynamic values live.
 fn on_team_value_changed(world: &mut World, event: &TeamServerGlobalValueChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -410,15 +436,17 @@ fn on_team_value_changed(world: &mut World, event: &TeamServerGlobalValueChanged
     team_value_changed(world, player, &event.key, event.value);
 }
 
-/// Official `DungeonScene::onMonsterDie`: a death before the level settles counts for its players.
+/// A death before the level settles counts for its players.
 fn on_monster_died(world: &mut World, event: &MonsterDied) {
     let Some(ActivityDungeon::Roguelike(run)) = world.get::<ActivityDungeon>(event.scene) else {
         return;
     };
     let stage_id = run.stage_id;
+
     let Some(instance) = world.get::<DungeonScene>(event.scene) else {
         return;
     };
+
     if !matches!(
         instance.phase,
         DungeonPhase::Created | DungeonPhase::Running
@@ -433,12 +461,13 @@ fn on_monster_died(world: &mut World, event: &MonsterDied) {
     }
 }
 
-/// Official `onAvatarDieEvent` for an onstage copy; the level's team holds only the run's copies.
+/// An onstage copy's death counts; the level's team holds only the run's copies.
 fn on_avatar_died(world: &mut World, event: &AvatarDied) {
     let Some(ActivityDungeon::Roguelike(run)) = world.get::<ActivityDungeon>(event.scene) else {
         return;
     };
     let stage_id = run.stage_id;
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
@@ -446,7 +475,7 @@ fn on_avatar_died(world: &mut World, event: &AvatarDied) {
     avatar_died(world, player, stage_id);
 }
 
-/// Official `setTeamSGV` and `setAvatarSGV` of the run's cards and curses on the level's entry.
+/// Sets the run's cards and curses as team and avatar values on the level's entry.
 fn set_run_values(world: &mut World, scene: Entity, uid: Uid, values: &RoguelikeValues) {
     if let Some(team) = team_entity(world, scene, uid) {
         for (key, value) in &values.team {
@@ -456,6 +485,7 @@ fn set_run_values(world: &mut World, scene: Entity, uid: Uid, values: &Roguelike
             };
         }
     }
+
     for (guid, key, value) in &values.avatars {
         let Some(avatar) = world.resource::<GuidIndex>().get(*guid) else {
             continue;
@@ -471,7 +501,7 @@ fn team_entity(world: &World, scene: Entity, uid: Uid) -> Option<Entity> {
     team.map(|(team, _, _)| team)
 }
 
-/// Official `onChallengeSettle`: a room's won challenge pays the run's coins.
+/// A room's won challenge pays the run's coins.
 pub(super) fn room_challenge_settled(world: &mut World, settle: &ChallengeSettle, player: Entity) {
     if !settle.success {
         return;
@@ -501,7 +531,7 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     }
 }
 
-/// Official `enterInitDungeonLevel`'s `addMirrorAvatars`, onstage then backstage; onstage fields.
+/// Mirrors the onstage then the backstage avatars; only the onstage ones take the field.
 fn lend(world: &mut World, player: Entity, run: &RoguelikeRun) {
     let mut onstage = Vec::with_capacity(run.onstage.len());
     for &source in run.onstage.iter().chain(&run.backstage) {
@@ -512,6 +542,7 @@ fn lend(world: &mut World, player: Entity, run: &RoguelikeRun) {
             recall(world, player);
             return;
         };
+
         if run.onstage.contains(&source) {
             onstage.push(guid);
         }
@@ -520,11 +551,12 @@ fn lend(world: &mut World, player: Entity, run: &RoguelikeRun) {
     set_entry_team(world, player, &onstage);
 }
 
-/// Official `clearWhenLeaveScene`: the copies carry their HP into the next level, else go.
+/// The copies carry their HP into the next level, else go.
 fn on_left_scene(world: &mut World, event: &LeftScene) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     if !in_or_into_level(world, player) {
         leave(world, player);
     }
@@ -556,12 +588,13 @@ fn recall(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onDungeonSettle`, for the run's creator.
+/// The settle detail of the run's creator.
 pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Option<Detail> {
     let Some(ActivityDungeon::Roguelike(run)) = world.get::<ActivityDungeon>(settled.scene) else {
         return None;
     };
     let run = run.clone();
+
     let player = world
         .resource::<PlayerIndex>()
         .get(settled.result.creator)?;
@@ -575,11 +608,12 @@ pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Opti
     Some(Detail::RoguelikeDungeonSettleInfo(info))
 }
 
-/// Official `enterNextLevelByScript`: the next level's dungeon, or out once the stage is passed.
+/// Enters the next level's dungeon, or leaves once the stage is passed.
 fn enter_next_level(world: &mut World, intent: EnterRoguelikeNextLevel) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
     };
+
     let start = match next_level_start(world, player) {
         Ok(Some(start)) => start,
         Ok(None) => {

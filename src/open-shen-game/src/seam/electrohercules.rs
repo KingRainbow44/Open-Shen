@@ -1,4 +1,4 @@
-//! With world-play and feature-activity, the electrohercules battle difficulty pick.
+//! The electrohercules battle: difficulty pick and settle.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::electrohercules::{check_stage, gallery_settled, level_of};
@@ -23,7 +23,9 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_gallery_settled);
 }
 
-/// Official `onElectroherculesBattleSelectDifficultyReq`; the 7.2 client has no command id for it.
+/// Prepares the stage's gallery at the picked difficulty.
+///
+/// The 7.2 client has no command id for the request.
 fn select_difficulty(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -46,7 +48,7 @@ fn select_difficulty(
     }
 }
 
-/// Official `selectGalleryDifficulty`: the control group's Lua starts the prepared gallery.
+/// Prepares the gallery, then the control group's Lua starts it.
 fn prepare(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -80,11 +82,12 @@ fn prepare(
     Ok(gallery_id)
 }
 
-/// Official raises the settle on the gallery's owner, whose activity runs its own checks.
+/// Reports the settle to the gallery owner's activity, which runs its own checks.
 fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
     let SettleDetail::Electrohercules(settle) = event.result.detail else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };

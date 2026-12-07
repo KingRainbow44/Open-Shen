@@ -1,4 +1,4 @@
-//! Official `SceneEncounterComp` and `SceneEncounterRandTask`: random tasks met while roaming.
+//! Random tasks and random quests met while roaming a big world scene.
 
 use std::time::Duration;
 
@@ -34,13 +34,13 @@ const COMP: &str = "CONST_VALUE_RAND_TASK_COMP_PARAM";
 const POINT: &str = "CONST_VALUE_RAND_TASK_POINT_PARAM";
 const QUEST: &str = "CONST_VALUE_RAND_TASK_QEST_PARAM";
 
-/// Official `onTimer` skips a call within 5 s of the last.
+/// A scene is checked at most once in this interval.
 const CHECK_EVERY: Duration = Duration::from_secs(5);
 
-/// Official's fixed wait after a refused spot (`updateNextRefreshTime(30)`).
+/// Wait before the next try after a refused spot.
 const REFUSED_SPOT_S: u32 = 30;
 
-/// Official's getters over three const rows; which slot feeds which getter is an assumption.
+/// Read from three const rows; which slot feeds which field is an assumption.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RandTaskRules {
     pub task_num: u32,
@@ -81,7 +81,7 @@ impl RandTaskRules {
     }
 }
 
-/// Official's random quest getters over `QUEST`; the slot order is an assumption, as `REFRESH`'s.
+/// Read from the `QUEST` const row; the slot order is an assumption, like `REFRESH`'s.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RandQuestRules {
     pub quest_num: u32,
@@ -106,7 +106,6 @@ impl RandQuestRules {
     }
 }
 
-/// Official `SceneEncounterRandQuest::RandQuestInfo`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct RandQuestInfo {
     zone_level: u32,
@@ -114,7 +113,7 @@ struct RandQuestInfo {
     template_id: MainQuestId,
 }
 
-/// Official `RandTaskInfo`; `group` is `None` when official's `createPatternGroup` gave 0.
+/// `group` is `None` when no pattern group could be created.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct RandTaskInfo {
     rand_task_id: u32,
@@ -124,11 +123,11 @@ struct RandTaskInfo {
     pos: Vec3,
 }
 
-/// On a big world scene: its random tasks and the refresh clock, never saved, as official.
+/// A big world scene's random tasks and refresh clock, never saved.
 #[derive(Component, Clone, Debug, Default)]
 pub(crate) struct RandTaskEncounter {
     tasks: Vec<RandTaskInfo>,
-    /// The owner's random parents; a relog drops them, as official fails its saved ones at start.
+    /// The owner's random parents; a relog drops them.
     quests: Vec<RandQuestInfo>,
     last_pos: Option<Vec3>,
     /// Groups of finished or cleared tasks, removed once every avatar is far from them.
@@ -137,7 +136,7 @@ pub(crate) struct RandTaskEncounter {
     last_zone_level: u32,
 }
 
-/// Official `updateNextRefreshTime`: a passed time or a sooner one is replaced.
+/// Replaces the refresh time when it has passed or the new one is sooner.
 fn next_refresh(now_s: u64, current_s: u64, cd_s: u32) -> u64 {
     let next = now_s + u64::from(cd_s);
     if now_s > current_s || next < current_s {
@@ -147,21 +146,24 @@ fn next_refresh(now_s: u64, current_s: u64, cd_s: u32) -> u64 {
     }
 }
 
-/// Official `calcRandTaskPos`: the first possible point in the ring, else the avatar without one.
+/// The first possible point in the ring around the avatar.
+///
+/// A zone without possible points uses the avatar's own spot.
 fn task_pos(zone: &EnvironmentZone, avatar: Vec3, rules: &RandTaskRules) -> Option<Vec3> {
     if !zone.choose_possible_point || zone.possible_points.is_empty() {
         return Some(avatar);
     }
 
     let (min, max) = (rules.point_min_dist_m, rules.point_max_dist_m);
+
     zone.possible_points.iter().copied().find(|point| {
-        // Official truncates the distance to whole meters before comparing.
+        // The distance is truncated to whole meters before comparing.
         let dist = (*point - avatar).length() as u32;
         min < dist && dist < max
     })
 }
 
-/// Official `getNearestRandTaskPos`; a zone without points has none.
+/// The zone's possible point nearest the avatar; a zone without points has none.
 fn nearest_pos(zone: &EnvironmentZone, avatar: Vec3) -> Option<Vec3> {
     if !zone.choose_possible_point {
         return None;
@@ -178,7 +180,9 @@ fn nearest_pos(zone: &EnvironmentZone, avatar: Vec3) -> Option<Vec3> {
     nearest.map(|(_, point)| point)
 }
 
-/// Official `selectEncounterType`: the bits both allow, a two-bit zone rolled against `weight`.
+/// The encounter bit the zone and the world both allow.
+///
+/// A zone allowing both is rolled against `weight`.
 fn encounter_bit(zone_bits: u32, zone_type: u32, roll: u32, weight: u32) -> u32 {
     match zone_bits & zone_type {
         bits if bits == ZONE_RAND_TASK | ZONE_RAND_QUEST => {
@@ -194,13 +198,13 @@ fn encounter_bit(zone_bits: u32, zone_type: u32, roll: u32, weight: u32) -> u32 
     }
 }
 
-/// Official `onTimer`'s slot check: an encounter has room left and the comp is not full.
+/// Whether a task or quest slot is free and the comp is not full.
 fn has_slot(rules: &RandTaskRules, quest_num: u32, tasks: u32, quests: u32) -> bool {
     let remain = rules.task_num.saturating_sub(tasks) + quest_num.saturating_sub(quests);
     remain > 0 && tasks + quests < rules.comp_max_num
 }
 
-/// Official `onEnterEnvZone`'s pick: one of the zone's entrances, else the const's.
+/// One of the zone's entrances, else the const's.
 fn quest_entrance(entrances: &[u32], fallback: u32, below: &mut dyn FnMut(u32) -> u32) -> u32 {
     match u32::try_from(entrances.len()) {
         Ok(count) if count > 0 => entrances[below(count) as usize],
@@ -208,7 +212,7 @@ fn quest_entrance(entrances: &[u32], fallback: u32, below: &mut dyn FnMut(u32) -
     }
 }
 
-/// Official's distance test: far means no avatar within `dist_m` of `at`.
+/// True when no avatar is within `dist_m` of `at`.
 fn far_from_all(at: Vec3, avatars: &[Vec3], dist_m: u32) -> bool {
     avatars
         .iter()
@@ -226,11 +230,13 @@ fn start(world: &mut World) {
         debug!("no readable {REFRESH}, {COMP} and {POINT}, so no random task spawns");
         return;
     };
+
     world.insert_resource(rules);
     match RandQuestRules::from_const_values(&data.item().const_values) {
         Some(quest_rules) => world.insert_resource(quest_rules),
         None => debug!("no readable {QUEST}, so no random quest is met"),
     }
+
     world.insert_resource(RandTaskHooks { finish: Some(finish_from_script) });
 
     let spec = TimerSpec {
@@ -241,6 +247,7 @@ fn start(world: &mut World) {
         callback: on_check,
         payload: 0,
     };
+
     if let Err(error) = schedule(world, spec) {
         warn!("random task check not scheduled, none spawn: {error}");
     }
@@ -260,50 +267,45 @@ fn on_check(world: &mut World, _: Fired) {
     }
 }
 
-/// Official `SceneEncounterComp::onTimer` for one scene.
+/// Checks one scene for a random task or quest to meet.
 fn check_scene(world: &mut World, scene: Entity) {
     let Some(rules) = world.get_resource::<RandTaskRules>().copied() else {
         return;
     };
+
     let players = players_in(world, scene);
     if players.is_empty() {
         return;
     }
+
     let owner_uid = world.resource::<WorldState>().owner;
     let Some(owner) = world.resource::<PlayerIndex>().get(owner_uid) else {
         return;
     };
+
     if level(world, owner) < rules.open_player_level {
         return;
     }
+
     ensure_encounter(world, scene);
     destroy_remote(world, scene, &rules);
-    // Official `onWorldPlayerChange`: a world with guests meets random tasks only.
+
+    // A world with guests meets random tasks only.
     let with_guests = world.resource::<PlayerIndex>().len() > 1;
     if with_guests {
         clear_quests(world, scene);
     }
 
-    let held = world
-        .get::<RandTaskEncounter>(scene)
-        .cloned()
-        .unwrap_or_default();
-    let quest_num = world
-        .get_resource::<RandQuestRules>()
-        .map_or(0, |quest_rules| quest_rules.quest_num);
-    let (tasks, quests) = (held.tasks.len() as u32, held.quests.len() as u32);
-    if !has_slot(&rules, quest_num, tasks, quests) {
+    if !refresh_due(world, scene, &rules) {
         return;
     }
-    let now_s = world.resource::<WallClock>().now().as_secs();
-    if held.next_refresh_s == 0 || now_s < held.next_refresh_s {
-        return;
-    }
+
     let zone_type = if with_guests {
         ZONE_RAND_TASK
     } else {
         ZONE_RAND_TASK | ZONE_RAND_QUEST
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some((player, avatar, zone)) =
         first_in_zone(world, &data, scene, &players, zone_type, &rules)
@@ -314,12 +316,32 @@ fn check_scene(world: &mut World, scene: Entity) {
     if let Some(mut held) = world.get_mut::<RandTaskEncounter>(scene) {
         held.last_zone_level = zone.level;
     }
+
     let roll = world.resource_mut::<WorldRng>().range(0..=100);
     match encounter_bit(zone.zone_bits, zone_type, roll, rules.weight) {
         ZONE_RAND_TASK => enter_zone(world, scene, player, avatar, zone, &rules),
         ZONE_RAND_QUEST => enter_quest_zone(world, scene, player, zone),
         _ => {}
     }
+}
+
+/// Whether the scene has a free task or quest slot and its refresh time has come.
+fn refresh_due(world: &World, scene: Entity, rules: &RandTaskRules) -> bool {
+    let held = world
+        .get::<RandTaskEncounter>(scene)
+        .cloned()
+        .unwrap_or_default();
+    let quest_num = world
+        .get_resource::<RandQuestRules>()
+        .map_or(0, |quest_rules| quest_rules.quest_num);
+    let (tasks, quests) = (held.tasks.len() as u32, held.quests.len() as u32);
+    if !has_slot(rules, quest_num, tasks, quests) {
+        return false;
+    }
+
+    let now_s = world.resource::<WallClock>().now().as_secs();
+
+    held.next_refresh_s != 0 && now_s >= held.next_refresh_s
 }
 
 /// Every player in `scene` with a current avatar and its position, by uid.
@@ -341,7 +363,7 @@ fn players_in(world: &mut World, scene: Entity) -> Vec<(Entity, Vec3)> {
         .collect()
 }
 
-/// Official `onTimer`'s player scan: the first one out of alert, levelled, in a zone of the type.
+/// The first player out of monster alert, levelled enough and in a zone of the type.
 fn first_in_zone<'a>(
     world: &World,
     data: &'a ResourcePack,
@@ -360,9 +382,11 @@ fn first_in_zone<'a>(
         if in_alert.is_some_and(|in_alert| in_alert(world, player)) {
             continue;
         }
+
         if level(world, player) < rules.open_player_level {
             continue;
         }
+
         let area = world
             .get::<CurrentArea>(player)
             .map_or(0, |area| area.level1.0);
@@ -374,7 +398,7 @@ fn first_in_zone<'a>(
     None
 }
 
-/// Official `SceneEncounterRandTask::onEnterEnvZone`.
+/// Meets a random task in the zone, unless the scene is full or the spot is refused.
 fn enter_zone(
     world: &mut World,
     scene: Entity,
@@ -390,17 +414,21 @@ fn enter_zone(
     if held_tasks >= rules.task_num {
         return;
     }
+
     let Some(rand_task_id) = pick_task(world, &data, zone) else {
         return;
     };
+
     if data.quest().rand_task.tasks.get(rand_task_id).is_none() {
         warn!("rand task {rand_task_id} of a zone has no row");
         return;
     }
+
     if !has_pattern(world, rand_task_id) {
         debug!("rand task {rand_task_id} has no pattern script, skipped");
         return;
     }
+
     let held = world
         .get::<RandTaskEncounter>(scene)
         .cloned()
@@ -412,11 +440,23 @@ fn enter_zone(
     {
         return;
     }
+
     let Some(pos) = task_pos(zone, avatar, rules) else {
         delay_refresh(world, scene, REFUSED_SPOT_S);
         return;
     };
-    let min_dist = rules.min_dist_m as f32;
+
+    if is_near_known(&held, pos, rules.min_dist_m) {
+        delay_refresh(world, scene, REFUSED_SPOT_S);
+        return;
+    }
+
+    start_task(world, scene, player, rand_task_id, zone, pos, rules);
+}
+
+/// Whether `pos` is within `min_dist_m` of a held task or of the last spot used.
+fn is_near_known(held: &RandTaskEncounter, pos: Vec3, min_dist_m: u32) -> bool {
+    let min_dist = min_dist_m as f32;
     let near_task = held
         .tasks
         .iter()
@@ -424,11 +464,20 @@ fn enter_zone(
     let near_last = held
         .last_pos
         .is_some_and(|last| (last - pos).length() < min_dist);
-    if near_task || near_last {
-        delay_refresh(world, scene, REFUSED_SPOT_S);
-        return;
-    }
 
+    near_task || near_last
+}
+
+fn start_task(
+    world: &mut World,
+    scene: Entity,
+    player: Entity,
+    rand_task_id: u32,
+    zone: &EnvironmentZone,
+    pos: Vec3,
+    rules: &RandTaskRules,
+) {
+    let data = world.resource::<GameData>().0.clone();
     let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
     let revise_level = data.quest().rand_task.revise_level(zone.level);
     let info = spawn(
@@ -451,16 +500,18 @@ fn enter_zone(
     }
 }
 
-/// Official `SceneEncounterRandQuest::onEnterEnvZone`: the owner meets one random parent.
+/// The owner meets one random parent quest.
 fn enter_quest_zone(world: &mut World, scene: Entity, player: Entity, zone: &EnvironmentZone) {
     let Some(quest_rules) = world.get_resource::<RandQuestRules>().copied() else {
         return;
     };
+
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
         warn!("a random quest zone met by a guest of {owner}, skipped");
         return;
     }
+
     let held = world
         .get::<RandTaskEncounter>(scene)
         .map_or(0, |held| held.quests.len() as u32);
@@ -473,6 +524,7 @@ fn enter_quest_zone(world: &mut World, scene: Entity, player: Entity, zone: &Env
         let entrances = &zone.random_quest_entrance_ids;
         quest_entrance(entrances, quest_rules.entrance_id, &mut |n| rng.below(n))
     };
+
     let Some((parent, template_id)) = create_quest(world, player, entrance_id) else {
         delay_refresh(world, scene, REFUSED_SPOT_S);
         return;
@@ -483,13 +535,14 @@ fn enter_quest_zone(world: &mut World, scene: Entity, player: Entity, zone: &Env
         held.quests.push(info);
         held.quests.len() as u32
     });
+
     debug!("random quest {parent} of template {template_id} met");
     if count.is_some_and(|count| count < quest_rules.quest_num) {
         delay_refresh(world, scene, quest_rules.cd_s);
     }
 }
 
-/// Official `tryAcceptRandomQuest`, held back while a pattern it spawns has no script.
+/// Accepts a rolled random quest, held back while a pattern it spawns has no script.
 fn create_quest(
     world: &mut World,
     player: Entity,
@@ -510,19 +563,22 @@ fn create_quest(
     Some((random::accept(world, player, rolled), template_id))
 }
 
-/// Official `onParentQuestFinish`, from the owner's finish and fail parent quest observers.
+/// Pays and clears a random parent quest that finished or failed.
 fn rand_quest_ended(world: &mut World, event: &ParentQuestStateChanged) {
     if !random::is_random_parent(event.main_id) {
         return;
     }
+
     let succeeded = match event.state {
         ParentQuestState::Finished => true,
         ParentQuestState::Failed => false,
         _ => return,
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some((scene, info)) = take_quest(world, event.main_id) else {
         return;
     };
@@ -530,13 +586,15 @@ fn rand_quest_ended(world: &mut World, event: &ParentQuestStateChanged) {
     if succeeded {
         pay_quest(world, player, info.zone_level);
     }
+
     if let Some(quest_rules) = world.get_resource::<RandQuestRules>().copied() {
         delay_refresh(world, scene, quest_rules.cd_s);
     }
+
     random::fail_and_remove(world, player, info.parent);
 }
 
-/// Official pays only the owner here, under the rand task cap and without a watcher event.
+/// Pays only the owner, under the rand task cap and without a watcher event.
 fn pay_quest(world: &mut World, player: Entity, zone_level: u32) {
     let (Some(rules), Some(quest_rules)) = (
         world.get_resource::<RandTaskRules>().copied(),
@@ -544,6 +602,7 @@ fn pay_quest(world: &mut World, player: Entity, zone_level: u32) {
     ) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(drop_id) = data
         .quest()
@@ -569,23 +628,27 @@ fn take_quest(world: &mut World, parent: MainQuestId) -> Option<(Entity, RandQue
     None
 }
 
-/// Official `SceneEncounterRandQuest::clear`: every random parent fails and goes.
+/// Fails and removes every random parent quest.
 fn clear_quests(world: &mut World, scene: Entity) {
     let owner = world.resource::<WorldState>().owner;
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return;
     };
+
     let Some(mut held) = world.get_mut::<RandTaskEncounter>(scene) else {
         return;
     };
+
     if held.quests.is_empty() {
         return;
     }
+
     let quests = std::mem::take(&mut held.quests);
 
     for quest in &quests {
         random::fail_and_remove(world, player, quest.parent);
     }
+
     if let Some(quest_rules) = world.get_resource::<RandQuestRules>().copied() {
         delay_refresh(world, scene, quest_rules.cd_s);
     }
@@ -601,6 +664,7 @@ fn pick_task(world: &mut World, data: &ResourcePack, zone: &EnvironmentZone) -> 
     let count = u32::try_from(zone.task_ids.len())
         .ok()
         .filter(|&count| count > 0)?;
+
     zone.task_ids.get(rng.below(count) as usize).copied()
 }
 
@@ -610,7 +674,9 @@ fn has_pattern(world: &World, rand_task_id: u32) -> bool {
         .is_some_and(|scripts| scripts.0.contains_key(&rand_task_id))
 }
 
-/// Official `createPatternGroup(rand_task_id, pos, revise_level, 0)`; a failure keeps the task.
+/// Creates the task's pattern group at `pos`.
+///
+/// A failure keeps the task without a group.
 fn spawn(
     world: &mut World,
     scene: Entity,
@@ -632,7 +698,7 @@ fn spawn(
     RandTaskInfo { rand_task_id, zone_level, group, uid, pos }
 }
 
-/// Official `destroyRemoteRandTask`: tasks and leftover groups no avatar is near go.
+/// Removes tasks and leftover groups no avatar is near.
 fn destroy_remote(world: &mut World, scene: Entity, rules: &RandTaskRules) {
     let avatars: Vec<Vec3> = players_in(world, scene)
         .into_iter()
@@ -664,6 +730,7 @@ fn destroy_remote(world: &mut World, scene: Entity, rules: &RandTaskRules) {
         held.leftover_groups
             .retain(|group| !leftover.contains(group));
     }
+
     for task in &remote {
         if let Some(group) = task.group {
             remove_pattern_group(world, scene, group);
@@ -671,22 +738,27 @@ fn destroy_remote(world: &mut World, scene: Entity, rules: &RandTaskRules) {
         notify_removed(world, scene, task, false, FinishReason::DISTANCE);
         debug!("rand task {} removed by distance", task.rand_task_id);
     }
+
     for group in leftover {
         remove_pattern_group(world, scene, group);
     }
+
     if !remote.is_empty() {
         delay_refresh_random(world, scene, rules);
     }
 }
 
-/// Official `Group::getPosition` of a live pattern group.
+/// The position of a live pattern group.
 fn group_pos(world: &World, scene: Entity, group: GroupId) -> Option<Vec3> {
     let key = GroupKey { scene, group };
     let entity = world.resource::<PatternGroupIndex>().get(key)?;
+
     world.get::<Group>(entity).map(|held| held.entry.pos)
 }
 
-/// 053's `FinishRandTask` past its checks: `None` when no task of the id created the group.
+/// The script's `FinishRandTask` past its checks.
+///
+/// `None` when no task of the id created the group.
 fn finish_from_script(
     world: &mut World,
     scene: Entity,
@@ -707,16 +779,20 @@ fn finish_from_script(
     Some(finish(world, scene, rand_task_id, is_succ))
 }
 
-/// Official `SceneEncounterRandTask::finishRandTask`: -1 for an unknown task.
+/// Finishes the task and pays the scene on success.
+///
+/// Answers -1 for an unknown task.
 fn finish(world: &mut World, scene: Entity, rand_task_id: u32, is_succ: bool) -> i64 {
     let Some(rules) = world.get_resource::<RandTaskRules>().copied() else {
         return -1;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.quest().rand_task.tasks.get(rand_task_id) else {
         warn!("rand task {rand_task_id} has no row, not finished");
         return -1;
     };
+
     let Some(task) = take_task(world, scene, rand_task_id) else {
         return -1;
     };
@@ -726,12 +802,13 @@ fn finish(world: &mut World, scene: Entity, rand_task_id: u32, is_succ: bool) ->
     if let Some(drop_id) = drop_id.filter(|_| is_succ) {
         pay(world, scene, drop_id, rules.reward_max_num);
     }
+
     delay_refresh_random(world, scene, &rules);
 
     0
 }
 
-/// Official pays the players around the task; that range is unread, so the whole scene is paid.
+/// Pays the whole scene, as the range of players around the task is unread.
 fn pay(world: &mut World, scene: Entity, drop_id: DropId, cap: u32) {
     let owner_uid = world.resource::<WorldState>().owner;
     for (player, _) in players_in(world, scene) {
@@ -758,7 +835,7 @@ fn take_task(world: &mut World, scene: Entity, rand_task_id: u32) -> Option<Rand
     Some(task)
 }
 
-/// Official `tryCreateRandTaskByGm`: clears the scene's tasks, then one at the nearest point.
+/// Clears the scene's tasks, then meets one at the zone point nearest the player.
 pub(crate) fn create_by_gm(
     world: &mut World,
     player: Entity,
@@ -768,9 +845,51 @@ pub(crate) fn create_by_gm(
     if data.quest().rand_task.tasks.get(rand_task_id).is_none() {
         return Err(format!("no rand task {rand_task_id}"));
     }
+
     if !has_pattern(world, rand_task_id) {
         return Err(format!("rand task {rand_task_id} has no pattern script"));
     }
+
+    let (scene, avatar, zone) = gm_zone(world, &data, player)?;
+    let Some(pos) = nearest_pos(zone, avatar) else {
+        delay_refresh(world, scene, REFUSED_SPOT_S);
+        return Err("the zone has no possible point".into());
+    };
+
+    ensure_encounter(world, scene);
+    clear(world, scene);
+
+    let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
+    let revise_level = data.quest().rand_task.revise_level(zone.level);
+    let info = spawn(
+        world,
+        scene,
+        rand_task_id,
+        zone.level,
+        revise_level,
+        uid,
+        pos,
+    );
+    if info.group.is_none() {
+        return Err(format!(
+            "rand task {rand_task_id}: the pattern group failed"
+        ));
+    }
+
+    if let Some(mut held) = world.get_mut::<RandTaskEncounter>(scene) {
+        held.tasks.push(info);
+    }
+    notify_added(world, scene, &info);
+
+    Ok(())
+}
+
+/// The player's scene and avatar position, and the random task zone they stand in.
+fn gm_zone<'a>(
+    world: &World,
+    data: &'a ResourcePack,
+    player: Entity,
+) -> Result<(Entity, Vec3, &'a EnvironmentZone), String> {
     let presence = world
         .get::<ScenePresence>(player)
         .copied()
@@ -778,6 +897,7 @@ pub(crate) fn create_by_gm(
     if presence.kind != SceneKind::BigWorld {
         return Err("the player is not in a world scene".into());
     }
+
     let scene = presence.scene;
     let avatar = current_avatar(world, player)
         .and_then(|avatar| world.get::<Transform>(avatar))
@@ -796,48 +916,24 @@ pub(crate) fn create_by_gm(
         .get(&scene_id)
         .and_then(|zones| zones.find(area, avatar, ZONE_RAND_TASK))
         .ok_or("no random task zone here")?;
-    let Some(pos) = nearest_pos(zone, avatar) else {
-        delay_refresh(world, scene, REFUSED_SPOT_S);
-        return Err("the zone has no possible point".into());
-    };
 
-    ensure_encounter(world, scene);
-    clear(world, scene);
-    let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
-    let revise_level = data.quest().rand_task.revise_level(zone.level);
-    let info = spawn(
-        world,
-        scene,
-        rand_task_id,
-        zone.level,
-        revise_level,
-        uid,
-        pos,
-    );
-    if info.group.is_none() {
-        return Err(format!(
-            "rand task {rand_task_id}: the pattern group failed"
-        ));
-    }
-    if let Some(mut held) = world.get_mut::<RandTaskEncounter>(scene) {
-        held.tasks.push(info);
-    }
-    notify_added(world, scene, &info);
-
-    Ok(())
+    Ok((scene, avatar, zone))
 }
 
-/// Official `SceneEncounterRandTask::clear`: every task leaves, its group kept as a leftover.
+/// Every task leaves, its group kept as a leftover.
 fn clear(world: &mut World, scene: Entity) {
     let Some(rules) = world.get_resource::<RandTaskRules>().copied() else {
         return;
     };
+
     let Some(mut held) = world.get_mut::<RandTaskEncounter>(scene) else {
         return;
     };
+
     if held.tasks.is_empty() {
         return;
     }
+
     let tasks = std::mem::take(&mut held.tasks);
     let groups = tasks.iter().filter_map(|task| task.group);
     held.leftover_groups.extend(groups);
@@ -845,10 +941,11 @@ fn clear(world: &mut World, scene: Entity) {
     for task in &tasks {
         notify_removed(world, scene, task, false, FinishReason::CLEAR);
     }
+
     delay_refresh_random(world, scene, &rules);
 }
 
-/// Official's comp starts with its refresh due at once.
+/// A new encounter starts with its refresh due at once.
 fn ensure_encounter(world: &mut World, scene: Entity) {
     if world.get::<RandTaskEncounter>(scene).is_some() {
         return;
@@ -859,10 +956,11 @@ fn ensure_encounter(world: &mut World, scene: Entity) {
         next_refresh_s: now_s,
         ..RandTaskEncounter::default()
     };
+
     world.entity_mut(scene).insert(fresh);
 }
 
-/// Official `getLastZoneLevel`, the pattern exec's fallback revise level.
+/// The pattern exec's fallback revise level.
 pub(crate) fn last_zone_level(world: &World, scene: Entity) -> u32 {
     world
         .get::<RandTaskEncounter>(scene)
@@ -1000,6 +1098,7 @@ mod tests {
             entrance_id: 102,
             reward_id: 1000,
         };
+
         assert_eq!(read, Some(expected));
         assert_eq!(
             RandQuestRules::from_const_values(&ConstValues::default()),

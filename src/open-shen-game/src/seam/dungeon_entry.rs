@@ -33,7 +33,7 @@ use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
-/// Official `last_get_dungeon_entry_info_req_time_ms_` and its count; not saved.
+/// Entry info requests in the current one-second window; not saved.
 #[derive(Component, Debug, Default)]
 struct RequestWindow {
     start: UnixMillis,
@@ -47,18 +47,21 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(dungeon_entry_info);
     r.on_request(daily_dungeon_entry_info);
     r.on_request(dungeon_entry_explore_condition);
+
     r.on_notify(interact_daily_dungeon_info);
+
     r.on_player(PlayerPhase::Login, hold_unexplored_on_login);
+
     r.on_event(level_up_explores);
     r.on_event(quest_finish_explores);
 }
 
-/// Official `getDefaultWorldMainSceneId`, whichever world the player stands in.
+/// The big world's main scene, whichever world the player stands in.
 fn world_main_scene(world: &World) -> SceneId {
     default_main_scene(&world.resource::<GameData>().0)
 }
 
-/// Official `updateDungeonEntryExploreStateOnLogin`, run on each login, relogin included.
+/// Runs on each login, relogin included.
 fn hold_unexplored_on_login(world: &mut World, player: Entity) {
     let main = world_main_scene(world);
     let level = world.get::<PlayerLevel>(player).map_or(0, |level| level.0);
@@ -73,7 +76,7 @@ fn hold_unexplored_on_login(world: &mut World, player: Entity) {
     set_to_be_explored(world, player, main, reachable);
 }
 
-/// Official `onInteractDailyDungeonInfoNotify`: only the owner of the world marks its entrances.
+/// Only the owner of the world marks its entrances.
 fn interact_daily_dungeon_info(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -87,7 +90,7 @@ fn interact_daily_dungeon_info(
     interact_to_be_explored(world, ctx.player, main);
 }
 
-/// Official `onGetDungeonEntryExploreConditionReq`: only a held entrance still locked answers.
+/// Only a held entrance that is still locked answers.
 fn dungeon_entry_explore_condition(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -152,7 +155,7 @@ fn entry_cond(hint: ExploreHint) -> DungeonEntryCond {
     DungeonEntryCond { cond_reason, param1, ..DungeonEntryCond::default() }
 }
 
-/// Official `Scene::onPlayerLevelUp` on the main world: what the new level opens.
+/// What the new level opens in the main world.
 fn level_up_explores(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::LevelUp { new, .. } = event.kind else {
         return;
@@ -164,7 +167,7 @@ fn level_up_explores(world: &mut World, event: &PlayerEvent) {
     to_be_explored(world, event.player, &opened);
 }
 
-/// Official `Scene::onQuestFinish` on the main world: what the finished quest opens.
+/// What the finished quest opens in the main world.
 fn quest_finish_explores(world: &mut World, event: &QuestStateChanged) {
     if event.state != QuestState::Finished {
         return;
@@ -196,7 +199,7 @@ fn newly_opened(
     newly_explorable(data, main, &points.not_explored, explorable)
 }
 
-/// Official `onTriggerDungeonEntryEvent`'s sends: the release, the notify, then the event.
+/// Releases each opened entrance, notifies the client, then feeds the watcher.
 fn to_be_explored(world: &mut World, player: Entity, opened: &[ToBeExplored]) {
     let main = world_main_scene(world);
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
@@ -242,7 +245,7 @@ fn dungeon_entry_info(
         return refused(Retcode::FREQUENT);
     }
 
-    // Official then lists `scene_point_id_list`, which 7.2 cannot send.
+    // A zero point id would list the scene's points, which 7.2 cannot send.
     if req.point_id == 0 {
         return DungeonEntryInfoRsp::default();
     }
@@ -255,10 +258,21 @@ fn dungeon_entry_info(
         return refused(Retcode::FAIL);
     };
 
+    point_entry_info(world, ctx, &req, scene_id, owner)
+}
+
+fn point_entry_info(
+    world: &World,
+    ctx: &HandlerCtx,
+    req: &DungeonEntryInfoReq,
+    scene_id: SceneId,
+    owner: Entity,
+) -> DungeonEntryInfoRsp {
     let mut rsp = DungeonEntryInfoRsp {
         point_id: req.point_id,
         ..DungeonEntryInfoRsp::default()
     };
+
     match point_info(world, scene_id, owner, PointId(req.point_id)) {
         Some(point) => {
             rsp.dungeon_entry_list = point.entries;
@@ -276,7 +290,7 @@ fn dungeon_entry_info(
     rsp
 }
 
-/// Official sets `point_id` only once the scene and its owner resolve, so these carry none.
+/// A refusal before the scene and its owner resolve carries no `point_id`.
 fn refused(retcode: Retcode) -> DungeonEntryInfoRsp {
     DungeonEntryInfoRsp {
         retcode: retcode.0,
@@ -289,7 +303,7 @@ struct PointInfo {
     recommend: Option<DungeonId>,
 }
 
-/// Scene 0 is the main scene; the owner is the world owner, as official reads the scene's owner.
+/// Scene 0 is the main scene; the owner is the world owner.
 fn scene_and_owner(world: &World, scene_id: SceneId) -> Option<(SceneId, Entity)> {
     let state = world.resource::<WorldState>();
     let scene_id = match scene_id {
@@ -317,6 +331,7 @@ fn point_info(
     let book = world.get::<QuestBook>(owner);
     let started = |quest| live_start(book.and_then(|book| book.quest(quest)));
     let roster = |roster_id| roster_dungeons(data, roster_id, now, daily);
+
     let list = entrance_list(
         data, scene_id, point_id, week_day, progress, started, roster,
     )?;
@@ -344,25 +359,14 @@ pub(super) fn live_start(quest: Option<&SubQuest>) -> Option<u32> {
     (quest.state == QuestState::Unfinished).then_some(quest.start_time_secs)
 }
 
-/// Official `onGetDailyDungeonEntryInfoReq`: the requester's big world scene, from any world.
+/// Lists the requester's big world scene, from any world.
 fn daily_dungeon_entry_info(
     world: &mut World,
     ctx: &HandlerCtx,
     _req: GetDailyDungeonEntryInfoReq,
 ) -> GetDailyDungeonEntryInfoRsp {
     let scene_id = world_main_scene(world);
-    let data = &world.resource::<GameData>().0;
-    let now = world.resource::<WallClock>().now();
-    let daily = *world.resource::<DailyRules>();
-    let week_day = dungeon_records::week_day(now, daily);
-    let progress = progress(world, ctx.player);
-    let unlocked = |point| is_point_unlocked(world, ctx.player, scene_id, point);
-    let finished = |quest| is_quest_finished(world, ctx.player, quest);
-    let roster = |roster_id| roster_dungeons(data, roster_id, now, daily);
-    let listed = daily_entrances(
-        data, scene_id, week_day, progress, unlocked, finished, roster,
-    );
-    let entrances = match listed {
+    let entrances = match listed_daily_entrances(world, ctx.player, scene_id) {
         Ok(entrances) => entrances,
         Err(point_id) => {
             debug!(
@@ -376,6 +380,7 @@ fn daily_dungeon_entry_info(
         }
     };
 
+    let data = &world.resource::<GameData>().0;
     let rules = WeeklyBossRules::from_pack(data);
     let daily_dungeon_info_list = entrances
         .iter()
@@ -388,7 +393,26 @@ fn daily_dungeon_entry_info(
     }
 }
 
-/// Official always sets the recommended entry, empty when nothing is; never `recommend_dungeon_id`.
+fn listed_daily_entrances(
+    world: &World,
+    player: Entity,
+    scene_id: SceneId,
+) -> Result<Vec<DailyEntrance>, PointId> {
+    let data = &world.resource::<GameData>().0;
+    let now = world.resource::<WallClock>().now();
+    let daily = *world.resource::<DailyRules>();
+    let week_day = dungeon_records::week_day(now, daily);
+    let progress = progress(world, player);
+    let unlocked = |point| is_point_unlocked(world, player, scene_id, point);
+    let finished = |quest| is_quest_finished(world, player, quest);
+    let roster = |roster_id| roster_dungeons(data, roster_id, now, daily);
+
+    daily_entrances(
+        data, scene_id, week_day, progress, unlocked, finished, roster,
+    )
+}
+
+/// Sets the recommended entry, empty when nothing is recommended, and never `recommend_dungeon_id`.
 fn daily_info(
     world: &World,
     player: Entity,

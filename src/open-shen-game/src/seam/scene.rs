@@ -17,7 +17,9 @@ use open_shen_proto::game::{
     UnlockTransPointRsp,
 };
 use open_shen_resources::ScenePointKind;
-use open_shen_types::{EntityId, GadgetId, LifeState, PointId, SceneId, SceneType, Uid, Vec3};
+use open_shen_types::{
+    EntityId, GadgetId, LifeState, PointId, Retcode as SharedRetcode, SceneId, SceneType, Uid, Vec3,
+};
 use open_shen_world_combat::life::Life;
 use open_shen_world_dungeon::{in_lone_run, leave_to};
 use open_shen_world_gadget::env_zones::reset_env_animal_zones;
@@ -52,7 +54,7 @@ pub(super) fn register_vehicle(r: &mut Registrar) {
     r.on_request(create_vehicle);
 }
 
-/// Official `playerEnterScene` sends every map pin on each entry, same-scene teleports included.
+/// Sends every map pin on each entry, same-scene teleports included.
 fn send_marks(world: &mut World, event: &SceneInitFinished) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         notify_all_marks(world, player);
@@ -65,7 +67,7 @@ fn send_owner_chain_levels(world: &mut World, event: &PlayerJoinedWorld) {
     }
 }
 
-/// World-gadget's zone counts load with the owner, so official `fromBin`'s day check runs here.
+/// World-gadget's zone counts load with the owner, so the daily reset runs here.
 fn env_zones_after_login(world: &mut World, event: &PlayerEvent) {
     if let PlayerEventKind::LoggedIn { last, now } = event.kind {
         reset_env_animal_zones(world, event.player, last, now);
@@ -79,13 +81,14 @@ fn unlock_trans_point(
 ) -> UnlockTransPointRsp {
     let scene = SceneId(req.scene_id);
     let point = PointId(req.point_id);
+
     UnlockTransPointRsp {
         retcode: retcode(try_unlock(world, ctx, scene, point)),
         ..UnlockTransPointRsp::default()
     }
 }
 
-/// Official `onUnlockTransPointReq`, then `unlockPointFromClient`; only in one's own world.
+/// Unlocks a point the client reports; only in one's own world.
 fn try_unlock(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -105,10 +108,10 @@ fn try_unlock(
         return Err(Retcode::FAIL);
     }
     announce_point_unlock(world, ctx.player, scene, point);
+
     Ok(())
 }
 
-/// Official `onCreateVehicleReq`.
 fn create_vehicle(world: &mut World, ctx: &HandlerCtx, req: CreateVehicleReq) -> CreateVehicleRsp {
     let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() else {
         return CreateVehicleRsp {
@@ -116,6 +119,7 @@ fn create_vehicle(world: &mut World, ctx: &HandlerCtx, req: CreateVehicleReq) ->
             ..CreateVehicleRsp::default()
         };
     };
+
     let point = PointId(req.scene_point_id);
     if !is_point_unlocked(world, owner_or(world, ctx.player), presence.scene_id, point) {
         return CreateVehicleRsp {
@@ -128,6 +132,7 @@ fn create_vehicle(world: &mut World, ctx: &HandlerCtx, req: CreateVehicleReq) ->
         Ok(id) => (Retcode::SUCC, id.raw()),
         Err(retcode) => (retcode, 0),
     };
+
     CreateVehicleRsp {
         retcode: retcode.0,
         vehicle_id: req.vehicle_id,
@@ -173,6 +178,7 @@ fn scene_trans_to_point(
 ) -> SceneTransToPointRsp {
     let scene = SceneId(req.scene_id);
     let point = PointId(req.point_id);
+
     SceneTransToPointRsp {
         scene_id: req.scene_id,
         point_id: req.point_id,
@@ -181,7 +187,7 @@ fn scene_trans_to_point(
     }
 }
 
-/// Official `onSceneTransToPointReq`: point 0 is the scene's born spot, refused from a domain.
+/// Point 0 is the scene's born spot, refused from a domain.
 fn try_trans_to_point(
     world: &mut World,
     player: Entity,
@@ -193,33 +199,14 @@ fn try_trans_to_point(
     if in_dungeon && (point == PointId(0) || scene == presence.scene_id) {
         return Err(Retcode::FAIL);
     }
-    // Official settles a lone run before its life check, so a fallen team still leaves.
+
+    // A lone run settles before the life check, so a fallen team still leaves.
     let settles = in_dungeon && in_lone_run(world, player);
     if !settles && !current_avatar_alive(world, player) {
         return Err(Retcode::AVATAR_NOT_ALIVE);
     }
 
-    let dest_type = world
-        .resource::<GameData>()
-        .0
-        .scene()
-        .scenes
-        .get(scene)
-        .map(|row| row.scene_type);
-    check_dest_scene(presence.scene_id, scene, dest_type)?;
-    let dest = if point == PointId(0) {
-        TransferDest::Born { scene_id: scene }
-    } else {
-        let kind = point_kind(world, scene, point).ok_or(Retcode::FAIL)?;
-        if !is_trans_point(kind) {
-            return Err(Retcode::FAIL);
-        }
-        if !is_point_unlocked(world, owner_or(world, player), scene, point) {
-            return Err(Retcode::POINT_NOT_UNLOCKED);
-        }
-        TransferDest::Point { scene_id: scene, point_id: point }
-    };
-
+    let dest = trans_dest(world, player, presence.scene_id, scene, point)?;
     if in_dungeon {
         leave_to(world, player, dest, TransferReason::TransPoint)
             .map_err(|error| proto_retcode(error.retcode()))?;
@@ -231,7 +218,38 @@ fn try_trans_to_point(
     Ok(())
 }
 
-/// Official `jumpToScene`: another scene must be a world or a room.
+fn trans_dest(
+    world: &World,
+    player: Entity,
+    here: SceneId,
+    scene: SceneId,
+    point: PointId,
+) -> Result<TransferDest, Retcode> {
+    let dest_type = world
+        .resource::<GameData>()
+        .0
+        .scene()
+        .scenes
+        .get(scene)
+        .map(|row| row.scene_type);
+    check_dest_scene(here, scene, dest_type)?;
+
+    if point == PointId(0) {
+        return Ok(TransferDest::Born { scene_id: scene });
+    }
+
+    let kind = point_kind(world, scene, point).ok_or(Retcode::FAIL)?;
+    if !is_trans_point(kind) {
+        return Err(Retcode::FAIL);
+    }
+    if !is_point_unlocked(world, owner_or(world, player), scene, point) {
+        return Err(Retcode::POINT_NOT_UNLOCKED);
+    }
+
+    Ok(TransferDest::Point { scene_id: scene, point_id: point })
+}
+
+/// Another scene must be a world or a room.
 fn check_dest_scene(
     here: SceneId,
     dest: SceneId,
@@ -261,7 +279,7 @@ fn personal_scene_jump(
     }
 }
 
-/// Official `PlayerSceneComp::onPersonalSceneJumpReq`, without the jump points' open hours.
+/// Jumps to a personal scene point, without the jump points' open hours.
 fn try_personal_jump(
     world: &mut World,
     player: Entity,
@@ -271,6 +289,7 @@ fn try_personal_jump(
     if current_avatar(world, player).is_none() || presence.kind == SceneKind::Dungeon {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let config = data
         .scene()
@@ -294,6 +313,7 @@ fn try_personal_jump(
 
     let dest = TransferDest::Point { scene_id: presence.scene_id, point_id: point };
     begin_transfer(world, player, dest, TransferReason::PersonalScene).map_err(proto_retcode)?;
+
     Ok((config.tran_scene_id, config.tran_pos))
 }
 
@@ -309,11 +329,12 @@ fn get_scene_point(world: &mut World, _: &HandlerCtx, req: GetScenePointReq) -> 
         ..GetScenePointRsp::default()
     };
     fill_scene_point_rsp(world, belong, &mut rsp);
+
     rsp
 }
 
 fn get_scene_area(world: &mut World, ctx: &HandlerCtx, req: GetSceneAreaReq) -> GetSceneAreaRsp {
-    // Official reads 0 as the sender here, but not in `GetScenePointReq`.
+    // Belong uid 0 means the sender here, unlike in `GetScenePointReq`.
     let belong = match req.belong_uid {
         0 => ctx.uid,
         uid => Uid(uid),
@@ -329,23 +350,26 @@ fn get_scene_area(world: &mut World, ctx: &HandlerCtx, req: GetSceneAreaReq) -> 
         ..GetSceneAreaRsp::default()
     };
     fill_scene_area_rsp(world, belong, &mut rsp);
+
     #[cfg(feature = "feature-exploration")]
     open_shen_feature_exploration::city::fill_scene_area_rsp(world, belong, &mut rsp);
+
     rsp
 }
 
-/// Official `GetMapAreaReq`: the world owner's map areas, as guests see the host's map.
+/// The world owner's map areas, as guests see the host's map.
 fn get_map_area(world: &mut World, ctx: &HandlerCtx, _: GetMapAreaReq) -> GetMapAreaRsp {
     let data = world.resource::<GameData>().0.clone();
     let owner = owner_or(world, ctx.player);
     let changed = world.get::<MapAreas>(owner);
+
     GetMapAreaRsp {
         map_area_info_list: map_areas(&data.scene().map_areas, changed),
         ..GetMapAreaRsp::default()
     }
 }
 
-/// Official accepts any online player; a world task only knows its own.
+/// Only a player in this world resolves, though the client may name any online player.
 fn belong_player(world: &World, belong: Uid) -> Option<Entity> {
     world.resource::<PlayerIndex>().get(belong)
 }
@@ -376,7 +400,7 @@ fn point_kind(world: &World, scene: SceneId, point: PointId) -> Option<ScenePoin
     Some(config.kind)
 }
 
-/// 054's destinations are player-core's own; a dungeon is never one of them.
+/// The intent's destinations are player-core's own; a dungeon is never one of them.
 pub(super) fn map_dest(dest: intent::TransferDest) -> TransferDest {
     match dest {
         intent::TransferDest::Point { scene_id, point_id } => {
@@ -393,7 +417,7 @@ pub(super) fn map_dest(dest: intent::TransferDest) -> TransferDest {
 
 pub(super) fn map_reason(reason: intent::TransferReason) -> TransferReason {
     match reason {
-        // Official `movePosAfterRollbackQuest` enters with `QUEST_ROLLBACK`, not `LUA`.
+        // The client reads a quest move as `QUEST_ROLLBACK`, not `LUA`.
         intent::TransferReason::Quest => TransferReason::QuestRollback,
         intent::TransferReason::Waypoint => TransferReason::TransPoint,
         intent::TransferReason::Command => TransferReason::Gm,
@@ -402,16 +426,16 @@ pub(super) fn map_reason(reason: intent::TransferReason) -> TransferReason {
     }
 }
 
-/// Official answers a waypoint out of reach with `DISTANCE_LONG`, not world-scene's code.
-fn reach_retcode(code: open_shen_types::Retcode) -> Retcode {
-    if code == open_shen_types::Retcode::POINT_TOO_FAR {
+/// A waypoint out of reach answers `DISTANCE_LONG`, not world-scene's code.
+fn reach_retcode(code: SharedRetcode) -> Retcode {
+    if code == SharedRetcode::POINT_TOO_FAR {
         return Retcode::DISTANCE_LONG;
     }
     proto_retcode(code)
 }
 
 /// World-scene answers with the shared `Retcode` of `open-shen-types`; same numbers.
-fn proto_retcode(code: open_shen_types::Retcode) -> Retcode {
+fn proto_retcode(code: SharedRetcode) -> Retcode {
     Retcode(code.0)
 }
 

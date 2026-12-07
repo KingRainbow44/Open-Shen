@@ -34,6 +34,7 @@ pub(super) fn register(r: &mut Registrar) {
         hooks.joining.push(specified::enter_scene);
         hooks.joined.push(lead_with_the_entry);
     });
+
     r.on_request(set_up_avatar_team);
     r.on_request(choose_cur_avatar_team);
     r.on_request(change_avatar_req);
@@ -50,6 +51,7 @@ fn lead_with_the_entry(world: &mut World, player: Entity) {
     let Some(lead) = current_avatar(world, player) else {
         return;
     };
+
     let field = on_field(world, player);
     let on = world
         .get::<ActiveTeam>(player)
@@ -102,7 +104,7 @@ fn set_up_avatar_team(
     }
 }
 
-/// Official `onSetUpAvatarTeamReq`: a tower level refuses before the safe state check.
+/// A tower level refuses before the safe state check.
 fn check_set_up(world: &mut World, player: Entity) -> Result<(), Retcode> {
     if tower::in_level(world, player) {
         return Err(Retcode::IN_TOWER_LEVEL);
@@ -145,7 +147,7 @@ fn choose_cur_avatar_team(
     }
 }
 
-/// Official `onChangeAvatarReq`: a transfer refuses before the guid is echoed.
+/// A transfer refuses before the guid is echoed.
 fn change_avatar_req(world: &mut World, ctx: &HandlerCtx, req: ChangeAvatarReq) -> ChangeAvatarRsp {
     if is_entering(world, ctx.player) {
         return ChangeAvatarRsp {
@@ -153,7 +155,9 @@ fn change_avatar_req(world: &mut World, ctx: &HandlerCtx, req: ChangeAvatarReq) 
             ..ChangeAvatarRsp::default()
         };
     }
+
     let result = change_on_field_avatar(world, ctx.player, Guid(req.guid));
+
     ChangeAvatarRsp {
         cur_guid: req.guid,
         skill_id: req.skill_id,
@@ -204,7 +208,9 @@ fn change_team_name(
     }
 }
 
-/// Official `onChangeMpTeamAvatarReq`: no safe state check, the share from `getAllowAvatarNum`.
+/// Sets the co-op share, with no safe state check.
+///
+/// The allowed size follows the players counted on the field.
 fn change_mp_team_avatar(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -230,7 +236,9 @@ fn change_mp_team_avatar(
     }
 }
 
-/// Official `tryAddAvatarToTeamAfterUseReviveItem`; outside co-op `set_mp_team` refuses it.
+/// Adds a revived avatar to the co-op share.
+///
+/// Outside co-op `set_mp_team` refuses it.
 pub(super) fn add_revived_to_share(world: &mut World, player: Entity, revived: Guid) {
     let field = on_field(world, player);
     let share: Vec<Guid> = field
@@ -240,6 +248,7 @@ pub(super) fn add_revived_to_share(world: &mut World, player: Entity, revived: G
     if share.contains(&revived) {
         return;
     }
+
     if let Err(retcode) = check_safe_state(world, player) {
         debug!("revived {revived:?} stays off the co-op team: {retcode:?}");
         return;
@@ -260,12 +269,15 @@ pub(super) fn add_revived_to_share(world: &mut World, player: Entity, revived: G
     let result = set_mp_team_after_revive(world, player, &guids, lead, allowed, |avatar| {
         !dead.contains(&avatar)
     });
+
     if let Err(retcode) = result {
         debug!("revived {revived:?} stays off the co-op team: {retcode:?}");
     }
 }
 
-/// Official `onChangeAvatarReq`'s checks, then the change; guid 0 passes to `change_avatar`.
+/// Runs the change avatar checks, then the change.
+///
+/// Guid 0 passes through to `change_avatar`.
 pub(super) fn change_on_field_avatar(
     world: &mut World,
     player: Entity,
@@ -283,40 +295,48 @@ pub(super) fn change_on_field_avatar(
     change_avatar(world, player, guid, |avatar| !dead.contains(&avatar))
 }
 
-/// Official `isMyAvatarInSceneTeam`: in co-op, only the player's share of the field counts.
+/// In co-op, only the player's share of the field counts.
 fn is_on_field(world: &World, player: Entity, guid: Guid) -> bool {
     by_guid_with_trials(world, player, guid)
         .is_some_and(|avatar| world.get::<OnField>(avatar).is_some())
 }
 
-/// Official `checkIsInSafeStateForChangeTeam`, short of the unbuilt `IS_IN_LOCK_AVATAR` team.
+/// Refuses a team change in a dungeon, mid-entry, under a quest lock or with a dead avatar.
+///
+/// The lock-avatar team case is not built.
 fn check_safe_state(world: &mut World, player: Entity) -> Result<(), Retcode> {
     if in_dungeon(world, player) {
         return Err(Retcode::IS_IN_DUNGEON);
     }
+
     if is_entering(world, player) {
         return Err(Retcode::AVATAR_NOT_ON_SCENE);
     }
+
     if lock::is_locked(world, player) {
         return Err(Retcode::IS_IN_LOCK_AVATAR_QUEST);
     }
+
     let current = current_avatar(world, player).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
     if dead_avatars(world).contains(&current) {
         return Err(Retcode::AVATAR_NOT_ALIVE);
     }
+
     if in_specified_scene(world, player) {
         return Err(Retcode::IS_IN_LOCK_AVATAR_QUEST);
     }
+
     Ok(())
 }
 
-/// The scene row, as official: a quest lock may have replaced the specified team since entry.
+/// Read from the scene row: a quest lock may have replaced the specified team since entry.
 fn in_specified_scene(world: &World, player: Entity) -> bool {
     let Some(presence) = world.get::<ScenePresence>(player) else {
         return false;
     };
 
     let data = world.resource::<GameData>();
+
     data.0
         .scene()
         .scenes
@@ -324,7 +344,7 @@ fn in_specified_scene(world: &World, player: Entity) -> bool {
         .is_some_and(|row| !row.specified_avatar_list.is_empty())
 }
 
-/// Official `beginEnterScene`'s refusal of a listed scene with no listed avatar owned.
+/// Refuses a scene with a specified avatar list when none of them is owned.
 fn may_enter_scene(world: &World, player: Entity, scene_id: SceneId) -> bool {
     let data = world.resource::<GameData>();
     data.0.scene().scenes.get(scene_id).is_none_or(|row| {
@@ -385,11 +405,13 @@ mod tests {
             avatars: guids,
             ..TeamPreset::default()
         };
+
         let teams = Teams {
             presets: [(TeamId::FIRST, preset)].into(),
             current: TeamId::FIRST,
             ..Teams::default()
         };
+
         world.entity_mut(host).insert(teams);
         set_mode(&mut world, WorldMode::Multi);
 
@@ -407,11 +429,13 @@ mod tests {
                 .entity_mut(*avatar)
                 .remove::<(OnField, CurrentAvatar)>();
         }
+
         for (slot, avatar) in (0..).zip(field) {
             let weapon_id = EntityId::new(EntityCategory::Weapon, u32::from(slot) + 1).unwrap();
             let on_field = OnField { slot, weapon_id };
             world.entity_mut(*avatar).insert(on_field);
         }
+
         world.entity_mut(lead).insert(CurrentAvatar);
     }
 
@@ -464,6 +488,7 @@ mod tests {
             monthly_level_config_id: 0,
             floor_level_config_id: 0,
         };
+
         world.entity_mut(scene).insert(TowerRun::new(HOST, plan));
 
         assert_eq!(check_set_up(&mut world, host), Err(Retcode::IN_TOWER_LEVEL));

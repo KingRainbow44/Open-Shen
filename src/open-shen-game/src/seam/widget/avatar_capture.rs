@@ -1,14 +1,15 @@
 //! 7.2 Linnea's own catch, world-ability's `AvatarCaptureRequested`, settled as a net's capture.
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_widget::avatar_net::{self, CAPTURE_PARAM, NetParam, Shot};
-use open_shen_feature_widget::capture;
+use open_shen_feature_widget::avatar_net::{self, CAPTURE_PARAM, Catch, NetParam, Shot};
+use open_shen_feature_widget::capture::{self, CaptureLoot};
 use open_shen_feature_widget::state::WidgetState;
 use open_shen_lua::ScriptEvent;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::item::{self, ActionReason};
 use open_shen_player_quest::QuestTrigger;
 use open_shen_proto::game::{ActionReasonType, VisionType};
+use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemLimitType, MonsterId};
 use open_shen_world_ability::AvatarCaptureRequested;
 use open_shen_world_gadget::monster::Monster;
@@ -27,7 +28,7 @@ pub(super) fn avatar_capture_requested(world: &mut World, event: &AvatarCaptureR
     }
 }
 
-/// Fandom wiki: the net acts as the capture net does, outside the codex and every watcher.
+/// The net acts as the capture net does, outside the codex and every watcher.
 pub(crate) fn settle(
     world: &mut World,
     event: &AvatarCaptureRequested,
@@ -36,6 +37,27 @@ pub(crate) fn settle(
     let player = world.resource::<PlayerIndex>().get(uid);
     let player = player.ok_or_else(|| format!("{uid} is not online"))?;
     let data = world.resource::<GameData>().0.clone();
+
+    let catch = check_net(world, event, player, &data)?;
+    let monster = catch.monster;
+    let loot = capture::can_capture_with(&data, &event.capture_tags, monster)
+        .then(|| capture::loot_with(&data, &event.capture_tags, monster).ok())
+        .flatten()
+        .ok_or_else(|| format!("the net cannot hold monster {monster}"))?;
+
+    grant_loot(world, player, event, monster, &loot, catch.costs_net)?;
+    report_capture(world, player, event, monster);
+
+    Ok(monster)
+}
+
+/// Checks the shot against the net's rules; a refusal sends its notify to the player.
+fn check_net(
+    world: &mut World,
+    event: &AvatarCaptureRequested,
+    player: Entity,
+    data: &ResourcePack,
+) -> Result<Catch, String> {
     let param = NetParam::from_consts(&data.item().const_values);
     let param = param.ok_or_else(|| format!("the pack has no readable {CAPTURE_PARAM}"))?;
     let nets = world
@@ -52,22 +74,24 @@ pub(crate) fn settle(
     };
     let now = world.resource::<WallClock>().now();
     let rules = *world.resource::<DailyRules>();
-    let catch = match nets.check(&param, shot, now, rules) {
-        Ok(catch) => catch,
-        Err(refusal) => {
-            if let Some(notify) = refusal.notify() {
-                send(world, Recipient::Player(uid), notify);
-            }
-            return Err(refusal.to_string());
-        }
-    };
-    let monster = catch.monster;
-    let loot = capture::can_capture_with(&data, &event.capture_tags, monster)
-        .then(|| capture::loot_with(&data, &event.capture_tags, monster).ok())
-        .flatten()
-        .ok_or_else(|| format!("the net cannot hold monster {monster}"))?;
 
-    // Official reuses one reason, so the batch lands under the last drop's limit type.
+    nets.check(&param, shot, now, rules).map_err(|refusal| {
+        if let Some(notify) = refusal.notify() {
+            send(world, Recipient::Player(event.uid), notify);
+        }
+        refusal.to_string()
+    })
+}
+
+fn grant_loot(
+    world: &mut World,
+    player: Entity,
+    event: &AvatarCaptureRequested,
+    monster: MonsterId,
+    loot: &CaptureLoot,
+    costs_net: bool,
+) -> Result<(), String> {
+    // One reason covers the batch, so it lands under the last drop's limit type.
     let last = loot.drops.last().map(|drop| drop.item_limit);
     let reason = ActionReason::limited(
         ActionReasonType::CAPTURE_ANIMAL_SUCC,
@@ -77,12 +101,22 @@ pub(crate) fn settle(
     item::check_loose(world, player, &items, reason)
         .map_err(|_| format!("no bag room for monster {monster}'s loot"))?;
 
-    if catch.costs_net {
+    if costs_net {
         avatar_net::spend(world, player);
     }
     item::grant(world, player, &items, reason);
-    lay_trifles(world, uid, event.target, &loot);
+    lay_trifles(world, event.uid, event.target, loot);
 
+    Ok(())
+}
+
+/// Raises the quest trigger and the group events, then removes the caught monster.
+fn report_capture(
+    world: &mut World,
+    player: Entity,
+    event: &AvatarCaptureRequested,
+    monster: MonsterId,
+) {
     let trigger =
         QuestTrigger::AvatarCaptureAnimal { avatar_id: event.avatar, monster_id: monster };
     super::super::quest::raise(world, player, trigger);
@@ -104,7 +138,11 @@ pub(crate) fn settle(
         EventType::AnyMonsterCapture,
         script_event.clone(),
     );
-    let vision = VisionContext { kind: VisionType::CAPTURE_DISAPPEAR, param: uid.0 };
+
+    let vision = VisionContext {
+        kind: VisionType::CAPTURE_DISAPPEAR,
+        param: event.uid.0,
+    };
     despawn_entities(world, &[event.target], vision);
     raise(
         world,
@@ -112,6 +150,4 @@ pub(crate) fn settle(
         EventType::AnyMonsterCaptureAndDisappear,
         script_event,
     );
-
-    Ok(monster)
 }

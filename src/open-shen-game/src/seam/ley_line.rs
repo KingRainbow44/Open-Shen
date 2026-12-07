@@ -1,4 +1,4 @@
-//! Stygian Onslaught's team confirm into its dungeon, and its settled fights back to 062.
+//! The ley line challenge: team confirm into its dungeon, reliquary claims and settled fights.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -30,7 +30,7 @@ use super::dungeon::enter_activity_dungeon;
 use super::interact::{check_claim_cost, pay_claim, reward_items};
 
 const CLAIM_REASON: ActionReasonType = ActionReasonType::LEY_LINE_CHALLENGE;
-/// The domain statue's: official's limit type for this claim is not recovered.
+/// The domain statue's limit type; the claim's own is not known.
 const CLAIM_ITEM_LIMIT: ItemLimitType = ItemLimitType::NORMAL_DUNGEON;
 
 pub(super) fn register(r: &mut Registrar) {
@@ -41,6 +41,7 @@ pub(super) fn register(r: &mut Registrar) {
         hooks.despawning.insert(0, keep_despawned_fight);
         hooks.player_leaving.push(end_reliquary_claim);
     });
+
     r.on_request(confirm_team);
     r.on_request(take_reliquary_reward);
     r.on_event(on_challenge_started);
@@ -55,7 +56,7 @@ struct FightStartedMs(u64);
 #[derive(Resource, Default)]
 struct DespawnedFights(HashMap<Entity, LeyLineFight>);
 
-/// Point 0, so leaving returns where the player stood.
+/// Confirms the team into the dungeon at point 0, so leaving returns where the player stood.
 fn confirm_team(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -85,7 +86,9 @@ fn confirm_team(
     }
 }
 
-/// 22026: the picked domain's drop row, else its statue's drop, priced as that statue.
+/// Claims the picked domain's artifacts.
+///
+/// Rolls the domain's drop row, else its statue's drop, priced as that statue.
 fn take_reliquary_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -116,7 +119,7 @@ fn take_reliquary_reward(
     }
 }
 
-/// Official `StatueComp`'s order: the cost check, the roll, the bag check, then pay and grant.
+/// Checks the cost, rolls the items, checks the bag, then pays and grants.
 fn claim_reliquary(
     world: &mut World,
     player: Entity,
@@ -135,9 +138,11 @@ fn claim_reliquary(
         }
         None => roll_statue_drop(world, player, statue.drop, cost_type)?,
     };
+
     if items.is_empty() {
         return Err(Retcode::FAIL);
     }
+
     let reason = ActionReason::limited(CLAIM_REASON, CLAIM_ITEM_LIMIT);
     check_loose(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
 
@@ -203,6 +208,7 @@ fn refuse_from_here(world: &World, player: Entity) -> Result<(), Retcode> {
     if matches!(context, Some(ActivityDungeon::LeyLine(_))) {
         return Err(Retcode::IN_LEY_LINE_CHALLENGE);
     }
+
     if world.resource::<PlayerIndex>().len() > 1 {
         return Err(Retcode::LEY_LINE_CHALLENGE_MULTI_PLAYER_SINGLE_ENTER);
     }
@@ -214,6 +220,7 @@ fn on_challenge_started(world: &mut World, event: &ChallengeStarted) {
     let Some(scene) = scene_entity(world, event.scene_id) else {
         return;
     };
+
     let context = world.get::<ActivityDungeon>(scene);
     if !matches!(context, Some(ActivityDungeon::LeyLine(_))) {
         return;
@@ -269,9 +276,11 @@ fn on_dungeon_settled(world: &mut World, event: &DungeonSettled) {
         Some(ActivityDungeon::LeyLine(fight)) => Some(fight.clone()),
         _ => kept,
     };
+
     let Some(fight) = fight else {
         return;
     };
+
     let creator = event.result.creator;
     let settled = event.players.iter().any(|settle| settle.uid == creator);
     let player = world.resource::<PlayerIndex>().get(creator);

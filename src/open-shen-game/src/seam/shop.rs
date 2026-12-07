@@ -11,15 +11,18 @@ pub(super) fn register(r: &mut Registrar) {
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         r.init_world(|world, _| world.insert_resource(activity::READS));
     }
+
     #[cfg(feature = "feature-home")]
     if r.has(open_shen_feature_home::PLUGIN.name) {
         r.init_world(|world, _| world.insert_resource(home::READS));
     }
+
     // Gacha's glue already fetches the calendar, and one fetch hands every kind to its owner.
     #[cfg(feature = "feature-gacha")]
     if r.has(open_shen_feature_gacha::PLUGIN.name) {
         return;
     }
+
     r.init_world(|world, _| calendar::refresh(world));
     // A sleeping world reused for a returning player missed every push since it slept.
     r.on_player(PlayerPhase::Spawned, |world, _| calendar::refresh(world));
@@ -53,10 +56,11 @@ mod activity {
 
     pub(super) const READS: ScheduleReads = ScheduleReads { window };
 
-    /// The entry's times only, its open conds unread, as official `isScheduleBeginning`.
+    /// The entry's times only; its open conditions are not read.
     fn window(world: &World, schedule: u32) -> Option<ScheduleWindow> {
         let calendar = world.get_resource::<ActivityCalendar>()?;
         let entry = calendar.schedule(ActivityScheduleId(schedule))?;
+
         Some(ScheduleWindow { begin: entry.begin, end: entry.end })
     }
 }

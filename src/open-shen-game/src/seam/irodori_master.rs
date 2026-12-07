@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::irodori_master::{
-    MasterSettled, is_current_master, mark_master_cg_viewed, master_gallery_started,
+    MasterSettled, MasterStart, is_current_master, mark_master_cg_viewed, master_gallery_started,
     master_settled, start_master,
 };
 use open_shen_lua::ScriptEvent;
@@ -34,7 +34,7 @@ use tracing::debug;
 
 use super::vintage::listed_trial;
 
-/// Official `is_resource_guard_` and `grant_trial_avatar_guid_`, on the gallery's owner.
+/// On the gallery's owner: the level lent to them, and the trial avatar it granted.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct LentMaster {
     gallery: Entity,
@@ -47,6 +47,7 @@ struct LentMaster {
 pub(super) fn register(r: &mut Registrar) {
     r.on_notify(start_master_gallery);
     r.on_notify(master_cg_ended);
+
     r.on_event(on_transfer_finished);
     r.on_event(on_gallery_settled);
 }
@@ -59,7 +60,7 @@ fn start_master_gallery(world: &mut World, ctx: &HandlerCtx, req: IrodoriMasterS
     }
 }
 
-/// Official `startIrodoriMasterGallery` past its checks, then `onStart`'s jump with reason 82.
+/// Starts the gallery and jumps the player to the level's point, once the checks pass.
 fn start_gallery(
     world: &mut World,
     player: Entity,
@@ -74,6 +75,7 @@ fn start_gallery(
     if presence.scene_id != start.scene_id {
         return Err(Retcode::FAIL);
     }
+
     check_can_start(world, player)?;
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
 
@@ -93,13 +95,7 @@ fn start_gallery(
     };
     world.entity_mut(player).insert(lent);
 
-    let jumped = group_point_dest(world, start.scene_id, start.group_id, start.point_id)
-        .ok_or(Retcode::NOT_FOUND_CONFIG)
-        .and_then(|dest| {
-            begin_transfer(world, player, dest, TransferReason::IrodoriMaster)
-                .map_err(|_| Retcode::FAIL)
-        });
-    if let Err(retcode) = jumped {
+    if let Err(retcode) = jump_to_level(world, player, &start) {
         stop(world, gallery, StopReason::InitFailed, true);
         return Err(retcode);
     }
@@ -108,19 +104,34 @@ fn start_gallery(
     Ok(())
 }
 
-/// Official `checkCanStartGallery` for sword way and vintage hunting: owner alone, no team held.
+fn jump_to_level(world: &mut World, player: Entity, start: &MasterStart) -> Result<(), Retcode> {
+    group_point_dest(world, start.scene_id, start.group_id, start.point_id)
+        .ok_or(Retcode::NOT_FOUND_CONFIG)
+        .and_then(|dest| {
+            begin_transfer(world, player, dest, TransferReason::IrodoriMaster)
+                .map_err(|_| Retcode::FAIL)
+        })
+        .map(drop)
+}
+
+/// Owner alone in a single world, with no team held.
+///
+/// Sword way and vintage hunting start the same way.
 pub(super) fn check_can_start(world: &World, player: Entity) -> Result<(), Retcode> {
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
     let state = world.resource::<WorldState>();
     if uid != Some(state.owner) || state.mode != WorldMode::Single {
         return Err(Retcode::FAIL);
     }
+
     if holds_quest_trial(world, player) {
         return Err(Retcode::IS_USING_TRIAL_AVATAR);
     }
+
     if lock::is_locked(world, player) {
         return Err(Retcode::IS_IN_LOCK_AVATAR_QUEST);
     }
+
     if is_specified(world, player) {
         return Err(Retcode::IS_IN_LOCK_AVATAR);
     }
@@ -128,7 +139,7 @@ pub(super) fn check_can_start(world: &World, player: Entity) -> Result<(), Retco
     Ok(())
 }
 
-/// Official `getQuestTempAvatarGuidSet`: the trial avatars a quest lent.
+/// Whether a quest lent the player a trial avatar.
 fn holds_quest_trial(world: &World, player: Entity) -> bool {
     let trials = trial::trial_avatars(world, player);
     trials.iter().any(|(_, avatar)| {
@@ -137,7 +148,7 @@ fn holds_quest_trial(world: &World, player: Entity) -> bool {
     })
 }
 
-/// Official `getIrodoriMasterLevelTransferPosAndRot` and vintage hunting's: a group script's point.
+/// A group script's point as a transfer destination, for the master levels and vintage hunting.
 pub(super) fn group_point_dest(
     world: &mut World,
     scene_id: SceneId,
@@ -154,11 +165,12 @@ pub(super) fn group_point_dest(
     Some(TransferDest::Pos { scene_id, pos: point.pos, rot: Some(point.rot) })
 }
 
-/// Official owner `onPlayerEnter`: the jump's arrival lends the level, a later entry stops it.
+/// The jump's arrival lends the level; any later transfer of the owner stops the gallery.
 fn on_transfer_finished(world: &mut World, event: &TransferFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(lent) = world.get::<LentMaster>(player).copied() else {
         return;
     };
@@ -176,11 +188,12 @@ fn on_transfer_finished(world: &mut World, event: &TransferFinished) {
     stop(world, lent.gallery, reason, true);
 }
 
-/// The group loaded, the chosen avatar's listed trial alone, buffs dropped, the difficulty event.
+/// Lends the level on arrival: its group, the listed trial avatar alone, no buffs, the event.
 fn arrive(world: &mut World, player: Entity, mut lent: LentMaster) -> Option<()> {
     let uid = world.get::<PlayerUid>(player)?.0;
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().irodori_master_levels.get(lent.level_id)?;
+
     lent.arrived = true;
     world.entity_mut(player).insert(lent);
     let group = load_level_group(world, uid, lent.scene, row)?;
@@ -198,7 +211,7 @@ fn arrive(world: &mut World, player: Entity, mut lent: LentMaster) -> Option<()>
     raise_on_level_group(world, lent.gallery, group, EventType::SelectDifficulty)
 }
 
-/// Official `registerGroups`, then `findGroup`'s load, so no player has to stand near it first.
+/// Registers the level's group and loads it, so no player has to stand near it first.
 fn load_level_group(
     world: &mut World,
     uid: Uid,
@@ -223,7 +236,7 @@ fn raise_on_level_group(
     Some(())
 }
 
-/// Official's difficulty and ready events; only the difficulty one carries the cutscene flag.
+/// The difficulty and ready events; only the difficulty one carries the cutscene flag.
 fn level_event(kind: EventType, id: GalleryId, owner: Uid, master: &IrodoriMaster) -> ScriptEvent {
     let is_cg_viewed = kind == EventType::SelectDifficulty && master.is_cg_viewed;
     ScriptEvent {
@@ -236,16 +249,18 @@ fn level_event(kind: EventType, id: GalleryId, owner: Uid, master: &IrodoriMaste
     }
 }
 
-/// Official `onIrodoriMasterGalleryCgEnd`: the running gallery's clock starts and the duel loads.
+/// Starts the running gallery's clock and loads the duel.
 fn master_cg_ended(world: &mut World, ctx: &HandlerCtx, notify: IrodoriMasterGalleryCgEndNotify) {
     let player = ctx.player;
     let (gallery_id, level_id) = (notify.gallery_id, notify.level_id);
     if !is_current_master(world, player, gallery_id, level_id) {
         return debug!("Irodori master cutscene of {gallery_id} level {level_id} is not running");
     }
+
     let Some(lent) = world.get::<LentMaster>(player).copied() else {
         return;
     };
+
     if find(world, lent.scene, GalleryId(gallery_id)) != Some(lent.gallery) {
         return;
     }
@@ -261,15 +276,17 @@ fn master_cg_ended(world: &mut World, ctx: &HandlerCtx, notify: IrodoriMasterGal
     mark_master_cg_viewed(world, player, level_id);
 }
 
-/// Official `onStop`: `recycleGalleryResource`, the settle notify, then the activity.
+/// Recycles the gallery's resources, sends the settle notify, then tells the activity.
 fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
     let SettleDetail::IrodoriMaster(settle) = &event.result.detail else {
         return;
     };
     unregister_level_group(world, event.uid, settle.level_id);
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let lent = world.get::<LentMaster>(player).copied();
     if let Some(lent) = lent.filter(|lent| lent.gallery == event.gallery) {
         world.entity_mut(player).remove::<LentMaster>();
@@ -303,7 +320,7 @@ fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
     master_settled(world, player, &settled);
 }
 
-/// Official `recycleGalleryResource` forces the group out before it looks for the owner.
+/// Forces the level's group out before the owner is looked up.
 fn unregister_level_group(world: &mut World, uid: Uid, level_id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().irodori_master_levels.get(level_id) else {
@@ -317,7 +334,7 @@ fn unregister_level_group(world: &mut World, uid: Uid, level_id: u32) {
     }
 }
 
-/// The rest of `recycleGalleryResource`: the team back, the trial gone.
+/// Gives the team back and removes the trial.
 fn recycle(world: &mut World, player: Entity, lent: LentMaster) {
     set_scene_team(world, player, &[]);
     if let Some((trial_id, _)) = lent.trial {

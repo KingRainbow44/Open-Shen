@@ -1,4 +1,4 @@
-//! With world-play and feature-activity, 051's `FleurFairReads`, its dungeon's end and replays.
+//! Fleur Fair: the open section, dungeon end and win, music game start and minigame replays.
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldOwner;
@@ -24,6 +24,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         world.insert_resource(FleurFairReads { section });
     });
+
     r.on_event(on_finished);
     r.on_event(on_won);
     r.on_request(start_music_game);
@@ -51,6 +52,7 @@ fn on_finished(world: &mut World, event: &FleurFairDungeonFinished) {
         uid_values: event.uid_values.clone(),
         buff_num: event.buff_num,
     };
+
     dungeon_finished(world, player, &finish);
 }
 
@@ -62,7 +64,9 @@ fn on_won(world: &mut World, event: &FleurFairDungeonWon) {
     dungeon_won(world, player, event.reward_id);
 }
 
-/// Official `onFleurFairMusicGameStartReq`; the 7.2 client has no command id for it.
+/// Starts a music game unless the activity is closed or a gallery is already running.
+///
+/// The 7.2 client has no command id for the request.
 fn start_music_game(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -86,11 +90,12 @@ fn start_music_game(
     }
 }
 
-/// Official `isAnyGalleryStarted` of the player's current scene.
+/// Whether any gallery in the player's current scene is running.
 fn any_gallery_started(world: &World, player: Entity) -> bool {
     let Some(presence) = world.get::<ScenePresence>(player) else {
         return false;
     };
+
     let galleries = world.get::<SceneGalleries>(presence.scene);
     let galleries = galleries.into_iter().flat_map(|held| held.0.values());
     let mut started = galleries.filter_map(|gallery| world.get::<Gallery>(*gallery));
@@ -98,7 +103,9 @@ fn any_gallery_started(world: &World, player: Entity) -> bool {
     started.any(|gallery| gallery.stage.is_running())
 }
 
-/// Official `onFleurFairReplayMiniGameReq`; the 7.2 client has no command id for it.
+/// Replays a minigame from its gallery's revive point.
+///
+/// The 7.2 client has no command id for the request.
 fn replay_minigame(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -136,6 +143,8 @@ fn replay(world: &mut World, ctx: &HandlerCtx, minigame_id: u32) -> Result<(), R
         pos: point.pos,
         rot: Some(point.rot),
     };
+
     begin_transfer(world, ctx.player, dest, TransferReason::Gallery)?;
+
     Ok(())
 }

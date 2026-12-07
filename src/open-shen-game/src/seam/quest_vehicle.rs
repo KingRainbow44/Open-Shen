@@ -19,7 +19,7 @@ use super::quest_exec::own_world;
 
 const VEHICLE_CONFIG: &str = "CONST_VALUE_VEHICLE_CONFIG";
 
-/// Inferred: official `getEnterVehicleMaxDistance` is slot 0 (30 m in 7.2).
+/// Inferred: slot 0 of the vehicle config holds the enter distance.
 const ENTER_SLOT: usize = 0;
 
 pub(super) fn register(r: &mut Registrar) {
@@ -34,13 +34,16 @@ fn spawn_vehicle(world: &mut World, intent: SpawnVehicle) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
     };
+
     let Some(scene) = scene_entity(world, intent.scene_id) else {
         debug!("{intent:?} with its scene not loaded, ignored");
         return;
     };
+
     let Some((pos, rot)) = pose(world, &intent) else {
         warn!("{intent:?} names no dummy point of its scene, ignored");
         return;
@@ -61,10 +64,22 @@ fn spawn_vehicle(world: &mut World, intent: SpawnVehicle) {
         }
     };
     world.entity_mut(vehicle).insert(QuestVehicle);
+
     if intent.boarding == Boarding::Empty {
         return;
     }
 
+    seat_if_near(world, &intent, player, vehicle, pos);
+}
+
+/// Seats the player in the driver seat when they stand in the scene within the enter distance.
+fn seat_if_near(
+    world: &mut World,
+    intent: &SpawnVehicle,
+    player: Entity,
+    vehicle: Entity,
+    pos: Vec3,
+) {
     let here = world
         .get::<ScenePresence>(player)
         .is_some_and(|presence| presence.scene_id == intent.scene_id);
@@ -72,10 +87,12 @@ fn spawn_vehicle(world: &mut World, intent: SpawnVehicle) {
         debug!("{intent:?}: the player stands in another scene, so stays on foot");
         return;
     }
+
     if !in_reach(world, player, pos) {
         debug!("{intent:?}: the player stands past the enter distance, so stays on foot");
         return;
     }
+
     if let Err(retcode) = enter(world, vehicle, player, DRIVER_SEAT) {
         warn!("{intent:?}: the player is not seated: {retcode:?}");
     }
@@ -91,7 +108,7 @@ fn in_reach(world: &World, player: Entity, vehicle_pos: Vec3) -> bool {
     avatar_pos.is_some_and(|avatar_pos| within_enter_distance(avatar_pos, vehicle_pos, max_m))
 }
 
-/// Official `enterVehicle`'s distance check, in 3D; a pack without the const skips it.
+/// The enter distance check, in 3D; a pack without the const skips it.
 fn within_enter_distance(avatar_pos: Vec3, vehicle_pos: Vec3, max_m: Option<u32>) -> bool {
     max_m.is_none_or(|max_m| avatar_pos.distance(vehicle_pos) <= max_m as f32)
 }
@@ -111,9 +128,11 @@ fn exit_vehicle(world: &mut World, intent: ExitVehicle) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
+
     let Some((vehicle, _)) = riding(world, intent.uid) else {
         return;
     };
+
     let ridden = world.get::<Gadget>(vehicle).map(|gadget| gadget.gadget_id);
     if intent
         .gadget_id
@@ -122,6 +141,7 @@ fn exit_vehicle(world: &mut World, intent: ExitVehicle) {
         debug!("{intent:?}: the player rides another vehicle, kept");
         return;
     }
+
     if let Err(retcode) = exit(world, vehicle, intent.uid) {
         warn!("{intent:?} refused: {retcode:?}");
     }

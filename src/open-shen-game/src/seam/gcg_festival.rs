@@ -1,4 +1,4 @@
-//! With feature-activity and feature-gcg, the open Heated Battle Mode schedule a match checks.
+//! The open Heated Battle Mode schedules a card match checks.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::gcg_festival::open_mode_schedules;
