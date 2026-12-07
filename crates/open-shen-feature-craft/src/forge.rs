@@ -1,4 +1,4 @@
-//! Forging queues and forge points, as official `PlayerForgeComp`.
+//! Forging queues and forge points.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -39,7 +39,7 @@ pub struct ForgeQueues {
     pub timer: Option<TimerId>,
 }
 
-/// Times in unix seconds; `finished` only moves on a sync, as official `finish_count`.
+/// Times in unix seconds; `finished` only moves on a sync.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ForgeQueue {
     pub forge_id: u32,
@@ -86,7 +86,7 @@ impl ForgeQueue {
         true
     }
 
-    /// Items done by `now`; a zero item time never finishes, as official skips it.
+    /// Items done by `now`; a zero item time never finishes.
     pub fn finished_at(&self, now: u32) -> u32 {
         if self.single_secs == 0 {
             return self.finished;
@@ -110,7 +110,7 @@ pub struct ForgeTakeAll {
     pub failed: Vec<Retcode>,
 }
 
-/// Official `getMaxForgeQueueNum`: the highest row reached; 0 below the first.
+/// The highest row reached; 0 below the first.
 pub fn max_queues(updates: &Table<ForgeUpdateRow>, player_level: u32) -> u32 {
     updates
         .iter()
@@ -119,7 +119,6 @@ pub fn max_queues(updates: &Table<ForgeUpdateRow>, player_level: u32) -> u32 {
         .map_or(0, |row| row.forge_queue_num)
 }
 
-/// Official `fillForgeQueueData`.
 pub fn queue_data(queue_id: u32, queue: &ForgeQueue) -> ForgeQueueData {
     ForgeQueueData {
         queue_id,
@@ -144,12 +143,12 @@ pub fn day_limit(pack: &ResourcePack) -> u32 {
     pack.item().const_values.u32(DAY_LIMIT).unwrap_or(0)
 }
 
-/// Official `isSameDay` against the region's reset: due before the last boundary passed.
+/// Due before the last reset boundary of the region that has passed.
 pub fn refresh_due(last: UnixMillis, last_boundary: UnixMillis) -> bool {
     last.0 == 0 || last < last_boundary
 }
 
-/// Official `tryRefreshForgePoint`: refills to the day limit, it does not add.
+/// Refills to the day limit, it does not add.
 pub fn try_refresh_points(world: &mut World, player: Entity) {
     if !basic::is_open(world, player, OPEN_STATE) {
         return;
@@ -178,7 +177,7 @@ fn points(world: &World, player: Entity) -> u32 {
     u32::try_from(prop(world, player, PlayerProp::ForgePoint)).unwrap_or(0)
 }
 
-/// Official `tryReturnForgePoint`: only while the forge is open, capped at the day limit.
+/// Only while the forge is open, capped at the day limit.
 fn return_points(world: &mut World, player: Entity, per_item: u32, unfinished: u32) {
     if !basic::is_open(world, player, OPEN_STATE) {
         return;
@@ -189,7 +188,7 @@ fn return_points(world: &mut World, player: Entity, per_item: u32, unfinished: u
     set_prop(world, player, PlayerProp::ForgePoint, i64::from(balance));
 }
 
-/// Official `startForge`, check order and retcodes included.
+/// Checks run in a fixed order, each with its own retcode.
 pub fn start(world: &mut World, player: Entity, req: &ForgeStartReq) -> Result<u32, Retcode> {
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
@@ -307,7 +306,7 @@ pub fn start(world: &mut World, player: Entity, req: &ForgeStartReq) -> Result<u
     Ok(queue_id)
 }
 
-/// Official `genNewForgeQueueId`: one past the highest live id, so ids restart once all are taken.
+/// One past the highest live id, so ids restart once all are taken.
 fn new_queue_id(queues: &ForgeQueues) -> Option<u32> {
     queues
         .queues
@@ -315,7 +314,7 @@ fn new_queue_id(queues: &ForgeQueues) -> Option<u32> {
         .map_or(Some(1), |(&id, _)| id.checked_add(1))
 }
 
-/// Official `ForgeReduceTime`: the largest ratio of the chosen avatar for the row's forge type.
+/// The largest ratio of the chosen avatar for the row's forge type.
 fn reduce_ratio(world: &World, avatar: Entity, row: &ForgeRow) -> f32 {
     crate::life::effects_of(world, avatar)
         .into_iter()
@@ -330,7 +329,7 @@ fn reduce_ratio(world: &World, avatar: Entity, row: &ForgeRow) -> f32 {
         .fold(0.0, f32::max)
 }
 
-/// Official `manipulateForge`: takes what is finished; a stop also refunds the rest.
+/// Takes what is finished; a stop also refunds the rest.
 pub fn manipulate(
     world: &mut World,
     player: Entity,
@@ -472,7 +471,7 @@ fn merge(total: &mut BTreeMap<ItemId, u32>, lines: &[ItemCount]) {
     }
 }
 
-/// Official `tryUpdateForgeQueues`: moves finish counts to now, notifies them, re-arms the timer.
+/// Moves finish counts to now, notifies them, re-arms the timer.
 pub fn sync(world: &mut World, player: Entity) {
     let now = now_secs(world);
     let Some(mut queues) = world.get_mut::<ForgeQueues>(player) else {
@@ -615,7 +614,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `onLogin`: refills points and re-arms the timer the save does not keep.
+/// Refills points and re-arms the timer the save does not keep.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     try_refresh_points(world, player);
     sync(world, player);

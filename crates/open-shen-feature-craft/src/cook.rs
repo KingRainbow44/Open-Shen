@@ -1,4 +1,4 @@
-//! Cooking: recipes, proficiency, auto quality, specialty dishes, as official `PlayerCookComp`.
+//! Cooking: recipes, proficiency, auto quality, specialty dishes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -22,12 +22,11 @@ use crate::roll;
 use crate::watchers::{self, CookReport};
 
 pub const OPEN_STATE: OpenStateId = OpenStateId(9);
-/// Official `CookExcelConfigMgr::max_quality`.
 const MAX_QUALITY: u32 = 3;
 const PERFECT: u32 = 3;
-/// Official `randAutoCookQualityMap` stops drawing here.
+/// Auto cook quality stops drawing here.
 const AUTO_COOK_LIMIT: u32 = 1000;
-/// Official adds `FLT_EPSILON` before truncating an extra dish count.
+/// `FLT_EPSILON` is added before truncating an extra dish count.
 const EXTRA_EPSILON: f32 = 1.192_092_9e-7;
 /// The 7.2 cook request names no avatar: Escoffier's held skill is its only sender.
 const ESCOFFIER: AvatarId = AvatarId(10000112);
@@ -61,7 +60,7 @@ impl Cooking {
         self.recipes.get(&recipe).copied().unwrap_or(0)
     }
 
-    /// Official `getRecipeDataMap`'s keys: the stored recipes and the default rows login adds.
+    /// The stored recipes and the default rows login adds.
     pub fn unlocked(&self, recipes: &Table<CookRecipeRow>) -> BTreeSet<u32> {
         let defaults = recipes
             .iter()
@@ -70,7 +69,7 @@ impl Cooking {
         self.recipes.keys().copied().chain(defaults).collect()
     }
 
-    /// Official `countMaxProficiencyRecipes`: a stored recipe with no row is skipped.
+    /// A stored recipe with no row is skipped.
     pub fn maxed(&self, recipes: &Table<CookRecipeRow>) -> u32 {
         let maxed = self.recipes.iter().filter(|&(&id, &proficiency)| {
             recipes
@@ -81,7 +80,7 @@ impl Cooking {
     }
 }
 
-/// Official `UnlockRecipeEvent`, once per recipe learned; the seam hands it to the quests.
+/// Once per recipe learned; the seam hands it to the quests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecipeUnlocked {
     pub uid: Uid,
@@ -117,7 +116,7 @@ pub fn is_unlocked(world: &World, player: Entity, recipe: &CookRecipeRow) -> boo
             .is_some_and(|cooking| cooking.recipes.contains_key(&recipe.id))
 }
 
-/// Official `isRecipeUnlocked`: a recipe with no row is locked.
+/// A recipe with no row is locked.
 pub fn is_recipe_unlocked(world: &World, player: Entity, recipe_id: u32) -> bool {
     let data = &world.resource::<GameData>().0;
     data.craft()
@@ -126,7 +125,7 @@ pub fn is_recipe_unlocked(world: &World, player: Entity, recipe_id: u32) -> bool
         .is_some_and(|recipe| is_unlocked(world, player, recipe))
 }
 
-/// Official `onPlayerCookReq`, check order and retcodes included.
+/// Checks run in a fixed order, each with its own retcode.
 pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<CookResult, Retcode> {
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
@@ -242,7 +241,7 @@ fn publish_pot_cook(world: &mut World, player: Entity, req: &PlayerCookReq, dish
     }
 }
 
-/// Official `onPlayerCookArgsReq`: the widest `CookWidenJudgeArea`, 0 without one.
+/// The widest `CookWidenJudgeArea`, 0 without one.
 pub fn qte_range_ratio(
     world: &World,
     player: Entity,
@@ -266,7 +265,7 @@ pub fn qte_range_ratio(
     Ok(widest)
 }
 
-/// Official `randAutoCookQualityMap`: one weighted draw per dish, capped at 1000 draws.
+/// One weighted draw per dish, capped at 1000 draws.
 pub fn roll_auto_qualities(weights: &[u32], count: u32, rng: &mut WorldRng) -> BTreeMap<u32, u32> {
     let total: u32 = weights.iter().sum();
     let quality = |index: usize| (index as u32 + 1).min(MAX_QUALITY);
@@ -328,7 +327,7 @@ fn cook_outputs(
     })
 }
 
-/// Official `bonusReplaceOutput`: `None` keeps the default output.
+/// `None` keeps the default output.
 fn replace_with_bonus(
     bonus: &CookBonusRow,
     effects: &[LifeEffect],
@@ -370,7 +369,7 @@ fn replace_with_bonus(
     Some(output)
 }
 
-/// Official `modifyBonusPercentProudSkill`: the largest ratio scales the percent, rounded.
+/// The largest ratio scales the percent, rounded.
 fn bonus_percent(percent: u32, effects: &[LifeEffect]) -> u32 {
     let largest = effects
         .iter()
@@ -382,7 +381,6 @@ fn bonus_percent(percent: u32, effects: &[LifeEffect]) -> u32 {
     ((largest + 1.0) * percent as f32 + 0.5) as u32
 }
 
-/// Official `extraOutputOnSpecificQuality`.
 fn extra_on_quality(
     recipe: &CookRecipeRow,
     effects: &[LifeEffect],
@@ -436,7 +434,7 @@ fn extra_proficiency(effects: &[LifeEffect]) -> u32 {
         .unwrap_or(0)
 }
 
-/// Official `addRecipeProficiency`, capped at the recipe's max; the entry is created if missing.
+/// Capped at the recipe's max; the entry is created if missing.
 fn add_proficiency(world: &mut World, player: Entity, recipe: &CookRecipeRow, delta: u32) {
     let mut entity = world.entity_mut(player);
     let mut cooking = entity.entry::<Cooking>().or_default().into_mut();
@@ -449,7 +447,7 @@ fn add_proficiency(world: &mut World, player: Entity, recipe: &CookRecipeRow, de
     }
 }
 
-/// Official `foreachProudCookConfig`: a non-team talent counts only on the assist avatar.
+/// A non-team talent counts only on the assist avatar.
 fn cook_effects(
     world: &World,
     player: Entity,
@@ -545,7 +543,7 @@ pub(crate) fn on_player_cook_args(
     }
 }
 
-/// Official `notifyAllData`: stored recipes, then default ones never cooked at 0.
+/// Stored recipes, then default ones never cooked at 0.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;

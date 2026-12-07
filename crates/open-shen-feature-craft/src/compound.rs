@@ -1,4 +1,4 @@
-//! The cooking pot's compound queues, as official `PlayerCookComp`'s compound half.
+//! The cooking pot's compound queues.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -59,7 +59,7 @@ pub fn ready(queue: &VecDeque<u32>, now: u32) -> u32 {
     queue.iter().take_while(|&&time| now >= time).count() as u32
 }
 
-/// Official `fillCompoundQueueDataProto`: `output_time` is the next unready item's unix time.
+/// `output_time` is the next unready item's unix time.
 pub fn queue_data(compound_id: u32, queue: &VecDeque<u32>, now: u32) -> CompoundQueueData {
     let output_count = ready(queue, now);
     CompoundQueueData {
@@ -71,7 +71,6 @@ pub fn queue_data(compound_id: u32, queue: &VecDeque<u32>, now: u32) -> Compound
     }
 }
 
-/// Official `onPlayerCompoundMaterialReq`.
 pub fn enqueue(
     world: &mut World,
     player: Entity,
@@ -141,7 +140,7 @@ pub fn enqueue(
     Ok(shown)
 }
 
-/// Official `internalTakeCompoundOutput`: every id of the group, or `compound_id` when it is 0.
+/// Every id of the group, or `compound_id` when it is 0.
 pub fn take(
     world: &mut World,
     player: Entity,
@@ -257,7 +256,6 @@ pub fn take_all(world: &mut World, player: Entity) -> Result<CompoundTakeAll, Re
     Ok(CompoundTakeAll { taken: roll::lines(&taken), failed })
 }
 
-/// Official `onPlayerCompoundMaterialBoostReq`.
 pub fn boost(
     world: &mut World,
     player: Entity,
@@ -343,7 +341,7 @@ pub fn boost(
     Ok(Boosted { status, taken, queues: shown })
 }
 
-/// Official boost walk: each queue's leftover time carries into the next queue in group order.
+/// Each queue's leftover time carries into the next queue in group order.
 fn shorten(queues: &mut CompoundQueues, waiting: &[u32], total: u32, now: u32, fixed_now: u32) {
     let mut past = total;
     let mut point = fixed_now.saturating_add(past);
@@ -394,7 +392,7 @@ fn reason() -> ActionReason {
     ActionReason::limited(ActionReasonType::COMPOUND, ItemLimitType::COMPOUND_DROP)
 }
 
-/// Official `fillCompoundDataProto`: unlocked ids, default ones too, and every non-empty queue.
+/// Unlocked ids, default ones too, and every non-empty queue.
 fn compound_data(world: &World, player: Entity) -> (Vec<u32>, Vec<CompoundQueueData>) {
     let data = world.resource::<GameData>().0.clone();
     let queues = world
@@ -418,7 +416,7 @@ fn compound_data(world: &World, player: Entity) -> (Vec<u32>, Vec<CompoundQueueD
     (unlocked, queued)
 }
 
-/// Official `unlockCompoundId`, from a caught fish's `compoundId`; a default compound stays out.
+/// Unlocks a caught fish's `compoundId`; a default compound stays out.
 pub fn unlock_compound(world: &mut World, player: Entity, compound_id: u32) {
     let held = world
         .get::<CompoundQueues>(player)

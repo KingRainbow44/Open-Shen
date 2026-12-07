@@ -1,4 +1,4 @@
-//! Avatar life effects the crafts read, parsed as official `rewriteLifeEffectConfig`.
+//! Avatar life effects the crafts read, parsed.
 
 use std::str::FromStr;
 
@@ -7,7 +7,7 @@ use open_shen_player_core::avatar::{AvatarDepots, ProudSkillId};
 use open_shen_resources::{CookFoodType, CookMethodType, CookRecipeRow, ProudSkillRow};
 use tracing::warn;
 
-/// Official `EffectTargetType`; only `Team` reaches past the avatar that holds the talent.
+/// Only `Team` reaches past the avatar that holds the talent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EffectTarget {
     None,
@@ -15,7 +15,7 @@ pub enum EffectTarget {
     Team,
 }
 
-/// An empty list matches every food type or method, as official.
+/// An empty list matches every food type or method.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CookFilter {
     pub foods: Vec<CookFoodType>,
@@ -29,7 +29,7 @@ impl CookFilter {
     }
 }
 
-/// Probabilities are per 10000 where official keeps the raw param, a fraction where it divides.
+/// Probabilities are per 10000 where the raw param is kept, a fraction where it divides.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LifeEffect {
     CookExtraProficiency {
@@ -77,7 +77,7 @@ pub enum LifeEffect {
 }
 
 impl LifeEffect {
-    /// The target of an effect whose official config has no target param stays `None`.
+    /// The target of an effect whose config has no target param stays `None`.
     pub fn target(&self) -> EffectTarget {
         match self {
             Self::CookExtraProficiency { target, .. }
@@ -138,7 +138,7 @@ pub fn parse(row: &ProudSkillRow) -> Option<LifeEffect> {
     effect
 }
 
-/// The proud skills of the avatar's current depot, which official `getProudSkills` lists.
+/// The proud skills of the avatar's current depot.
 pub fn proud_skills(world: &World, avatar: Entity) -> Vec<ProudSkillId> {
     world
         .get::<AvatarDepots>(avatar)
@@ -161,7 +161,7 @@ fn num<T: FromStr>(params: &[String], index: usize) -> Option<T> {
     params.get(index)?.trim().parse().ok()
 }
 
-/// Official `splitToSet` on `,`; an empty param is an empty list.
+/// Splits on `,`; an empty param is an empty list.
 fn list(params: &[String], index: usize) -> Option<Vec<u32>> {
     let param = params.get(index)?.trim();
     if param.is_empty() {

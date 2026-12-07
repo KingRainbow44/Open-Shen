@@ -1,4 +1,4 @@
-//! Recipe, forge and combine unlocks from used items, as official `internalUseItem` runs them.
+//! Recipe, forge and combine unlocks from used items.
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
@@ -29,7 +29,7 @@ pub(crate) fn claim_ops(world: &mut World, _: &WorldInit) {
     }
 }
 
-/// The item is already used, so a bad param or a known id only logs, as official.
+/// The item is already used, so a bad param or a known id only logs.
 pub(crate) fn on_item_used(world: &mut World, player: Entity, item: ItemId) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.item().materials.get(item) else {
@@ -52,7 +52,6 @@ pub(crate) fn on_item_used(world: &mut World, player: Entity, item: ItemId) {
     }
 }
 
-/// Official `PlayerCookComp::unlockRecipe`.
 pub(crate) fn unlock_recipe(world: &mut World, player: Entity, recipe_id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(recipe) = data.craft().recipes.get(recipe_id) else {
@@ -79,7 +78,7 @@ pub(crate) fn unlock_recipe(world: &mut World, player: Entity, recipe_id: u32) {
     send_to(world, player, notify);
 }
 
-/// Official `unlockForgeByFormula`: only a stored forge counts as unlocked here.
+/// Only a stored forge counts as unlocked here.
 pub(crate) fn unlock_forge(world: &mut World, player: Entity, forge_id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.craft().forges.get(forge_id) else {
@@ -108,7 +107,7 @@ pub(crate) fn unlock_forge(world: &mut World, player: Entity, forge_id: u32) {
     watchers::forge_unlocked(world, player);
 }
 
-/// Official `unlockCombineByFormula`: only a stored combine counts as unlocked here.
+/// Only a stored combine counts as unlocked here.
 pub(crate) fn unlock_combine(world: &mut World, player: Entity, combine_id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.craft().combines.get(combine_id) else {

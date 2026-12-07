@@ -1,4 +1,4 @@
-//! Combine and conversion at the alchemy table, as official `PlayerCombineComp`.
+//! Combine and conversion at the alchemy table.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,13 +21,13 @@ use crate::{roll, unlock};
 
 pub const OPEN_STATE: OpenStateId = OpenStateId(30);
 const MORA: ItemId = ItemId(202);
-/// Official adds `FLT_EPSILON` before truncating the returned share.
+/// `FLT_EPSILON` is added before truncating the returned share.
 const RETURN_EPSILON: f32 = 1.192_092_9e-7;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct UnlockedCombines(pub BTreeSet<u32>);
 
-/// Official `isUnlockCombineByQuest`'s step reads; the quest glue installs them, else none open.
+/// The quest glue installs them, else none open.
 #[derive(Resource, Clone, Copy)]
 pub struct CombineQuestReads {
     pub started: fn(&World, Entity, QuestId) -> bool,
@@ -51,7 +51,7 @@ pub fn is_unlocked(world: &World, player: Entity, row: &CombineRow) -> bool {
         || unlocked_by_quest(world, player, row)
 }
 
-/// Official `isUnlockByMethod` for `QUEST`: open from its start step until its end step.
+/// A `QUEST` combine is open from its start step until its end step.
 fn unlocked_by_quest(world: &World, player: Entity, row: &CombineRow) -> bool {
     let Some((start, end)) = quest_steps(row) else {
         return false;
@@ -63,7 +63,7 @@ fn unlocked_by_quest(world: &World, player: Entity, row: &CombineRow) -> bool {
     (reads.started)(world, player, start) && !(reads.ended)(world, player, end)
 }
 
-/// A `QUEST` row's start and end steps; official reads exactly these two params.
+/// A `QUEST` row's start and end steps; those are the only two params read.
 fn quest_steps(row: &CombineRow) -> Option<(QuestId, QuestId)> {
     if row.unlock_method != Some(CombineUnlockMethod::Quest) {
         return None;
@@ -78,7 +78,7 @@ fn quest_steps(row: &CombineRow) -> Option<(QuestId, QuestId)> {
     ))
 }
 
-/// Official `unlockCombineByQuest`: rows opened by `quest` are sent unlocked and new.
+/// Rows opened by `quest` are sent unlocked and new.
 pub fn on_quest_accepted(world: &mut World, player: Entity, quest: QuestId) {
     let data = world.resource::<GameData>().0.clone();
     let opened = data
@@ -98,12 +98,12 @@ pub fn on_quest_accepted(world: &mut World, player: Entity, quest: QuestId) {
     }
 }
 
-/// Official `lockCombineByQuest`: rows closed by `quest` are sent locked.
+/// Rows closed by `quest` are sent locked.
 pub fn on_quest_ended(world: &mut World, player: Entity, quest: QuestId) {
     lock_closed_by(world, player, |_, end| end == quest);
 }
 
-/// Official `lockCombineByParentQuest`: rows whose end step `in_parent` holds are sent locked.
+/// Rows whose end step `in_parent` holds are sent locked.
 pub fn on_parent_quest_ended(
     world: &mut World,
     player: Entity,
@@ -132,7 +132,7 @@ fn lock_closed_by(world: &mut World, player: Entity, closes: impl Fn(&World, Que
     }
 }
 
-/// Official `onCombineReq`, check order and retcodes included.
+/// Checks run in a fixed order, each with its own retcode.
 pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Combined, Retcode> {
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
@@ -252,7 +252,7 @@ pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Co
     })
 }
 
-/// Official `randomExtraItemsForLifeEffectTalent`; leftover units go by remainder weight.
+/// Leftover units go by remainder weight.
 pub fn return_share(
     cost: &BTreeMap<ItemId, u32>,
     batch: u32,
@@ -305,7 +305,7 @@ pub fn return_share(
     Some(back)
 }
 
-/// Official `notifyAllData`: every combine `isUnlocked` passes.
+/// Every combine `isUnlocked` passes.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;

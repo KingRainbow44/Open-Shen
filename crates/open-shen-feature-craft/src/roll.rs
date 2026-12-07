@@ -1,4 +1,4 @@
-//! The random draws official craft code takes from `std`, over `WorldRng`.
+//! The random draws of the craft code, over `WorldRng`.
 
 use std::collections::BTreeMap;
 
@@ -38,7 +38,7 @@ fn standard_normal(rng: &mut WorldRng) -> f64 {
     radius * (std::f64::consts::TAU * unit(rng)).cos()
 }
 
-/// Adds saturating, as official `SAFE_ADD` into an item map.
+/// Adds saturating into an item map.
 pub(crate) fn add(map: &mut BTreeMap<ItemId, u32>, item: ItemId, count: u32) {
     let held = map.entry(item).or_default();
     *held = held.saturating_add(count);

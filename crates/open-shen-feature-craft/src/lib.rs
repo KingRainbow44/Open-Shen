@@ -55,7 +55,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_COMBINE, combine::notify_all);
 }
 
-/// Official `PlayerCookComp::notifyAllData`: cook data, then compound data.
+/// Cook data, then compound data.
 fn notify_cook(world: &mut World, player: Entity) {
     cook::notify_all(world, player);
     compound::notify_all(world, player);
