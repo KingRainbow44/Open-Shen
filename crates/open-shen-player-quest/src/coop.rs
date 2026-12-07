@@ -191,7 +191,7 @@ fn holds(world: &World, player: Entity, cond: &CoopCond) -> bool {
         CoopCondType::PlayerLevel => level(world, player) >= arg(0),
         CoopCondType::CoopPointFinish => find_point(world, player, arg(0))
             .is_some_and(|point| point.state == PointState::Finished),
-        // Fetter levels are not built.
+        // Always false: avatar fetter levels are not tracked.
         CoopCondType::AvatarFetterLevel => false,
         CoopCondType::ChapterEndAllFinish => {
             let (finished, total) = (ends_finished(arg(0)), coop.end_count(arg(0)));
@@ -605,8 +605,7 @@ pub fn unlock_chapter(world: &mut World, player: Entity, chapter: u32) -> Result
     Ok(())
 }
 
-/// The started coop, and whether the
-/// point is a start point.
+/// The started coop, and whether the point is a start point.
 pub fn start_point(
     world: &mut World,
     player: Entity,
@@ -748,8 +747,7 @@ fn reached(world: &mut World, player: Entity, coop: u32, point: u32) {
     accept_by_cond(world, player, QuestCondType::MainCoopEnterSavePoint, None);
 }
 
-/// An end point, when one is configured, must follow
-/// the current point.
+/// An end point, when one is configured, must follow the current point.
 fn can_finish(world: &World, player: Entity, coop: &CoopTables, id: u32, ending: u32) -> bool {
     let Some(end) = coop.end_point(id, ending) else {
         return true;
@@ -1557,9 +1555,7 @@ pub(crate) fn on_set_viewed(
     }
 }
 
-/// Both ids echoed with 0.
-///
-/// 3.4 stores nothing here.
+/// Echoes both ids with 0, since 3.4 stores nothing here.
 pub(crate) fn on_save_dialog(
     _: &mut World,
     _: &HandlerCtx,

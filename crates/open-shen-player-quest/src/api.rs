@@ -195,9 +195,7 @@ pub fn cancel_parent(world: &mut World, player: Entity, main: MainQuestId) -> Re
     Ok(())
 }
 
-/// GM `QUEST CLEAR FATHER`: steps and parent dropped, accepts rerun.
-///
-/// Never mid-drain.
+/// GM `QUEST CLEAR FATHER`: steps and parent dropped, accepts rerun, never mid-drain.
 pub fn clear_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result<(), Retcode> {
     if tables(world).quest().mains.get(main).is_none() {
         return Err(Retcode::QUEST_NOT_EXIST);

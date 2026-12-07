@@ -13,9 +13,7 @@ use crate::tables;
 use crate::trigger::quest_var_changed;
 use crate::vars::{VarOp, VarWrite, quest_var, write_quest_vars};
 
-/// The scene and pose a login moves the player to.
-///
-/// Runtime only.
+/// The scene and pose a login moves the player to, runtime only.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct PendingRewindMove {
     pub scene_id: SceneId,
@@ -127,9 +125,7 @@ fn destination(world: &World, player: Entity, avatar: &AvatarScript) -> Option<S
     (reads.location)(world, player).map(|(current, _)| current)
 }
 
-/// The seam's login entry takes the move once.
-///
-/// Reading clears the flag.
+/// The seam's login entry takes the move once, so reading clears the flag.
 pub fn take_rewind_move(world: &mut World, player: Entity) -> Option<PendingRewindMove> {
     world.entity_mut(player).take::<PendingRewindMove>()
 }

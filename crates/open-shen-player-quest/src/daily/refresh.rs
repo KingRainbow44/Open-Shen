@@ -95,7 +95,7 @@ fn choose_custom(input: &GenerateInput, tasks: &mut Vec<u32>) {
     }
 }
 
-/// Negated; a task without a row has no limit.
+/// The quest tasks whose cycle count reached the limit, one without a row having none.
 pub(crate) fn cycle_spent(
     rows: &Table<DailyTaskRow>,
     limits: &Table<DailyTaskFinishExecRow>,

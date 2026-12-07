@@ -9,9 +9,7 @@ use crate::cond::CondCx;
 use crate::state::QuestBook;
 use crate::vars::quest_global_var;
 
-/// An index past the vars reads 0.
-///
-/// No parent, no value.
+/// An index past the vars reads 0, and no parent gives no value.
 fn quest_var(cx: &CondCx, cond: &QuestCond, main: MainQuestId) -> Option<(i64, i64)> {
     let [index, want, ..] = cond.params[..] else {
         return None;

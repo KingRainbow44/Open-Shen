@@ -354,7 +354,7 @@ impl<'a> MainShape<'a> {
         }
     }
 
-    /// D1: a counter accepted only after a producer of its progress has finished.
+    /// A counter accepted only after a producer of its progress has finished.
     fn late_counters(&self) -> Vec<ShapeFinding> {
         let mut found = Vec::new();
         for &consumer in self.steps {
@@ -432,8 +432,9 @@ impl<'a> MainShape<'a> {
         producers
     }
 
-    /// D2: a step finished by a talk the client offers only while a step the rows finished first
-    /// runs, or once a step the rows accept after it has finished.
+    /// A step finished by a talk the client offers only at certain points in the chain.
+    ///
+    /// While a step the rows finish first runs, or once one they accept after it has finished.
     fn talk_gates(&self) -> Vec<ShapeFinding> {
         let mut found = Vec::new();
         for &step in self.steps {
@@ -540,8 +541,7 @@ impl<'a> MainShape<'a> {
             .collect()
     }
 
-    /// D3: `QUEST_CONTENT_QUEST_STATE_EQUAL` on a step of this main the rows make impossible or
-    /// immediate.
+    /// `QUEST_CONTENT_QUEST_STATE_EQUAL` that the rows make impossible or immediate.
     fn state_contents(&self) -> Vec<ShapeFinding> {
         let mut found = Vec::new();
         for &step in self.steps {
@@ -614,7 +614,7 @@ impl<'a> MainShape<'a> {
         in_main.then_some((watched, state))
     }
 
-    /// D4: a step failed by the talk that finishes a sibling the rows order it against.
+    /// A step failed by the talk that finishes a sibling the rows order it against.
     fn branch_talks(&self) -> Vec<ShapeFinding> {
         let mut found = Vec::new();
         for &step in self.steps {
@@ -643,7 +643,7 @@ impl<'a> MainShape<'a> {
         found
     }
 
-    /// D5: `finishParent` steps the rows chain, so only the first can ever end the main.
+    /// `finishParent` steps the rows chain, so only the first can ever end the main.
     fn unreachable_finish_parents(&self) -> Vec<ShapeFinding> {
         let ends: BTreeSet<QuestId> = self
             .steps
@@ -655,7 +655,7 @@ impl<'a> MainShape<'a> {
         self.serialized(&ends, ShapeKind::UnreachableFinishParent)
     }
 
-    /// D7: steps sharing a `subIdSet` that the rows serialize.
+    /// Steps sharing a `subIdSet` that the rows serialize.
     fn serialized_sub_id_sets(&self) -> Vec<ShapeFinding> {
         let mut sets: BTreeMap<u32, BTreeSet<QuestId>> = BTreeMap::new();
         for &step in self.steps {
@@ -671,7 +671,7 @@ impl<'a> MainShape<'a> {
             .collect()
     }
 
-    /// D8: a hidden step finished by a world event, on a chain-shaped seed row.
+    /// A hidden step finished by a world event, on a chain-shaped seed row.
     fn hidden_world_steps(&self) -> Vec<ShapeFinding> {
         let mut found = Vec::new();
         for (index, &step) in self.steps.iter().enumerate() {
@@ -691,7 +691,7 @@ impl<'a> MainShape<'a> {
         found
     }
 
-    /// D9: a fail on the entrance finished, which a chain through a rowless step cannot order.
+    /// A fail on the entrance finished, which a chain through a rowless step cannot order.
     fn fails_past_rowless(&self) -> Vec<ShapeFinding> {
         let Some((&entrance, rest)) = self.steps.split_first() else {
             return Vec::new();

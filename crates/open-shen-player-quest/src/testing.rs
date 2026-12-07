@@ -381,8 +381,9 @@ const ELEMENT_MAIN: MainQuestId = MainQuestId(959);
 /// Accepted while the current avatar can change element.
 pub(crate) const CAN_CHANGE_QUEST: QuestId = QuestId(96001);
 const CAN_CHANGE_MAIN: MainQuestId = MainQuestId(960);
-/// Single-mode, accepted only by a GM, finished on `REFRESH_VAR` reaching 3; only the held one
-/// is marked refreshed in single mode only.
+/// Single-mode, accepted only by a GM, finished on `REFRESH_VAR` reaching 3.
+///
+/// Only the held one is marked refreshed in single mode only.
 pub(crate) const HELD_REFRESH_QUEST: QuestId = QuestId(96101);
 const HELD_REFRESH_MAIN: MainQuestId = MainQuestId(961);
 pub(crate) const FREE_REFRESH_QUEST: QuestId = QuestId(96201);

@@ -6,9 +6,7 @@ use super::{ContentCx, ContentEvent, Step, first_is};
 use crate::reads::WorldReads;
 use crate::trigger::{IrodoriKind, QuestTrigger};
 
-/// `params` is exactly the activity and the key.
-///
-/// The counter adds 1.
+/// `params` is exactly the activity and the key, and the counter adds 1.
 pub(super) fn activity_trigger_update(
     _: &ContentCx,
     content: &QuestContent,

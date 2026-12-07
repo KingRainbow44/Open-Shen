@@ -400,9 +400,7 @@ fn area_state(raw: u32) -> AreaState {
     }
 }
 
-/// The scene, the climate area, then its json climate type.
-///
-/// All three are needed.
+/// The scene, the climate area, then its json climate type, all three needed.
 pub(super) fn modify_climate_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scene_id = SceneId(params.u32(0)?);

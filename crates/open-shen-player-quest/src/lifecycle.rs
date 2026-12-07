@@ -2242,9 +2242,7 @@ mod tests {
         assert!(harness.quest_states().is_empty());
     }
 
-    /// `REWIND` finished, so `REWIND_NEXT` is live.
-    ///
-    /// Packets and events dropped.
+    /// `REWIND` finished, so `REWIND_NEXT` is live, with packets and events dropped.
     fn rewind_ready(harness: &mut Harness) {
         harness.push(accept_op(REWIND, AcceptSource::Cond));
         harness.push(QuestOp::Finish { quest: REWIND });

@@ -157,7 +157,7 @@ fn random_between(rng: &mut WorldRng, first: u32, second: u32) -> u32 {
     rng.range(first.min(second)..=first.max(second))
 }
 
-/// Reads the current value, computes, then writes it as a server update.
+/// Writes what `compute` makes of the var's value and the param, as a server update.
 fn write_var(
     cx: &mut ExecCx,
     exec: &QuestExec,

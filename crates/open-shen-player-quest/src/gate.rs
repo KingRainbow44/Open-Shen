@@ -83,9 +83,7 @@ pub enum Startability {
     Blocked(Vec<BlockReason>),
 }
 
-/// Uncached, for the report and the pack tests.
-///
-/// World code reads `Startabilities`.
+/// Uncached, for the report and the pack tests, as world code reads `Startabilities`.
 pub fn startability(pack: &ResourcePack, main: MainQuestId, plugins: &[&str]) -> Startability {
     let exhibitions = exhibitions_of(pack);
     startability_with(pack.quest(), exhibitions, main, plugins, &Handlers::BUILT)

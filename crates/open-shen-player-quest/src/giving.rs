@@ -266,7 +266,7 @@ fn give(
     Ok(group)
 }
 
-/// The offered items by id; a repeated id, a zero count or an empty offer is refused.
+/// The offered items by id, refusing a repeated id, a zero count or an empty offer.
 fn offered_items(lines: &[wire::ItemParam]) -> Result<BTreeMap<ItemId, u32>, Retcode> {
     let mut offer = BTreeMap::new();
     for line in lines {

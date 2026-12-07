@@ -152,9 +152,7 @@ pub(super) fn cur_climate(cx: &CondCx, cond: &QuestCond) -> bool {
     area_id == 0 || area_id == props::prop(cx.world, cx.player, PlayerProp::CurClimateAreaId)
 }
 
-/// `params[0]` the group, `params[1]` its region.
-///
-/// Fewer is false.
+/// `params[0]` the group, `params[1]` its region, false with fewer.
 pub(super) fn player_enter_region(cx: &CondCx, cond: &QuestCond) -> bool {
     let [group, region, ..] = cond.params[..] else {
         return false;
@@ -282,9 +280,7 @@ fn member(world: &World, avatar: Entity) -> Option<TeamMember> {
     Some(TeamMember { avatar_id, borrowed, alive })
 }
 
-/// Whether a member of the team on the field matches.
-///
-/// None with no team.
+/// Whether a member of the team on the field matches, `None` with no team.
 fn team_contains(cx: &CondCx, cond: &QuestCond) -> Option<bool> {
     let wanted = AvatarCond::read(cond);
     let team = cx.world.get::<ActiveTeam>(cx.player)?;
@@ -340,9 +336,7 @@ pub(super) fn player_team_contains_avatar(cx: &CondCx, cond: &QuestCond) -> bool
     team_contains(cx, cond) == Some(true)
 }
 
-/// Recovered kind: no avatar of the team on the field.
-///
-/// No team is false.
+/// Recovered kind: no avatar of the team on the field, and no team is false.
 pub(super) fn player_team_not_contains_avatar(cx: &CondCx, cond: &QuestCond) -> bool {
     team_contains(cx, cond) == Some(false)
 }

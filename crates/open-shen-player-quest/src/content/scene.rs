@@ -107,9 +107,7 @@ pub(super) fn enter_feature_tag_vehicle_now(cx: &ContentCx, content: &QuestConte
     holds_feature_tag(cx.world, content, gadget_id).then_some(1)
 }
 
-/// Recovered: `ENTER_FEATURE_TAG_VEHICLE`'s tag on getting off.
-///
-/// No refresh, as `LEAVE_VEHICLE`.
+/// Recovered: `ENTER_FEATURE_TAG_VEHICLE`'s tag on getting off, with no refresh as `LEAVE_VEHICLE`.
 pub(super) fn leave_feature_tag_vehicle(
     cx: &ContentCx,
     content: &QuestContent,

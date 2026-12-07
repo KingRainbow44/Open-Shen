@@ -46,8 +46,8 @@ pub(crate) use attendance::Attendance;
 use attendance::Rules;
 pub use attendance::{ChestTier, PointSource};
 use refresh::{
-    CommonPool, GenerateInput, RELATED_TAG_PROB_SCALE, conds_hold, cycle_spent, generate,
-    open_cities,
+    CommonPool, GenerateInput, Generated, RELATED_TAG_PROB_SCALE, conds_hold, cycle_spent,
+    generate, open_cities,
 };
 
 const DAILY_TASK_PARAM: &str = "CONST_VALUE_DAILY_TASK_PARAM";
@@ -58,9 +58,7 @@ const RELATED_TAG_PROB: &str = "CONST_VALUE_DAILY_TASK_RELATED_TAG_EFFECT_PROB";
 const UNREGISTER_DELAY: Duration = Duration::from_secs(1800);
 /// The 7.2 client opens the encounter point page on either of these.
 const ATTENDANCE_OPEN_STATES: [OpenStateId; 2] = [OpenStateId(4104), OpenStateId(4105)];
-/// The `DailyTaskRewardExcelConfigData` row most commissions carry.
-///
-/// The client names none.
+/// The `DailyTaskRewardExcelConfigData` row most commissions carry, which the client names none of.
 const ATTENDANCE_REWARD: u32 = 2;
 /// 7.2's `ACTION_REASON_DAILY_ATTENDANCE`, which the base schema lacks.
 const DAILY_ATTENDANCE: ActionReasonType = ActionReasonType(116);
@@ -134,8 +132,7 @@ pub(crate) enum Tell {
     Nobody,
 }
 
-/// `CONST_VALUE_DAILY_TASK_PARAM` slots 0 to 4, `PARAM2` slot 0, the custom pools and the
-/// related tag probability.
+/// `CONST_VALUE_DAILY_TASK_PARAM` slots 0 to 4, `PARAM2` slot 0, custom pools and tag probability.
 struct DailyConsts {
     count: usize,
     finish_num: u32,
@@ -178,16 +175,14 @@ fn scaled_prob(slots: Option<&[String]>) -> u32 {
     (prob.clamp(0.0, 1.0) * f64::from(RELATED_TAG_PROB_SCALE)).round() as u32
 }
 
-/// `"10106,10107,10204,21700"`; a piece that is not a number is dropped.
+/// Splits `"10106,10107,10204,21700"` into ids, dropping a piece that is not a number.
 fn split_ids(slot: &str) -> Vec<u32> {
     slot.split(',')
         .filter_map(|piece| piece.trim().parse().ok())
         .collect()
 }
 
-/// `false` when a refresh already ran today.
-///
-/// A guest refreshes too.
+/// `false` when a refresh already ran today, which a guest does too.
 pub(crate) fn try_refresh(world: &mut World, player: Entity, tell: Tell) -> bool {
     let Some(last) = world
         .get::<DailyTasks>(player)
@@ -557,11 +552,7 @@ fn unregister_groups(world: &mut World, player: Entity, row: &DailyTaskRow) {
 }
 
 /// `None` for a guest: the scene is looked up in the player's own world, never the host's.
-fn group_intent(
-    world: &World,
-    player: Entity,
-    row: &DailyTaskRow,
-) -> Option<(Uid, open_shen_types::SceneId)> {
+fn group_intent(world: &World, player: Entity, row: &DailyTaskRow) -> Option<(Uid, SceneId)> {
     if !is_owner(world, player) {
         return None;
     }
@@ -872,7 +863,7 @@ fn reward_one(
     emit(world, DailyTaskFinished { uid, task_id: task, rewarded });
 }
 
-/// Unchecked; a failed roll gives nothing.
+/// Rolls and grants a drop without checking the bag, so a failed roll gives nothing.
 pub(crate) fn grant_drop(
     world: &mut World,
     player: Entity,
@@ -1040,9 +1031,7 @@ pub fn on_take_score_reward(
     }
 }
 
-/// Taken before the drop's most is checked.
-///
-/// Claimed stages count.
+/// Taken before the drop's most is checked, so claimed stages count.
 pub(crate) fn take_score_reward(
     world: &mut World,
     player: Entity,
@@ -2051,9 +2040,7 @@ mod tests {
         assert!(pending.unwrap().0.contains_key(&DAILY_SCENE));
     }
 
-    /// The scene task finished after `before` others and `taken` stages.
-    ///
-    /// Whether its reward landed.
+    /// Whether a scene task finished after `before` others and `taken` stages got its reward.
     fn rewarded_after(before: u32, taken: u32) -> bool {
         let mut harness = refreshed();
         harness

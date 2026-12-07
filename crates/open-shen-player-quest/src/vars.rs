@@ -66,9 +66,7 @@ pub fn quest_var(world: &World, player: Entity, main: MainQuestId, index: usize)
     parent.quest_vars.get(index).copied()
 }
 
-/// Any index past the vars reads 0.
-///
-/// No parent, no value.
+/// Any index past the vars reads 0, and no parent gives no value.
 pub(crate) fn parent_var(
     world: &World,
     player: Entity,

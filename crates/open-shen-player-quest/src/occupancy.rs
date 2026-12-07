@@ -508,9 +508,7 @@ pub(crate) fn release_on_rollback(world: &mut World, player: Entity, quest: Ques
     take_held(world, player, quest);
 }
 
-/// Frees a step's NPCs and places.
-///
-/// Waiters run first.
+/// Frees a step's NPCs and places, running the waiters first.
 pub(crate) fn release(world: &mut World, player: Entity, quest: QuestId) {
     let running = world
         .get::<QuestBook>(player)

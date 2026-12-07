@@ -26,9 +26,7 @@ pub(super) fn state_not_equal(cx: &CondCx, cond: &QuestCond) -> bool {
     named_state(cx, cond).is_some_and(|(have, want)| have != want)
 }
 
-/// 7.2 client's check: `params[0]` started or finished, `params[1]` not ended.
-///
-/// Missing is quest 0.
+/// 7.2 client's check: `params[0]` started or finished, `params[1]` not ended, missing is quest 0.
 pub(super) fn state_interval(cx: &CondCx, cond: &QuestCond) -> bool {
     let state_of = |index: usize| {
         let quest = cond.params.get(index).copied().unwrap_or(0);

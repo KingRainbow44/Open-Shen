@@ -452,7 +452,7 @@ fn in_ring(params: &[u32], point: &str, facts: &FilterFacts) -> bool {
     (facts.point_distance)(point).is_some_and(|distance| min <= distance && distance <= max)
 }
 
-/// `"low,high"`; one value or none makes both 0.
+/// Whether `level` is in `"low,high"`, one value or none making both 0.
 fn level_in(value: &str, level: u32) -> bool {
     let bounds: Result<Vec<u32>, _> = value.split(',').map(str::parse).collect();
     let Ok(bounds) = bounds else {

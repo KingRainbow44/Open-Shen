@@ -41,9 +41,7 @@ pub(super) fn set_abyss_war_limit_region_state(
     Ok(())
 }
 
-/// `["1002", "100,130"]` adds a draw between both ends and tells the client.
-///
-/// Four params: unbuilt.
+/// `["1002", "100,130"]` adds a draw between both ends and tells the client, four params unbuilt.
 pub(super) fn add_abyss_war_account_data(
     cx: &mut ExecCx,
     exec: &QuestExec,
