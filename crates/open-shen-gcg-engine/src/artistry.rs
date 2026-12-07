@@ -15,7 +15,7 @@ use crate::script::TriggerPoint;
 use crate::state::{Duel, EndReason, Life};
 use crate::trigger::Event;
 
-/// Turns one battle plays before it ends as a draw (agent: rule 3's unnamed 500).
+/// Turns one battle plays before it ends as a draw (a guess).
 pub(crate) const AUTO_ACTIONS_MAX: u32 = 500;
 
 impl Duel {

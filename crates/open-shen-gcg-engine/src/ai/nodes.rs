@@ -234,7 +234,7 @@ impl Tick<'_> {
     /// The first candidate of the highest priority.
     fn select_onstage(&mut self) {
         let candidates = std::mem::take(&mut self.board.candidates);
-        // `max_by_key` keeps the last maximum, the client's order keeps the first.
+        // `max_by_key` keeps the last maximum, so the reversed scan keeps the first.
         let Some(best) = candidates
             .iter()
             .rev()
