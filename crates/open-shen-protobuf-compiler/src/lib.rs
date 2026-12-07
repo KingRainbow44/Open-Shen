@@ -186,6 +186,7 @@ impl ProtocolBuild {
             schema: &schema,
             base_files: &base_files,
         };
+
         match &self.part {
             Part::Base => self.run_base(&loaded, diags, &mut report)?,
             Part::Version(name) => self.run_version(name, &loaded, diags, &mut report)?,
@@ -564,7 +565,6 @@ pub fn emit_cargo(result: &Result<Report, CompileError>) {
     }
 
     let dir = std::env::var("OUT_DIR").unwrap_or_default();
-
     if let Some(line) = warning_summary(report, Path::new(&dir)) {
         println!("cargo::warning={line}");
     }
@@ -895,6 +895,7 @@ mod tests {
             kind: DiagnosticKind::FieldShapeMismatch,
             ..warning
         });
+
         assert_eq!(
             warning_summary(&report, Path::new("out")).as_deref(),
             Some("v1: 1 base fields, 0 commands missing")

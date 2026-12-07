@@ -212,7 +212,6 @@ fn view_field(base: &DescriptorSet, field: &FieldDescriptor) -> ViewField {
         }
         scalar => Leaf::Scalar(scalar_of(scalar)),
     };
-
     let (repeated, map_key) = match field.rule {
         FieldRule::Repeated => (true, None),
         FieldRule::Map { key } => (false, Some(scalar_of(key))),
@@ -331,7 +330,6 @@ impl Appended {
         for message in pool.all_messages().filter(|m| !m.is_map_entry()) {
             let full_name = message.full_name().to_owned();
             let file = message.parent_file();
-
             if files.version.contains(file.name()) {
                 if let Entry::Vacant(slot) = message_index.entry(full_name) {
                     slot.insert((base.messages.len() + messages.len()) as u32);
@@ -350,7 +348,6 @@ impl Appended {
         for enumeration in pool.all_enums() {
             let full_name = enumeration.full_name().to_owned();
             let file = enumeration.parent_file();
-
             if files.version.contains(file.name()) {
                 if used.contains(&full_name) {
                     let index = (base.enums.len() + enums.len()) as u32;

@@ -228,7 +228,6 @@ fn oneof_moved(old: &MessageLock, new: &MessageLock, number: u32) -> bool {
     let shares = |message: &MessageLock, other: u32| {
         oneof(message, number).is_some() && oneof(message, number) == oneof(message, other)
     };
-
     if oneof(old, number).is_some() != oneof(new, number).is_some() {
         return true;
     }
@@ -504,7 +503,6 @@ impl Lock {
                     };
 
                     let (start, end) = range.split_once('-').unwrap_or((range, range));
-
                     if let (Ok(start), Ok(end)) = (start.parse(), end.parse()) {
                         let entry = lock
                             .messages

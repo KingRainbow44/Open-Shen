@@ -76,7 +76,6 @@ fn selector(
     };
 
     let field = &message.fields[index];
-
     match field.ty {
         FieldType::Enum(argument) if field.label == Label::Implicit && field.oneof.is_none() => {
             Some((index, argument))

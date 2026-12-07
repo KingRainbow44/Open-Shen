@@ -331,7 +331,6 @@ pub(crate) fn emit_base_extras(w: &mut Writer, extras: &BaseExtras<'_>) {
         if codes.is_empty() {
             continue;
         }
-
         let entries: Vec<String> = codes
             .iter()
             .map(|code| {
@@ -343,7 +342,6 @@ pub(crate) fn emit_base_extras(w: &mut Writer, extras: &BaseExtras<'_>) {
                 )
             })
             .collect();
-
         w.line(format!("{} => &[{}],", literal(name), entries.join(", ")));
     }
 

@@ -203,7 +203,6 @@ fn emit_payload(w: &mut Writer, schema: &Schema, paths: &Paths, payload: &Payloa
         } else {
             inner
         };
-
         w.line(format!("{}({inner}),", variant.rust_name));
     }
 

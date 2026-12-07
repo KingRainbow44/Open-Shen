@@ -1187,7 +1187,6 @@ impl Codec<'_> {
         }
 
         let message = self.schema.message(id);
-
         for (index, payload) in message.payload_fields() {
             w.open(format!(
                 "if let {}::Raw {{ origin, bytes, .. }} = &m.{} && !bytes.is_empty() && *origin != 0 {{",
@@ -1230,7 +1229,6 @@ impl Codec<'_> {
             (Role::Base, false, Mode::Encode { .. }) => "m.unknown_fields.encode_carried(out);",
             _ => return,
         };
-
         w.line(call);
     }
 

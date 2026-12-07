@@ -741,7 +741,6 @@ fn check_scopes(schema: &Schema, diags: &mut Diagnostics) {
     let mut claim = |path: &[String], location: &str, diags: &mut Diagnostics| {
         let (name, scope) = path.split_last().expect("rust paths are never empty");
         let key = name.trim_start_matches("r#").to_owned();
-
         if key.is_empty() {
             let text = format!("{location} is empty once the marker is stripped");
             diags.error(DiagnosticKind::NameCollision, location, text);
