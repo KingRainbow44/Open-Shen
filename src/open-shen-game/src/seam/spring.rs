@@ -468,7 +468,7 @@ fn refill_pools(world: &mut World) {
         .filter(|root| root.kind == SceneKind::BigWorld)
         .map(|root| root.id)
         .collect();
-    // Sorted: each refilled pool notifies the owner as one prop, and the last one sticks.
+    // Sorted so which refilled pool notifies last, and so sticks, is stable.
     scenes.sort_unstable();
     let now = world.resource::<WallClock>().now().0;
     let rules = *world.resource::<SpringRules>();
