@@ -143,13 +143,7 @@ impl GameServer {
         #[cfg(feature = "feature-gacha")]
         let gacha = seam::gacha::GachaReload::new(config.resources.path.clone());
         let (data, layouts, vision, scripts) = load_pack(config.resources, &config.game).await?;
-        let quests = open_shen_player_quest::report::report(&data, self.registry.plugins());
-        info!(
-            mains = quests.mains,
-            startable = quests.startable,
-            recovered = quests.recovered.len(),
-            "quest gate"
-        );
+        log_quest_gate(&data, self.registry.plugins());
 
         // Step 2: Build the world preset and the shutdown tokens.
         // Not children of `stop`: the listener drains first, then logins, worlds, saves, readers.
@@ -252,21 +246,7 @@ impl GameServer {
         let ping = broker.serve_ping(ping_stop.clone()).await?;
 
         // Step 5: Accept tunnels until shutdown.
-        let mut readers = JoinSet::new();
-        loop {
-            tokio::select! {
-                () = stop.cancelled() => break,
-                tunnel = listener.accept() => match tunnel {
-                    Some(tunnel) => {
-                        let span = info_span!("tunnel", gate = tunnel.peer.id.get());
-                        let reader = run_tunnel_reader(tunnel, env.clone(), readers_stop.clone());
-                        readers.spawn(reader.instrument(span));
-                    }
-                    None => break,
-                },
-                Some(finished) = readers.join_next() => log_reader_exit(finished),
-            }
-        }
+        let mut readers = accept_tunnels(&mut listener, &env, &stop, &readers_stop).await;
 
         // Step 6: Shut down in dependency order, listener first.
         ping_stop.cancel();
@@ -362,6 +342,43 @@ async fn evict_idle_groups(
             }
         }
     }
+}
+
+fn log_quest_gate(data: &ResourcePack, plugins: &[&str]) {
+    let quests = open_shen_player_quest::report::report(data, plugins);
+    info!(
+        mains = quests.mains,
+        startable = quests.startable,
+        recovered = quests.recovered.len(),
+        "quest gate"
+    );
+}
+
+/// Returns the reader set once `stop` fires or the listener closes.
+async fn accept_tunnels(
+    listener: &mut TunnelListener,
+    env: &RuntimeEnv,
+    stop: &CancellationToken,
+    readers_stop: &CancellationToken,
+) -> JoinSet<()> {
+    let mut readers = JoinSet::new();
+
+    loop {
+        tokio::select! {
+            () = stop.cancelled() => break,
+            tunnel = listener.accept() => match tunnel {
+                Some(tunnel) => {
+                    let span = info_span!("tunnel", gate = tunnel.peer.id.get());
+                    let reader = run_tunnel_reader(tunnel, env.clone(), readers_stop.clone());
+                    readers.spawn(reader.instrument(span));
+                }
+                None => break,
+            },
+            Some(finished) = readers.join_next() => log_reader_exit(finished),
+        }
+    }
+
+    readers
 }
 
 fn log_reader_exit(finished: Result<(), JoinError>) {

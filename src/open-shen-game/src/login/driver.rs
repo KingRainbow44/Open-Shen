@@ -1,12 +1,13 @@
 //! One login attempt per session: the request, the commit at node, the load, the world.
 
+use std::collections::BTreeMap;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use metrics::counter;
-use open_shen_data::DataVersion;
+use open_shen_data::{DataVersion, OfflineOpRow};
 use open_shen_ecs::prelude::{PersistError, ProtocolVersion, WorldKind, WorldRole};
 use open_shen_proto::Packet;
 use open_shen_proto::game::PlayerLoginReq;
@@ -14,7 +15,7 @@ use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::{CommitOutcome, LoginCommitReq, PlayerPresence};
 use open_shen_transport::tunnel::{OutFrame, OutboundBatch};
 use open_shen_transport::{BrokerError, Context, HotfixConfig};
-use open_shen_types::{ClientSeq, CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
+use open_shen_types::{BlockId, ClientSeq, CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -22,12 +23,12 @@ use tracing::{debug, info, warn};
 
 use super::account;
 use super::enter::{LoginInput, TransferEnter, TransferEntry, enter_world, login_rsp, rebind};
-use super::load::load;
+use super::load::{LoadedBlock, LoadedPlayer, load};
 use super::node::{publish_abort, publish_status_on, status};
-use super::{LoginEpoch, Opened, lock};
+use super::{LoginEpoch, OnlineEntry, Opened, lock};
 use crate::coop::{self, Admission, Target};
 use crate::runtime::{RuntimeEnv, SessionRef, WorldError, WorldHandle, WorldKey};
-use crate::save::envelope::EnvelopeError;
+use crate::save::envelope::{BlockGroups, EnvelopeError};
 use crate::save::{SaveVersions, offline};
 
 const COMMIT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -243,37 +244,16 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
             ..input(online.world.clone())
         };
 
-        match online.world.run(move |cx| rebind(cx, rebinding)).await {
-            Ok(Ok(())) => return Ok(Entered::Rebound),
-            Ok(Err(LoginError::NotHere)) => {
-                debug!("player {} left before the rebind, loading instead", uid.0);
-            }
-            Err(WorldError::Gone(_)) => {
-                // Its leave fills the save-wait cache; loading sooner reads dbgate's older row.
-                online.world.finished().await;
-                debug!("player {} left a stopped world, loading instead", uid.0);
-            }
-            Ok(Err(error)) => return Err(committed(error)),
-            Err(error) => return Err(committed(error.into())),
+        if rebind_online(&online, rebinding, uid)
+            .await
+            .map_err(committed)?
+        {
+            return Ok(Entered::Rebound);
         }
     }
 
     // Step 4: Load the player and its offline ops.
-    let loaded = load(&env.broker, &env.login.waits, uid, &context)
-        .await
-        .map_err(committed)?;
-
-    let cursor = offline::cursor_in(&loaded.envelope);
-    let offline_ops = offline::list(&env.broker, uid, cursor, &context)
-        .await
-        .map_err(committed)?;
-
-    // Left running since the owner went offline, its blocks may be older than dbgate's rows.
-    if loaded.from_wait.is_none()
-        && let Some(stale) = env.directory.get(big(uid))
-    {
-        stale.shutdown().await;
-    }
+    let (loaded, offline_ops) = load_player(&env, uid, &context).await.map_err(committed)?;
 
     // Step 5: Enter the world.
     let entry = match opened.transfer {
@@ -281,16 +261,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         Some(target) => Entry::admitted(target, coop::admit(&env, uid, target).await),
     };
 
-    let mut versions = SaveVersions { player: loaded.version, ..SaveVersions::default() };
-    let mut blocks = Vec::with_capacity(loaded.blocks.len());
-    let mut emptied = Vec::new();
-    for (block, loaded) in loaded.blocks {
-        versions.blocks.insert(block, loaded.version);
-        blocks.push((block, loaded.groups));
-        if loaded.dirty {
-            emptied.push(block);
-        }
-    }
+    let (versions, blocks, emptied) = split_blocks(loaded.version, loaded.blocks);
 
     let entering = LoginInput {
         created_at: loaded.created_at,
@@ -313,6 +284,68 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     }
 
     Ok(Entered::Loaded)
+}
+
+/// `false` when the player left before the rebind and a load follows.
+async fn rebind_online(
+    online: &OnlineEntry,
+    rebinding: LoginInput,
+    uid: Uid,
+) -> Result<bool, LoginError> {
+    match online.world.run(move |cx| rebind(cx, rebinding)).await {
+        Ok(Ok(())) => return Ok(true),
+        Ok(Err(LoginError::NotHere)) => {
+            debug!("player {} left before the rebind, loading instead", uid.0);
+        }
+        Err(WorldError::Gone(_)) => {
+            // Its leave fills the save-wait cache; loading sooner reads dbgate's older row.
+            online.world.finished().await;
+            debug!("player {} left a stopped world, loading instead", uid.0);
+        }
+        Ok(Err(error)) => return Err(error),
+        Err(error) => return Err(error.into()),
+    }
+
+    Ok(false)
+}
+
+async fn load_player(
+    env: &RuntimeEnv,
+    uid: Uid,
+    context: &Context,
+) -> Result<(LoadedPlayer, Vec<OfflineOpRow>), LoginError> {
+    let loaded = load(&env.broker, &env.login.waits, uid, context).await?;
+
+    let cursor = offline::cursor_in(&loaded.envelope);
+    let offline_ops = offline::list(&env.broker, uid, cursor, context).await?;
+
+    // Left running since the owner went offline, its blocks may be older than dbgate's rows.
+    if loaded.from_wait.is_none()
+        && let Some(stale) = env.directory.get(big(uid))
+    {
+        stale.shutdown().await;
+    }
+
+    Ok((loaded, offline_ops))
+}
+
+/// The versions to track, the groups to restore and the blocks emptied over a row dbgate holds.
+fn split_blocks(
+    player: DataVersion,
+    loaded: BTreeMap<BlockId, LoadedBlock>,
+) -> (SaveVersions, Vec<(BlockId, BlockGroups)>, Vec<BlockId>) {
+    let mut versions = SaveVersions { player, ..SaveVersions::default() };
+    let mut blocks = Vec::with_capacity(loaded.len());
+    let mut emptied = Vec::new();
+    for (block, loaded) in loaded {
+        versions.blocks.insert(block, loaded.version);
+        blocks.push((block, loaded.groups));
+        if loaded.dirty {
+            emptied.push(block);
+        }
+    }
+
+    (versions, blocks, emptied)
 }
 
 fn big(uid: Uid) -> WorldKey {
