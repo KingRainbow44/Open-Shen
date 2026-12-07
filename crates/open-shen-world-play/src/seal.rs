@@ -129,7 +129,26 @@ pub fn start(
     uid: Uid,
     params: SealParams,
 ) -> Result<(), PlayError> {
-    // Step 1: Check the gadget, that no battle runs on it and that the starter is in the world.
+    let (at, from) = check_start(world, gadget, uid)?;
+    let battle = begin_ticking(world, gadget, uid, params, at, from);
+
+    let begin = SealBattleBeginNotify {
+        battle_type: SealBattleType(params.kind().code() as i32),
+        seal_entity_id: at.id.raw(),
+        seal_max_progress: params.max_progress(),
+        seal_radius: params.radius(),
+        ..SealBattleBeginNotify::default()
+    };
+
+    send(world, Recipient::Players(viewers_of(world, gadget)), begin);
+    world.resource_mut::<SealBattles>().0.insert(gadget, battle);
+    world.entity_mut(gadget).insert(SealWatch);
+
+    Ok(())
+}
+
+/// A seal gadget in a scene and group, with no battle on it, and a starter in the world.
+fn check_start(world: &World, gadget: Entity, uid: Uid) -> Result<(InScene, FromGroup), PlayError> {
     let is_seal = world
         .get::<Gadget>(gadget)
         .is_some_and(|held| held.kind == GadgetType::SealGadget);
@@ -151,7 +170,18 @@ pub fn start(
         return Err(PlayError::NotInWorld(uid));
     }
 
-    // Step 2: Start the tick timer and build the battle.
+    Ok((at, from))
+}
+
+/// Starts the tick timer and builds the battle it drives.
+fn begin_ticking(
+    world: &mut World,
+    gadget: Entity,
+    uid: Uid,
+    params: SealParams,
+    at: InScene,
+    from: FromGroup,
+) -> SealBattle {
     let scene_id = world
         .get::<SceneRoot>(at.scene)
         .map_or(SceneId(0), |root| root.id);
@@ -167,7 +197,8 @@ pub fn start(
     };
 
     let timer = schedule(world, spec).expect("the tick has a non-zero period");
-    let battle = SealBattle {
+
+    SealBattle {
         params,
         starter: uid,
         scene: at.scene,
@@ -182,22 +213,7 @@ pub fn start(
         was_inside: false,
         fail_start_s: None,
         timer,
-    };
-
-    // Step 3: Announce the battle to the viewers and register it.
-    let begin = SealBattleBeginNotify {
-        battle_type: SealBattleType(params.kind().code() as i32),
-        seal_entity_id: at.id.raw(),
-        seal_max_progress: params.max_progress(),
-        seal_radius: params.radius(),
-        ..SealBattleBeginNotify::default()
-    };
-
-    send(world, Recipient::Players(viewers_of(world, gadget)), begin);
-    world.resource_mut::<SealBattles>().0.insert(gadget, battle);
-    world.entity_mut(gadget).insert(SealWatch);
-
-    Ok(())
+    }
 }
 
 pub fn battle(world: &World, gadget: Entity) -> Option<&SealBattle> {
