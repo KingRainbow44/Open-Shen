@@ -38,9 +38,9 @@ use open_shen_types::Uid;
 use crate::deck::{DeckLimits, InitDeck};
 use crate::model::{GcgDeckSystem, GcgProgress};
 
-/// Open state of the deck system; opening it gives the initial deck.
+/// Open state of the deck system, whose opening gives the initial deck.
 pub const DECK_SYSTEM_OPEN_STATE: OpenStateId = OpenStateId(3304);
-/// Open state of the card game level; opening it gives Invokation level 1.
+/// Open state of the card game level, whose opening gives Invokation level 1.
 pub const LEVEL_OPEN_STATE: OpenStateId = OpenStateId(3300);
 
 pub const PLUGIN: Plugin = Plugin { name: "feature-gcg", api: 1, build };
@@ -148,9 +148,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Grants the initial deck once the deck system's open state is open.
-///
-/// Returns true when it did.
+/// Grants the initial deck once the deck system's open state is open, and says if it did.
 pub(crate) fn open_if_due(world: &mut World, player: Entity) -> bool {
     if !is_open(world, player, DECK_SYSTEM_OPEN_STATE) {
         return false;
@@ -191,9 +189,7 @@ pub(crate) fn open_level_if_due(world: &mut World, player: Entity) -> bool {
     true
 }
 
-/// Unlocks the deck slots at the current level.
-///
-/// Returns true when a slot opened.
+/// Unlocks the deck slots at the current level, and says if one opened.
 pub(crate) fn unlock_slots(world: &mut World, player: Entity) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let level = world

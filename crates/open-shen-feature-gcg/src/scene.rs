@@ -149,9 +149,7 @@ pub fn seat(
     placed
 }
 
-/// Reseats the tavern past its open state.
-///
-/// Returns the new seating's cat suite; `None` keeps it.
+/// Reseats the tavern past its open state, giving the new cat suite or `None` to keep it.
 pub fn refresh(tavern: &mut GcgTavern, inputs: &SceneInputs, rng: &mut WorldRng) -> Option<u32> {
     let tables = inputs.tables;
     let id = pick_distribution(tables, tavern.scene.distribution_id, rng)?;
@@ -286,9 +284,7 @@ pub fn const_start_params(
     Ok(vec![npc_id])
 }
 
-/// The owner's builder may reseat on entering the tavern.
-///
-/// The player hears it.
+/// The owner's builder may reseat on entering the tavern, and the player hears it.
 pub fn on_enter_tavern(
     world: &mut World,
     uid: Uid,

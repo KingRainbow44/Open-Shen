@@ -43,9 +43,7 @@ fn cond_met(cond: &str, param: u32, view: &UnlockView<'_>) -> bool {
     }
 }
 
-/// Unlocks the world challenges whose condition holds.
-///
-/// Returns the world level ids it unlocked.
+/// Unlocks the world challenges whose condition holds, giving the level ids it unlocked.
 pub(crate) fn unlock_world(
     ch: &mut GcgChallenges,
     tables: &GcgTables,
@@ -101,9 +99,7 @@ pub(crate) fn unlock_boss_levels(
     changed
 }
 
-/// Unlocks one boss.
-///
-/// Returns true when the boss is new or gained a level.
+/// Unlocks one boss, and says if it is new or gained a level.
 fn unlock_boss(
     ch: &mut GcgChallenges,
     row: &GcgBossLevelRow,

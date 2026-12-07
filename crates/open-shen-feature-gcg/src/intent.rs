@@ -102,14 +102,14 @@ pub struct RefreshTavernCats {
     pub suite: u32,
 }
 
-/// Everyone in the owner's tavern scene gets the notify.
+/// Sends the NPC info notify to everyone in the owner's tavern scene.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BroadcastTavernNpcs {
     pub uid: Uid,
     pub notify: GCGTavernNpcInfoNotify,
 }
 
-/// Everyone in the owner's tavern scene gets the notify.
+/// Sends the tavern info notify to everyone in the owner's tavern scene.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BroadcastTavernInfo {
     pub uid: Uid,

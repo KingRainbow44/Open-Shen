@@ -207,7 +207,7 @@ pub struct StartView<'a> {
     pub scene: &'a TavernScene,
 }
 
-/// Each kind's gate (world, boss, quest, tavern invite), then the duel and deck checks.
+/// Plans a duel start, refused by the first failing gate or check.
 pub fn plan_start(
     view: &StartView<'_>,
     level_type: GCGLevelType,
@@ -216,7 +216,7 @@ pub fn plan_start(
     tables: &GcgTables,
     limits: &DeckLimits,
 ) -> Result<DuelPlan, StartError> {
-    // Step 1: Find the level the kind's gate lets start, with the duel's custom params.
+    // Step 1: Find the level the gate lets start.
     let business = business_of(level_type)?;
     let game_id = start_level(view, business, level_id, config_id, tables)?;
     let can_start = |level| unlock::can_start(view.challenges, tables, view.progress, level);
@@ -239,7 +239,7 @@ pub fn plan_start(
         return Err(StartError::InDuel);
     }
 
-    // Step 2: Refuse a level the player has not unlocked.
+    // Step 2: Refuse a locked level.
     let game = tables.games.get(game_id.0);
     let game = game.ok_or(StartError::UnknownLevel(game_id))?;
     let reads_conds = !matches!(
@@ -257,7 +257,7 @@ pub fn plan_start(
         return Err(StartError::Locked(game_id));
     }
 
-    // Step 3: Build the deck, then refuse a quest or character that is not available.
+    // Step 3: Build the deck and check availability.
     let deck = deck::duel_deck(view.sys, game, tables, limits)?;
     let quest_level = matches!(business, BusinessType::Quest | BusinessType::GuideGroup);
     if quest_level && !(view.quest_running)(QuestId(config_id)) {
@@ -332,9 +332,7 @@ fn start_level(
     }
 }
 
-/// The quest's level.
-///
-/// With no row, its won level unless another kind lists it.
+/// The level a quest plays, its row's else its won level unless another kind lists it.
 pub fn quest_level(
     tables: &GcgTables,
     quest_id: u32,
@@ -1318,7 +1316,6 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         return;
     };
 
-    // Step 1: Work out whether this settle ends the active duel, then settle the challenges.
     let active = world.get::<GcgActiveDuel>(player);
     let ends_active = active.is_some_and(|duel| settles(duel, settle));
     if !ends_active {
@@ -1343,7 +1340,6 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
 
     world.entity_mut(player).insert(ch);
 
-    // Step 2: Settle the business the duel belonged to.
     let detail = settle_business(world, player, settle, business, ends_active);
     if business == Some(BusinessType::TavernChallenge) {
         let mut entity = world.entity_mut(player);
@@ -1352,7 +1348,6 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         tavern::on_settle(world, player, uid, settle.is_win);
     }
 
-    // Step 3: Grant the challenge rewards and gain proficiency.
     let rewarded = grant_challenge_rewards(world, player, uid, settle, &result, &data);
     let limit = data
         .item()
@@ -1368,7 +1363,6 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         week::send_info(world, player, uid, false);
     }
 
-    // Step 4: End the active duel and run the win hooks.
     if ends_active {
         end_duel(world, player, uid, settle, &result, &rewarded, detail);
         if business == Some(BusinessType::Arena) {
@@ -1410,7 +1404,7 @@ fn settle_business(
     }
 }
 
-/// Grants the rewards the output counts allow and tells the client which challenges finished.
+/// Pays the challenge rewards within the limit and tells the client which finished.
 fn grant_challenge_rewards(
     world: &mut World,
     player: Entity,
@@ -1712,7 +1706,9 @@ pub(crate) mod tests {
     const UNLISTED_LEVEL: u32 = 4;
 
     /// Games 1, 2 and `UNLISTED_LEVEL`, world challenges 10 to 30 on levels 1 to 3.
-    /// Level 2 needs card level 3; quest `QUEST` plays it.
+    ///
+    /// Level 2 needs card level 3.
+    /// Quest `QUEST` plays it.
     fn start_tables() -> GcgTables {
         let game = |id| GcgGameRow { id, ..GcgGameRow::default() };
         let world = |id, level_id| GcgWorldLevelRow { id, level_id, ..GcgWorldLevelRow::default() };

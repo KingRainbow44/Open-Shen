@@ -463,7 +463,7 @@ mod tests {
     }
 
     #[test]
-    fn an_invite_refuses_self_a_stranger_and_closed_open_states_in_a_fixed_order() {
+    fn an_invite_refuses_by_host_state_then_self_then_stranger_then_guest_state() {
         let (mut harness, guest) = coop();
 
         let host = harness.player;

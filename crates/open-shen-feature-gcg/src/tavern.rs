@@ -31,7 +31,7 @@ use crate::week::is_busy;
 pub const SCENE_BUILDER_OPEN_STATE: OpenStateId = OpenStateId(3309);
 /// Open state of the tavern invite.
 pub const INVITE_OPEN_STATE: OpenStateId = OpenStateId(3301);
-/// Sit to stand pairs in its first value, `"1:2,4:5"`; no other value is read.
+/// Sit to stand pairs in its first value, `"1:2,4:5"`, and no other value is read.
 const TAVERN_POINTS: &str = "CONST_VALUE_GCG_TAVERN_POINT_ID";
 /// The gate's name for the 7.2 client's protocol.
 const V72_PROTOCOL: &str = "v72";
@@ -301,9 +301,7 @@ pub(crate) fn on_win(world: &mut World, player: Entity, uid: Uid, level: GameId)
     }
 }
 
-/// The sit point, 8 for the 7.2 client.
-///
-/// 0 before a seating.
+/// The sit point, 8 for the 7.2 client, 0 before a seating.
 pub fn sit_point(
     tavern: &GcgTavern,
     tables: &GcgTables,
@@ -435,7 +433,7 @@ pub(crate) fn dismiss(world: &mut World, player: Entity, uid: Uid) {
     }
 }
 
-/// Broadcasts the tavern info, then the NPC info.
+/// Brings everyone in the owner's tavern scene up to date.
 fn broadcast(world: &mut World, owner: Entity, owner_uid: Uid) {
     broadcast_info(world, owner, owner_uid);
     scene::broadcast(world, owner, owner_uid);
@@ -446,7 +444,7 @@ fn broadcast_info(world: &mut World, owner: Entity, owner_uid: Uid) {
     request(world, BroadcastTavernInfo { uid: owner_uid, notify });
 }
 
-/// Invites a character to the table, then it sits.
+/// Seats an invited character at the table.
 pub(crate) fn on_invite(
     world: &mut World,
     ctx: &HandlerCtx,

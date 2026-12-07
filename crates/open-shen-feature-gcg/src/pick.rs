@@ -862,9 +862,7 @@ mod tests {
         assert!(in_draft(&harness.world, UID));
     }
 
-    /// `linked`, saved and restored, then the login burst's hook.
-    ///
-    /// Returns the calls it forwarded.
+    /// `linked`, saved and restored, then the login burst's hook, with the calls it forwarded.
     fn relogged() -> (Harness, Vec<ForwardPickCall>) {
         let mut harness = linked();
         let envelope = harness

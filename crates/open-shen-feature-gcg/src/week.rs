@@ -39,9 +39,7 @@ impl WeekClock {
         self.rules.timezone.week_day(self.now, self.reset_ms())
     }
 
-    /// The reset opening week day `day` of the current week.
-    ///
-    /// 8 is next Monday's.
+    /// The reset opening week day `day` of the current week, 8 being next Monday's.
     pub fn day_start(self, day: u32) -> UnixMillis {
         let monday = self.monday(self.now);
         self.rules
@@ -163,9 +161,7 @@ pub fn append(
     }
 }
 
-/// Unlocks due guests.
-///
-/// Returns true when one unlocked.
+/// Unlocks due guests, and says if one unlocked.
 pub fn try_unlock(guests: &mut [WeekGuest], inputs: &WeekInputs) -> bool {
     let Some(row) = inputs.tables.week_refresh(inputs.gcg_level) else {
         return false;
@@ -660,7 +656,7 @@ pub(crate) fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
 
 /// The console's `gcg week`: `pin`, notified and broadcast as a daily refresh.
 ///
-/// Returns the unlocked ids.
+/// The unlocked ids come back.
 pub fn pin_guests(
     world: &mut World,
     player: Entity,

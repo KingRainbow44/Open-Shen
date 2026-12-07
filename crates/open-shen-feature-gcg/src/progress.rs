@@ -48,9 +48,7 @@ pub enum ExpOverflow {
     AtLevelLock,
 }
 
-/// The `GCG_EXP_OVERFLOW` accepts are due.
-///
-/// The seam re-runs them.
+/// The `GCG_EXP_OVERFLOW` accepts are due, and the seam re-runs them.
 #[derive(Clone, Copy, Debug)]
 pub struct GcgExpOverflowed {
     pub uid: Uid,
@@ -242,9 +240,7 @@ pub(crate) fn gain_exp(world: &mut World, player: Entity, uid: Uid, exp: u32) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// The level needs its row and the bar empties.
-///
-/// Returns the old level.
+/// Sets the level, which needs its row, empties the bar and returns the old level.
 pub fn set_level(
     progress: &mut GcgProgress,
     levels: &Table<GcgLevelRow>,
@@ -765,7 +761,7 @@ mod tests {
     }
 
     #[test]
-    fn a_level_without_a_row_or_a_reward_refuses_in_a_fixed_order() {
+    fn a_level_reward_refuses_an_unreached_level_before_a_missing_row_or_reward() {
         let progress = at(3, 0);
 
         assert_eq!(

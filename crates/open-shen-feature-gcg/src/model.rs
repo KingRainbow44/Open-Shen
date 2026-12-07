@@ -176,9 +176,7 @@ impl WeekGuest {
     }
 }
 
-/// The arena of one schedule, built from the 7.2 client.
-///
-/// 3.4 has none.
+/// The arena of one schedule, built from the 7.2 client (3.4 has none).
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GcgArena {
     /// A `GCGArenaScheduleExcelConfigData` id; 0 while none is open or before the first roll over.
@@ -223,9 +221,7 @@ pub struct PveChoice {
     pub affixes: Vec<u32>,
 }
 
-/// The card game PvE activities from the 7.2 client.
-///
-/// 3.4 has none.
+/// The card game PvE activities from the 7.2 client (3.4 has none).
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GcgPve {
     /// Challenge id to its best win.

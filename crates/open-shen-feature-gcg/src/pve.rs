@@ -25,7 +25,7 @@ use crate::watchers;
 const CHALLENGE_AFFIX: &str = "GCG_AFFIX_CHALLENGE";
 /// The affix type whose `param` is a skill no 7.2 table holds.
 const SKILL_AFFIX: &str = "GCG_AFFIX_SKILL";
-/// Each skill's "+N HP" from its affix text; the wiki puts it on the opponents.
+/// Each skill's "+N HP" from its affix text, which the wiki puts on the opponents.
 const SKILL_HP: [(u32, u32); 11] = [
     (102_001, 1),
     (102_002, 2),
@@ -827,9 +827,7 @@ mod tests {
     const INFINITE_SCHEDULE: u32 = 5_148_001;
     const PUZZLE_SCHEDULE: u32 = 5_152_001;
 
-    /// Endless Swarm stages 1001 and 1011 of two schedules, puzzle stage 1002.
-    ///
-    /// 60112 is no game.
+    /// Endless Swarm stages 1001 and 1011 of two schedules, puzzle stage 1002 (60112 is no game).
     fn stage_tables() -> GcgTables {
         let stage =
             |id, schedule_id, game_id| GcgPveStageRow { id, schedule_id, game_id, rounds: 0 };

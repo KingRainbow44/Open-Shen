@@ -151,7 +151,7 @@ pub fn proficiency(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables) 
     result
 }
 
-/// Some challenge done and every one of the level's.
+/// Whether some challenge is done and every one of the level's is.
 pub fn all_finished(ch: &GcgChallenges, level: GameId, tables: &GcgTables) -> bool {
     let finished = ch.finished.get(&level);
     let any_done = finished.is_some_and(|done| !done.is_empty());
@@ -163,7 +163,8 @@ pub fn all_finished(ch: &GcgChallenges, level: GameId, tables: &GcgTables) -> bo
 
 /// Whether the settle earns proficiency.
 ///
-/// No fixed or drafted deck; a level kind on its first win only.
+/// No fixed or drafted deck.
+/// A level kind earns on its first win only.
 fn gains_proficiency(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables) -> bool {
     let game = tables.games.get(settle.game_id.0);
     let drafted = |game: &GcgGameRow| game.mode_type.is_pick();

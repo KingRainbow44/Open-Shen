@@ -98,9 +98,7 @@ pub fn is_valid(deck: &Deck, tables: &GcgTables, limits: &DeckLimits) -> bool {
     characters_ok && cards_ok
 }
 
-/// Checks a save: the name, the session cooldown, then the deck.
-///
-/// Incomplete decks save.
+/// Checks a save: the name, the session cooldown, then the deck (incomplete decks save).
 pub fn check_save(
     sys: &GcgDeckSystem,
     slot: DeckSlot,
@@ -312,9 +310,7 @@ fn limits(
     (data, limits)
 }
 
-/// Refused before the deck system opens or the initial deck never comes.
-///
-/// Deck 0 answers locked.
+/// Refused before the deck system opens or the initial deck never comes, deck 0 answers locked.
 pub(crate) fn on_deck_save(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -328,7 +324,7 @@ pub(crate) fn on_deck_save(
         };
     }
 
-    // Step 1: Build the deck, keeping the back, field and creation time of the one it replaces.
+    // Step 1: Build the deck.
     let (data, limits) = limits(world);
     let now = world.resource::<WallClock>().now();
     let slot = DeckSlot(req.deck_id);

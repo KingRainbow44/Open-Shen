@@ -18,7 +18,7 @@ use crate::model::{BusinessType, GameId, GcgCardId, GcgChallenges, GcgDeckSystem
 
 use WatcherTriggerType as T;
 
-/// Every card game watcher with a refresh; each refresh only ever raises the progress.
+/// Every card game watcher with a refresh, which only ever raises the progress.
 const REFRESHES: [(WatcherTriggerType, RefreshFn); 10] = [
     (T::GcgObtainCard, obtain_card_now),
     (T::GcgObtainCharacterCard, obtain_character_card_now),

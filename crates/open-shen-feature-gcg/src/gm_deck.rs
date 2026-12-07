@@ -193,9 +193,7 @@ fn max_copies(tables: &GcgTables, limits: &DeckLimits, card: GcgCardId) -> usize
     limits.copies.min(owned)
 }
 
-/// Writes the deck on `slot`, makes it current and gives the copies it lacks.
-///
-/// Returns the new totals.
+/// Writes the deck on `slot`, makes it current, gives the copies it lacks and returns the totals.
 pub fn write(
     sys: &mut GcgDeckSystem,
     slot: DeckSlot,
