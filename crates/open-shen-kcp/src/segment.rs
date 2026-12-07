@@ -198,6 +198,7 @@ mod tests {
     fn encoded(cmd: Command, form: HeaderForm, data: &[u8]) -> Vec<u8> {
         let mut out = Vec::new();
         header(cmd).encode(form, data, &mut out);
+
         out
     }
 
@@ -226,6 +227,7 @@ mod tests {
             check: 0,
             data: b"hello",
         };
+
         assert_eq!((decoded, rest), (expected, &[][..]));
     }
 

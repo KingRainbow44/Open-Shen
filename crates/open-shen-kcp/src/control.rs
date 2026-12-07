@@ -81,6 +81,7 @@ impl Control {
     pub fn new(conv: u32, token: u32, config: &KcpConfig) -> Self {
         let mss = config.mtu.saturating_sub(MAX_HEADER_LEN).max(1);
         let max_fragments = usize::from(config.receive_window.saturating_sub(1)).min(FRG_LIMIT);
+
         Self {
             conv,
             token,
@@ -123,6 +124,7 @@ impl Control {
             Some(form) => form,
             None => segment::detect_form(datagram).ok_or(Rejection::FormUndecided)?,
         };
+
         self.validate(datagram, form)?;
         self.form = Some(form);
 
@@ -158,6 +160,7 @@ impl Control {
             } else {
                 message.extend_from_slice(&segment.data);
             }
+
             if segment.frg == 0 {
                 break;
             }
@@ -259,6 +262,7 @@ impl Control {
             let Some(mut segment) = self.snd_queue.pop_front() else {
                 break;
             };
+
             segment.sn = self.snd_nxt;
             segment.rto = self.rx_rto;
             self.snd_nxt = self.snd_nxt.wrapping_add(1);
@@ -279,6 +283,7 @@ impl Control {
             } else {
                 continue;
             }
+
             segment.xmit += 1;
             segment.ts = self.current;
             (header.frg, header.ts, header.sn) = (segment.frg, segment.ts, segment.sn);
@@ -356,6 +361,7 @@ impl Control {
                 if rtt >= 0 {
                     self.update_ack(rtt.unsigned_abs());
                 }
+
                 self.parse_ack(header.sn);
                 self.shrink_buf();
 
@@ -435,6 +441,7 @@ impl Control {
         if !self.in_flight(sn) {
             return;
         }
+
         for segment in &mut self.snd_buf {
             if diff(sn, segment.sn) <= 0 {
                 break;
@@ -467,9 +474,11 @@ impl Control {
             if existing == sn {
                 return;
             }
+
             if diff(sn, existing) > 0 {
                 break;
             }
+
             index -= 1;
         }
 
@@ -562,18 +571,21 @@ mod tests {
         let mut server = Control::new(CONV, TOKEN, &config);
         client.update(0, &mut |_| {});
         server.update(0, &mut |_| {});
+
         (client, server)
     }
 
     fn flushed(control: &mut Control) -> Vec<Vec<u8>> {
         let mut datagrams = Vec::new();
         control.flush(&mut |datagram| datagrams.push(datagram.to_vec()));
+
         datagrams
     }
 
     fn updated(control: &mut Control, now_ms: u32) -> Vec<Vec<u8>> {
         let mut datagrams = Vec::new();
         control.update(now_ms, &mut |datagram| datagrams.push(datagram.to_vec()));
+
         datagrams
     }
 
@@ -597,6 +609,7 @@ mod tests {
                 rest = tail;
             }
         }
+
         headers
     }
 
@@ -630,6 +643,7 @@ mod tests {
         for message in &messages {
             client.send(message).unwrap();
         }
+
         let mut datagrams = flushed(&mut client);
         assert_eq!(datagrams.len(), 3);
         datagrams.reverse();
@@ -655,6 +669,7 @@ mod tests {
         for now_ms in (10..200).step_by(10) {
             assert_eq!(pushes(&updated(&mut client, now_ms)), [] as [u32; 0]);
         }
+
         assert_eq!(pushes(&updated(&mut client, 200)), [0]);
     }
 
@@ -664,11 +679,13 @@ mod tests {
         for fill in 0..3 {
             client.send(&one_segment_message(fill)).unwrap();
         }
+
         let datagrams = flushed(&mut client);
         for datagram in &datagrams[1..] {
             deliver(&mut server, std::slice::from_ref(datagram));
             deliver(&mut client, &flushed(&mut server));
         }
+
         assert_eq!(pushes(&updated(&mut client, 20)), [0]);
     }
 
@@ -683,6 +700,7 @@ mod tests {
             now_ms += 10;
             transmits += pushes(&updated(&mut client, now_ms)).len();
         }
+
         assert_eq!(transmits, 20);
     }
 
@@ -699,6 +717,7 @@ mod tests {
                 last = datagrams;
             }
         }
+
         deliver(&mut server, &last);
         deliver(&mut client, &flushed(&mut server));
         assert_eq!(client.state(), LinkState::Alive);
@@ -714,6 +733,7 @@ mod tests {
         for message in &messages {
             client.send(message).unwrap();
         }
+
         let mut datagrams = flushed(&mut client);
         assert_eq!(pushes(&datagrams), [start, u32::MAX, 0, 1]);
         datagrams.swap(1, 2);
@@ -818,6 +838,7 @@ mod tests {
                 .filter(|header| header.cmd == Command::WindowAsk)
                 .count()
         };
+
         for now_ms in (10..7010).step_by(10) {
             assert_eq!(
                 asks(&updated(&mut client, now_ms)),
@@ -825,6 +846,7 @@ mod tests {
                 "probed at {now_ms} ms"
             );
         }
+
         assert_eq!(asks(&updated(&mut client, 7010)), 1);
     }
 
@@ -844,6 +866,7 @@ mod tests {
                 waits.push(client.probe_wait);
             }
         }
+
         let expected = [
             10_500, 15_750, 23_625, 35_437, 53_155, 79_732, 119_598, 120_000, 120_000,
         ];
@@ -895,6 +918,7 @@ mod tests {
         };
         let mut datagram = Vec::new();
         header.encode(form, data, &mut datagram);
+
         datagram
     }
 
@@ -911,6 +935,7 @@ mod tests {
         };
         let mut datagram = Vec::new();
         header.encode(HeaderForm::Checked, data, &mut datagram);
+
         datagram
     }
 
@@ -946,6 +971,7 @@ mod tests {
         };
         let mut server = Control::new(CONV, TOKEN, &config);
         server.update(0, &mut |_| {});
+
         server
     }
 
@@ -1003,6 +1029,7 @@ mod tests {
         for length in [1, 31, 500, 1167, 1168, 1169, 5000, 50_000] {
             client.send(&vec![7; length]).unwrap();
         }
+
         let datagrams = flushed(&mut client);
         deliver(&mut server, &datagrams);
         let acks = flushed(&mut server);

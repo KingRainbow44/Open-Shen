@@ -170,6 +170,7 @@ impl KcpServer {
         session
             .control
             .flush(&mut transmit_to(&mut self.transmits, session.peer));
+
         Ok(())
     }
 
@@ -324,6 +325,7 @@ impl KcpServer {
             .pending
             .values()
             .filter(|&conv| self.sessions[conv].linger.is_none());
+
         evictable
             .min_by_key(|&conv| (self.sessions[conv].last_input, *conv))
             .copied()
@@ -370,12 +372,15 @@ impl KcpServer {
         let Some(conv) = Conv::new(conv) else {
             return;
         };
+
         let Some(session) = self.sessions.get(&conv) else {
             return;
         };
+
         if session.token.get() != token || (self.config.pin_peer_address && session.peer != from) {
             return;
         }
+
         self.remove(conv, CloseCause::Peer { code });
     }
 
@@ -442,6 +447,7 @@ impl KcpServer {
         let Some(mut session) = self.sessions.remove(&conv) else {
             return;
         };
+
         if let Some(pending_from) = session.pending_from {
             self.pending.remove(&pending_from);
         }
@@ -555,6 +561,7 @@ mod tests {
         fn with(config: KcpConfig) -> Self {
             let epoch = Instant::now();
             let server = KcpServer::new(config, epoch, StdRng::seed_from_u64(7));
+
             Self { server, epoch }
         }
 
@@ -617,12 +624,14 @@ mod tests {
     fn client(conv: u32, token: u32) -> Control {
         let mut client = Control::new(conv, token, &KcpConfig::default());
         client.update(0, &mut |_| {});
+
         client
     }
 
     fn flushed(control: &mut Control) -> Vec<Vec<u8>> {
         let mut datagrams = Vec::new();
         control.flush(&mut |datagram| datagrams.push(datagram.to_vec()));
+
         datagrams
     }
 
@@ -658,6 +667,7 @@ mod tests {
         let Some(Handshake::Establish { conv, token, data }) = frame(&transmit) else {
             panic!("not an establish");
         };
+
         assert_eq!(data, 42);
         assert_ne!(token.get(), 0);
         assert_eq!(harness.events(), [KcpEvent::Connected { conv, peer: A }]);
@@ -672,6 +682,7 @@ mod tests {
         let Some(Handshake::Establish { token, .. }) = frame(&transmit) else {
             panic!("not an establish");
         };
+
         assert_eq!(token.get(), 0xabcd);
     }
 
@@ -748,6 +759,7 @@ mod tests {
         for length in [0, 19, 21, 27] {
             harness.deliver(0, A, &[vec![0; length]]);
         }
+
         harness.deliver(0, A, &[vec![0; 20]]);
         assert_eq!(harness.rejected(Rejection::TooShort), 4);
         assert_eq!(harness.rejected(Rejection::UnknownHandshake), 1);
@@ -814,6 +826,7 @@ mod tests {
             ms += 10;
             harness.update(ms);
         }
+
         (ms, segments(&harness.transmits()))
     }
 
@@ -827,6 +840,7 @@ mod tests {
             harness.update(ms);
             assert!(harness.events().is_empty(), "closed at {ms} ms");
         }
+
         harness.update(dead_ms + 1000);
         assert_eq!(harness.events(), [closed(conv, CloseCause::DeadLink)]);
         assert_eq!(
@@ -846,6 +860,7 @@ mod tests {
         for ms in (dead_ms + 500..dead_ms + 3000).step_by(10) {
             harness.update(ms);
         }
+
         assert!(harness.events().is_empty());
         assert_eq!(harness.server.len(), 1);
         assert_eq!(client.recv(), Some(b"unacked".to_vec()));
@@ -862,6 +877,7 @@ mod tests {
         for ack in &acks {
             client.input(ack).unwrap();
         }
+
         assert_eq!(client.wait_snd(), 0);
     }
 
@@ -880,6 +896,7 @@ mod tests {
         for push in &pushes {
             client.input(push).unwrap();
         }
+
         harness.deliver(20, A, &sent(&mut client, b"too late"));
         harness.update(30);
         assert_eq!(harness.events(), [closed(conv, CloseCause::Local(reason))]);
@@ -899,6 +916,7 @@ mod tests {
         for ms in (10..5000).step_by(10) {
             harness.update(ms);
         }
+
         assert_eq!(harness.events().len(), 1);
         harness.update(5000);
         assert_eq!(harness.events(), [closed(conv, CloseCause::Local(reason))]);
@@ -913,6 +931,7 @@ mod tests {
         for _ in 0..4 {
             harness.server.send(conv, b"backlog").unwrap();
         }
+
         harness.update(990);
         assert_eq!(harness.events().len(), 1);
         harness.update(1000);
@@ -928,6 +947,7 @@ mod tests {
             wait_snd_check_interval: Duration::MAX,
             ..KcpConfig::default()
         };
+
         let mut harness = Harness::with(config);
         let (conv, _) = harness.connect(A);
         harness.server.send(conv, b"still here").unwrap();
@@ -981,10 +1001,12 @@ mod tests {
             connects_per_second_per_ip: 2,
             ..KcpConfig::default()
         };
+
         let mut harness = Harness::with(config);
         for port in 1..=3 {
             harness.send_connect(0, SocketAddr::new(A.ip(), port), 0, CONNECT_DATA);
         }
+
         harness.send_connect(0, B, 0, CONNECT_DATA);
         assert_eq!(harness.transmits().len(), 3);
         harness.send_connect(1000, SocketAddr::new(A.ip(), 4), 0, CONNECT_DATA);
@@ -1009,6 +1031,7 @@ mod tests {
         for index in 0..8u8 {
             client.send(&[index; 20]).unwrap();
         }
+
         harness.deliver(10, A, &flushed(&mut client));
 
         let mut windows = Vec::new();
@@ -1020,6 +1043,7 @@ mod tests {
                 rest = tail;
             }
         }
+
         assert!(windows.len() >= 8, "{windows:?}");
         assert!(windows.iter().all(|wnd| *wnd == 8), "{windows:?}");
     }
@@ -1032,6 +1056,7 @@ mod tests {
         for message in &messages {
             client.send(message).unwrap();
         }
+
         let mut datagrams = flushed(&mut client);
         datagrams.reverse();
         harness.deliver(10, A, &datagrams);
@@ -1089,6 +1114,7 @@ mod tests {
             sn: 300,
             una: 0,
         };
+
         let mut datagram = sent(&mut client, b"hello").remove(0);
         header.encode(HeaderForm::Checked, b"far", &mut datagram);
         harness.deliver(10, A, &[datagram]);
@@ -1113,6 +1139,7 @@ mod tests {
             sn: 1,
             una: 0,
         };
+
         let mut datagram = sent(&mut client, b"hello").remove(0);
         header.encode(HeaderForm::Checked, &[0; 1169], &mut datagram);
         harness.deliver(10, A, &[datagram]);
@@ -1159,6 +1186,7 @@ mod tests {
             evict_oldest_pending: true,
             ..KcpConfig::default()
         });
+
         harness.send_connect(0, A, 0, CONNECT_DATA);
         harness.send_connect(10, B, 0, CONNECT_DATA);
         harness.transmits();
@@ -1184,6 +1212,7 @@ mod tests {
             evict_oldest_pending: true,
             ..KcpConfig::default()
         });
+
         let (active, mut client) = harness.connected_client(A);
         harness.deliver(10, A, &sent(&mut client, b"here"));
         harness.send_connect(20, B, 0, CONNECT_DATA);
@@ -1220,6 +1249,7 @@ mod tests {
             evict_oldest_pending: true,
             ..KcpConfig::default()
         });
+
         let (active, mut client) = harness.connected_client(A);
         harness.deliver(10, A, &sent(&mut client, b"here"));
         harness.send_connect(20, B, 0, CONNECT_DATA);
@@ -1244,6 +1274,7 @@ mod tests {
             evict_oldest_pending: true,
             ..KcpConfig::default()
         });
+
         let (active, mut client) = harness.connected_client(A);
         harness.deliver(10, A, &sent(&mut client, b"here"));
         harness.transmits();
@@ -1260,6 +1291,7 @@ mod tests {
             evict_oldest_pending: true,
             ..KcpConfig::default()
         });
+
         let (lingering, _) = harness.connect(A);
         let reason = CloseReason::ServerShutdown;
         harness

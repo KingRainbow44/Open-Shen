@@ -26,6 +26,7 @@ impl Handshake {
         }
 
         let [head, conv, token, data, tail] = words;
+
         Some(match (head, tail) {
             CONNECT_MAGIC => Self::Connect { token, data },
             ESTABLISH_MAGIC => Self::Establish {
