@@ -220,6 +220,7 @@ pub(crate) struct Inputs {
 
 /// Everything a hit needs resolved before its mixins run.
 struct HitSetup {
+    hooks: DamageHooks,
     data: Arc<ResourcePack>,
     ability: String,
     calc: HitCalc,
@@ -239,8 +240,8 @@ pub fn server_damage(
     attack: &AttackResult,
     hit: &AcceptedHit,
 ) -> Option<Recomputed> {
-    let hooks = *world.resource::<DamageHooks>();
-    let mut setup = prepare_hit(world, &hooks, attack, hit)?;
+    let mut setup = prepare_hit(world, attack, hit)?;
+    let hooks = setup.hooks;
 
     run_hit_mixins(world, &hooks, &mut setup.calc);
     if let Some(reason) = setup.calc.unresolved {
@@ -268,13 +269,12 @@ pub fn server_damage(
     Some(result)
 }
 
-/// The hit's attacker and attack site, or `None` when the client number stays.
+/// The hit's attacker, attack site and hooks, or `None` when the client number stays.
 fn attack_site(
     world: &mut World,
-    hooks: &DamageHooks,
     attack: &AttackResult,
     hit: &AcceptedHit,
-) -> Option<(Entity, AttackConfig)> {
+) -> Option<(Entity, AttackConfig, DamageHooks)> {
     let Some(attacker) = hit.attacker else {
         return kept("a hit", "it has no attacker");
     };
@@ -286,6 +286,7 @@ fn attack_site(
         return kept("a hit", "a weapon or massive entity defender");
     }
 
+    let hooks = *world.resource::<DamageHooks>();
     let Some(site) = hooks.attack else {
         return kept("a hit", "no crate resolves attack sites");
     };
@@ -293,17 +294,12 @@ fn attack_site(
     // The site hook logs its own reason.
     let config = site(world, attack, attacker)?;
 
-    Some((attacker, config))
+    Some((attacker, config, hooks))
 }
 
 /// Runs the guards and lookups of a hit, giving `None` when the client number stays.
-fn prepare_hit(
-    world: &mut World,
-    hooks: &DamageHooks,
-    attack: &AttackResult,
-    hit: &AcceptedHit,
-) -> Option<HitSetup> {
-    let (attacker, config) = attack_site(world, hooks, attack, hit)?;
+fn prepare_hit(world: &mut World, attack: &AttackResult, hit: &AcceptedHit) -> Option<HitSetup> {
+    let (attacker, config, hooks) = attack_site(world, attack, hit)?;
     let defender = hit.defender;
     let ability = config.ability.clone();
     let data = world.resource::<GameData>().0.clone();
@@ -358,6 +354,7 @@ fn prepare_hit(
     };
 
     Some(HitSetup {
+        hooks,
         data,
         ability,
         calc,
