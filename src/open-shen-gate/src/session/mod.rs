@@ -273,7 +273,6 @@ impl SessionTask {
             Ending::Gone => CloseReason::WaitSndMax,
             Ending::DriverGone => CloseReason::ServerShutdown,
         };
-
         let reason = self.core.closing.unwrap_or(reason);
         self.routing.on_closed(&self.core.handle, reason).await;
     }

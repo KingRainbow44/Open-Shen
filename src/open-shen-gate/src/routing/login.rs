@@ -284,7 +284,6 @@ pub(super) fn grant(answer: &LoginBeginRsp) -> Option<Grant> {
     if answer.retcode != 0 || answer.outcome != LoginOutcome::GRANTED {
         return None;
     }
-
     let game = ServerId::new(answer.game_server_id)?;
 
     Some(Grant { game, epoch: answer.login_epoch })

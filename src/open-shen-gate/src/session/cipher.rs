@@ -51,7 +51,6 @@ impl Cipher {
             (InboundKey::Session, Some(session)) => session,
             _ => &self.region,
         };
-
         pad.apply(message);
 
         Frame::parse(message, limits)
@@ -69,7 +68,6 @@ impl Cipher {
         if self.session.is_some() {
             return;
         }
-
         self.session = Some(pad);
         self.inbound = InboundKey::Staged;
     }

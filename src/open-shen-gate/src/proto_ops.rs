@@ -76,7 +76,6 @@ pub(crate) fn run_proto_command(command: &ProtoCommand) -> Result<Vec<String>, P
             {
                 return Err(ProtoOpError::FieldNumber(entry.number));
             }
-
             let remaps: Vec<FieldRemap<'_>> = entries
                 .iter()
                 .map(|entry| FieldRemap {
@@ -138,7 +137,6 @@ impl ProtoService {
                 () = stop.cancelled() => return,
                 request = self.remap.next() => {
                     let Some(request) = request else { return };
-
                     let outcome = run_requested(remap_command(&request.message)).await;
                     let reply = ProtoRemapRsp {
                         retcode: outcome.retcode,
@@ -200,7 +198,6 @@ async fn run_requested(command: Result<ProtoCommand, ProtoOpError>) -> Outcome {
         let command = command.inspect_err(|error| {
             info!("proto operation refused from the broker: {error}");
         })?;
-
         let result = run_proto_command(&command);
         match &result {
             Ok(warnings) => info!(

@@ -68,7 +68,6 @@ fn kick(
     if handle.inbox.try_send(input).is_ok() {
         return;
     }
-
     close(handle, reason, driver);
 }
 
