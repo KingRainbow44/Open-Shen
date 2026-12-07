@@ -147,7 +147,6 @@ pub async fn run(
     shutdown: CancellationToken,
 ) -> Result<(), SdkError> {
     let mut service = start(config, broker, shutdown.clone()).await?;
-
     // Only reaches routes already in the router, so it runs after the last merge.
     let router = service.router.merge(http::health());
     service.router = router.method_not_allowed_fallback(http::unknown);

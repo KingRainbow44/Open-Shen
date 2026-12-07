@@ -154,7 +154,6 @@ pub(crate) fn api_refusal(refused: &Refused, path: &str) -> Api<()> {
     let Refused::Account(error) = refused else {
         return timed_out(path, ApiRetcode::SystemError.fail());
     };
-
     let code = ApiRetcode::from_error(error);
     with_text(error, path, code as i32, code.message())
 }
@@ -163,7 +162,6 @@ pub(crate) fn passport_refusal(refused: &Refused, path: &str) -> Api<()> {
     let Refused::Account(error) = refused else {
         return timed_out(path, PassportRetcode::InvalidRequest.fail());
     };
-
     let code = PassportRetcode::from_error(error);
     with_text(error, path, code as i32, code.message())
 }
@@ -195,7 +193,6 @@ fn refusal_text(error: &AccountError) -> Option<String> {
                     format!("until {} UTC", board_time(secs, 0))
                 }
             };
-
             let reason = if reason.is_empty() {
                 String::new()
             } else {

@@ -354,7 +354,6 @@ fn base_url(http: &HttpConfig, peer: SocketAddr, headers: &HeaderMap) -> String 
     {
         return format!("{proto}://{host}");
     }
-
     let host = headers
         .get(header::HOST)
         .and_then(|value| value.to_str().ok());

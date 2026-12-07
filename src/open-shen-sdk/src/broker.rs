@@ -522,19 +522,16 @@ async fn ban(shared: Arc<Shared>, request: BanAccountReq) -> Reply<AccountRsp> {
 
 async fn unban(shared: Arc<Shared>, request: AccountIdReq) -> Reply<AccountRsp> {
     let account = AccountId(request.account_id);
-
     account_rsp(shared.sdk.accounts.unban(account, UnixMillis::now()).await)
 }
 
 async fn delete(shared: Arc<Shared>, request: AccountIdReq) -> Reply<AccountRsp> {
     let account = AccountId(request.account_id);
-
     account_rsp(shared.sdk.accounts.delete(account, UnixMillis::now()).await)
 }
 
 async fn reactivate(shared: Arc<Shared>, request: AccountIdReq) -> Reply<AccountRsp> {
     let account = AccountId(request.account_id);
-
     account_rsp(
         shared
             .sdk
@@ -690,7 +687,6 @@ async fn list_audit(shared: Arc<Shared>, request: ListAuditReq) -> Reply<ListAud
         target_uid: Some(Uid(request.target_uid)).filter(|uid| uid.0 != 0),
         limit: request.limit,
     };
-
     let rows = shared.sdk.audit.list(filter).await.map_err(internal)?;
     let entries = rows.into_iter().map(|row| AuditEntry {
         id: row.id,
@@ -812,7 +808,6 @@ fn account_info(row: &AccountRow, now: UnixMillis) -> AccountInfo {
         Some(at) if at > now => at.0,
         _ => 0,
     };
-
     let ban_reason = match banned_until_ms {
         0 => String::new(),
         _ => row.ban_reason.clone().unwrap_or_default(),

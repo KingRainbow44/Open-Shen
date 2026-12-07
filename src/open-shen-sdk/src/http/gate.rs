@@ -53,7 +53,6 @@ pub(crate) async fn gate_address(State(state): State<SdkState>) -> Response {
     let Some(gate) = &state.config.gate_address else {
         return StatusCode::NOT_FOUND.into_response();
     };
-
     let list = GateList {
         address_list: [GateEntry { ip: &gate.host, port: gate.port }],
     };

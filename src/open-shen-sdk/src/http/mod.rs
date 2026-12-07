@@ -199,7 +199,6 @@ fn stub_routes(mut router: Router<SdkState>) -> Router<SdkState> {
             let serve = move |State(state), ConnectInfo(peer), headers, _body: Bytes| {
                 serve_stub(state, stub, peer, headers)
             };
-
             for path in paths {
                 router = router.route(&path, on(stub.methods, serve));
             }

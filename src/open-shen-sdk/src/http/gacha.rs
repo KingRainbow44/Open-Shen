@@ -89,7 +89,6 @@ pub fn page_override(static_dir: Option<&Path>, file: &str) -> Result<Option<Str
     let Some(dir) = static_dir else {
         return Ok(None);
     };
-
     let path = dir.join(file);
     match std::fs::read_to_string(&path) {
         Ok(page) => Ok(Some(page)),
@@ -231,7 +230,6 @@ fn links(query: &RecordQuery, tab: GachaType, more: bool) -> String {
     } else {
         String::new()
     };
-
     let next = if more {
         link(query.page.saturating_add(1), "Next")
     } else {

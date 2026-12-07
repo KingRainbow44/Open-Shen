@@ -32,7 +32,6 @@ pub(crate) async fn get_fp(body: Bytes) -> Api<Fingerprint> {
             .device_fp
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric());
-
     let device_fp = if echoed {
         sent.device_fp
     } else {

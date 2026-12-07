@@ -221,7 +221,6 @@ impl StubSet {
                 Some(dir) => read_override(dir, stub, &fills)?,
                 None => None,
             };
-
             let body = body
                 .as_deref()
                 .unwrap_or(stub.body)

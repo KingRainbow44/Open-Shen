@@ -61,7 +61,6 @@ impl Settings {
         now: UnixMillis,
     ) -> Result<SettingRow, SettingError> {
         check_value(value)?;
-
         let mut row = SettingRow {
             key: key.as_str().to_owned(),
             value: value.to_owned(),

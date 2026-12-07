@@ -151,7 +151,6 @@ impl Accounts {
         let defaults = config
             .default_permission_set()
             .expect("sdk.default_permissions checked by load_config");
-
         Self {
             store,
             key,
@@ -360,7 +359,6 @@ impl Accounts {
             AccountKey::Id(id) => self.store.account_by_id(id).await?,
             AccountKey::Username(name) => self.store.account_by_username(name).await?,
         };
-
         row.ok_or(AccountError::UnknownAccount)
     }
 
@@ -376,7 +374,6 @@ impl Accounts {
             .set_account_permissions(account, &set, stamp(now))
             .await?
             .ok_or(AccountError::UnknownAccount)?;
-
         self.notify(&row, AccountChange::Permissions, now);
 
         Ok(row)
@@ -582,7 +579,6 @@ impl Accounts {
             password,
             permissions: None,
         };
-
         match self.create(new, NewAccountSource::AutoCreate, now).await {
             Ok(row) => {
                 info!("auto-created account {}", row.id);

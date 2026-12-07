@@ -49,7 +49,6 @@ impl UpOverrides {
             GachaItemParentType::S4 => &self.four,
             GachaItemParentType::S3 => return row,
         };
-
         if listed.is_empty() { row } else { listed }
     }
 }
