@@ -85,7 +85,7 @@ const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const PLAIN_GADGET: GadgetId = GadgetId(70_210_002);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
-/// Group 9: `EVENT_LUA_NOTIFY` runs `action_call`, the rest record; a battle interrupt fails it.
+/// Group 9: `EVENT_LUA_NOTIFY` runs `action_call`, the rest record, a battle interrupt fails it.
 const CONTROL_SCRIPT: &str = r#"
 gadgets = {
     { config_id = 91, gadget_id = 70210001, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
@@ -327,7 +327,7 @@ fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
     ResourceTable::from_rows("FleurFairDungeonExcelConfigData.json", vec![section]).unwrap()
 }
 
-/// `DUNGEON` plays Irodori chess map 1 from `IRODORI_POINTS`; gadget 92's id is a tower gear's.
+/// `DUNGEON` plays Irodori chess map 1 from `IRODORI_POINTS`, and gadget 92's id is a tower gear's.
 fn irodori_chess() -> IrodoriChessTables {
     let map = IrodoriChessMapRow {
         map_id: 1,
@@ -666,7 +666,7 @@ impl Harness {
         self.settle();
     }
 
-    /// `uid` restored into the owner's world; no avatar, no scene.
+    /// `uid` restored into the owner's world, with no avatar and no scene.
     pub fn add_guest(&mut self, uid: Uid) -> Entity {
         self.registry
             .restore_player(
