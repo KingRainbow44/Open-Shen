@@ -166,6 +166,7 @@ impl NodeStore {
             self.mode = Mode::Serving;
             changes.push(StoreChange::RecoveryFinished);
         }
+
         changes
     }
 
@@ -188,93 +189,16 @@ impl NodeStore {
             );
             return outcome;
         }
+
         let (mut refused_players, mut refused_homes) = (Vec::new(), Vec::new());
         for player in players {
-            let observed = self.epochs.observe(player.epoch.get());
-            let state = match player.state {
-                ReportedState::Online => PlayerState::Online,
-                ReportedState::SaveWait => PlayerState::SaveWait,
-                ReportedState::Offline => continue,
-            };
-            if !observed {
-                outcome.conflicting_players.push(player.uid);
-                refused_players.push(player.uid.0);
-                let kept = self.players.get(&player.uid).is_some_and(|entry| {
-                    self.servers.is_game(entry.game)
-                        && (entry.game != game.id || entry.state == PlayerState::Pending)
-                });
-                if !kept {
-                    // The game kicks it, then its save-wait and offline carry this epoch.
-                    let entry = PlayerEntry {
-                        state: PlayerState::SaveWait,
-                        epoch: player.epoch,
-                        game: game.id,
-                        gate: None,
-                        pending: None,
-                    };
-                    self.players.insert(player.uid, entry);
-                }
-                continue;
-            }
-            let existing = self
-                .players
-                .get(&player.uid)
-                .map(|entry| (entry.game, entry.epoch));
-            if let Some((holder, epoch)) = existing
-                && self.servers.is_game(holder)
-            {
-                if keeps_existing(holder, epoch, game.id, player.epoch) {
-                    if holder != game.id {
-                        outcome.conflicting_players.push(player.uid);
-                    }
-                    continue;
-                }
-                if holder != game.id {
-                    outcome.displaced_players.push((holder, player.uid));
-                }
-            }
-            let entry = PlayerEntry {
-                state,
-                epoch: player.epoch,
-                game: game.id,
-                gate: player.gate,
-                pending: None,
-            };
-            self.players.insert(player.uid, entry);
+            self.reannounce_player(game, player, &mut outcome, &mut refused_players);
         }
+
         for home in homes {
-            if !self.epochs.observe(home.epoch.get()) {
-                outcome.conflicting_homes.push(home.owner);
-                refused_homes.push(home.owner.0);
-                if self
-                    .homes
-                    .get(&home.owner)
-                    .is_some_and(|entry| entry.game == game.id)
-                {
-                    self.homes.remove(&home.owner);
-                }
-                continue;
-            }
-            let existing = self
-                .homes
-                .get(&home.owner)
-                .map(|entry| (entry.game, entry.epoch));
-            if let Some((holder, epoch)) = existing
-                && self.servers.is_game(holder)
-            {
-                if keeps_existing(holder, epoch, game.id, home.epoch) {
-                    if holder != game.id {
-                        outcome.conflicting_homes.push(home.owner);
-                    }
-                    continue;
-                }
-                if holder != game.id {
-                    outcome.displaced_homes.push((holder, home.owner, epoch));
-                }
-            }
-            let entry = HomeEntry { game: game.id, epoch: home.epoch };
-            self.homes.insert(home.owner, entry);
+            self.reannounce_home(game, home, &mut outcome, &mut refused_homes);
         }
+
         if !refused_players.is_empty() || !refused_homes.is_empty() {
             let (id, players, homes) = (game.id.get(), refused_players.len(), refused_homes.len());
             refused_players.truncate(MAX_LOGGED_REFUSALS);
@@ -284,7 +208,122 @@ impl NodeStore {
                  {refused_homes:?} ({homes} in all), 2^32 past the epoch clock"
             );
         }
+
         outcome
+    }
+
+    /// Takes one announced player, unless its epoch is past the clock's lead or another game wins.
+    fn reannounce_player(
+        &mut self,
+        game: &Sender,
+        player: &AnnouncedPlayer,
+        outcome: &mut ReannounceOutcome,
+        refused: &mut Vec<u32>,
+    ) {
+        let observed = self.epochs.observe(player.epoch.get());
+        let state = match player.state {
+            ReportedState::Online => PlayerState::Online,
+            ReportedState::SaveWait => PlayerState::SaveWait,
+            ReportedState::Offline => return,
+        };
+
+        if !observed {
+            outcome.conflicting_players.push(player.uid);
+            refused.push(player.uid.0);
+
+            let kept = self.players.get(&player.uid).is_some_and(|entry| {
+                self.servers.is_game(entry.game)
+                    && (entry.game != game.id || entry.state == PlayerState::Pending)
+            });
+            if !kept {
+                // The game kicks it, then its save-wait and offline carry this epoch.
+                let entry = PlayerEntry {
+                    state: PlayerState::SaveWait,
+                    epoch: player.epoch,
+                    game: game.id,
+                    gate: None,
+                    pending: None,
+                };
+                self.players.insert(player.uid, entry);
+            }
+
+            return;
+        }
+
+        let existing = self
+            .players
+            .get(&player.uid)
+            .map(|entry| (entry.game, entry.epoch));
+        if let Some((holder, epoch)) = existing
+            && self.servers.is_game(holder)
+        {
+            if keeps_existing(holder, epoch, game.id, player.epoch) {
+                if holder != game.id {
+                    outcome.conflicting_players.push(player.uid);
+                }
+
+                return;
+            }
+
+            if holder != game.id {
+                outcome.displaced_players.push((holder, player.uid));
+            }
+        }
+
+        let entry = PlayerEntry {
+            state,
+            epoch: player.epoch,
+            game: game.id,
+            gate: player.gate,
+            pending: None,
+        };
+        self.players.insert(player.uid, entry);
+    }
+
+    /// Takes one announced home, unless its epoch is past the clock's lead or another game wins.
+    fn reannounce_home(
+        &mut self,
+        game: &Sender,
+        home: &AnnouncedHome,
+        outcome: &mut ReannounceOutcome,
+        refused: &mut Vec<u32>,
+    ) {
+        if !self.epochs.observe(home.epoch.get()) {
+            outcome.conflicting_homes.push(home.owner);
+            refused.push(home.owner.0);
+            if self
+                .homes
+                .get(&home.owner)
+                .is_some_and(|entry| entry.game == game.id)
+            {
+                self.homes.remove(&home.owner);
+            }
+
+            return;
+        }
+
+        let existing = self
+            .homes
+            .get(&home.owner)
+            .map(|entry| (entry.game, entry.epoch));
+        if let Some((holder, epoch)) = existing
+            && self.servers.is_game(holder)
+        {
+            if keeps_existing(holder, epoch, game.id, home.epoch) {
+                if holder != game.id {
+                    outcome.conflicting_homes.push(home.owner);
+                }
+
+                return;
+            }
+
+            if holder != game.id {
+                outcome.displaced_homes.push((holder, home.owner, epoch));
+            }
+        }
+
+        let entry = HomeEntry { game: game.id, epoch: home.epoch };
+        self.homes.insert(home.owner, entry);
     }
 
     pub fn online_count(&self) -> OnlineCount {
@@ -301,15 +340,19 @@ impl NodeStore {
                 PlayerState::Pending => {}
             }
         }
+
         let games: Vec<GameCount> = per_game
             .into_values()
             .filter(|count| count.online + count.save_wait > 0)
             .collect();
         let total = games.iter().map(|count| count.online).sum();
+
         OnlineCount { total, games }
     }
 
-    /// Drops every player and home entry on `game`; returns how many of each went.
+    /// Drops every player and home entry on `game`.
+    ///
+    /// Returns how many of each went.
     pub(crate) fn purge_game(&mut self, game: ServerId) -> (u32, u32) {
         let (players, homes) = (self.players.len(), self.homes.len());
         self.players.retain(|_, entry| entry.game != game);
@@ -323,9 +366,11 @@ impl NodeStore {
                 pending.previous = None;
             }
         }
+
         self.homes.retain(|_, entry| entry.game != game);
         let purged =
             |before: usize, after: usize| u32::try_from(before - after).unwrap_or(u32::MAX);
+
         (
             purged(players, self.players.len()),
             purged(homes, self.homes.len()),
@@ -333,7 +378,9 @@ impl NodeStore {
     }
 }
 
-/// Higher epoch wins; on a tie the entry already held stays, unless the announcer holds it.
+/// Higher epoch wins.
+///
+/// On a tie the entry already held stays, unless the announcer holds it.
 fn keeps_existing<E: Ord>(holder: ServerId, held: E, announcer: ServerId, announced: E) -> bool {
     match holder == announcer {
         true => held > announced,

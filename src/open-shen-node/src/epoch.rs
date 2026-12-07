@@ -1,6 +1,6 @@
 use std::num::NonZeroU64;
 
-/// Per-uid login generation; replaces `login_rand`. Monotonic across node restarts.
+/// Per-uid login generation, monotonic across node restarts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LoginEpoch(NonZeroU64);
 
@@ -56,6 +56,7 @@ impl EpochClock {
     pub fn issue(&mut self) -> u64 {
         let epoch = self.next;
         self.next = self.next.saturating_add(1);
+
         epoch
     }
 
@@ -71,6 +72,7 @@ impl EpochClock {
             return false;
         }
         self.next = self.next.max(seen.saturating_add(1));
+
         true
     }
 

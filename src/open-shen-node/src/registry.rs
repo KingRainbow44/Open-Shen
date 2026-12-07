@@ -91,7 +91,7 @@ impl ServerRegistry {
     }
 
     /// Ids of every server whose last heartbeat is older than `ttl`.
-    fn silent(&self, now: Instant, ttl: std::time::Duration) -> Vec<(ServiceKind, ServerId)> {
+    fn silent(&self, now: Instant, ttl: Duration) -> Vec<(ServiceKind, ServerId)> {
         let mut silent: Vec<_> = self
             .records
             .iter()
@@ -102,12 +102,14 @@ impl ServerRegistry {
             .map(|(key, _)| *key)
             .collect();
         silent.sort_by_key(|(kind, id)| (*kind as u8, *id));
+
         silent
     }
 
     fn sorted_games(&self) -> Vec<&ServerRecord> {
         let mut games: Vec<_> = self.games().collect();
         games.sort_by_key(|record| record.identity.id);
+
         games
     }
 }
@@ -133,6 +135,7 @@ impl NodeStore {
                 Vec::new()
             }
         };
+
         let key = (identity.kind, identity.id);
         let mut changes = Vec::new();
         if let Some(record) = self.servers.records.get_mut(&key) {
@@ -148,6 +151,7 @@ impl NodeStore {
                 }
                 CmpOrdering::Greater => {}
             }
+
             warn!(
                 "{} {} re-registered: incarnation {} replaced by {}",
                 identity.kind.label(),
@@ -157,6 +161,7 @@ impl NodeStore {
             );
             changes.extend(self.take_down(key, DownReason::Restarted));
         }
+
         let record = ServerRecord {
             identity: identity.clone(),
             endpoints,
@@ -167,8 +172,10 @@ impl NodeStore {
             last_seen: now,
             forgiven: Duration::ZERO,
         };
+
         self.servers.records.insert(key, record);
         changes.push(StoreChange::ServerUp(identity));
+
         changes
     }
 
@@ -182,17 +189,20 @@ impl NodeStore {
         let Some(record) = self.servers.records.get_mut(&(sender.kind, sender.id)) else {
             return HeartbeatOutcome::Unknown;
         };
+
         match sender.incarnation.cmp(&record.identity.incarnation) {
             CmpOrdering::Less => return HeartbeatOutcome::Superseded,
             // The newer process re-registers; its load here would hide the restart.
             CmpOrdering::Greater => return HeartbeatOutcome::Unknown,
             CmpOrdering::Equal => {}
         }
+
         record.load = load;
         record.state = state;
         record.optimistic = 0;
         record.last_seen = now;
         record.forgiven = Duration::ZERO;
+
         HeartbeatOutcome::Known
     }
 
@@ -230,6 +240,7 @@ impl NodeStore {
             .filter(|record| kind.is_none_or(|kind| record.identity.kind == kind))
             .collect();
         records.sort_by_key(|record| (record.identity.kind as u8, record.identity.id));
+
         records
     }
 
@@ -245,21 +256,28 @@ impl NodeStore {
                     rows.push(RegisteredCommand { info, servers: vec![id] });
                     continue;
                 };
+
                 let row = &mut rows[index];
                 if row.servers.last() == Some(&id) {
                     continue;
                 }
+
                 if row.info != info {
                     warn_conflict(&info.name, row.servers[0], id);
                 }
+
                 row.servers.push(id);
             }
         }
+
         rows.sort_by(|a, b| a.info.name.cmp(&b.info.name));
+
         rows
     }
 
-    /// Live game servers that registered `name`, lowest id first; a stock row skips `NameOnly`.
+    /// Lists the live game servers that registered `name`, lowest id first.
+    ///
+    /// A stock row is skipped under `NameOnly`.
     pub fn command_servers(&self, name: &str, matching: CommandMatch) -> Vec<ServerId> {
         let registered = |info: &CommandInfo| {
             let alias = || info.aliases.iter().any(|alias| alias == name);
@@ -268,6 +286,7 @@ impl NodeStore {
                 CommandMatch::NameOnly => !info.stock && info.name == name,
             }
         };
+
         self.servers
             .sorted_games()
             .into_iter()
@@ -287,6 +306,7 @@ impl NodeStore {
             ServiceKind::Game => self.purge_game(key.1),
             _ => (0, 0),
         };
+
         Some(StoreChange::ServerDown {
             identity: record.identity,
             reason,
@@ -295,7 +315,9 @@ impl NodeStore {
         })
     }
 
-    /// Node's own stall takes no server down; past twice the TTL forgiven, silence counts again.
+    /// Forgives node's own stall, so it takes no server down.
+    ///
+    /// Past twice the TTL forgiven, silence counts again.
     pub(crate) fn forgive_stall(&mut self, stall: Duration, now: Instant) {
         let most = self.config.server_ttl.saturating_mul(2);
         for record in self.servers.records.values_mut() {
@@ -309,6 +331,7 @@ impl NodeStore {
         let down = silent
             .into_iter()
             .filter_map(|key| self.take_down(key, DownReason::HeartbeatMissed));
+
         down.collect()
     }
 }

@@ -50,7 +50,9 @@ pub enum NodeError {
     ClockBeforeEpoch,
 }
 
-/// Serves `node.*` until `shutdown`, failing once the broker closes; refuses a second node.
+/// Serves `node.*` until `shutdown`.
+///
+/// Fails once the broker closes, and refuses a second node.
 pub async fn run(
     config: NodeConfig,
     broker: Broker,
@@ -60,9 +62,11 @@ pub async fn run(
     let ping = broker.serve_ping(stop.clone()).await?;
     let served = serve_node(config, broker, stop.clone()).await;
     stop.cancel();
+
     if let Err(error) = ping.await {
         error!("node ping task failed: {error}");
     }
+
     served
 }
 
@@ -74,7 +78,9 @@ async fn serve_node(
     let Scope::Region(region) = broker.scope().clone() else {
         unreachable!("node is a regional kind, so its identity carries a region");
     };
+
     refuse_another_node(&broker, region.as_str()).await?;
+
     let incarnation = broker.identity().incarnation;
     let store = NodeStore::new(
         region,
@@ -83,6 +89,7 @@ async fn serve_node(
         Instant::now(),
         wall_micros(SystemTime::now())?,
     );
+
     let mut subjects = Subjects::serve(&broker).await?;
     let mut node = Node {
         broker,
@@ -91,6 +98,7 @@ async fn serve_node(
         probes: JoinSet::new(),
         probing: HashSet::new(),
     };
+
     node.announce_start().await?;
     node.serve(&mut subjects, shutdown).await
 }
@@ -102,6 +110,7 @@ async fn refuse_another_node(broker: &Broker, region: &str) -> Result<(), NodeEr
     let answer = broker
         .request_with_timeout(&route, &request, &context, ANOTHER_NODE_TIMEOUT)
         .await;
+
     match answer {
         Ok(_) | Err(BrokerError::Remote { .. }) => Err(NodeError::AnotherNode(region.to_owned())),
         Err(BrokerError::NoResponders { .. } | BrokerError::Timeout { .. }) => Ok(()),
@@ -338,8 +347,10 @@ impl Node {
             message.commands,
             Instant::now(),
         );
+
         // Before the reply, so a watcher subscribed after it never sees this up.
         self.publish_changes(changes, &context).await;
+
         let server_ttl = self.store.config.server_ttl.as_millis();
         let reply = RegisterServerRsp {
             retcode: Retcode::SUCC.0,
@@ -347,6 +358,7 @@ impl Node {
             server_ttl_ms: u64::try_from(server_ttl).unwrap_or(u64::MAX),
             ..RegisterServerRsp::default()
         };
+
         answer(responder.reply(&reply).await);
     }
 
@@ -357,17 +369,20 @@ impl Node {
         let outcome = self
             .store
             .heartbeat(&request.sender, load, state, Instant::now());
+
         let result = match outcome {
             HeartbeatOutcome::Known => HeartbeatResult::KNOWN,
             HeartbeatOutcome::Unknown => HeartbeatResult::UNKNOWN,
             HeartbeatOutcome::Superseded => HeartbeatResult::SUPERSEDED,
         };
+
         let reply = ServerHeartbeatRsp {
             retcode: Retcode::SUCC.0,
             result,
             node_incarnation: self.store.incarnation().get(),
             ..ServerHeartbeatRsp::default()
         };
+
         answer(request.reply(&reply).await);
     }
 
@@ -388,12 +403,14 @@ impl Node {
                 }
             },
         };
+
         let servers = self.store.list(kind).into_iter().map(server_info).collect();
         let reply = ListServersRsp {
             retcode: Retcode::SUCC.0,
             servers,
             ..ListServersRsp::default()
         };
+
         answer(request.reply(&reply).await);
     }
 
@@ -407,6 +424,7 @@ impl Node {
             debug!("malformed unreachable report ignored: {report:?}");
             return;
         };
+
         if kind.is_global() {
             debug!(
                 "unreachable report for global {} {} ignored",
@@ -415,19 +433,23 @@ impl Node {
             );
             return;
         }
+
         // 0 from a gate whose `tunnel.open` met no responder, so it never learned one.
         let registered = || Some(self.store.servers.get(kind, id)?.identity.incarnation);
         let Some(incarnation) = Incarnation::new(report.incarnation).or_else(registered) else {
             return;
         };
+
         let key = (kind, id, incarnation);
         if !self.store.servers.probe_wanted(kind, id, incarnation) || !self.probing.insert(key) {
             return;
         }
+
         let route = server::PING
             .to(self.broker.scope(), kind, id)
             .expect("regional kinds have ping subjects");
         let (broker, timeout) = (self.broker.clone(), self.probe_timeout);
+
         // Trace only: the reporting login's uid would pin a server-wide DOWN on one player.
         let context = Context { trace: notify.context.trace, uid: None };
         let probe = async move {
@@ -441,6 +463,7 @@ impl Node {
             );
             Probed { key, failed, context }
         };
+
         self.probes.spawn(probe.in_current_span());
     }
 
@@ -452,6 +475,7 @@ impl Node {
                 return;
             }
         };
+
         let (kind, id, incarnation) = probed.key;
         self.probing.remove(&probed.key);
         if probed.failed {
@@ -474,6 +498,7 @@ impl Node {
             );
             return;
         }
+
         let message = &request.message;
         let intent = match message.intent {
             Some(login_begin_req::Intent::Fresh(_)) => LoginIntent::Fresh,
@@ -492,10 +517,12 @@ impl Node {
                 return;
             }
         };
+
         let (gate, uid, session) = (request.sender.id, Uid(message.uid), message.session_id);
         let result = self
             .store
             .login_begin(gate, session, uid, intent, Instant::now());
+
         let mut reply = LoginBeginRsp {
             retcode: Retcode::SUCC.0,
             ..LoginBeginRsp::default()
@@ -515,10 +542,12 @@ impl Node {
             Err(LoginRefusal::TargetOffline) => LoginOutcome::TARGET_OFFLINE,
             Err(LoginRefusal::Held) => LoginOutcome::HELD,
         };
+
         metrics::login(reply.outcome);
         if reply.outcome == LoginOutcome::GRANTED {
             info!("login of {uid} granted on game {}", reply.game_server_id);
         }
+
         answer(request.reply(&reply).await);
     }
 
@@ -531,11 +560,13 @@ impl Node {
             );
             return;
         }
+
         let (game, uid) = (request.sender.id, Uid(request.message.uid));
         let result = match LoginEpoch::new(request.message.login_epoch) {
             Some(epoch) => self.store.login_commit(game, uid, epoch),
             None => Err(CommitRefusal::NotPending),
         };
+
         let (outcome, current) = match result {
             Ok(()) => (CommitOutcome::COMMITTED, 0),
             Err(CommitRefusal::Superseded { current }) => {
@@ -543,13 +574,16 @@ impl Node {
             }
             Err(CommitRefusal::NotPending) => (CommitOutcome::NOT_PENDING, 0),
         };
+
         metrics::commit(outcome);
+
         let reply = LoginCommitRsp {
             retcode: Retcode::SUCC.0,
             outcome,
             current_epoch: current,
             ..LoginCommitRsp::default()
         };
+
         answer(request.reply(&reply).await);
     }
 
@@ -575,6 +609,7 @@ impl Node {
                 })
             })
             .collect();
+
         self.store.player_status(notify.sender.id, &updates);
     }
 
@@ -585,6 +620,7 @@ impl Node {
             .iter()
             .filter_map(announced_player)
             .collect();
+
         let homes: Vec<AnnouncedHome> = request
             .message
             .homes
@@ -596,6 +632,7 @@ impl Node {
                 })
             })
             .collect();
+
         let outcome = self.store.reannounce(&request.sender, &players, &homes);
         let relogin = CloseReason::ServerRelogin.code();
         for (holder, uid) in outcome.displaced_players {
@@ -607,6 +644,7 @@ impl Node {
                 );
             }
         }
+
         for (holder, owner, epoch) in outcome.displaced_homes {
             let context = request.context.with_uid(owner);
             if let Err(error) = self.send_home_drop(holder, owner, epoch, &context).await {
@@ -616,6 +654,7 @@ impl Node {
                 );
             }
         }
+
         let uids = |uids: Vec<Uid>| uids.into_iter().map(|uid| uid.0).collect();
         let reply = ReannounceRsp {
             retcode: Retcode::SUCC.0,
@@ -623,6 +662,7 @@ impl Node {
             conflicting_homes: uids(outcome.conflicting_homes),
             ..ReannounceRsp::default()
         };
+
         answer(request.reply(&reply).await);
     }
 
@@ -671,14 +711,18 @@ impl Node {
                 answer(request.fail(FailStatus::Internal, &error.to_string()).await);
                 return;
             }
+
             outcome = KickOutcome::KICKED;
         }
+
         metrics::kick(outcome);
+
         let reply = KickPlayerRsp {
             retcode: Retcode::SUCC.0,
             outcome,
             ..KickPlayerRsp::default()
         };
+
         answer(request.reply(&reply).await);
     }
 
@@ -740,6 +784,7 @@ impl Node {
             Ok(()) => Retcode::SUCC,
             Err(_) => Retcode::ANOTHER_LOGIN,
         };
+
         let reply = HoldLoginsRsp { retcode: retcode.0, ..HoldLoginsRsp::default() };
         answer(request.reply(&reply).await);
     }
@@ -753,12 +798,15 @@ impl Node {
             );
             return;
         }
+
         let game = request.sender.id;
         let claim = self.store.home_claim(game, Uid(request.message.owner_uid));
+
         let (outcome, game_id, home_epoch) = match claim {
             HomeClaim::Granted(epoch) => (HomeClaimOutcome::GRANTED, game.get(), epoch.get()),
             HomeClaim::HostedElsewhere(host) => (HomeClaimOutcome::HOSTED_ELSEWHERE, host.get(), 0),
         };
+
         let reply = ClaimHomeRsp {
             retcode: Retcode::SUCC.0,
             outcome,
@@ -766,6 +814,7 @@ impl Node {
             home_epoch,
             ..ClaimHomeRsp::default()
         };
+
         answer(request.reply(&reply).await);
     }
 
@@ -773,6 +822,7 @@ impl Node {
         if !from_game(&notify.sender, "home release") {
             return;
         }
+
         if let Some(epoch) = HomeEpoch::new(notify.message.home_epoch) {
             let owner = Uid(notify.message.owner_uid);
             self.store.home_release(notify.sender.id, owner, epoch);
@@ -853,6 +903,7 @@ impl Node {
                     continue;
                 }
             };
+
             if let Err(error) = self.broker.publish(&topic, &notify, context).await {
                 warn!("server change not published: {error}");
             }
@@ -867,6 +918,7 @@ fn from_game(sender: &Sender, what: &str) -> bool {
         let (kind, id) = (sender.kind.label(), sender.id.get());
         debug!("{what} from {kind} {id} ignored: only games send it");
     }
+
     game
 }
 
@@ -939,7 +991,9 @@ impl<M> Delivered for Incoming<M> {
     }
 }
 
-/// Runs `handle` in the message's `rpc` span; a closed subscription ends `serve`.
+/// Runs `handle` in the message's `rpc` span.
+///
+/// A closed subscription ends `serve`.
 async fn traced<T: Delivered, F: Future<Output = ()>>(
     next: Option<T>,
     handle: impl FnOnce(T) -> F,
@@ -947,6 +1001,7 @@ async fn traced<T: Delivered, F: Future<Output = ()>>(
     let message = or_closed(next)?;
     let span = message.context().span();
     handle(message).instrument(span).await;
+
     Ok(())
 }
 
