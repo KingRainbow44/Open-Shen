@@ -27,7 +27,7 @@ pub struct LoginTimes {
     pub cur: UnixMillis,
 }
 
-/// `pivot_unix_time_`, `client_total_tick_time_`; all saved.
+/// The client and unix clocks paired at the last pivot, plus the client's total tick; all saved.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct TickPivot {
     pub client_secs: f64,
@@ -51,7 +51,7 @@ pub enum GameTimeLock {
     Locked,
 }
 
-/// Runtime only:, set for 7.2 `lockGameTime` talks.
+/// Runtime only: set for 7.2 `lockGameTime` talks.
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct ClientTimeLock(GameTimeLock);
 
@@ -65,9 +65,7 @@ pub fn register_time(world: &World, player: Entity) -> UnixMillis {
         .map_or(UnixMillis::default(), |registration| registration.at)
 }
 
-/// First login also locks game time and weather.
-///
-/// Quest execs unlock them later.
+/// First login also locks game time and weather, quest execs unlock them later.
 pub(crate) fn on_first_login(world: &mut World, player: Entity) {
     let at = world.resource::<WallClock>().now();
     world.entity_mut(player).insert(Registration { at });

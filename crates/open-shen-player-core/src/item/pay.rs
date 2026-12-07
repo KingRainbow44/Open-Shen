@@ -42,21 +42,21 @@ impl CostToken {
     }
 }
 
-/// Pays item 122; feature-activity installs them.
+/// Checks and pays item 122; feature-activity installs it.
 #[derive(Resource, Clone, Copy)]
 pub struct SlabTokenSpend {
     pub check: fn(&World, Entity, u32) -> Result<(), Retcode>,
     pub pay: fn(&mut World, Entity, u32),
 }
 
-/// Items 109 and 110.
+/// Checks and pays items 109 and 110.
 #[derive(Resource, Clone, Copy)]
 pub struct AsterCurrencySpend {
     pub check: fn(&World, Entity, ItemId, u32) -> Result<(), Retcode>,
     pub pay: fn(&mut World, Entity, ItemId, u32),
 }
 
-/// Roguelike coins, items 132 to 134.
+/// Checks and pays the roguelike coins, items 132 to 134.
 #[derive(Resource, Clone, Copy)]
 pub struct RoguelikeCoinSpend {
     pub check: fn(&World, Entity, RoguelikeCoin, u32) -> Result<(), Retcode>,

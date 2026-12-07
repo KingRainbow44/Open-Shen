@@ -59,9 +59,7 @@ pub enum MarkOp {
     Get,
 }
 
-/// Applies a mark op without the word filter.
-///
-/// Answers every mark on success.
+/// Applies a mark op without the word filter, answers every mark on success.
 pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<Vec<MapMark>, Retcode> {
     if let MarkOp::Add(mark) | MarkOp::Modify { new: mark, .. } = &op {
         check_name(world, &mark.name)?;
@@ -119,9 +117,7 @@ pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<Vec<Map
     Ok(all)
 }
 
-/// Which skips a relogin.
-///
-/// Adds there are refused anyway.
+/// Drops the saved marks of scenes that delete their marks, at login.
 pub(crate) fn clear_deleting_scenes(world: &mut World, player: Entity) {
     let Some(marks) = world.get::<MapMarks>(player) else {
         return;
@@ -176,9 +172,7 @@ pub(super) fn on_mark_map(world: &mut World, ctx: &HandlerCtx, req: MarkMapReq) 
     }
 }
 
-/// Checks a named mark.
-///
-/// An empty name passes.
+/// Checks a named mark, an empty name passes.
 fn check_name(world: &World, name: &str) -> Result<(), Retcode> {
     if name.is_empty() {
         return Ok(());

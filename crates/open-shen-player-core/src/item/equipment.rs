@@ -88,7 +88,7 @@ pub enum ItemError {
     Id(#[from] IdError),
 }
 
-// `initialLockState` values of.
+// Initial lock states a new equip is created with.
 const LOCKED_AT_CREATE: u32 = 1;
 const LOCKED_UNLESS_AUTO_UNLOCK: u32 = 2;
 

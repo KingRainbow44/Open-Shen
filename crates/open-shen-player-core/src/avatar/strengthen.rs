@@ -59,9 +59,7 @@ fn strengthen_point(world: &World, avatar: Entity, point_type: StrengthenPointTy
     }
 }
 
-/// Strengthen data over a chosen team.
-///
-/// Empty without a base row.
+/// Strengthen data over a chosen team, empty without a base row.
 pub fn strengthen_point_data(
     world: &World,
     dungeon_id: DungeonId,

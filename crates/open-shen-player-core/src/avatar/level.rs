@@ -171,9 +171,7 @@ fn book_exp(row: &MaterialRow) -> Option<u32> {
     item_use.use_param.first()?.parse().ok()
 }
 
-/// Walks the level table up to the promote cap.
-///
-/// Sends the changed props.
+/// Walks the level table up to the promote cap and sends the changed props.
 pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> AvatarExpOutcome {
     let (Some(avatar_id), Some(before)) = (
         world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id),

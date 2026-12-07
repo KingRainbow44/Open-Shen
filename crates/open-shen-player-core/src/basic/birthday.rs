@@ -12,13 +12,13 @@ use crate::avatar::fetter::{self, FetterFact};
 use crate::event::{PlayerEvent, PlayerEventKind};
 use crate::intent::{MailAttachment, MailContent, MailImportance, OutgoingMail, SendKeyedMail};
 
-/// Player entity:, the calendar year last mailed, 0 never.
+/// Player entity: the calendar year last mailed, 0 never.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BirthdayBenefit {
     pub last_year: u32,
 }
 
-/// Runtime only:, set for midnight when tomorrow is the birthday.
+/// Runtime only: set for midnight when tomorrow is the birthday.
 #[derive(Component)]
 struct BirthdayTimer(TimerId);
 
@@ -45,9 +45,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Grants the birthday benefit.
-///
-/// Also run by `SetPlayerBirthdayReq`.
+/// Grants the birthday benefit, which `SetPlayerBirthdayReq` also runs.
 pub(crate) fn try_grant(world: &mut World, player: Entity) {
     let profile = world.get::<Profile>(player);
     let Some(birthday) = profile.and_then(|profile| profile.birthday) else {

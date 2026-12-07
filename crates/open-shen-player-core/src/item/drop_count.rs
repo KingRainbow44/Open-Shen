@@ -110,7 +110,7 @@ pub fn check_and_record_reward(
     check_and_record_output(world, player, reward, 1, limit, control)
 }
 
-/// The check of a template's row reward.
+/// Checks and records the output of a mail template's row reward.
 pub fn check_and_record_mail_reward(
     world: &mut World,
     player: Entity,
@@ -330,7 +330,7 @@ fn add_all<K: Hash + Eq + Copy + Send + Sync + 'static>(
     }
 }
 
-/// The type match, but a roll under none passes (unported).
+/// Whether the source may hand out the limit type, and a roll under none passes.
 fn source_admits(source: ItemLimitType, limit: ItemLimitType) -> bool {
     [ItemLimitType::NONE, ItemLimitType::GM, source].contains(&limit)
         || source == ItemLimitType::NONE
@@ -356,9 +356,7 @@ fn add<K: Hash + Eq>(held: &mut HashMap<K, u32>, key: K, rolls: u32) {
     *count = count.saturating_add(rolls);
 }
 
-/// Off, a refused output is counted and kept.
-///
-/// On in 7.2.
+/// Off, a refused output is counted and kept, and 7.2 turns it on.
 fn output_control_forbids(data: &ResourcePack) -> bool {
     data.item()
         .const_values

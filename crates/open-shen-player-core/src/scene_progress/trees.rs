@@ -24,7 +24,7 @@ pub struct HitTree {
     pub drops: u32,
 }
 
-/// Saved:, the tree types that ever dropped wood.
+/// Saved: the tree types that ever dropped wood.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ObtainedWoodTypes(pub BTreeSet<u32>);
 
@@ -91,9 +91,7 @@ pub enum HitOutcome {
     Dropped,
 }
 
-/// Hits a tree past the scene and type checks.
-///
-/// `roll` is the drop roll.
+/// Hits a tree past the scene and type checks, `roll` is the drop roll.
 pub fn hit(
     trees: &mut HitTrees,
     rules: &HitTreeRules,

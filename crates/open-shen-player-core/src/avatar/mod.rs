@@ -107,7 +107,7 @@ impl AvatarDepots {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Roster(BTreeMap<AvatarId, Entity>);
 
-/// Player entity:, set once at born and never moved.
+/// Player entity: set once at born and never moved.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChooseAvatar(pub Guid);
 
@@ -130,9 +130,7 @@ pub fn by_guid_with_trials(world: &World, player: Entity, guid: Guid) -> Option<
         .or_else(|| mirror::by_guid(world, player, guid))
 }
 
-/// Formal avatars.
-///
-/// 0 means the born screen has not been passed yet.
+/// Formal avatars, 0 meaning the born screen has not been passed yet.
 pub fn count(world: &World, player: Entity) -> usize {
     world
         .get::<Roster>(player)
@@ -162,9 +160,7 @@ pub fn talent_count(world: &World, avatar: Entity) -> u32 {
         .map_or(0, |state| state.talents.len() as u32)
 }
 
-/// Neither a trial nor a mirror avatar.
-///
-/// True for one `Roster` hides.
+/// Neither a trial nor a mirror avatar, ones `Roster` hides included.
 pub(crate) fn is_formal(world: &World, avatar: Entity) -> bool {
     world.get::<AvatarCore>(avatar).is_some()
         && world.get::<TrialAvatar>(avatar).is_none()

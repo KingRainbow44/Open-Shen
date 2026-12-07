@@ -217,7 +217,7 @@ impl AppliedVirtual {
         Self::RoguelikeCoin(RoguelikeCoin::C),
     ];
 
-    /// The ids of.
+    /// The item id each virtual currency is granted as.
     pub const fn item_id(self) -> ItemId {
         ItemId(match self {
             Self::AvatarExp => 101,
@@ -364,9 +364,7 @@ fn lacks_chest_drop(pack: &ResourcePack, item_use: &ItemUse) -> bool {
     !drop.is_some_and(|drop| pack.drops().drops.contains(drop))
 }
 
-/// Ids 314 to 317 go to the reputation.
-///
-/// The city table names them.
+/// Ids 314 to 317 go to the reputation, the city table names them.
 fn is_city_reputation_exp(pack: &ResourcePack, id: ItemId) -> bool {
     let cities = pack
         .try_exploration()

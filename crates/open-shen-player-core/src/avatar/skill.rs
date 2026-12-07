@@ -106,9 +106,7 @@ pub fn check_skill_upgrade(
     Ok(SkillPlan { avatar, skill, cost })
 }
 
-/// `CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL`.
-///
-/// 0 without the row, so nothing upgrades.
+/// `CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL`, 0 without the row so nothing upgrades.
 fn active_skill_max_level(world: &World) -> u32 {
     let data = &world.resource::<GameData>().0;
     data.item()
@@ -119,9 +117,7 @@ fn active_skill_max_level(world: &World) -> u32 {
         .unwrap_or(0)
 }
 
-/// Pays, raises the level and sends `AvatarSkillChangeNotify`.
-///
-/// The new level.
+/// Pays, raises the level and sends `AvatarSkillChangeNotify`, returning the new level.
 pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
     let SkillPlan { avatar, skill, cost } = plan;
     pay(world, cost);
@@ -235,9 +231,7 @@ pub fn constellation_talents(depot: &AvatarSkillDepotRow, count: usize) -> Optio
     (talents.len() == count).then_some(talents)
 }
 
-/// GM `TALENT UNLOCK` on each of the first `count` talents still locked.
-///
-/// Those unlocked.
+/// GM `TALENT UNLOCK` on each of the first `count` talents still locked, returning those unlocked.
 pub fn unlock_constellations(
     world: &mut World,
     avatar: Entity,
@@ -445,9 +439,7 @@ fn extra_by_index(tables: &AvatarTables, configs: &[&str]) -> BTreeMap<u32, u32>
     extra
 }
 
-/// Index 0 or past `skills` is the energy skill.
-///
-/// `None` for an empty slot.
+/// Index 0 or past `skills` is the energy skill, `None` for an empty slot.
 fn skill_at(depot: &AvatarSkillDepotRow, index: u32) -> Option<SkillId> {
     let slot = index
         .checked_sub(1)
@@ -496,9 +488,7 @@ pub(crate) fn extra_levels_of(world: &World, avatar: Entity) -> BTreeMap<u32, u3
     extra_levels(row, tables, &extra_configs(tables, state, &team))
 }
 
-/// The avatar's `talentIndex` totals, team talents included.
-///
-/// Empty with no current depot.
+/// The avatar's `talentIndex` totals, team talents included, empty with no current depot.
 pub(crate) fn extra_index_of(world: &World, avatar: Entity) -> BTreeMap<u32, u32> {
     let Some(state) = world
         .get::<AvatarDepots>(avatar)

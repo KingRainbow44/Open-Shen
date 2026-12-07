@@ -56,9 +56,7 @@ pub fn mode(world: &World, player: Entity) -> TeamMode {
     TeamMode::Preset(current)
 }
 
-/// Sets the co-op team past its scene checks.
-///
-/// `allowed` is the player's share.
+/// Sets the co-op team past its scene checks, `allowed` is the player's share.
 pub fn set_mp_team(
     world: &mut World,
     player: Entity,

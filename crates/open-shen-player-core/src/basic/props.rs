@@ -149,9 +149,7 @@ impl PlayerProp {
         Self::ALL.into_iter().find(|prop| prop.id() == id)
     }
 
-    /// The `PROP_*` name without the prefix, case-insensitive (`player_level`).
-    ///
-    /// For `/prop`.
+    /// The `PROP_*` name without the prefix, case-insensitive (`player_level`), for `/prop`.
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL
             .into_iter()
@@ -253,9 +251,7 @@ impl PlayerProp {
         }
     }
 
-    /// Inclusive min and max.
-    ///
-    /// `None` for an unbounded prop.
+    /// Inclusive min and max, `None` for an unbounded prop.
     pub const fn bounds(self) -> Option<(i64, i64)> {
         match self {
             Self::PlayerLevel => Some((1, 60)),
@@ -628,9 +624,7 @@ pub(crate) fn flush_prop_notifies(world: &mut World, player: Entity) {
     }
 }
 
-/// Co-op permission and the spring props.
-///
-/// The rest is ignored.
+/// Handles co-op permission and the spring props, ignoring the rest.
 pub(crate) fn on_set_player_prop(
     world: &mut World,
     ctx: &HandlerCtx,

@@ -71,7 +71,7 @@ pub fn check_destroy(
 
 /// Pays, then grants each return whole when it fits, else cut to its stack room.
 ///
-/// Unknown ids drop.
+/// Unknown ids are dropped.
 pub fn destroy(world: &mut World, plan: DestroyPlan) -> Vec<ItemCount> {
     let DestroyPlan { token, returns } = plan;
     let player = token.player();

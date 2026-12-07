@@ -14,9 +14,7 @@ pub struct SpecifiedTeam {
     pub(crate) lead: Guid,
 }
 
-/// Each listed id's formal avatar in list order, cut to `max`.
-///
-/// A trial is never taken.
+/// Each listed id's formal avatar in list order, cut to `max`, a trial is never taken.
 pub fn specified_avatars(
     ids: &[AvatarId],
     max: u32,
@@ -78,23 +76,19 @@ pub fn set_specified(world: &mut World, player: Entity, ids: &[AvatarId], max: u
     held
 }
 
-/// Sets the scene team for held guids, trials too.
-///
-/// An empty list drops it.
+/// Sets the scene team for held guids, trials too, an empty list drops it.
 pub fn set_scene_team(world: &mut World, player: Entity, guids: &[Guid]) {
     let lead = guids.first().copied().unwrap_or_default();
     set_scene_team_led(world, player, guids, lead);
 }
 
-/// `set_scene_team` led by `lead`.
-///
-/// An empty list drops it.
+/// `set_scene_team` led by `lead`, an empty list drops it.
 pub fn set_scene_team_led(world: &mut World, player: Entity, guids: &[Guid], lead: Guid) {
     hold_scene_team(world, player, guids, lead);
     write_active(world, player);
 }
 
-/// A team lent on scene entry: `set_scene_team` without.
+/// A team lent on scene entry: `set_scene_team` without a current avatar change.
 pub fn set_entry_team(world: &mut World, player: Entity, guids: &[Guid]) {
     let lead = guids.first().copied().unwrap_or_default();
     hold_scene_team(world, player, guids, lead);

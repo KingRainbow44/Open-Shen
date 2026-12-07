@@ -116,7 +116,7 @@ pub(super) fn cooling_until(world: &World, player: Entity, now: UnixMillis) -> O
     (next_rename > now).then_some(next_rename)
 }
 
-/// The audit callout, then `updateAvatarRenameCoolDown`.
+/// Holds the name for audit and starts the rename cooldown.
 pub(super) fn park(
     world: &mut World,
     player: Entity,
@@ -173,9 +173,7 @@ fn update_cooldown(cooldown: &mut RenameCooldown, rule: CooldownRule, now: UnixM
     }
 }
 
-/// Handles the verdict for the row's avatar.
-///
-/// `None` for an unknown row.
+/// Handles the verdict for the row's avatar, `None` for an unknown row.
 pub fn on_audit_result(
     world: &mut World,
     player: Entity,

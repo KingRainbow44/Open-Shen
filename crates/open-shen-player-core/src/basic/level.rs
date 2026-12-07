@@ -158,7 +158,8 @@ pub fn overflow_items(row: &OverflowTransformRow, spilled: u64) -> Vec<ItemCount
 }
 
 /// The level's band, one row higher at its cap once that row holds.
-/// A next row with the band's own cap (7.2's world level 9) holds below the cap too (human).
+///
+/// A next row with the band's own cap (7.2's world level 9) holds below the cap too.
 pub fn level_limits(
     locks: &Table<LevelLockRow>,
     level: u32,

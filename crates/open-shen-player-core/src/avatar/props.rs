@@ -411,10 +411,7 @@ pub(crate) fn rebuild_depot(world: &mut World, avatar: Entity) {
     GrantedAbilities::set(&mut granted, AbilitySource::SkillDepot, abilities);
 }
 
-/// Weapon base, sub stat and refinement props.
-///
-/// Artifact main and sub stats.
-/// Active set bonuses.
+/// Weapon, artifact and active set bonus props.
 pub fn equip_props(
     pack: &ResourcePack,
     weapon: Option<&Weapon>,

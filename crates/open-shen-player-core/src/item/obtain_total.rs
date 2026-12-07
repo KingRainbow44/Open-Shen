@@ -63,9 +63,7 @@ pub(super) fn cut_to_totals(
     (kept, cut)
 }
 
-/// Read for materials, weapons and furniture alone.
-///
-/// No furniture row sets one.
+/// Read for materials, weapons and furniture alone, no furniture row sets one.
 fn global_limit(data: &ResourcePack, item: ItemId) -> u32 {
     let applied = AppliedVirtual::ALL.map(AppliedVirtual::item_id);
     if Currency::from_item(item).is_some() || applied.contains(&item) {

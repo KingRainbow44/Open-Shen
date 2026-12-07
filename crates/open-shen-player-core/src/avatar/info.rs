@@ -291,9 +291,7 @@ pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
     notify
 }
 
-/// One entry per avatar `AvatarDataNotify` lists.
-///
-/// `None` without a view.
+/// One entry per avatar `AvatarDataNotify` lists, `None` without a view.
 fn satiation_data_notify(world: &World, player: Entity) -> Option<AvatarSatiationDataNotify> {
     let read = world.get_resource::<WorldAvatarView>()?.satiation_data?;
     let satiation_data_list = all_avatars(world, player)

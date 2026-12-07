@@ -150,9 +150,7 @@ fn refresh(world: &mut World, player: Entity) -> u32 {
     boundaries
 }
 
-/// A new player's refresh is skipped at login.
-///
-/// First login stamps its time.
+/// A new player's refresh is skipped at login, first login stamps its time.
 fn stamp_new_account(world: &mut World, player: Entity, last_boundary: UnixMillis) {
     let month = local_month(last_boundary, *world.resource::<DailyRules>());
 

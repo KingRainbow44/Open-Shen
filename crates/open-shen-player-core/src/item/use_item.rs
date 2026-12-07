@@ -138,9 +138,9 @@ const BUILT_OPS: [ItemUseOp; 15] = [
     ItemUseOp::AddAvatarExtraProperty,
 ];
 
-/// `allowed` its `checkIsAllowUseItem`.
+/// Checks that the item may be used, `option_idx` being 1-based.
 ///
-/// `option_idx` is 1-based.
+/// `allowed` is the caller's own verdict, returned after the cooldown check.
 pub fn check_use(
     world: &mut World,
     player: Entity,
@@ -468,9 +468,7 @@ fn grant_added(world: &mut World, player: Entity, op: ItemUseOp, line: Option<It
     }
 }
 
-/// Grants under the use item reward limit.
-///
-/// Its check already passed.
+/// Grants under the use item reward limit, its check having already passed.
 fn grant_selected_reward(
     world: &mut World,
     player: Entity,
@@ -604,9 +602,7 @@ fn chest_drop(item_use: &ItemUse) -> Option<DropId> {
     Some(DropId(item_use.use_param.first()?.parse().ok()?))
 }
 
-/// `["1", "50", ""]`: the element, then its own avatars' energy and the others'.
-///
-/// Blank is 0.
+/// `["1", "50", ""]`: the element, then its own avatars' energy and the others', blank being 0.
 fn elem_energy(item_use: &ItemUse, count: u32) -> Option<ItemEffect> {
     let element = item_use.use_param.first()?.parse().ok()?;
     let times = count as f32;
@@ -791,9 +787,7 @@ mod tests {
     const FULL: UseTarget = UseTarget { guid: Guid(12), satiation_full: true, ..ALIVE };
     const DEAD: UseTarget = UseTarget { guid: Guid(13), life: LifeState::Dead, ..ALIVE };
 
-    /// `ALIVE` is current.
-    ///
-    /// `chosen` is the request's target.
+    /// `ALIVE` is current, `chosen` is the request's target.
     fn team_of(team: &[UseTarget], chosen: Option<UseTarget>) -> UseTargets {
         UseTargets {
             team: team.to_vec(),

@@ -47,7 +47,7 @@ impl WeeklyBossRules {
     }
 }
 
-/// A malformed pair is skipped.
+/// Parses `scene:group` pairs joined by `;`, skipping a malformed pair.
 fn world_groups(list: &str) -> BTreeSet<(SceneId, GroupId)> {
     list.split(';')
         .filter_map(|pair| {

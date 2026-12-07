@@ -135,9 +135,7 @@ pub fn set_debt(world: &mut World, player: Entity, currency: Currency, owed: u32
     queue_currency_notify(world, player, debt_prop, i64::from(old));
 }
 
-/// What the stored count says less what is owed.
-///
-/// Below 0 while in debt.
+/// What the stored count says less what is owed, below 0 while in debt.
 pub fn real_balance(world: &World, player: Entity, currency: Currency) -> i64 {
     let owed = world
         .get::<CurrencyDebt>(player)

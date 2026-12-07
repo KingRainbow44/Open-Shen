@@ -319,9 +319,7 @@ fn due_count(world: &World, player: Entity, row: &MaterialDeleteRow, now: u32) -
     due.min(held)
 }
 
-/// The first batch, or the date time.
-///
-/// `None` for no stack.
+/// The next delete time: the first batch, or the date time, `None` for no stack.
 fn next_delete_s(world: &World, player: Entity, row: &MaterialDeleteRow) -> Option<u32> {
     if count(world, player, row.item_id) == 0 {
         return None;

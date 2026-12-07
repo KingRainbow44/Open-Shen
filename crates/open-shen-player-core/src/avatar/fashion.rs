@@ -64,9 +64,7 @@ pub(super) fn unlock_default_costumes(world: &mut World, player: Entity) {
     }
 }
 
-/// Adds it to the wardrobe with its 7.2 `ByCostume` pictures.
-///
-/// False when unknown or owned.
+/// Adds it to the wardrobe with its 7.2 `ByCostume` pictures, false when unknown or owned.
 fn own_costume(world: &mut World, player: Entity, costume: CostumeId) -> bool {
     let data = world.resource::<GameData>().0.clone();
     if !data.avatar().costumes.contains(costume.0) {
@@ -216,9 +214,7 @@ pub fn unlock_flycloak(world: &mut World, player: Entity, flycloak: FlycloakId) 
     true
 }
 
-/// Then `wearFlycloak`'s checks.
-///
-/// 7.2 lists the avatars.
+/// Checks a flycloak wear request, which lists the avatars in 7.2.
 pub fn check_wear_flycloak(
     world: &World,
     player: Entity,

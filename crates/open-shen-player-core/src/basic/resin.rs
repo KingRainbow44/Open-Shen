@@ -52,9 +52,7 @@ impl Default for ResinRules {
 }
 
 impl ResinRules {
-    /// `None` unless all five slots parse.
-    ///
-    /// The prices slot is `"50,100,..."`.
+    /// `None` unless all five slots parse, the prices slot is `"50,100,..."`.
     pub fn from_consts(consts: &ConstValues) -> Option<Self> {
         let prices = consts.get(RESIN_PARAM)?.get(4)?;
         let buy_costs = prices
@@ -106,9 +104,7 @@ pub fn regen(
     (value, next)
 }
 
-/// A deadline over one regen away was set before the admin clock went back.
-///
-/// It waits one regen.
+/// A deadline over one regen away was set before the admin clock went back, so it waits one regen.
 fn within_one_regen(at: UnixMillis, now: UnixMillis, rules: &ResinRules) -> UnixMillis {
     at.min(now.saturating_add(rules.regen_every))
 }
@@ -119,9 +115,7 @@ struct ResinTimer(TimerId);
 
 const RESIN: ItemId = Currency::Resin.item_id();
 
-/// `onSubValue` and `onResinChange`.
-///
-/// Called on every resin change.
+/// Follows a resin change into the prop, the timer and the notify.
 pub fn on_changed(world: &mut World, player: Entity) {
     if world.get::<ResinRecord>(player).is_none() {
         return;
@@ -243,7 +237,7 @@ fn recover(world: &mut World, player: Entity) {
     }
 }
 
-/// Which reacts to the resin state opening only.
+/// Reacts to the resin open state turning on only.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if let PlayerEventKind::OpenStateChanged { id, value } = event.kind
         && id == OPEN_STATE_RESIN

@@ -38,8 +38,8 @@ impl Default for AvatarFetter {
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub(crate) struct ShownFetters(Vec<FetterData>);
 
-/// A fact entries wait on:, `FinishParentQuestEvent` and
-/// `UnlockTransPointEvent`, the 7.2 pose unlock and basic's first `LoginOnBirthday` mark.
+/// A fact entries wait on: a finished quest or parent quest, an unlocked point, a pose
+/// unlock (7.2) or basic's first `LoginOnBirthday` mark.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FetterFact {
     Quest(QuestId),
@@ -196,7 +196,7 @@ pub fn unlock_photograph_pose(world: &mut World, player: Entity, pose: Photograp
     true
 }
 
-/// `internalUpgradePromoteLevel` and `onUnlockTransPointEvent` rechecks.
+/// Rechecks the waiting entries when an avatar levels or promotes, or a point unlocks.
 pub(super) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let player = event.player;
     match event.kind {
@@ -265,9 +265,7 @@ fn cond_names(cond: &FetterCond, fact: FetterFact) -> bool {
     }
 }
 
-/// One `AvatarFetterDataNotify` keyed by guid.
-///
-/// Nothing when `avatars` is empty.
+/// One `AvatarFetterDataNotify` keyed by guid, nothing when `avatars` is empty.
 fn send_fetter_data(world: &mut World, player: Entity, avatars: &[Entity]) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;

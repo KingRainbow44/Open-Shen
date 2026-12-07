@@ -61,7 +61,7 @@ pub fn count_boss_chest_take(
     emit_player(world, player, PlayerEventKind::BossChestTaken);
 }
 
-/// The serial's week takes at its `maxTakeNum`.
+/// Whether the serial's week is already at its `maxTakeNum`.
 pub fn dungeon_boss_chest_full(world: &World, player: Entity, dungeon: DungeonId) -> bool {
     let Some(serial) = serial_of(world, dungeon) else {
         return true;

@@ -231,7 +231,7 @@ fn owned_weapon(world: &World, player: Entity, guid: Guid) -> Option<(Entity, We
     Some((entity, *world.get::<Weapon>(entity)?))
 }
 
-/// `&mut` for the returned ores' bag check.
+/// Checks a weapon upgrade and the ores it returns into the bag.
 pub fn check_upgrade(
     world: &mut World,
     player: Entity,
@@ -482,7 +482,7 @@ pub fn reduced_promote_mora<'a>(
 
 /// The row's ratio when it is a promote Mora passive naming `weapon_type`.
 ///
-/// Params `"1,13"`, `"0.5"`.
+/// Example params: `"1,13"`, `"0.5"`.
 fn promote_reduce_ratio(row: &ProudSkillRow, weapon_type: WeaponType) -> Option<f32> {
     if row.life_effect_type != PROMOTE_REDUCE_MORA {
         return None;

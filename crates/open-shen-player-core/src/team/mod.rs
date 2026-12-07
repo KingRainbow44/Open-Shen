@@ -39,7 +39,7 @@ const TEAM_NAME_MAX_LENGTH: &str = "CONST_VALUE_TEAMNAME_MAX_LENGTH";
 pub struct TeamId(pub u32);
 
 impl TeamId {
-    /// The, where the born avatar goes.
+    /// The first team id, where the born avatar goes.
     pub const FIRST: Self = Self(1);
 }
 
@@ -109,9 +109,7 @@ impl TeamRules {
     }
 }
 
-/// Presets 1 to `default_teams`, the first holding `main` and selected.
-///
-/// Never over a team.
+/// Presets 1 to `default_teams`, the first holding `main` and selected, never over a team.
 pub fn init_first_team(world: &mut World, player: Entity, main: Guid) {
     let has_team = world.get::<Teams>(player).is_some_and(|teams| {
         teams

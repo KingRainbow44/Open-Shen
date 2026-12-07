@@ -139,7 +139,7 @@ pub fn is_area_unlocked(world: &World, player: Entity, scene: SceneId, area: u32
     scene_points(world, player, scene).is_some_and(|points| points.areas.contains(&area))
 }
 
-/// The point checks of `onUnlockTransPointReq` and `unlockPointFromClient`, reach aside.
+/// The point checks of a client unlock request, reach aside.
 pub fn check_client_unlock(
     world: &World,
     scene: SceneId,
@@ -420,9 +420,7 @@ pub fn unfreeze_group_limit(
     true
 }
 
-/// Unlocks a level 1 area.
-///
-/// False when unknown or unlocked.
+/// Unlocks a level 1 area, false when unknown or unlocked.
 pub fn unlock_area(world: &mut World, player: Entity, scene: SceneId, area: u32) -> bool {
     if !level1_areas(world, scene).contains(&area) || !record_area(world, player, scene, area) {
         return false;
@@ -441,9 +439,7 @@ pub fn unlock_area(world: &mut World, player: Entity, scene: SceneId, area: u32)
     true
 }
 
-/// Unlocks every point and area minus quest doors.
-///
-/// One notify of each kind.
+/// Unlocks every point and area minus quest doors, one notify of each kind.
 pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> Unlocked {
     let data = world.resource::<GameData>().0.clone();
     let mut unlocked = Unlocked { scene, ..Unlocked::default() };
@@ -555,9 +551,7 @@ pub fn set_forces(
     }
 }
 
-/// Opens every `MapAreaConfigData` row still closed, with one notify.
-///
-/// Returns how many.
+/// Opens every `MapAreaConfigData` row still closed with one notify, returning how many.
 pub fn open_all(world: &mut World, player: Entity) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     let closed: Vec<u32> = map_areas(&data.scene().map_areas, world.get::<MapAreas>(player))

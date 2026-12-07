@@ -225,9 +225,7 @@ pub fn on_result(
     outcome
 }
 
-/// Passes every `Waiting` audit submitted at least `auto_pass` ago.
-///
-/// Nothing with the audit off.
+/// Passes every `Waiting` audit submitted at least `auto_pass` ago, nothing with the audit off.
 pub fn auto_pass(world: &mut World, player: Entity, now: UnixMillis) {
     let rules = world.resource::<AuditRules>();
     if !rules.enabled {
@@ -274,11 +272,10 @@ pub fn born_verdict(action: Option<u32>) -> Result<(), Retcode> {
         Some(_) => Err(Retcode::NICKNAME_WORD_ILLEGAL),
     }
 }
-/// Zeroes both submit counts in a later calendar month.
-///
-/// An earlier one (a rewind) changes nothing.
+
 /// Zeroes both submit counts when `month` is a later calendar month.
-/// An earlier one keeps all.
+///
+/// An earlier one (a rewind) keeps all.
 pub(crate) fn monthly_refresh(world: &mut World, player: Entity, month: u32) {
     let Some(mut audits) = world.get_mut::<ContentAudits>(player) else {
         return;

@@ -44,7 +44,7 @@ use resin::ResinRules;
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LoginPlatform(pub u32);
 
-/// Saved:, Unix seconds, which the console's `chatban` sets.
+/// Saved: chat ban end in Unix seconds, which the console's `chatban` sets.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ChatBlock {
     pub end_secs: u32,
@@ -162,9 +162,7 @@ fn on_spawned(world: &mut World, player: Entity) {
     resin::on_spawned(world, player);
 }
 
-/// First login starts current stamina at the limit.
-///
-/// World-combat's saved part wins.
+/// First login starts current stamina at the limit, world-combat's saved part winning.
 fn fill_missing_stamina(world: &mut World, player: Entity, limit: StaminaValue) {
     world
         .entity_mut(player)

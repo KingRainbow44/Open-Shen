@@ -121,9 +121,7 @@ pub fn check_enter(world: &World, player: Entity, dungeon: DungeonId) -> Result<
     Ok(())
 }
 
-/// The caller picks the retcode.
-///
-/// The client side answers `FAIL`.
+/// Whether the dungeon admits a co-op run for this player, the caller picks the retcode.
 pub fn can_multi_enter(world: &World, player: Entity, dungeon: DungeonId) -> bool {
     let data = &world.resource::<GameData>().0;
     let Some(row) = data.dungeon().dungeons.get(dungeon) else {

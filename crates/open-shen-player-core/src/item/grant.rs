@@ -70,9 +70,7 @@ pub struct ObtainedItem {
     pub by_overflow_transform: bool,
 }
 
-/// Adds all but lines past an output cap.
-///
-/// Bag checks are the caller's.
+/// Adds all but lines past an output cap, bag checks are the caller's.
 pub fn grant(
     world: &mut World,
     player: Entity,
@@ -234,7 +232,7 @@ fn virtual_furniture(data: &ResourcePack, item: ItemId) -> bool {
 
 /// Strict, all or nothing: an exceed code past an output cap, soft limit or cap.
 ///
-/// Bad ids `FAIL`.
+/// Bad ids fail with `FAIL`.
 pub fn check_grant(
     world: &mut World,
     player: Entity,
@@ -476,9 +474,7 @@ pub fn check_drop_loose(
     check_loose(world, player, &reachable, reason)
 }
 
-/// `check_loose`'s sets with no notify, empty when the batch fits.
-///
-/// `FAIL` for an unknown id.
+/// `check_loose`'s sets with no notify, empty when the batch fits, `FAIL` for an unknown id.
 pub fn loose_exceeded(
     world: &World,
     player: Entity,
@@ -522,9 +518,7 @@ pub fn loose_exceeded(
     Ok(exceeded)
 }
 
-/// The whole batch to the bag when `check_grant` passes, else to mail.
-///
-/// Never the exceed notify.
+/// The whole batch to the bag when `check_grant` passes, else to mail, never the exceed notify.
 pub fn grant_or_mail(
     world: &mut World,
     player: Entity,
@@ -660,9 +654,7 @@ fn relic_room(world: &World, player: Entity) -> u32 {
     soft.saturating_sub(relic_count(world, player))
 }
 
-/// Recharge only: debt first, then the balance.
-///
-/// Props notify, no hint.
+/// Recharge only: debt first, then the balance, with a props notify and no hint.
 pub fn add_mcoin(world: &mut World, player: Entity, mcoin: u32) {
     let mut report = GrantReport::default();
     store_currency(world, player, Currency::Genesis, mcoin, &mut report);
@@ -686,9 +678,7 @@ fn add_currency(
     store_currency(world, player, currency, wanted, report);
 }
 
-/// Debt first, then the balance.
-///
-/// Props notify, no hint.
+/// Debt first, then the balance, with a props notify and no hint.
 pub(super) fn add_hcoin(world: &mut World, player: Entity, hcoin: u32) {
     let mut report = GrantReport::default();
     store_currency(world, player, Currency::Primogem, hcoin, &mut report);
@@ -735,9 +725,7 @@ fn store_currency(
     });
 }
 
-/// What is owed is paid first.
-///
-/// The part repaid is returned.
+/// What is owed is paid first, the part repaid is returned.
 fn repay_debt(world: &mut World, player: Entity, currency: Currency, added: u32) -> u32 {
     let Some(debt_prop) = currency.debt_prop() else {
         return 0;
@@ -1158,9 +1146,7 @@ fn add_adventure_exp(
     }
 }
 
-/// Held furniture clips at `stackLimit`, a material does not.
-///
-/// All is obtained.
+/// Held furniture clips at `stackLimit`, anything else is obtained whole.
 fn add_stack(
     world: &mut World,
     player: Entity,

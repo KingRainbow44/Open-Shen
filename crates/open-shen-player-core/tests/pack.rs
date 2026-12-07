@@ -15,7 +15,7 @@ const ACTIVITY_OWNED: [u32; 19] = [
     111, 112, 113, 116, 117, 118, 120, 124, 125, 126, 131, 135, 136, 140, 141, 143, 144, 145, 153,
 ];
 
-/// Refused by 3.4 `addVirtualItem` too.
+/// Virtual items the 3.4 grant refuses too.
 const REFUSED_BY_3_4: [u32; 5] = [108, 123, 142, 155, 156];
 
 /// Post-3.4, with no storage built.

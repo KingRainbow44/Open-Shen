@@ -153,9 +153,7 @@ pub fn shorten_ratio<'a>(city_id: u32, skills: impl IntoIterator<Item = &'a Prou
         .min(1.0)
 }
 
-/// The city, then the ratio.
-///
-/// A malformed row is skipped.
+/// The city, then the ratio, a malformed row is skipped.
 fn shorten_effect(row: &ProudSkillRow) -> Option<(u32, f32)> {
     let params = &row.life_effect_params;
     let city = params.first()?.trim().parse().ok()?;
@@ -561,9 +559,7 @@ fn finish_if_due(world: &mut World, avatar: Entity) -> bool {
     true
 }
 
-/// A start later than now was stamped before the admin clock went back.
-///
-/// It starts again now.
+/// A start later than now was stamped before the admin clock went back, so it starts again now.
 fn restart_if_ahead(world: &mut World, avatar: Entity) -> bool {
     let now = world.resource::<WallClock>().now();
     let Some(mut expedition) = world.get_mut::<AvatarExpedition>(avatar) else {
@@ -817,9 +813,7 @@ pub(crate) fn on_call_back(
     }
 }
 
-/// The 3.4 client reads `item_list`, the 7.2 client only `item_data_list`.
-///
-/// Both are filled.
+/// The 3.4 client reads `item_list`, the 7.2 client only `item_data_list`, so both are filled.
 pub(crate) fn on_get_reward(
     world: &mut World,
     ctx: &HandlerCtx,

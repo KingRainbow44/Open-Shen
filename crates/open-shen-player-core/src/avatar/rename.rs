@@ -15,7 +15,7 @@ use crate::basic::cond::{self, CondKey, CondKind};
 use crate::basic::profile::{NameLimits, check_nickname};
 use crate::item::{Cost, CostToken, check_cost, pay};
 
-/// Player entity:, owned avatar or not.
+/// Player entity: renames by avatar id, owned avatar or not.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AvatarRenames(pub BTreeMap<AvatarId, AvatarRename>);
 
@@ -33,9 +33,7 @@ pub struct RenameAudit {
     pub submitted: UnixMillis,
 }
 
-/// Whether the avatar's rename data was set by quest.
-///
-/// False without one.
+/// Whether the avatar's rename data was set by quest, false without any.
 pub fn renamed_by_quest(world: &World, player: Entity, avatar: AvatarId) -> bool {
     world
         .get::<AvatarRenames>(player)

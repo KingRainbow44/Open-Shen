@@ -54,7 +54,7 @@ pub struct NameLimits {
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DefaultNameCard(pub ItemId);
 
-/// Grasscutter's limit; the 7.2 data has no constant for it.
+/// Signature length limit; the 7.2 data has no constant for it.
 const SIGNATURE_MAX_CHARS: usize = 50;
 const NICKNAME_MAX_LENGTH: &str = "CONST_VALUE_NICKNAME_MAX_LENGTH";
 const DEFAULT_NAME_CARD_ID: &str = "CONST_VALUE_DEFAULT_NAME_CARD_ID";
@@ -162,9 +162,7 @@ pub fn check_nickname(name: &str, limits: NameLimits) -> Result<(), ProfileError
     Ok(())
 }
 
-/// The signature check on the trimmed text.
-///
-/// Empty clears it.
+/// The signature check on the trimmed text, where empty clears it.
 pub fn check_signature(text: &str) -> Result<(), ProfileError> {
     let text = text.trim();
     match check_chars(text, SIGNATURE_MAX_CHARS) {
@@ -540,9 +538,7 @@ fn set_birthday(world: &mut World, player: Entity, month: u32, day: u32) -> Resu
     Ok(())
 }
 
-/// The 7.2 request (22526) carries only `profile_picture_id`.
-///
-/// 3.4 sends only `avatar_id`.
+/// The 7.2 request (22526) carries only `profile_picture_id`, 3.4 only `avatar_id`.
 fn on_set_head_image(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -862,9 +858,7 @@ mod tests {
         assert_eq!(unchanged.signature, "Hi");
     }
 
-    /// The avatar `Login` hook announces each new default unlock costume.
-    ///
-    /// Profile sends nothing.
+    /// Whether every packet is a costume gain from the avatar `Login` hook, so profile sent nothing.
     fn only_default_costume_gains(sent: Vec<Packet>) -> bool {
         let gain = MessageKind::AvatarGainCostumeNotify;
         sent.iter().all(|packet| packet.kind() == gain)
