@@ -110,10 +110,12 @@ pub fn restore_player(
     {
         return Err(PersistError::AlreadyOnline(uid));
     }
+
     let scopes = match role {
         WorldRole::Owner => OWNER_SCOPES,
         WorldRole::Guest => GUEST_SCOPES,
     };
+
     let (mut player, mut pass) =
         load_player(world, registry, uid, scopes, envelope, HashSet::new())?;
     // One restart only: a link still dangling after it breaks the claim rule; fix that load.
@@ -121,6 +123,7 @@ pub fn restore_player(
         world.despawn(player);
         (player, pass) = load_player(world, registry, uid, scopes, envelope, gone)?;
     }
+
     finish_root(world, registry, player, scopes, envelope, pass);
 
     Ok(player)
@@ -141,9 +144,11 @@ pub fn restore_into(
         PersistScope::Group => &[PersistScope::Group],
         PersistScope::Home => &[PersistScope::Home],
     };
+
     if world.get::<SaveCursor>(root).is_some() {
         return Err(PersistError::AlreadyRestored(root));
     }
+
     let pass = load_pass(
         world,
         registry,
@@ -225,6 +230,7 @@ fn load_pass(
         gone,
         dropped: BTreeSet::new(),
     };
+
     let mut cache = BTreeMap::new();
     let loaded = load_tags(&mut cx, registry, scopes, envelope, &mut cache);
     let LoadCx { world, objects, claimed, linked, dropped, .. } = cx;
@@ -345,6 +351,7 @@ fn move_nested_to_root(world: &mut World, root: Entity, gone: &HashMap<Entity, G
             }
         }
     }
+
     for child in nested {
         world.entity_mut(child).insert(ChildOf(root));
     }
@@ -378,6 +385,7 @@ fn load_tag(
         (entry.load)(cx, &[]).map_err(part)?;
         return Ok(None);
     };
+
     let bytes = migrate(entry, blob.schema, &blob.data)?;
     (entry.load)(cx, &bytes).map_err(part)?;
 

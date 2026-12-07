@@ -80,6 +80,7 @@ pub(super) fn check_steps(entry: &PersistEntry) -> Result<(), MigrateError> {
     let Some(expected) = entry.schema.0.checked_sub(1) else {
         return Err(MigrateError::ZeroVersion { tag: entry.tag });
     };
+
     let expected = usize::from(expected);
     if entry.steps.len() != expected {
         return Err(MigrateError::StepCount {
@@ -89,6 +90,7 @@ pub(super) fn check_steps(entry: &PersistEntry) -> Result<(), MigrateError> {
             found: entry.steps.len(),
         });
     }
+
     for (from, step) in (1..entry.schema.0).map(SchemaVersion).zip(entry.steps) {
         if step.from != from {
             return Err(MigrateError::StepOrder {

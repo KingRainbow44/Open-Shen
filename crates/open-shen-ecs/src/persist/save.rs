@@ -154,6 +154,7 @@ pub fn changed_on_objects<C: Component>(cx: &DirtyCx) -> bool {
     if cx.membership_changed {
         return true;
     }
+
     let Some(component) = cx.save.world.component_id::<C>() else {
         return false;
     };
@@ -175,6 +176,7 @@ pub fn changed_on_entities<C: Component>(cx: &DirtyCx, entities: &[Entity]) -> b
     let Some(was) = cx.outside.get(&key) else {
         return true;
     };
+
     if !was
         .iter()
         .map(|(entity, _)| *entity)
@@ -225,6 +227,7 @@ pub fn needs_save(world: &World, registry: &PersistRegistry, root: Entity) -> Sa
     let Some(cursor) = world.get::<SaveCursor>(root) else {
         return SaveNeed::Dirty;
     };
+
     let objects = collect_objects(world, root);
     let dirty = DirtyCx::new(world, root, &objects, cursor, world.read_change_tick());
     let stale = registry
@@ -255,6 +258,7 @@ pub fn snapshot(
         encoded: 0,
         reused: 0,
     };
+
     let mut cache = BTreeMap::new();
     for entry in registry.in_scopes(cursor.scopes) {
         // Run even without a cache, so `changed_on_entities` records its lists.
@@ -283,6 +287,7 @@ pub fn snapshot(
             .insert(entry.tag.to_owned(), blob.clone());
         cache.insert(entry.tag, blob);
     }
+
     if let Some(preserved) = world_ref.get::<PreservedComponents>(root) {
         outcome.envelope.components.extend(preserved.0.clone());
     }
@@ -368,6 +373,7 @@ pub(super) fn collect_objects(world: &World, root: Entity) -> Vec<(Guid, Entity)
             }
         }
     }
+
     objects.sort_unstable_by_key(|(guid, _)| *guid);
 
     objects

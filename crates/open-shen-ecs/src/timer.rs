@@ -69,6 +69,7 @@ pub fn schedule(world: &mut World, spec: TimerSpec) -> Result<TimerId, TimerErro
     if spec.repeat == Repeat::Every(Duration::ZERO) {
         return Err(TimerError::ZeroPeriod);
     }
+
     let due = match spec.clock {
         Clock::Wall => Due::Wall(
             world
@@ -88,6 +89,7 @@ pub fn schedule(world: &mut World, spec: TimerSpec) -> Result<TimerId, TimerErro
             }
         }
     };
+
     let mut timers = world.resource_mut::<Timers>();
     let id = TimerId(timers.next_id);
     timers.next_id += 1;
@@ -246,6 +248,7 @@ fn drop_dead_clocks(world: &mut World) {
             .flat_map(|(_, game_timers)| game_timers.keys().map(|(_, id)| *id))
             .collect()
     };
+
     let mut timers = world.resource_mut::<Timers>();
     for id in dead {
         timers.remove(id);

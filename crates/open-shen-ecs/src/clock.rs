@@ -138,10 +138,12 @@ pub fn rewind_wall_clock(world: &mut World, now: UnixMillis) -> Duration {
     if let Some(mut timers) = world.get_resource_mut::<Timers>() {
         timers.rewind(back);
     }
+
     let mut clocks = world.query::<&mut PausableClock>();
     for mut clock in clocks.iter_mut(world) {
         clock.rewind(back);
     }
+
     if let Some(mut queue) = world.get_resource_mut::<SignalQueue>() {
         queue.event(WallClockRewound { back });
     }

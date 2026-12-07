@@ -210,6 +210,7 @@ fn load_bag(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     if !rest.is_empty() {
         return Err(PartError::Invalid("bag records are 12 bytes"));
     }
+
     for record in records {
         let (guid, count) = record.split_at(8);
         let guid = Guid(u64::from_le_bytes(guid.try_into().expect("split at 8")));
@@ -236,6 +237,7 @@ fn load_tint(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     if !rest.is_empty() {
         return Err(PartError::Invalid("tint records are 12 bytes"));
     }
+
     for record in records {
         let (guid, tint) = record.split_at(8);
         let guid = Guid(u64::from_le_bytes(guid.try_into().expect("split at 8")));
@@ -255,15 +257,18 @@ fn save_links(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let Some(links) = cx.root().get::<Links>() else {
         return Ok(());
     };
+
     let mut guids = Vec::with_capacity(links.0.len());
     for entity in &links.0 {
         guids.push(cx.guid_of(*entity)?);
     }
+
     // Ascending slots, so each guid goes back to the position it was stored at.
     for (at, guid) in cx.unresolved() {
         let index = usize::try_from(at.index).map_or(guids.len(), |i| i.min(guids.len()));
         guids.insert(index, *guid);
     }
+
     for guid in guids {
         out.extend_from_slice(&guid.0.to_le_bytes());
     }
@@ -276,6 +281,7 @@ fn load_links(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     if !rest.is_empty() {
         return Err(PartError::Invalid("links are 8 bytes each"));
     }
+
     let mut links = Vec::new();
     for (index, guid) in (0..).zip(guids) {
         let at = LinkSlot { owner: None, index };
@@ -283,6 +289,7 @@ fn load_links(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             links.push(linked);
         }
     }
+
     let root = cx.root();
     cx.world().entity_mut(root).insert(Links(links));
 
@@ -307,6 +314,7 @@ fn load_favourite(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     if bytes.is_empty() {
         return Ok(());
     }
+
     let guid = bytes
         .try_into()
         .map_err(|_| PartError::Invalid("a favourite is 8 bytes"))?;
@@ -374,9 +382,11 @@ fn load_nest(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let (guids, []) = bytes.as_chunks::<8>() else {
         return Err(PartError::Invalid("guids are 8 bytes each"));
     };
+
     let (pairs, []) = guids.as_chunks::<2>() else {
         return Err(PartError::Invalid("a nest is guid pairs"));
     };
+
     for [child, parent] in pairs {
         let child = cx.object(Guid(u64::from_le_bytes(*child)))?;
         let parent = cx.object(Guid(u64::from_le_bytes(*parent)))?;
@@ -390,9 +400,11 @@ fn load_deep_nest(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let (guids, []) = bytes.as_chunks::<8>() else {
         return Err(PartError::Invalid("guids are 8 bytes each"));
     };
+
     let (pairs, []) = guids.as_chunks::<2>() else {
         return Err(PartError::Invalid("a nest is guid pairs"));
     };
+
     for [child, parent] in pairs {
         let child = cx.object(Guid(u64::from_le_bytes(*child)))?;
         let parent = cx.object(Guid(u64::from_le_bytes(*parent)))?;
