@@ -53,7 +53,9 @@ pub struct PlannedServer {
     pub stage: Stage,
 }
 
-/// What this build can start, in start order; each server's section is named after its kind.
+/// What this build can start, in start order.
+///
+/// Each server's section is named after its kind.
 const STARTABLE: [PlannedServer; 8] = [
     planned(ServiceKind::Node, Stage::Registry),
     planned(ServiceKind::Dbgate, Stage::Storage),
@@ -101,11 +103,13 @@ struct LoadedServer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Silence {
     StopStart,
-    /// The game answers once its pack is loaded; until it announces, node grants no login.
+    /// The game answers once its pack is loaded. Until it announces, node grants no login.
     KeepStarting,
 }
 
-/// Why the stages stopped starting; the server's own failure was logged as it ended.
+/// Why the stages stopped starting.
+///
+/// The server's own failure was logged as it ended.
 #[derive(Debug, PartialEq, Eq)]
 enum StartError {
     Silent(ServiceKind),
@@ -114,7 +118,9 @@ enum StartError {
 
 type ServerFuture = Pin<Box<dyn Future<Output = Result<(), BoxError>> + Send>>;
 
-/// A server about to spawn; its `identity`'s ping gates the next stage.
+/// A server about to spawn.
+///
+/// Its `identity`'s ping gates the next stage.
 struct Starting {
     stage: Stage,
     identity: Identity,
@@ -333,7 +339,9 @@ fn shutdown_budget(common: &CommonConfig, servers: &[LoadedServer]) -> ShutdownB
     }
 }
 
-/// Servers whose section is present, in start order; warns when a login needs a missing one.
+/// Servers whose section is present, in start order.
+///
+/// Warns when a login needs a missing one.
 pub fn plan_servers(doc: &ConfigDoc) -> Vec<PlannedServer> {
     let planned: Vec<PlannedServer> = STARTABLE
         .into_iter()
@@ -521,7 +529,9 @@ fn load_admin(doc: &ConfigDoc) -> Result<AdminConfig, ConfigError> {
     Ok(config)
 }
 
-/// Starts each stage once the one before answers its pings; a signal starts no further stage.
+/// Starts each stage once the one before answers its pings.
+///
+/// A signal starts no further stage.
 async fn start_stages(
     runner: &mut StageRunner,
     bus: &InProcessBus,

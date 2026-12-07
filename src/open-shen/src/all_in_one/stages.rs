@@ -13,7 +13,9 @@ pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
 const STOPPED_EARLY: &str = "stopped before shutdown was requested";
 
-/// Start order; shutdown walks it backwards, so the world saves before storage stops.
+/// Start order.
+///
+/// Shutdown walks it backwards, so the world saves before storage stops.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Stage {
     Registry, // node
@@ -23,7 +25,9 @@ pub enum Stage {
     Edge,     // gate, sdk, dispatch
 }
 
-/// `[server] shutdown_timeout_ms` for every stage together; `World` always keeps `world_reserve`.
+/// `[server] shutdown_timeout_ms` for every stage together.
+///
+/// `World` always keeps `world_reserve`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShutdownBudget {
     pub total: Duration,
@@ -55,7 +59,9 @@ impl StageRunner {
         Self::default()
     }
 
-    /// `run` gets its stage's token; returning before that token is cancelled is a failure.
+    /// `run` gets its stage's token.
+    ///
+    /// Returning before that token is cancelled is a failure.
     pub fn spawn<F>(
         &mut self,
         stage: Stage,
@@ -112,7 +118,9 @@ impl StageRunner {
         }
     }
 
-    /// The first server to end before its token; it no longer counts in `wait`'s outcome.
+    /// The first server to end before its token.
+    ///
+    /// It no longer counts in `wait`'s outcome.
     pub(super) async fn first_failure(&mut self) -> (ServiceKind, String) {
         loop {
             let (kind, joined) = poll_fn(|cx| {
