@@ -708,7 +708,9 @@ async fn maintenance(client: &mut Client, command: &MaintenanceCommand) -> Resul
     Ok(Reply::Empty(reply.into_inner()))
 }
 
-/// Unix milliseconds; a time before 1970 is a usage error.
+/// Unix milliseconds.
+///
+/// A time before 1970 is a usage error.
 fn millis(time: OffsetDateTime) -> Result<u64, Failure> {
     let millis = time.unix_timestamp_nanos() / 1_000_000;
     u64::try_from(millis).map_err(|_| Failure::Usage(format!("{time} is before 1970")))
@@ -731,7 +733,9 @@ fn usage_io(doing: &str, path: &Path, error: &std::io::Error) -> Failure {
     Failure::Usage(format!("{doing} {}: {error}", path.display()))
 }
 
-/// tonic's own text is only "transport error"; the cause sits further down the chain.
+/// tonic's own text is only "transport error".
+///
+/// The cause sits further down the chain.
 fn chain(error: &dyn std::error::Error) -> String {
     let mut text = error.to_string();
     let mut source = error.source();

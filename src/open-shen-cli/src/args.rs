@@ -568,7 +568,9 @@ fn parse_time(text: &str) -> Result<OffsetDateTime, String> {
         .map_err(|error| format!("{text:?} is not RFC 3339: {error}"))
 }
 
-/// `KIND:P,...`, as in `3:20,1`; `KIND:` takes no params.
+/// `KIND:P,...`, as in `3:20,1`.
+///
+/// `KIND:` takes no params.
 fn parse_condition(text: &str) -> Result<ConditionArg, String> {
     let malformed = || format!("{text:?} is not KIND:P,...");
     let (kind, params) = text.split_once(':').ok_or_else(malformed)?;
@@ -583,7 +585,9 @@ fn parse_condition(text: &str) -> Result<ConditionArg, String> {
     Ok(ConditionArg { kind, params })
 }
 
-/// `<Message>.<field>=<number>`; the message is everything before the last dot.
+/// `<Message>.<field>=<number>`.
+///
+/// The message is everything before the last dot.
 fn parse_remap(text: &str) -> Result<RemapArg, String> {
     let malformed = || format!("{text:?} is not <Message>.<field>=<number>");
     let (path, number) = text.split_once('=').ok_or_else(malformed)?;
@@ -601,7 +605,9 @@ fn parse_remap(text: &str) -> Result<RemapArg, String> {
     })
 }
 
-/// A token sent over plain `http://` must not leave the host; userinfo would hide the real host.
+/// A token sent over plain `http://` must not leave the host.
+///
+/// Userinfo would hide the real host.
 pub fn check_endpoint(endpoint: &str) -> Result<(), String> {
     let uri: Uri = endpoint
         .parse()
