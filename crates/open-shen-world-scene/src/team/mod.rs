@@ -469,6 +469,7 @@ fn field_joiners(
         .collect();
     let replace = VisionContext { kind: VisionType::REPLACE, param: 0 };
     spawn_entities(world, specs, replace)?;
+
     for (avatar, weapon_id) in joining.iter().zip(weapons) {
         world
             .entity_mut(*avatar)

@@ -203,6 +203,7 @@ fn place_field_avatars(
     let in_mp = field_in_mp(world, uid);
     let (desired, current) = entry_field(&share, &team.avatars, current, allowed, in_mp);
     let transform = Transform { pos: dest.pos, rot: dest.rot };
+
     let joining: Vec<Entity> = desired
         .iter()
         .copied()
@@ -348,9 +349,12 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
         .map(|(entity, _, in_scene)| (in_scene.id.raw(), entity))
         .collect();
     owned.sort_unstable();
+
     let mut leaving = avatars.clone();
     leaving.extend(owned.into_iter().map(|(_, entity)| entity));
+
     reset_view(world, player);
+
     let members = players_in_scene(world, presence.scene);
     if let Some(team) = team_entity(world, uid, presence.scene) {
         // The whole scene is told, the leaver included.

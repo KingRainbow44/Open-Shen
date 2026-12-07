@@ -47,6 +47,7 @@ pub(crate) fn scene_init_burst(
         Recipient::World { except: None },
         scene_team_update(world).into(),
     ));
+
     for &receiver in &scene_players {
         let teams = sync_team_entity(world, presence.scene, receiver);
         burst.push((Recipient::Player(receiver), teams.into()));
@@ -98,10 +99,12 @@ fn world_rows(
         world_player_info(world).into(),
         world_data(world).into(),
     ];
+
     if world.resource::<WorldOwner>().kind == WorldKind::Home {
         rows.push(own_scene_info_list(world, player).into());
     } else {
         rows.push(world_scene_info_list(world).into());
+
         let level_tags = LevelTagDataNotify {
             level_tag_id_list: current_level_tags(world)
                 .into_iter()
@@ -109,6 +112,7 @@ fn world_rows(
                 .collect(),
             ..LevelTagDataNotify::default()
         };
+
         rows.push(level_tags.into());
     }
 

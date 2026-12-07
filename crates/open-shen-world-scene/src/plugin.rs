@@ -93,6 +93,7 @@ fn build(r: &mut Registrar) {
     r.on_notify::<CutSceneFinishNotify>(on_cut_scene_finish);
     r.on_notify::<ForceDragBackTransferNotify>(on_force_drag_back_transfer);
     r.on_notify::<RefreshEntityAuthNotify>(on_refresh_entity_auth);
+
     r.on_request::<ChangeGameTimeReq, ChangeGameTimeRsp>(on_change_game_time);
     r.on_request::<ClientSetGameTimeReq, ClientSetGameTimeRsp>(on_client_set_game_time);
     r.on_request::<EnterWorldAreaReq, EnterWorldAreaRsp>(on_enter_world_area);
@@ -102,11 +103,13 @@ fn build(r: &mut Registrar) {
     r.on_request::<EnterSceneDoneReq, EnterSceneDoneRsp>(on_enter_scene_done);
     r.on_request::<PostEnterSceneReq, PostEnterSceneRsp>(on_post_enter_scene);
     r.on_request::<SceneWeatherForcastReq, SceneWeatherForcastRsp>(on_scene_weather_forcast);
+
     r.on_player(PlayerPhase::Spawned, on_spawned);
     r.on_player(PlayerPhase::FirstLogin, time::on_first_login);
     r.on_player(PlayerPhase::Leaving, leave_world);
     r.persist(persist::PRESENCE);
     r.persist(persist::OWNED_WORLD);
+
     transfer_guard::register(r);
 }
 

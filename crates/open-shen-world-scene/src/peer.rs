@@ -23,8 +23,10 @@ pub fn assign_peer(world: &mut World, player: Entity) -> Result<PeerId, SceneErr
         .get::<PlayerUid>(player)
         .ok_or(SceneError::NotInScene(player))?
         .0;
+
     let owner = world.resource::<WorldState>().owner;
     let mut peers = world.resource_mut::<Peers>();
+
     let slot = if uid == owner {
         0
     } else {

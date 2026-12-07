@@ -132,12 +132,14 @@ pub fn revive_destination(
         .get::<PlayerLocation>(player)
         .copied()
         .unwrap_or_default();
+
     let in_layout = world
         .resource::<SceneLayouts>()
         .0
         .get(&scene_id)
         .is_none_or(|layout| layout.contains(location.last_valid_pos));
     let moved = location.last_valid_pos.distance(location.pos) >= LAST_VALID_MIN_DISTANCE;
+
     if is_no_hurt_die(death.die_type) && death.revivable_after_all_dead && in_layout && moved {
         return Ok(TransferDest::Pos {
             scene_id,

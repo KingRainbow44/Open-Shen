@@ -529,6 +529,7 @@ fn force_sync(
     let reliable_seq = world
         .get::<Motion>(entity)
         .map_or(0, |held| held.last_reliable_seq);
+
     world.entity_mut(entity).insert((
         Transform { pos, rot },
         Motion {
@@ -538,6 +539,7 @@ fn force_sync(
             last_reliable_seq: reliable_seq,
         },
     ));
+
     if avatar && let Some(mut location) = world.get_mut::<PlayerLocation>(ctx.player) {
         location.pos = pos;
         location.rot = rot;

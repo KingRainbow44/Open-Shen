@@ -404,6 +404,7 @@ pub fn reload_terrain(world: &mut World, scene: Entity, jump: Option<&TerrainJum
         let pos = spot.unwrap_or(location.pos);
         let rot = jump.map_or(location.rot, |jump| jump.rot);
         let dest = TransferDest::Pos { scene_id: presence.scene_id, pos, rot: Some(rot) };
+
         if let Err(retcode) = begin_transfer(world, player, dest, TransferReason::ReloadTerrain) {
             debug!(
                 "{uid} keeps the old terrain of {}: {retcode:?}",

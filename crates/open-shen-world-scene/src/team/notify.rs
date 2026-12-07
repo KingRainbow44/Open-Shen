@@ -130,10 +130,12 @@ pub(crate) fn player_enter_scene_info(world: &World, player: Entity) -> PlayerEn
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
     let team = uid.and_then(|uid| team_entity(world, uid, presence.scene));
     let field = on_field(world, player);
+
     let current = field
         .iter()
         .copied()
         .find(|avatar| world.get::<CurrentAvatar>(*avatar).is_some());
+
     let avatar_enter_info = field
         .iter()
         .map(|avatar| {
@@ -154,6 +156,7 @@ pub(crate) fn player_enter_scene_info(world: &World, player: Entity) -> PlayerEn
             info
         })
         .collect();
+
     let mp_level_entity_info = mp_level(world, presence.scene).map(|level| {
         let mut info = MPLevelEntityInfo {
             entity_id: entity_id_of(world, level),

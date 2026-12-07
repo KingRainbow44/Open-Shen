@@ -134,6 +134,7 @@ pub fn get_or_spawn_scene_of_kind(
 
     let owner = world.resource::<WorldState>().owner;
     let now = world.resource::<WallClock>().now();
+
     let origin = world
         .resource::<SceneLayouts>()
         .0
@@ -141,10 +142,11 @@ pub fn get_or_spawn_scene_of_kind(
         .map(|layout| layout.begin)
         .unwrap_or_default();
     let sight = SceneSight::new(kind.sight(), origin, world.get_resource::<VisionTable>());
-    let n = 10_000 + world.resource_mut::<WorldRng>().next_u32() % 90_000;
+
+    let nonce = 10_000 + world.resource_mut::<WorldRng>().next_u32() % 90_000;
     let stamp = SceneStamp {
         begin: now,
-        transaction: scene_transaction(scene_id, owner, now.0 / 1000, n),
+        transaction: scene_transaction(scene_id, owner, now.0 / 1000, nonce),
     };
 
     let mut spawned = world.spawn((

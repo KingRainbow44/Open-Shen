@@ -60,6 +60,7 @@ pub fn move_avatar_by_point_array(
                 .is_some_and(|presence| presence.scene == scene)
         })
         .ok_or_else(|| refuse("not in the scene"))?;
+
     let avatar = current_avatar(world, player).ok_or_else(|| refuse("no current avatar"))?;
     let (Some(in_scene), Some(transform)) = (
         world.get::<InScene>(avatar).copied(),
@@ -76,6 +77,7 @@ pub fn move_avatar_by_point_array(
         .get::<SceneRoot>(scene)
         .ok_or_else(|| refuse("not a scene"))?
         .id;
+
     let data = world.resource::<GameData>().0.clone();
     let array = data
         .scene()
@@ -88,6 +90,7 @@ pub fn move_avatar_by_point_array(
         .map(|point_id| array.point(*point_id))
         .collect::<Option<_>>()
         .ok_or_else(|| refuse("a point the array lacks"))?;
+
     let route = Route {
         route_points: route_points(transform.pos, &points, mv.speed),
         ..Route::default()

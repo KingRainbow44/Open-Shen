@@ -40,6 +40,7 @@ pub(crate) fn player_enter_scene_notify(
             hooks.iter().find_map(|dungeon_id| dungeon_id(world, scene))
         })
         .or(dest.dungeon);
+
     let mut notify = PlayerEnterSceneNotify {
         scene_id: dest.scene_id.0,
         pos: Some(to_vector(dest.pos)),

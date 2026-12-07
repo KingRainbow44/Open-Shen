@@ -175,11 +175,14 @@ pub(crate) fn on_enter_scene_done(
         avatar.map(|avatar| (avatar, entering.vision)),
     );
     set_state(world, ctx.player, EnterState::Done);
+
     let weather = weather_notify(world, ctx.player);
     send(world, Recipient::Player(ctx.uid), weather);
+
     if world.resource::<PlayerIndex>().len() > 1 {
         let locations = world_locations(world);
         send(world, Recipient::Player(ctx.uid), locations);
+
         if let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() {
             let locations = scene_locations(world, presence.scene);
             send(world, Recipient::Player(ctx.uid), locations);
@@ -223,10 +226,13 @@ pub(crate) fn on_post_enter_scene(
     };
 
     world.entity_mut(ctx.player).remove::<Entering>();
+
     // `sync_scene_team` skipped team changes while the entry ran.
     sync_player_team(world, ctx.player);
+
     let dest = entering.dest;
     let owner_uid = world.resource::<WorldState>().owner;
+
     if entering.origin.same_scene() == SameScene::No {
         let entered = EnteredScene {
             uid: ctx.uid,

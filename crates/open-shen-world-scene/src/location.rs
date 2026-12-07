@@ -115,12 +115,14 @@ pub(crate) fn broadcast_locations(world: &mut World, _: Fired) {
 
     let notify = world_locations(world);
     send(world, Recipient::World { except: None }, notify);
+
     let mut scenes: Vec<(SceneId, Entity)> = placed_players(world)
         .iter()
         .map(|(_, _, _, presence)| (presence.scene_id, presence.scene))
         .collect();
     scenes.sort_by_key(|(scene_id, _)| *scene_id);
     scenes.dedup();
+
     for (_, scene) in scenes {
         let notify = scene_locations(world, scene);
         let players = players_in_scene(world, scene);
