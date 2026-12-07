@@ -521,9 +521,10 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
     // Step 3: Work out the coins the room pays.
     let bonus = resource_bonus(tables, stage);
     let token = tables.token(stage.stage_id, stage.cur_level, difficulty);
-    let (coin_a, coin_b, coin_c) = token.map_or((0, 0, 0), |token| {
+    let rolled = token.map_or_else(RolledCoins::default, |token| {
         roll_coins(&mut world.resource_mut::<WorldRng>(), token, bonus)
     });
+    let RolledCoins { coin_a, coin_b, coin_c } = rolled;
 
     stage.cached_coin_b_num = stage.cached_coin_b_num.saturating_add(coin_b);
 
@@ -563,8 +564,16 @@ fn challenge_difficulty(cell: &RoguelikeCellBin) -> Option<RogueMonsterDifficult
     }
 }
 
+/// The coins a room's token row paid.
+#[derive(Default)]
+struct RolledCoins {
+    coin_a: u32,
+    coin_b: u32,
+    coin_c: u32,
+}
+
 /// Rolls the coins A, B and C a token row pays, coin A scaled by the resource bonus.
-fn roll_coins(rng: &mut WorldRng, token: &RogueTokenRow, bonus: f32) -> (u32, u32, u32) {
+fn roll_coins(rng: &mut WorldRng, token: &RogueTokenRow, bonus: f32) -> RolledCoins {
     let mut roll = |counts: &[u32]| match *counts {
         [count] => count,
         [low, high] => rng.range(low..=high.max(low)),
@@ -572,7 +581,11 @@ fn roll_coins(rng: &mut WorldRng, token: &RogueTokenRow, bonus: f32) -> (u32, u3
     };
     let coin_a = (roll(&token.coin_a_num) as f32 * (bonus + 1.0)) as u32;
 
-    (coin_a, roll(&token.coin_b_num), roll(&token.coin_c_num))
+    RolledCoins {
+        coin_a,
+        coin_b: roll(&token.coin_b_num),
+        coin_c: roll(&token.coin_c_num),
+    }
 }
 
 /// Adds a won challenge's coins to the stage's count of its difficulty, keeping the list sorted.
