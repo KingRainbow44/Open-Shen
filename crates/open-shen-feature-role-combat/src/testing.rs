@@ -83,6 +83,7 @@ fn role_combat_tables() -> RoleCombatTables {
         difficulty_ids: vec![DIFFICULTY - 1, DIFFICULTY],
         avatar_config_id: 1,
     };
+
     let schedules = vec![
         schedule(30, "2026-10-01 04:00:00", "2026-11-01 03:59:59"),
         schedule(SCHEDULE, "2026-11-01 04:00:00", "2026-12-01 03:59:59"),
@@ -111,6 +112,7 @@ fn role_combat_tables() -> RoleCombatTables {
             }],
         }],
     };
+
     let second = RoleCombatActRow {
         act_index: 2,
         level_id: 902,
@@ -193,6 +195,7 @@ fn avatar_tables() -> AvatarTables {
         skill_depot_id: DEPOT,
         ..AvatarRow::default()
     };
+
     let avatars = vec![avatar(FURINA), avatar(BENNETT), avatar(GUEST_AVATAR)];
     let depot = AvatarSkillDepotRow { id: DEPOT, ..AvatarSkillDepotRow::default() };
     let guest = TrialAvatarRow {
@@ -200,6 +203,7 @@ fn avatar_tables() -> AvatarTables {
         trial_avatar_param_list: vec![GUEST_AVATAR.0, GUEST_LEVEL],
         ..TrialAvatarRow::default()
     };
+
     let template = TrialAvatarTemplateRow {
         trial_avatar_level: 1,
         ..TrialAvatarTemplateRow::default()

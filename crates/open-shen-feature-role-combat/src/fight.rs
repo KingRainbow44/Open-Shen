@@ -711,6 +711,7 @@ mod tests {
             level_id,
             ..act(schedule_id, act_index, Some(149))
         };
+
         let rows = vec![
             row(31, 127, 1, 911),
             row(30, 127, 2, 902),
@@ -941,6 +942,7 @@ mod tests {
             detail: Some(Detail::AvatarId(testing::FURINA.0)),
             ..RoleCombatAvatarPick::default()
         };
+
         harness.select(RoleCombatSelectAvatarReq {
             pick_list: vec![pick],
             difficulty_id: testing::DIFFICULTY,
