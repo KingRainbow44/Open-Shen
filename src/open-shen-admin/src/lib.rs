@@ -71,14 +71,17 @@ pub async fn run_on(
     let auth = TokenAuth::from_config(&config.tokens, |name| std::env::var(name).ok())?;
     tls::check_listen(listen, config.tls.as_ref())?;
     let tls = config.tls.as_ref().map(tls::server_tls).transpose()?;
+
     // Other crates link rustls with aws-lc too, and tonic's server takes the process default.
     let _ = rustls::crypto::ring::default_provider().install_default();
 
     let Scope::Region(region) = broker.scope().clone() else {
         unreachable!("the bootstrap gives admin its region's scope");
     };
+
     let stop = shutdown.child_token();
     let ping = broker.serve_ping(stop.clone()).await?;
+
     // Admin reports no load; the receiver keeps the default after the sender drops.
     let (_, load) = watch::channel(LoadReport::default());
     let (presence, events) = Presence::start(
@@ -100,6 +103,7 @@ pub async fn run_on(
             .tls_config(tls)
             .map_err(|source| AdminServerError::Listen { addr: listen, source })?;
     }
+
     info!(
         "admin listening on {} ({})",
         listen,
@@ -109,6 +113,7 @@ pub async fn run_on(
             "plaintext"
         }
     );
+
     // Unlike `serve_with_shutdown`, an incoming stream skips the builder's default nodelay.
     let incoming = TcpIncoming::from(listener).with_nodelay(Some(true));
     let serving = server
@@ -124,6 +129,7 @@ pub async fn run_on(
     };
     stop.cancel();
     presence.stop().await;
+
     if let Err(error) = ping.await {
         error!("admin ping task failed: {error}");
     }

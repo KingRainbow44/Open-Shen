@@ -37,11 +37,13 @@ pub fn server_tls(config: &AdminTlsConfig) -> Result<ServerTlsConfig, AdminServe
     if !cert_path.exists() && !key_path.exists() {
         generated = generate(dir, &config.names)?;
     }
+
     if cert_path.exists() && !key_path.exists() {
         finish_pair(dir, &cert_path, &key_path).map_err(|error| {
             AdminServerError::Config(format!("finishing the pair in {}: {error}", dir.display()))
         })?;
     }
+
     if !cert_path.exists() || !key_path.exists() {
         return Err(AdminServerError::Config(format!(
             "{} holds only one of {CERT_FILE} and {KEY_FILE}",
@@ -117,6 +119,7 @@ fn write_pair(dir: &Path, key: &[u8], cert: &[u8]) -> io::Result<()> {
             }
             Ok(()) => Ok(()),
         });
+
     for temp in [&key_temp, &cert_temp] {
         let _ = fs::remove_file(temp);
     }
@@ -135,6 +138,7 @@ fn finish_pair(dir: &Path, cert_path: &Path, key_path: &Path) -> io::Result<()> 
         Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
         _ => {}
     }
+
     for temp in [&key_temp, &cert_temp] {
         let _ = fs::remove_file(temp);
     }

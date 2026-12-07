@@ -44,7 +44,7 @@ pub struct TokenConfig {
     pub token: Option<String>,
     /// Read the token from this variable instead.
     pub token_env: Option<String>,
-    /// 003's string form, `"command.*,-command.give.others"`.
+    /// The permission set in string form, `"command.*,-command.give.others"`.
     pub permissions: PermissionSet,
 }
 
@@ -75,7 +75,9 @@ fn default_tls_names() -> Vec<String> {
     vec!["localhost".to_owned(), "admin".to_owned()]
 }
 
-/// Reads `[admin]` and `[broker]`; tokens and the TLS files are checked when `run` starts.
+/// Reads `[admin]` and `[broker]`.
+///
+/// Tokens and the TLS files are checked when `run` starts.
 pub fn load_config(doc: &ConfigDoc) -> Result<AdminConfig, ConfigError> {
     let mut config: AdminConfig = doc.section_or_default("admin")?;
     if config.max_message_bytes == 0 {
@@ -85,6 +87,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<AdminConfig, ConfigError> {
             detail: "must be above 0".into(),
         });
     }
+
     if tls::check_listen(config.listen, config.tls.as_ref()).is_err() {
         return Err(ConfigError::Invalid {
             path: "admin".into(),
@@ -95,6 +98,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<AdminConfig, ConfigError> {
             ),
         });
     }
+
     let broker: BrokerConfig = doc.section("broker")?;
     if broker.heartbeat_interval_ms == 0 {
         return Err(ConfigError::Invalid {

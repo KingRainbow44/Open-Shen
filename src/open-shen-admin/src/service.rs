@@ -30,7 +30,9 @@ impl Admin {
         Self { router, scope }
     }
 
-    /// The token's caller; a miss of any node is audited and refused naming that node.
+    /// Returns the token's caller once it holds every node.
+    ///
+    /// A miss is audited and refused, naming that node.
     async fn check<T>(
         &self,
         request: &Request<T>,
@@ -116,7 +118,9 @@ impl Admin {
         Ok(Response::new(standing))
     }
 
-    /// The node check of a dead-letter call; returns the caller, region, uid and seq.
+    /// Checks the node of a dead-letter call.
+    ///
+    /// Returns the caller, region, uid and seq.
     async fn dead_op(
         &self,
         request: &Request<v1::DeadOpRequest>,

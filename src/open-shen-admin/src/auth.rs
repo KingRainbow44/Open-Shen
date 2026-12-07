@@ -30,7 +30,9 @@ pub struct TokenCaller {
 }
 
 impl TokenAuth {
-    /// `env` reads a `token_env` variable; every token is checked before any is accepted.
+    /// Checks every token before any is accepted.
+    ///
+    /// `env` reads a `token_env` variable.
     pub fn from_config(
         tokens: &[TokenConfig],
         env: impl Fn(&str) -> Option<String>,
@@ -40,6 +42,7 @@ impl TokenAuth {
                 "[[admin.tokens]] is empty, so nobody could call".to_owned(),
             ));
         }
+
         let mut names = HashSet::new();
         let mut secrets = HashSet::new();
         let mut entries = Vec::with_capacity(tokens.len());
@@ -55,18 +58,22 @@ impl TokenAuth {
                     return Err(config(detail));
                 }
             };
+
             if secret.len() < MIN_TOKEN_BYTES {
                 let detail = format!("token {name}: shorter than {MIN_TOKEN_BYTES} bytes");
                 return Err(config(detail));
             }
+
             if !names.insert(name.clone()) {
                 return Err(config(format!("token {name}: the name is used twice")));
             }
+
             if !secrets.insert(secret.clone()) {
                 return Err(config(format!(
                     "token {name}: another token has the same value"
                 )));
             }
+
             entries.push(TokenEntry {
                 name: name.clone(),
                 secret: secret.into_bytes().into_boxed_slice(),
@@ -93,6 +100,7 @@ impl tonic::service::Interceptor for TokenAuth {
                 matched = Some(entry);
             }
         }
+
         let Some(entry) = matched else {
             return Err(Status::unauthenticated("invalid token"));
         };
@@ -101,6 +109,7 @@ impl tonic::service::Interceptor for TokenAuth {
             name: entry.name.clone(),
             permissions: entry.permissions.clone(),
         });
+
         Ok(request)
     }
 }
