@@ -69,7 +69,9 @@ fn opens(row: &TowerScheduleRow, rules: DailyRules) -> Vec<UnixMillis> {
         .collect()
 }
 
-/// The first detail's open and the close; `None` for a row with no detail.
+/// The first detail's open and the close.
+///
+/// `None` for a row with no detail.
 fn window(row: &TowerScheduleRow, rules: DailyRules) -> Option<(UnixMillis, UnixMillis)> {
     let start = *opens(row, rules).first()?;
     Some((start, row.close_time.in_zone(rules.timezone)))
@@ -115,7 +117,9 @@ pub fn next_change(tables: &TowerTables, rules: DailyRules, now: UnixMillis) -> 
     close.into_iter().chain(next_start).min()
 }
 
-/// The permanent corridor floors; every 7.2 schedule names the same eight.
+/// The permanent corridor floors.
+///
+/// Every 7.2 schedule names the same eight.
 pub fn entrance(tables: &TowerTables) -> Vec<TowerFloorId> {
     let Some(first) = tables.schedules.iter().next() else {
         return Vec::new();
@@ -158,7 +162,9 @@ pub fn level_row(
     levels.find(|row| row.level_group_id == level_group_id && row.level_index == level_index)
 }
 
-/// Retcodes and order matter; floors go by 1-based index.
+/// Retcodes and order matter.
+///
+/// Floors go by 1-based index.
 pub fn check_floor_enterable(
     records: &TowerRecords,
     sched: Option<&CurrentSchedule>,

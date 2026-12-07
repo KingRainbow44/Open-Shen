@@ -42,7 +42,9 @@ impl AvatarState {
 pub struct OverworldAvatars(pub BTreeMap<Guid, AvatarState>);
 
 impl OverworldAvatars {
-    /// An avatar's first values count; a later entry would read the run's values off it.
+    /// An avatar's first values count.
+    ///
+    /// A later entry would read the run's values off it.
     pub fn keep(&mut self, read: BTreeMap<Guid, AvatarState>) {
         for (guid, state) in read {
             self.0.entry(guid).or_insert(state);

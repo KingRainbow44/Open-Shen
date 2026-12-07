@@ -289,7 +289,9 @@ pub fn daily_offers_due(
     !cleared_today && run.state != RunState::InLevel
 }
 
-/// Resets a run a rollover found inside a level, once it is out of it; true when it did.
+/// Resets a run a rollover found inside a level, once it is out of it.
+///
+/// True when it did.
 pub fn reset_stale_run(run: &mut TowerProgress) -> bool {
     let stale = run.reset_pending && run.state != RunState::InLevel;
     if stale {
@@ -301,7 +303,9 @@ pub fn reset_stale_run(run: &mut TowerProgress) -> bool {
     stale
 }
 
-/// The schedule the tables name for now, against the saved one; nothing while the tower is closed.
+/// The schedule the tables name for now, against the saved one.
+///
+/// Nothing while the tower is closed.
 pub(crate) fn refresh(world: &mut World, player: Entity) -> ScheduleChange {
     if !basic::is_open(world, player, OPEN_STATE) {
         return ScheduleChange::Unchanged;
@@ -445,7 +449,9 @@ pub(crate) fn lookup(
     )
 }
 
-/// Re-arms the timer the save does not keep; the refresh itself waits for login.
+/// Re-arms the timer the save does not keep.
+///
+/// The refresh itself waits for login.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let rules = *world.resource::<DailyRules>();

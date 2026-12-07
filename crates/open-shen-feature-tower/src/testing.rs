@@ -76,7 +76,9 @@ fn detail(floors: &[u32], open: &str) -> TowerScheduleDetail {
     }
 }
 
-/// `SCHEDULE`'s row; tests copy it under another id.
+/// `SCHEDULE`'s row.
+///
+/// Tests copy it under another id.
 pub(crate) fn schedule_row(schedule_id: u32) -> TowerScheduleRow {
     TowerScheduleRow {
         schedule_id,
@@ -309,7 +311,9 @@ impl Harness {
         harness
     }
 
-    /// Gives the pack a closed `OPEN_STATE` row; 7.2 has none, which reads as open.
+    /// Gives the pack a closed `OPEN_STATE` row.
+    ///
+    /// 7.2 has none, which reads as open.
     pub fn close_tower(&mut self) {
         let closed = OpenStateRow { id: crate::OPEN_STATE.0, ..OpenStateRow::default() };
         let mut pack = test_pack();

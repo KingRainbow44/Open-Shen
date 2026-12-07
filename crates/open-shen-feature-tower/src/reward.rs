@@ -23,7 +23,9 @@ pub const STAR_TIERS: [u32; 3] = [3, 6, 9];
 /// The mail a reward the bag refuses goes out as.
 const OVERFLOW_MAIL: &str = "CONST_VALUE_TOWER_OVERFLOW_FIRST_PASS";
 
-/// Tower overflow mail; the items given, none if refused.
+/// Tower overflow mail.
+///
+/// The items given, none if refused.
 pub(crate) fn grant_or_mail(
     world: &mut World,
     player: Entity,

@@ -298,7 +298,9 @@ pub fn set_up_team(world: &mut World, player: Entity, attempt: u32, tower_team: 
     }
 }
 
-/// 050 could not run the attempt; it goes back to the `live` level, else to the chosen teams.
+/// 050 could not run the attempt.
+///
+/// It goes back to the `live` level, else to the chosen teams.
 pub fn on_enter_failed(world: &mut World, player: Entity, attempt: u32, live: Option<u32>) {
     let Some(mut run) = world.get_mut::<TowerProgress>(player) else {
         return;

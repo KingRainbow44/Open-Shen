@@ -28,7 +28,9 @@ pub struct FirstVisit {
     pub commemorative_reward: Option<RewardId>,
 }
 
-/// 7.2's `skip_floor_state` and `skip_to_floor_index`; `NONE` only while the tower is closed.
+/// 7.2's `skip_floor_state` and `skip_to_floor_index`.
+///
+/// `NONE` only while the tower is closed.
 pub fn skip_answer(records: &TowerRecords, visit: &FirstVisit) -> (TowerSkipFloorState, u32) {
     let Some(running) = records.schedule else {
         return (TowerSkipFloorState::NONE, 0);
@@ -69,7 +71,9 @@ pub fn skipped_floors(
         .collect()
 }
 
-/// The latest finished period past the corridor; no other keeps a summary.
+/// The latest finished period past the corridor.
+///
+/// No other keeps a summary.
 pub fn last_summary(records: &TowerRecords, entrance: &[TowerFloorId]) -> Option<TowerScheduleId> {
     let corridor = entrance.len() as u32;
     let finished = records
@@ -156,7 +160,9 @@ pub(crate) fn try_skip_floor_and_grant_reward(
     Ok(visit)
 }
 
-/// The skipped levels the records lack, at three stars; passed levels and star chests stay.
+/// The skipped levels the records lack, at three stars.
+///
+/// Passed levels and star chests stay.
 fn fill_stars(
     tables: &TowerTables,
     records: &mut TowerRecords,
@@ -211,7 +217,9 @@ fn count_skipped(
     summary.total_stars = total_stars;
 }
 
-/// Each filled level's first pass reward, granted or mailed; item id to the count of all.
+/// Each filled level's first pass reward, granted or mailed.
+///
+/// Item id to the count of all.
 fn grant_skipped(
     world: &mut World,
     player: Entity,
