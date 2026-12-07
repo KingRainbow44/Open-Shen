@@ -5,14 +5,14 @@ use open_shen_types::{SceneId, UnixMillis};
 
 use crate::unlock::HomeModuleId;
 
-/// Official `PlayerHomeLimitedShopBin`, written only by `on_refreshed`.
+/// Written only by `on_refreshed`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct LimitedShopInfo {
     pub last_refresh: UnixMillis,
     pub djinn: Vec<DjinnSpot>,
 }
 
-/// Plain values 032 copies out of each `(module_id, DjinnSpot)` of 052's `HomeShopRefreshed`.
+/// Plain values the game seam copies out of each `(module_id, DjinnSpot)` of `HomeShopRefreshed`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DjinnSpot {
     pub module: HomeModuleId,
@@ -21,18 +21,19 @@ pub struct DjinnSpot {
     pub index: u32,
 }
 
-/// 7.2's comp info has no shop part and official `notifyShopInfo` is empty, so nothing is sent.
+/// 7.2's comp info has no shop part and the shop info is empty, so nothing is sent.
 pub fn on_refreshed(world: &mut World, owner: Entity, refresh: UnixMillis, djinn: Vec<DjinnSpot>) {
     let info = LimitedShopInfo { last_refresh: refresh, djinn };
     world.entity_mut(owner).insert(info);
 }
 
-/// 052's roll outside the home: a newer week drops every realm's spot, as `checkRefreshTime`.
+/// The roll outside the home: a newer week drops every realm's spot.
 pub fn on_spot_rolled(world: &mut World, owner: Entity, refresh: UnixMillis, spot: DjinnSpot) {
     let mut info = shop_info(world, owner);
     if refresh != info.last_refresh {
         info.djinn.clear();
     }
+
     info.last_refresh = refresh;
     let same_realm = info
         .djinn

@@ -82,6 +82,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         woods: root.get::<WoodExchanges>().cloned().unwrap_or_default(),
     };
     to_bin(&parts).encode(out);
+
     Ok(())
 }
 
@@ -99,6 +100,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         parts.blueprints,
         parts.woods,
     ));
+
     Ok(())
 }
 
@@ -109,6 +111,7 @@ fn save_copy(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..HomeMakeCopyBin::default()
     };
     bin.encode(out);
+
     Ok(())
 }
 
@@ -118,6 +121,7 @@ fn load_copy(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let copy = HomeMakeCopy {
         slots: bin.slots.into_iter().map(make_slot).collect(),
     };
+
     cx.world().entity_mut(root).insert(copy);
 
     Ok(())
@@ -182,6 +186,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         blueprints,
         woods,
     } = parts;
+
     let helped_by = making.helped_by.iter().map(|help| HelpRecordBin {
         uid: help.uid.0,
         name: help.name.clone(),
@@ -189,6 +194,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         time_secs: help.time_secs,
         ..HelpRecordBin::default()
     });
+
     let djinn = shop.djinn.iter().map(|spot| DjinnSpotBin {
         module: spot.module.0,
         scene: spot.scene.0,
@@ -196,6 +202,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         index: spot.index,
         ..DjinnSpotBin::default()
     });
+
     let avatars: BTreeSet<AvatarId> = companions
         .talks
         .keys()
@@ -215,6 +222,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
             ..CompanionBin::default()
         }
     });
+
     let pending_rewards = companions
         .pending
         .iter()
@@ -225,6 +233,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
             guid: event.guid,
             ..RewardEventBin::default()
         });
+
     let suites = snapshot
         .suites
         .iter()
@@ -236,6 +245,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
                 .collect(),
             ..SceneSuitesBin::default()
         });
+
     let snapshot_bin = HomeSnapshotBin {
         cur_module: snapshot.cur_module.map_or(0, |module| module.0),
         module_comfort: snapshot
@@ -259,6 +269,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         mark_points: snapshot.mark_points.clone(),
         ..HomeSnapshotBin::default()
     };
+
     HomeCompBin {
         first_module: unlock.first_module.map_or(0, |module| module.0),
         modules: ids(&unlock.modules),
@@ -355,6 +366,7 @@ fn blueprint_entry(bin: BlueprintSlotBin) -> (BlueprintSlotId, BlueprintSlot) {
         copy: CopyOption::from_allowed(!bin.deny_copy),
         origin: SlotOrigin::from_saved(bin.saved_from_other),
     };
+
     (BlueprintSlotId(bin.slot_id), filled)
 }
 
@@ -375,12 +387,14 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
         friend_option: FriendEnterHomeOption(bin.friend_option),
         scenes: bin.entered_scenes.into_iter().map(scene_entry).collect(),
     };
+
     let helped_by = bin.helped_by.into_iter().map(|help| HelpRecord {
         uid: Uid(help.uid),
         name: help.name,
         icon: help.icon,
         time_secs: help.time_secs,
     });
+
     let making = FurnitureMaking {
         slots: bin.make_slots.into_iter().map(make_slot).collect(),
         make_times: bin
@@ -396,6 +410,7 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
             .map(|(owner, n)| (Uid(owner), n))
             .collect(),
     };
+
     let shop_bin = bin.shop.unwrap_or_default();
     let djinn = shop_bin.djinn.into_iter().map(|spot| DjinnSpot {
         module: HomeModuleId(spot.module),
@@ -403,10 +418,12 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
         block: spot.block,
         index: spot.index,
     });
+
     let shop = LimitedShopInfo {
         last_refresh: UnixMillis(shop_bin.last_refresh_ms),
         djinn: djinn.collect(),
     };
+
     let mut companions = Companions::default();
     for companion in bin.companions {
         let avatar_id = AvatarId(companion.avatar_id);
@@ -414,11 +431,13 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
             let talks = companion.finished_talks.into_iter().collect();
             companions.talks.insert(avatar_id, talks);
         }
+
         if !companion.finished_events.is_empty() {
             let events = companion.finished_events.into_iter().collect();
             companions.finished_events.insert(avatar_id, events);
         }
     }
+
     for event in bin.pending_rewards {
         let pending = RewardEvent {
             event_id: event.event_id,
@@ -427,6 +446,7 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
         };
         companions.pending.insert(event.order, pending);
     }
+
     let snapshot_bin = bin.snapshot.unwrap_or_default();
     let suites = snapshot_bin
         .suites
@@ -454,6 +474,7 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
         arranged_suites: snapshot_bin.arranged_suites.into_iter().collect(),
         mark_points: snapshot_bin.mark_points,
     };
+
     HomeParts {
         unlock,
         rewards: TrustRewards {
@@ -504,6 +525,7 @@ mod tests {
                 ((HomeModuleId(1), SceneId(2201)), BTreeSet::new()),
             ]),
         };
+
         let accrual = |stored| Accrual { stored, last_secs: 1_795_000_000, started: true };
         let slot = MakeSlot {
             make_id: 38,
@@ -512,18 +534,21 @@ mod tests {
             duration_secs: 50400,
             accelerated_secs: 600,
         };
+
         let help = HelpRecord {
             uid: Uid(10002),
             name: "Friend".to_owned(),
             icon: 1,
             time_secs: 1_795_000_100,
         };
+
         let spot = DjinnSpot {
             module: HomeModuleId(1),
             scene: SceneId(2001),
             block: 2,
             index: 3,
         };
+
         let event = RewardEvent { event_id: 2, random_position: 40, guid: 4411 };
         let companion = AvatarId(10000003);
         let wood = WoodRecord { exchanged: 12, last_refresh_secs: 1_795_000_300 };
@@ -538,6 +563,7 @@ mod tests {
             copy: CopyOption::Denied,
             origin: SlotOrigin::SavedFromOther,
         };
+
         HomeParts {
             unlock,
             rewards: TrustRewards { taken: BTreeSet::from([2]) },
@@ -612,9 +638,11 @@ mod tests {
             duration_secs: 50400,
             accelerated_secs: 600,
         };
+
         let copy = HomeMakeCopy {
             slots: vec![slot, MakeSlot { make_id: 39, ..slot }],
         };
+
         harness.world.entity_mut(root).insert(copy.clone());
 
         mark_dirty(&mut harness.world, root);

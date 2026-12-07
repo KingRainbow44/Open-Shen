@@ -9,10 +9,9 @@ use open_shen_types::{AvatarId, ItemCount, ItemId};
 use tracing::warn;
 
 const EFFECT: &str = "PROUD_EFFECT_FURNITURE_MAKE_RETURN_MATERIAL";
-/// Official `FLT_EPSILON`, added so a share of exactly one unit is not lost to rounding.
+/// Added so a share of exactly one unit is not lost to rounding.
 const RETURN_EPSILON: f32 = 1.192_092_9e-7;
 
-/// Official `LifeEffectFurnitureMakeReturnMaterial`.
 #[derive(Clone, Debug, PartialEq)]
 struct ReturnTalent {
     probability_per_10000: u32,
@@ -42,7 +41,7 @@ fn parse(params: &[String]) -> Option<ReturnTalent> {
     Some(ReturnTalent { probability_per_10000, categories, ratio })
 }
 
-/// Official `calcReturnItemRatioByProudSkill`: the best ratio among the talents that roll.
+/// The best ratio among the talents that roll.
 pub(crate) fn furniture_return(
     world: &mut World,
     player: Entity,
@@ -53,6 +52,7 @@ pub(crate) fn furniture_return(
     let Some(avatar) = avatar::by_id(world, player, avatar_id) else {
         return Vec::new();
     };
+
     let home = data.home();
     let categories: BTreeSet<u32> = home
         .furniture
@@ -82,23 +82,29 @@ pub(crate) fn furniture_return(
             ratio = ratio.max(talent.ratio);
         }
     }
+
     if ratio <= 0.0 {
         return Vec::new();
     }
+
     let mut cost = BTreeMap::new();
     for line in &row.material_items {
         *cost.entry(line.item).or_insert(0u32) += line.count;
     }
+
     let Some(back) = share(&cost, ratio.min(1.0), &mut rng) else {
         warn!("furniture return ratio {ratio} is outside 0..=1");
         return Vec::new();
     };
+
     back.into_iter()
         .map(|(item, count)| ItemCount { item, count })
         .collect()
 }
 
-/// Official `randomExtraItemsForLifeEffectTalent` for one craft; craft's combine has its twin.
+/// Rolls the extra items for one craft.
+///
+/// Craft's combine has its twin.
 fn share(
     cost: &BTreeMap<ItemId, u32>,
     ratio: f32,
@@ -107,12 +113,14 @@ fn share(
     if !(0.0..=1.0).contains(&ratio) {
         return None;
     }
+
     let total: u32 = cost
         .values()
         .fold(0, |sum, count| sum.saturating_add(*count));
     if total == 0 {
         return Some(BTreeMap::new());
     }
+
     let share = ratio * total as f32 + RETURN_EPSILON;
     let to_return = (share as u32).max(1);
 
@@ -126,12 +134,15 @@ fn share(
         weights.push((item, (scaled % u64::from(total)) as u32));
         given += u64::from(whole);
     }
+
     for _ in 0..cost.len() {
         let total_weight: u32 = weights.iter().map(|(_, weight)| weight).sum();
         if given >= u64::from(to_return) || total_weight == 0 {
             break;
         }
+
         let mut pick = rng.range(1..=total_weight);
+
         for (item, weight) in &mut weights {
             if pick <= *weight {
                 *back.entry(*item).or_default() += 1;
@@ -139,10 +150,13 @@ fn share(
                 given += 1;
                 break;
             }
+
             pick -= *weight;
         }
     }
+
     back.retain(|_, count| *count > 0);
+
     Some(back)
 }
 

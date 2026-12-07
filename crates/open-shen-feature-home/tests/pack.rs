@@ -6,7 +6,9 @@ fn pack() -> Option<ResourcePack> {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return None;
     };
+
     let config = ResourcesConfig { path: path.into() };
+
     Some(ResourcePack::load(&config, &[Area::Avatar, Area::Item, Area::Home]).unwrap())
 }
 
@@ -25,6 +27,7 @@ fn every_trust_rank_names_its_craft_slot_count() {
 
     let levels = &data.home().levels;
     assert!(levels.len() >= 10);
+
     for row in levels.iter() {
         let slots = row.furniture_make_slot_count;
         assert!(slots.is_some_and(|slots| slots > 0), "level {}", row.level);
@@ -61,6 +64,7 @@ fn every_wood_has_an_exchange_limit_and_a_material() {
 
     let woods = &data.home().woods;
     assert!(!woods.is_empty());
+
     for row in woods.iter() {
         assert!(row.exchange_limit > 0, "wood {:?}", row.wood_id);
         assert!(!row.material_list.is_empty(), "wood {:?}", row.wood_id);

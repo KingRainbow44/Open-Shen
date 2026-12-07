@@ -26,7 +26,7 @@ pub enum EnterTarget {
     Point(u32),
 }
 
-/// Official `PlayerHomeComp::checkEnterHome`; combat, dungeon and match refusals are the game's.
+/// Combat, dungeon and match refusals are the game's.
 pub fn check_enter(
     world: &World,
     player: Entity,
@@ -37,19 +37,24 @@ pub fn check_enter(
         0 => uid,
         target => Uid(target),
     };
+
     if !basic::is_open(world, player, OPEN_STATE_ENTER) {
         return Err(Retcode::HOME_STATE_NOT_OPEN);
     }
+
     if owner != uid && !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::HOME_STATE_NOT_OPEN);
     }
+
     if owner == uid && unlock::unlocks(world, player).first_module.is_none() {
         return Err(Retcode::HOME_MODULE_NOT_UNLOCKED);
     }
+
     let here = world.get_resource::<WorldOwner>();
     if here.is_some_and(|here| here.kind == WorldKind::Home && here.uid == owner) {
         return Err(Retcode::HOME_ALREADY_IN_TARGET_HOME_WORLD);
     }
+
     let target = if req.is_transfer_to_main_house {
         EnterTarget::MainHouse
     } else if req.is_transfer_to_safe_point {
@@ -59,6 +64,7 @@ pub fn check_enter(
     } else {
         EnterTarget::Default
     };
+
     Ok(EnterHome { uid, owner, target })
 }
 
@@ -79,8 +85,7 @@ pub(crate) fn on_try_enter(world: &mut World, ctx: &HandlerCtx, req: TryEnterHom
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::*;
-    use crate::unlock::HomeModuleId;
+    use crate::{OPEN_STATE, OPEN_STATE_ENTER, testing::*, unlock::HomeModuleId};
 
     fn req(target_uid: u32) -> TryEnterHomeReq {
         TryEnterHomeReq { target_uid, ..TryEnterHomeReq::default() }
@@ -91,7 +96,7 @@ mod tests {
         let mut harness = Harness::new();
 
         let closed = check_enter(&harness.world, harness.player, &req(0));
-        harness.open(crate::OPEN_STATE_ENTER);
+        harness.open(OPEN_STATE_ENTER);
         let homeless = check_enter(&harness.world, harness.player, &req(0));
         unlock::choose_module(
             &mut harness.world,
@@ -110,11 +115,11 @@ mod tests {
     #[test]
     fn a_friends_home_needs_the_pot_open_state_too() {
         let mut harness = Harness::new();
-        harness.open(crate::OPEN_STATE_ENTER);
+        harness.open(OPEN_STATE_ENTER);
         let friend = TryEnterHomeReq { is_transfer_to_main_house: true, ..req(10002) };
 
         let closed = check_enter(&harness.world, harness.player, &friend);
-        harness.open(crate::OPEN_STATE);
+        harness.open(OPEN_STATE);
         let open = check_enter(&harness.world, harness.player, &friend);
 
         assert_eq!(closed, Err(Retcode::HOME_STATE_NOT_OPEN));
@@ -124,7 +129,7 @@ mod tests {
     #[test]
     fn entering_the_home_already_stood_in_is_refused() {
         let mut harness = Harness::at_home();
-        harness.open(crate::OPEN_STATE_ENTER);
+        harness.open(OPEN_STATE_ENTER);
         unlock::choose_module(
             &mut harness.world,
             harness.player,

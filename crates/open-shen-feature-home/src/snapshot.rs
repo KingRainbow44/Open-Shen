@@ -16,30 +16,30 @@ use tracing::warn;
 use crate::unlock::HomeModuleId;
 use crate::{companion, resource, watchers};
 
-/// Official `HomeSnapshotBin` and the arranged suites, written only by the calls below.
+/// The home snapshot and the arranged suites, written only by the calls below.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct HomeSnapshot {
     pub cur_module: Option<HomeModuleId>,
-    /// Every realm's comfort; the jar reads the best, as official `getMaxModuleComfortValue`.
+    /// Every realm's comfort; the jar reads the best.
     pub comfort: BTreeMap<HomeModuleId, u32>,
-    /// 0 until 052's first `HomeLevelChanged`; read through `level`.
+    /// 0 until world-home's first `HomeLevelChanged`; read through `level`.
     pub trust_level: u32,
     /// Companions placed anywhere in the current realm.
     pub deployed: Vec<AvatarId>,
     /// The current realm's suites that may hold a companion, by scene: suite id and guid.
     pub suites: BTreeMap<SceneId, Vec<(u32, u32)>>,
-    /// The current realm's placed furniture by item, as official `furniture_arrange_count_list`.
+    /// The current realm's placed furniture by item.
     pub furniture_counts: BTreeMap<ItemId, u32>,
-    /// 0 until 052's first `HomeLevelChanged`.
+    /// 0 until world-home's first `HomeLevelChanged`.
     pub exp: u64,
-    /// The current realm's room, as official `HomeModuleSnapshotBin.cur_room_scene_id`.
+    /// The current realm's room.
     pub room_scene: SceneId,
     /// The current realm's exterior blocks in block order.
     pub block_comfort: Vec<u32>,
     pub room_comfort: u32,
-    /// Every suite id a save ever held, as official `arrangement_furniture_suite_id_set`.
+    /// Every suite id a save ever held.
     pub arranged_suites: BTreeSet<u32>,
-    /// The encoded `HomeMarkPointNotify` of the owner's last leave, as official `toSnapshotBin`.
+    /// The encoded `HomeMarkPointNotify` of the owner's last leave.
     pub mark_points: Vec<u8>,
 }
 
@@ -57,19 +57,21 @@ impl HomeSnapshot {
         self.comfort.values().copied().max().unwrap_or(0)
     }
 
-    /// Official `isFurnitureSuitShowInModule` over the snapshot.
+    /// Whether the snapshot shows `suite` in the module.
     pub fn shows_suite(&self, suite: u32) -> bool {
         self.suite_guid(suite).is_some()
     }
 
-    /// Official `getSuiteGuidCanSummonAvatar`: the first placed copy of `suite`.
+    /// The first placed copy of `suite`.
     pub fn suite_guid(&self, suite: u32) -> Option<u32> {
         let mut placed = self.suites.values().flatten();
         placed.find(|(id, _)| *id == suite).map(|&(_, guid)| guid)
     }
 }
 
-/// Plain values 032 copies out of 052's `HomeArrangementChanged`; 052's type is never named.
+/// Plain values the game seam copies out of world-home's `HomeArrangementChanged`.
+///
+/// World-home's type is never named here.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ArrangementFacts {
     pub module: HomeModuleId,
@@ -88,13 +90,16 @@ fn snapshot_mut(world: &mut World, player: Entity) -> Mut<'_, HomeSnapshot> {
     crate::part_mut(world, player)
 }
 
-/// Official `HomeAvatar::updateAvatarsInHome` on the saved layout; another realm drops the suites.
+/// Updates the companions on the saved layout.
+///
+/// Another realm drops the suites.
 pub fn on_arrangement(world: &mut World, owner: Entity, facts: ArrangementFacts) {
     resource::refresh(world, owner);
     let mut snapshot = snapshot_mut(world, owner);
     if snapshot.cur_module != Some(facts.module) {
         snapshot.suites.clear();
     }
+
     snapshot.cur_module = Some(facts.module);
     snapshot.deployed = facts.deployed;
     snapshot.suites.insert(facts.scene, facts.suites);
@@ -106,12 +111,13 @@ pub fn on_arrangement(world: &mut World, owner: Entity, facts: ArrangementFacts)
     companion::refresh_rewards(world, owner);
 }
 
-/// One arrangement save or realm change, as 032 reports it after 052 applied it.
+/// One arrangement save or realm change, as the game seam reports it after world-home applied it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LayoutChange {
-    /// Official `onHomeUpdateArrangementInfoReq`: every suite id of the saved scene.
-    Arranged { suites: Vec<u32> },
-    /// Official `onHomeChangeModuleReq`.
+    /// Every suite id of the saved scene.
+    Arranged {
+        suites: Vec<u32>,
+    },
     ModuleChanged,
 }
 
@@ -126,7 +132,7 @@ pub fn on_layout(world: &mut World, owner: Entity, change: LayoutChange) {
     watchers::arrangement_saved(world, owner);
 }
 
-/// Official `sendFurnitureCurModuleArrangeCountNotify` from the snapshot.
+/// Sends the arrange counts from the snapshot.
 pub(crate) fn notify_arrange_counts(world: &mut World, owner: Entity) {
     let counts = HomeSnapshot::of(world, owner).furniture_counts;
     let pairs = counts.into_iter().map(|(item, count)| Uint32Pair {
@@ -141,7 +147,9 @@ pub(crate) fn notify_arrange_counts(world: &mut World, owner: Entity) {
     crate::send_to(world, owner, notify);
 }
 
-/// No response type exists; official answers with the notify alone.
+/// No response type exists.
+///
+/// The notify alone answers.
 pub(crate) fn on_get_arrange_count(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -150,7 +158,7 @@ pub(crate) fn on_get_arrange_count(
     notify_arrange_counts(world, ctx.player);
 }
 
-/// Each module of 052's `HomeComfortChanged`, copied by 032.
+/// Each module of world-home's `HomeComfortChanged`, copied by the game seam.
 pub fn on_comfort(world: &mut World, owner: Entity, modules: Vec<(HomeModuleId, u32)>) {
     resource::refresh(world, owner);
     snapshot_mut(world, owner).comfort.extend(modules);
@@ -158,17 +166,16 @@ pub fn on_comfort(world: &mut World, owner: Entity, modules: Vec<(HomeModuleId, 
     resource::notify(world, owner);
 }
 
-/// Official `HomeResource::onHomeLevelChange`; an older or repeated event is dropped.
+/// An older or repeated event is dropped.
 pub fn on_level(world: &mut World, owner: Entity, level: u32, exp: u64) {
     let held = world.get::<HomeSnapshot>(owner);
     if held.is_some_and(|held| (level, exp) <= (held.trust_level, held.exp)) {
         return;
     }
-
     set_level(world, owner, level, exp);
 }
 
-/// Official `setLevelByGm` lowers a rank, which `on_level` would take for a late event.
+/// A GM level set lowers a rank, which `on_level` would take for a late event.
 pub fn on_level_by_gm(world: &mut World, owner: Entity, level: u32, exp: u64) {
     set_level(world, owner, level, exp);
 }
@@ -180,12 +187,13 @@ fn set_level(world: &mut World, owner: Entity, level: u32, exp: u64) {
     let old = std::mem::replace(&mut snapshot.trust_level, level);
     resource::refresh(world, owner);
     resource::notify(world, owner);
+
     if level > old {
         watchers::level_reached(world, owner, level);
     }
 }
 
-/// Official `sendHomeBasicInfoNotify` outside the home, less the shop part, which is 052's.
+/// The basic info outside the home, less the shop part.
 pub fn basic_info(world: &World, owner: Entity) -> HomeBasicInfo {
     let snapshot = HomeSnapshot::of(world, owner);
     let uid = world.get::<PlayerUid>(owner).map_or(0, |uid| uid.0.0);
@@ -201,13 +209,13 @@ pub fn basic_info(world: &World, owner: Entity) -> HomeBasicInfo {
     }
 }
 
-/// Official `Home::onOwnerPlayerLeave`: the realm map kept, then sent as `sendHomeMarkPointNotify`.
+/// The realm map kept, then sent as `sendHomeMarkPointNotify`.
 pub fn on_owner_left(world: &mut World, owner: Entity, marks: HomeMarkPointNotify) {
     snapshot_mut(world, owner).mark_points = marks.encode_to_vec();
     crate::send_to(world, owner, marks);
 }
 
-/// Official `sendHomeMarkPointNotify` outside the home: the realm map of the owner's last leave.
+/// The mark points outside the home: the realm map of the owner's last leave.
 pub fn mark_points(world: &World, owner: Entity) -> HomeMarkPointNotify {
     let bytes = HomeSnapshot::of(world, owner).mark_points;
     HomeMarkPointNotify::decode(&bytes[..]).unwrap_or_else(|error| {
@@ -216,7 +224,7 @@ pub fn mark_points(world: &World, owner: Entity) -> HomeMarkPointNotify {
     })
 }
 
-/// Official `modifySnapShotAvatarCostume` in the kept realm map, then the map to the owner.
+/// Changes a companion's costume in the kept realm map, then sends the map to the owner.
 pub fn on_companion_costume(world: &mut World, owner: Entity, avatar: AvatarId, costume_id: u32) {
     let mut marks = mark_points(world, owner);
     let scenes = marks.mark_point_data_list.iter_mut();
@@ -225,6 +233,7 @@ pub fn on_companion_costume(world: &mut World, owner: Entity, avatar: AvatarId, 
         Some(Extra::NpcData(npc)) if npc.avatar_id == avatar.0 => Some(npc),
         _ => None,
     });
+
     if let Some(npc) = npc {
         npc.costume_id = costume_id;
         snapshot_mut(world, owner).mark_points = marks.encode_to_vec();
@@ -233,7 +242,7 @@ pub fn on_companion_costume(world: &mut World, owner: Entity, avatar: AvatarId, 
     crate::send_to(world, owner, marks);
 }
 
-/// Official `sendHomeComfortInfoNotify` outside the home: the current realm, if there is one.
+/// The comfort info outside the home: the current realm, if there is one.
 pub fn comfort_info(world: &World, owner: Entity) -> Option<HomeComfortInfoNotify> {
     let snapshot = HomeSnapshot::of(world, owner);
     let module = snapshot.cur_module?;
@@ -259,7 +268,7 @@ mod tests {
     };
 
     use super::*;
-    use crate::testing::*;
+    use crate::{OPEN_STATE, testing::*};
 
     fn facts(deployed: Vec<AvatarId>) -> ArrangementFacts {
         ArrangementFacts {
@@ -295,6 +304,7 @@ mod tests {
             nickname: "Traveler".to_owned(),
             ..Profile::default()
         };
+
         harness.world.entity_mut(harness.player).insert(profile);
         on_arrangement(&mut harness.world, harness.player, facts(vec![]));
         on_level(&mut harness.world, harness.player, 3, 120);
@@ -387,8 +397,10 @@ mod tests {
                 ..HomeMarkPointFurnitureData::default()
             }
         };
+
         let mut notify = marks(2001);
         notify.mark_point_data_list[0].furniture_list = npcs.iter().map(mark).collect();
+
         notify
     }
 
@@ -473,6 +485,7 @@ mod tests {
             suites: vec![],
             ..facts(vec![])
         };
+
         on_arrangement(&mut harness.world, harness.player, other);
 
         assert!(!HomeSnapshot::of(&harness.world, harness.player).shows_suite(SUITE));
@@ -481,7 +494,7 @@ mod tests {
     #[test]
     fn a_comfort_change_accrues_at_the_old_rate_first() {
         let mut harness = Harness::new();
-        harness.open(crate::OPEN_STATE);
+        harness.open(OPEN_STATE);
         harness.advance_secs(2 * HOUR_SECS);
 
         let comfort = vec![(HomeModuleId(FREE_MODULE), 1000)];
@@ -496,7 +509,7 @@ mod tests {
     #[test]
     fn the_rates_follow_the_most_comfortable_realm() {
         let mut harness = Harness::new();
-        harness.open(crate::OPEN_STATE);
+        harness.open(OPEN_STATE);
         on_arrangement(&mut harness.world, harness.player, facts(vec![]));
         let comfort = vec![
             (HomeModuleId(FREE_MODULE), 1000),
@@ -508,6 +521,7 @@ mod tests {
             module: HomeModuleId(OTHER_FREE_MODULE),
             ..facts(vec![])
         };
+
         on_arrangement(&mut harness.world, harness.player, other);
 
         let (coin, _) = resource::terms(&harness.world, harness.player);
@@ -517,7 +531,7 @@ mod tests {
     #[test]
     fn a_level_change_accrues_at_the_old_cap_first() {
         let mut harness = Harness::new();
-        harness.open(crate::OPEN_STATE);
+        harness.open(OPEN_STATE);
         harness.advance_secs(100 * HOUR_SECS);
         harness.sent();
 
