@@ -55,7 +55,6 @@ mod tests {
              Record(context, ScriptLib.AddRegionSearchProgress(context, 7, 1))
              Record(context, ScriptLib.AddRegionRecycleProgress(context, 7, 1))"
         ));
-
         assert_eq!(harness.call(), ["0", "0", "-1", "-1"]);
     }
 

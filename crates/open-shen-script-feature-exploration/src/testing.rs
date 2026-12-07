@@ -86,9 +86,7 @@ pub(crate) const BOUNTY: u32 = 33009;
 pub(crate) const BOUNTY_MONSTER: u32 = 22_110_301;
 /// Searched by region search play 1001's search group.
 pub(crate) const SEARCHED_REGION: u32 = 3_102_001;
-/// Covers groups 7 and 8.
-///
-/// `CLOSED_ZONE` covers none.
+/// Covers groups 7 and 8, where `CLOSED_ZONE` covers none.
 pub(crate) const OPEN_ZONE: u32 = 330_101;
 pub(crate) const CLOSED_ZONE: u32 = 330_111;
 const START: UnixMillis = UnixMillis(1_700_000_000_000);

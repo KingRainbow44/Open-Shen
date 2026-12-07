@@ -37,7 +37,6 @@ mod tests {
             "Record(context, ScriptLib.StopFishing(context, 1))
              Record(context, ScriptLib.StopFishing(context, 99))",
         );
-
         assert_eq!(harness.call(), ["0", "-1"]);
     }
 }

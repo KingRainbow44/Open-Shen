@@ -130,7 +130,6 @@ mod tests {
              Record(context, ScriptLib.DeactivateGroupLinkBundle(context, 8))",
         );
         harness.put_bundle();
-
         assert_eq!(harness.call(), ["-1", "0", "-1", "-1", "-1", "0"]);
         assert!(!harness.links().bundles[&LINK_BUNDLE].activated);
     }
@@ -146,7 +145,6 @@ mod tests {
              Record(context, ScriptLib.FinishGroupLinkBundleByBundleId(context, 20160112))",
         );
         harness.put_bundle();
-
         assert_eq!(harness.call(), ["0", "-1", "0", "-1", "0", "-1"]);
         assert!(harness.links().bundles.is_empty());
     }
@@ -159,7 +157,6 @@ mod tests {
              Record(context, ScriptLib.updateBundleMarkShowStateByGroupId(context, 8, false))",
         );
         harness.put_bundle();
-
         assert_eq!(harness.call(), ["-1", "0", "0"]);
         assert!(!harness.links().bundles[&LINK_BUNDLE].show_mark);
     }
