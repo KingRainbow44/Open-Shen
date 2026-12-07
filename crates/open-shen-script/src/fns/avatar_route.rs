@@ -191,7 +191,6 @@ suites = { { regions = { 1 }, triggers = { "enter" }, rand_weight = 100 } }
              Record(context, ScriptLib.MoveAvatarByPointArray(context, {owner}, 7, {{}}, {{}}, \"\"))",
             owner = OWNER.0
         ));
-
         assert_eq!(harness.log(), ["7 -1", "7 -1", "7 -1"]);
         assert!(follow_routes(&mut harness).is_empty());
     }

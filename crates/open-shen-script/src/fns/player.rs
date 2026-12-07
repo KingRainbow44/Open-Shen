@@ -436,9 +436,7 @@ mod tests {
 
     use crate::testing::{Harness, OWNER, group_script};
 
-    /// The owner and guest `Uid(2)` in the frame's scene run `call` once.
-    ///
-    /// The log.
+    /// The owner and guest `Uid(2)` in the frame's scene run `call` once, giving the log.
     fn transfer(call: &str, kind: SceneKind) -> (Harness, Vec<String>) {
         let script = group_script(
             &[],
@@ -525,9 +523,7 @@ mod tests {
         assert!(entering(&harness, OWNER).is_none());
     }
 
-    /// Group 7 in scene 3 sends the owner to scene 5 once `setup` has run.
-    ///
-    /// The log.
+    /// Group 7 in scene 3 sends the owner to scene 5 once `setup` has run, giving the log.
     fn trans_to_scene_5(scene_5: SceneType, setup: fn(&mut Harness)) -> (Harness, Vec<String>) {
         let call = "Record(context, ScriptLib.TransPlayerToPos(context, { uid_list = { 1 }, \
                     pos = { x = 100, y = 5, z = 100 }, scene_id = 5 }))";

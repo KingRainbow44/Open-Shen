@@ -131,9 +131,7 @@ mod tests {
 
     const GUEST: Uid = Uid(20);
 
-    /// Monster 1, gadget 2 and region 3 around (150, 0, 150).
-    ///
-    /// `EVENT_LUA_NOTIFY` runs `body`.
+    /// Monster 1, gadget 2 and region 3 around (150, 0, 150), `EVENT_LUA_NOTIFY` running `body`.
     fn group(body: &str) -> String {
         format!(
             r#"

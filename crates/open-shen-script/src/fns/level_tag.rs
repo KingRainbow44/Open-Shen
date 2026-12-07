@@ -248,9 +248,7 @@ mod tests {
         }
     }
 
-    /// Series 1 (11, 12) waits 5 s, series 2 (21, 22) 3 s, series 3 (31, 32) none.
-    ///
-    /// 30 has none.
+    /// Series 1 (11, 12) waits 5 s, series 2 (21, 22) 3 s, series 3 (31, 32) none, and 30 has none.
     fn harness() -> (Harness, Entity) {
         harness_with("Record(context, ScriptLib.ChangeToTargetLevelTag(context, evt.param1))")
     }
@@ -350,10 +348,8 @@ mod tests {
     #[test]
     fn an_initial_tag_is_already_active_and_records_no_cooldown() {
         let (mut harness, group) = harness();
-
         change(&mut harness, group, 12, 1000);
         change(&mut harness, group, 11, 1001);
-
         assert_eq!(harness.log(), ["7 564", "7 0"]);
     }
 
