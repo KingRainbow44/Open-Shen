@@ -47,9 +47,7 @@ pub struct MonsterCall {
     pub controller: Arc<str>,
 }
 
-/// A context of the scene and owner uid.
-///
-/// False without it.
+/// Calls `function` with a context of the scene and owner uid, false without that function.
 pub fn call_monster(
     world: &mut World,
     call: &MonsterCall,
@@ -77,7 +75,7 @@ pub fn call_monster(
 
 /// Runs `function(context, args...)` on a fresh controller run outside any call.
 ///
-/// False without it.
+/// Returns false when the controller has no such function.
 pub fn call_gadget(
     world: &mut World,
     call: &GadgetCall,
