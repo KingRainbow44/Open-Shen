@@ -216,6 +216,7 @@ pub(crate) fn log_without_context(name: &'static str, reason: &str) {
 #[cfg(test)]
 mod tests {
     use open_shen_world_group::CurrentCall;
+    use open_shen_world_group::consts::EventType;
     use open_shen_world_group::trigger::TriggerTable;
     use open_shen_world_group::variable;
 
@@ -395,7 +396,7 @@ mod tests {
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
         harness.notify(group);
-        let timer = open_shen_world_group::consts::EventType::TimerEvent;
+        let timer = EventType::TimerEvent;
         harness.raise(group, timer, Default::default());
         assert_eq!(harness.log(), ["7 -1"]);
         assert_eq!(variable(&harness.world, group, "x"), Some(0));
