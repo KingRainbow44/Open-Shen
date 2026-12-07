@@ -21,7 +21,9 @@ pub(super) fn group_notify(cx: &Cx, config: &WatcherConfig, event: &WatcherEvent
     (listed && in_city_and_areas(cx, config, area_id)).then_some(Step::Add(1))
 }
 
-/// `"2005,3,1;3001,3,1"`; a tuple missing a number or holding a non-number is dropped.
+/// `"2005,3,1;3001,3,1"`.
+///
+/// A tuple missing a number or holding a non-number is dropped.
 fn action_set(config: &WatcherConfig) -> Vec<[u32; 3]> {
     let Some(param) = config.params.first() else {
         return Vec::new();
@@ -236,7 +238,9 @@ pub(super) fn group_variable_set_value_to(
     (listed && named && *value == wanted).then_some(Step::Add(1))
 }
 
-/// P0 the groups, p1 the point types; both filled never counts.
+/// P0 the groups, p1 the point types.
+///
+/// Both filled never counts.
 pub(super) fn world_gather(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::WorldGathered { group_id, point_type } = *event else {
         return None;

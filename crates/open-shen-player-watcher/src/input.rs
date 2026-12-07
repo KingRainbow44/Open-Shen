@@ -18,7 +18,7 @@ use open_shen_types::{
 
 use crate::api::{Step, apply};
 use crate::global;
-use crate::state::{WatcherIndex, WatcherState, Watchers};
+use crate::state::{WatcherId, WatcherIndex, WatcherState, Watchers};
 use crate::stats::{Activity, Record};
 use crate::table::{Cx, HANDLERS, TriggerMode, cur_element, non_main_element, worn_relics};
 
@@ -527,7 +527,7 @@ pub fn feed(world: &mut World, player: Entity, event: &WatcherEvent) {
     }
 }
 
-fn steps(world: &World, player: Entity, event: &WatcherEvent) -> Vec<(crate::WatcherId, Step)> {
+fn steps(world: &World, player: Entity, event: &WatcherEvent) -> Vec<(WatcherId, Step)> {
     let (Some(watchers), Some(index)) = (
         world.get::<Watchers>(player),
         world.get::<WatcherIndex>(player),
@@ -567,7 +567,9 @@ fn missed_login(event: &WatcherEvent, state: &WatcherState) -> bool {
     state.added_at.is_some_and(|added_at| added_at >= now)
 }
 
-/// Forge returns and costs and furniture make are skipped; so is it here.
+/// Forge returns and costs and furniture make are skipped.
+///
+/// So is it here.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let Some(input) = translate(world, &event.kind) else {
         return;
@@ -835,8 +837,7 @@ mod tests {
 
     #[test]
     fn a_promotion_reads_as_one_level_up() {
-        let promoted =
-            PlayerEventKind::AvatarPromoted { guid: open_shen_types::Guid(1), promote_level: 2 };
+        let promoted = PlayerEventKind::AvatarPromoted { guid: Guid(1), promote_level: 2 };
 
         assert_eq!(
             translate(&World::new(), &promoted),
@@ -847,7 +848,7 @@ mod tests {
     #[test]
     fn an_element_change_reads_as_the_new_element_s_code() {
         let changed = PlayerEventKind::ElementChanged {
-            guid: open_shen_types::Guid(1),
+            guid: Guid(1),
             old: ElementType::None,
             new: ElementType::Wind,
         };
@@ -862,10 +863,8 @@ mod tests {
     fn an_expedition_without_a_row_finishes_in_city_0() {
         let mut world = World::new();
         world.insert_resource(GameData(std::sync::Arc::new(crate::testing::test_pack())));
-        let finished = PlayerEventKind::ExpeditionFinished {
-            guid: open_shen_types::Guid(1),
-            expedition_id: 9_999_999,
-        };
+        let finished =
+            PlayerEventKind::ExpeditionFinished { guid: Guid(1), expedition_id: 9_999_999 };
 
         assert_eq!(
             translate(&world, &finished),

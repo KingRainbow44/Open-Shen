@@ -26,7 +26,9 @@ struct CombatGrant {
     feature_tag: Option<u32>,
 }
 
-/// Trusted, as 3.4 trusted it; server watchers ignore it.
+/// Trusted, as 3.4 trusted it.
+///
+/// Server watchers ignore it.
 pub(crate) fn on_event_notify(world: &mut World, ctx: &HandlerCtx, notify: WatcherEventNotify) {
     let ids = client_watchers(world, ctx.player, |id, _| id.id == notify.watcher_id);
     if ids.is_empty() {
@@ -83,7 +85,9 @@ fn trigger_of(code: u32, codes: &[ClientCode]) -> Option<WatcherTriggerType> {
     WatcherTriggerType::from_excel_name(named.name)
 }
 
-/// The non-empty params as numbers in slot order; `None` when one is not a number.
+/// The non-empty params as numbers in slot order.
+///
+/// `None` when one is not a number.
 fn filled_params(config: &WatcherConfig) -> Option<Vec<u32>> {
     let filled = config
         .params
@@ -172,7 +176,9 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// 7.2 rows: `["LevelAbility_X:Watcher_Y", group, feature tag]`; no group grants nothing.
+/// 7.2 rows: `["LevelAbility_X:Watcher_Y", group, feature tag]`.
+///
+/// No group grants nothing.
 fn combat_grants(world: &World, player: Entity) -> Vec<CombatGrant> {
     let Some(watchers) = world.get::<Watchers>(player) else {
         return Vec::new();
@@ -194,7 +200,9 @@ fn combat_grants(world: &World, player: Entity) -> Vec<CombatGrant> {
     grants
 }
 
-/// Each group's target abilities once, in grant order; a group the pack lacks is skipped.
+/// Each group's target abilities once, in grant order.
+///
+/// A group the pack lacks is skipped.
 fn granted_to(
     data: &ResourcePack,
     avatar_id: Option<AvatarId>,
@@ -288,7 +296,7 @@ mod tests {
 
     const COMBAT: WatcherId = WatcherId::new(WatcherKind::Achievement, 82003);
 
-    fn combat(group: &str, feature_tag: &str) -> crate::WatcherConfig {
+    fn combat(group: &str, feature_tag: &str) -> WatcherConfig {
         config(
             WatcherTriggerType::CombatConfigCommon,
             ["LevelAbility_Test:Watcher_Test", group, feature_tag, "", ""],
@@ -432,7 +440,7 @@ mod tests {
     const TUTORIAL: WatcherId = WatcherId::new(WatcherKind::Achievement, 1);
     const SERVER: WatcherId = WatcherId::new(WatcherKind::Activity, 1);
 
-    fn tutorial() -> crate::WatcherConfig {
+    fn tutorial() -> WatcherConfig {
         config(
             WatcherTriggerType::NewMonster,
             ["21010101", "", "", "", ""],

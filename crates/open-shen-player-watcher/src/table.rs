@@ -986,7 +986,9 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     recovered_client(T::ClientOpenEditBeyondPersonal),
 ];
 
-/// Binary search; `None` means watchers of `kind` never progress.
+/// Binary search.
+///
+/// `None` means watchers of `kind` never progress.
 pub fn handler(kind: WatcherTriggerType) -> Option<&'static TriggerHandler> {
     let index = HANDLERS
         .binary_search_by(|entry| entry.kind.cmp(&kind))
@@ -994,7 +996,9 @@ pub fn handler(kind: WatcherTriggerType) -> Option<&'static TriggerHandler> {
     Some(&HANDLERS[index])
 }
 
-/// The ids a `;` or `,` separated param holds; the 3.4 data uses both.
+/// The ids a `;` or `,` separated param holds.
+///
+/// The 3.4 data uses both.
 pub fn id_set(config: &WatcherConfig, slot: usize) -> Vec<u32> {
     let Some(param) = config.params.get(slot) else {
         return Vec::new();

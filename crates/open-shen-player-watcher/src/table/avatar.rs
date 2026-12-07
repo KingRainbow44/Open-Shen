@@ -23,7 +23,9 @@ pub(super) fn player_level_refresh(cx: &Cx, config: &WatcherConfig) -> Option<St
     (cx.cur == 0 && level >= config.param(0)?).then_some(Step::Add(1))
 }
 
-/// P0 an avatar level; its refresh counts avatars at it.
+/// P0 an avatar level.
+///
+/// Its refresh counts avatars at it.
 pub(super) fn avatar_upgrade(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::AvatarLevelUp { old, new } = *event else {
         return None;
@@ -88,7 +90,9 @@ pub(super) fn avatar_promote_excluding_player_refresh(
     Some(Step::Set(count))
 }
 
-/// The energy skill's element; `None` for the main character.
+/// The energy skill's element.
+///
+/// `None` for the main character.
 pub(crate) fn non_main_element(world: &World, avatar: Entity) -> Option<u32> {
     let tables = world.resource::<GameData>().0.clone();
     let tables = tables.avatar();
@@ -142,7 +146,9 @@ pub(crate) fn avatar_filter_param(
     }
 }
 
-/// P0 the filter type, p1 the value; p0 first is an assumption.
+/// P0 the filter type, p1 the value.
+///
+/// P0 first is an assumption.
 pub(super) fn obtain_avatar(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::AvatarObtained { avatar_id, weapon_type, element } = *event else {
         return None;
@@ -249,7 +255,9 @@ pub(super) fn upgrade_talent_refresh(cx: &Cx, _: &WatcherConfig) -> Option<Step>
     raise_to(cx, total)
 }
 
-/// The skill and depot totals; the core proud skill's level is the talent count.
+/// The skill and depot totals.
+///
+/// The core proud skill's level is the talent count.
 fn levels_past_first(depot: &DepotState) -> u32 {
     let talents = u32::try_from(depot.talents.len()).unwrap_or(u32::MAX);
     let skills = depot

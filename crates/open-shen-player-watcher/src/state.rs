@@ -88,7 +88,9 @@ impl WatcherConfig {
         }
     }
 
-    /// The slot as an id; `None` when it is empty or not a number.
+    /// The slot as an id.
+    ///
+    /// `None` when it is empty or not a number.
     pub fn param(&self, slot: usize) -> Option<u32> {
         self.params.get(slot)?.trim().parse().ok()
     }

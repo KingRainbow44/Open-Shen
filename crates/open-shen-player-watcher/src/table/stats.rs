@@ -61,7 +61,9 @@ pub(super) fn killed_by_specific_ability(
     lists(config, ability).then_some(Step::Add(1))
 }
 
-/// Every 7.2 row names one ability; `;` and `,` both read as separators, as `id_set`.
+/// Every 7.2 row names one ability.
+///
+/// `;` and `,` both read as separators, as `id_set`.
 fn lists(config: &WatcherConfig, ability: &str) -> bool {
     config.params[0]
         .split([';', ','])

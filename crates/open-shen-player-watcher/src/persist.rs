@@ -125,7 +125,9 @@ fn counters_from_bin(bin: &WatcherCompBin) -> UpgradeCounters {
     }
 }
 
-/// Every watcher loads dormant; tips the pack lost are dropped and odd states finished.
+/// Every watcher loads dormant.
+///
+/// Tips the pack lost are dropped and odd states finished.
 pub(crate) fn from_bin(
     bin: WatcherCompBin,
     data: &ResourcePack,

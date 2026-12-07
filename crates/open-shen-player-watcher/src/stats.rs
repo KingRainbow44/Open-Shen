@@ -46,7 +46,9 @@ pub(crate) struct SkillStats {
 }
 
 impl SkillStats {
-    /// Drops casts more than 15 s older than this one; the energy count.
+    /// Drops casts more than 15 s older than this one.
+    ///
+    /// The energy count.
     fn add(&mut self, at_ms: u64, is_energy: bool) -> u32 {
         self.casts.push_back((at_ms, is_energy));
         let oldest = at_ms.saturating_sub(SKILL_WINDOW_MS);
@@ -299,7 +301,9 @@ pub fn hurt_by_ability(world: &mut World, player: Entity, ability: &str) {
     interval.hurt_by.insert(name);
 }
 
-/// 3.4's `ConfigElementType` name table; later states and those above 32 bits have none.
+/// 3.4's `ConfigElementType` name table.
+///
+/// Later states and those above 32 bits have none.
 pub fn state_code(state: AbilityState) -> Option<u32> {
     let code = match state {
         AbilityState::Invincible => 0x1,

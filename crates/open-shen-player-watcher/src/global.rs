@@ -248,7 +248,9 @@ fn finished_data(catalog_type: u32, watchers: Vec<u32>) -> CataLogGlobalWatcherF
     }
 }
 
-/// True when it went live; one retired by its own add was announced removed by `finish`.
+/// True when it went live.
+///
+/// One retired by its own add was announced removed by `finish`.
 fn enable(world: &mut World, player: Entity, row: &GlobalWatcherRow) -> bool {
     let id = WatcherId::new(WatcherKind::Global, row.id);
     let config = WatcherConfig::new(&row.trigger_config, row.progress);

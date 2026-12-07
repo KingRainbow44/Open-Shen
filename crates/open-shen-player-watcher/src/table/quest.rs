@@ -80,7 +80,9 @@ pub(super) fn finish_parent_or_refresh(cx: &Cx, config: &WatcherConfig) -> Optio
     finished_count(cx, config, CondKind::MainQuestFinished)
 }
 
-/// The done ids are kept in the watcher vars; quests stay finished, so state says the same.
+/// The done ids are kept in the watcher vars.
+///
+/// Quests stay finished, so state says the same.
 fn all_finished(cx: &Cx, config: &WatcherConfig, kind: CondKind) -> Option<Step> {
     let ids = id_set(config, 0);
     let all = !ids.is_empty() && ids.iter().all(|&id| finished(cx, kind, id));

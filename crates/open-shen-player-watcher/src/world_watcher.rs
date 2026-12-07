@@ -19,7 +19,9 @@ use crate::state::{WatcherConfig, WatcherId, WatcherKind, WatcherStatus, Watcher
 const REASON: ActionReason =
     ActionReason::limited(ActionReasonType::WORLD_WATCHER, ItemLimitType::NONE);
 
-/// Every row not disused; a finished one stays live, as its reward is taken later.
+/// Every row not disused.
+///
+/// A finished one stays live, as its reward is taken later.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let watchers = data
@@ -71,7 +73,9 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     send(world, Recipient::Player(event.uid), notify);
 }
 
-/// The client's take sender; its response only surfaces a non-zero retcode's text.
+/// The client's take sender.
+///
+/// Its response only surfaces a non-zero retcode's text.
 pub(crate) fn on_take(
     world: &mut World,
     ctx: &HandlerCtx,

@@ -62,7 +62,9 @@ pub fn set_leaf_refresh(world: &mut World, kind: WatcherTriggerType, refresh: Re
     refreshes.0.insert(kind, refresh);
 }
 
-/// Idempotent: a second add with the same config keeps progress; another config is ignored.
+/// Idempotent: a second add with the same config keeps progress.
+///
+/// Another config is ignored.
 pub fn add(world: &mut World, player: Entity, id: WatcherId, config: &WatcherConfig) {
     if insert(world, player, id, config, None) {
         client::announce_added(world, player, id);
@@ -95,7 +97,9 @@ pub fn add_all(
     });
 }
 
-/// Adds without the notify; true when new, and a finished one fires at once.
+/// Adds without the notify.
+///
+/// True when new, and a finished one fires at once.
 pub(crate) fn insert(
     world: &mut World,
     player: Entity,
@@ -241,7 +245,9 @@ fn default_matcher(config: &WatcherConfig, &(param, delta): &(u32, u32)) -> Opti
     matches.then_some(Step::Add(delta))
 }
 
-/// Leaf entry for anything richer; only a kind whose entry is `Leaf` moves.
+/// Leaf entry for anything richer.
+///
+/// Only a kind whose entry is `Leaf` moves.
 pub fn report_with<T>(
     world: &mut World,
     player: Entity,
@@ -298,7 +304,9 @@ fn report_matched(
     }
 }
 
-/// A live watcher jumps to its target; unknown ids are ignored.
+/// A live watcher jumps to its target.
+///
+/// Unknown ids are ignored.
 pub fn finish(world: &mut World, player: Entity, id: WatcherId) {
     let Some(total) = live(world, player, id).map(|state| state.config.progress) else {
         debug!("finish of watcher {id:?}, which is not live, ignored");
@@ -331,7 +339,9 @@ fn live_with_raw_id(world: &World, player: Entity, id: u32) -> Vec<WatcherId> {
         .collect()
 }
 
-/// Emits `WatcherProgressed` on a change; a finished global watcher then retires.
+/// Emits `WatcherProgressed` on a change.
+///
+/// A finished global watcher then retires.
 pub(crate) fn apply(world: &mut World, player: Entity, id: WatcherId, step: Step) {
     let Some(mut watchers) = world.get_mut::<Watchers>(player) else {
         return;
@@ -496,7 +506,7 @@ mod tests {
         harness.run(|world, player| finish(world, player, ACHIEVEMENT));
 
         let progress = harness.progress(ACHIEVEMENT).unwrap();
-        assert_eq!(progress.status, crate::WatcherStatus::Finished);
+        assert_eq!(progress.status, WatcherStatus::Finished);
     }
 
     #[test]
@@ -588,7 +598,7 @@ mod tests {
 
         let progressed = harness.take_progressed();
         assert_eq!(progressed.len(), 1);
-        assert_eq!(progressed[0].status, crate::WatcherStatus::Finished);
+        assert_eq!(progressed[0].status, WatcherStatus::Finished);
     }
 
     #[test]
@@ -604,7 +614,7 @@ mod tests {
         let progressed = harness.take_progressed();
         assert_eq!(progressed.len(), 1);
         assert_eq!((progressed[0].cur, progressed[0].total), (0, 0));
-        assert_eq!(progressed[0].status, crate::WatcherStatus::Finished);
+        assert_eq!(progressed[0].status, WatcherStatus::Finished);
     }
 
     #[test]
@@ -618,7 +628,7 @@ mod tests {
         let progress = harness.progress(ACHIEVEMENT).unwrap();
         assert_eq!(
             (progress.cur, progress.status),
-            (4, crate::WatcherStatus::Finished)
+            (4, WatcherStatus::Finished)
         );
     }
 

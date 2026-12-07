@@ -138,7 +138,9 @@ pub fn read_finish(world: &mut World, player: Entity, tip: u32) -> Result<(), Re
     Ok(())
 }
 
-/// All or nothing; a tip listed twice pays its reward twice.
+/// All or nothing.
+///
+/// A tip listed twice pays its reward twice.
 pub fn take_reward(world: &mut World, player: Entity, tips: &[u32]) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let held = world.get::<PushTips>(player);

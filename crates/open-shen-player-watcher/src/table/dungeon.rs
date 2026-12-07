@@ -49,7 +49,9 @@ pub(super) fn take_dungeon_first_pass_reward_refresh(
     all_passed.then_some(Step::Max(1))
 }
 
-/// P0 the dungeon, 0 for any; co-op runs only.
+/// P0 the dungeon, 0 for any.
+///
+/// Co-op runs only.
 pub(super) fn mp_dungeon_times(
     _: &Cx,
     config: &WatcherConfig,
@@ -90,7 +92,9 @@ pub(super) fn world_boss_reward(_: &Cx, _: &WatcherConfig, event: &WatcherEvent)
     (*event == WatcherEvent::BossChestTaken).then_some(Step::Add(1))
 }
 
-/// With p0 `is_trace_back`, the lifetime takes; adding `progress - total` would wrap.
+/// With p0 `is_trace_back`, the lifetime takes.
+///
+/// Adding `progress - total` would wrap.
 pub(super) fn world_boss_reward_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if config.param(0).unwrap_or(0) == 0 {
         return None;

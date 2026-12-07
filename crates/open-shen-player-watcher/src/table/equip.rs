@@ -271,12 +271,16 @@ pub(super) fn raise_to(cx: &Cx, reached: u32) -> Option<Step> {
     (reached > cx.cur).then_some(Step::Max(reached))
 }
 
-/// Only `1` reads as true; six 7.2 rows carry `2`.
+/// Only `1` reads as true.
+///
+/// Six 7.2 rows carry `2`.
 fn traces_back(config: &WatcherConfig) -> bool {
     config.param(2) == Some(1)
 }
 
-/// The bag's weapons of `item_id`; trial weapons hang off their avatar, not the player.
+/// The bag's weapons of `item_id`.
+///
+/// Trial weapons hang off their avatar, not the player.
 fn held_weapons<'w>(cx: &Cx<'w>, item_id: ItemId) -> impl Iterator<Item = &'w Weapon> {
     let world = cx.world;
     world

@@ -16,7 +16,9 @@ pub struct TypeReport {
     pub provenance: Option<Provenance>,
 }
 
-/// One line per trigger type, in type order; names this build cannot parse come last.
+/// One line per trigger type, in type order.
+///
+/// Names this build cannot parse come last.
 pub fn report(pack: &ResourcePack) -> Vec<TypeReport> {
     let mut rows: BTreeMap<TypeName<WatcherTriggerType>, usize> = BTreeMap::new();
     for row in pack.watcher().globals.iter().filter(|row| !row.is_disuse) {

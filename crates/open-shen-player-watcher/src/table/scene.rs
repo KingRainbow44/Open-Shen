@@ -16,7 +16,9 @@ use crate::state::WatcherConfig;
 
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
-/// P0 lists the groups; the killer alone gets the event.
+/// P0 lists the groups.
+///
+/// The killer alone gets the event.
 pub(super) fn kill_group(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::MonsterKilled { group_id, .. } = *event else {
         return None;
@@ -53,7 +55,9 @@ pub(super) fn killed_by_monster(
         .then_some(Step::Add(1))
 }
 
-/// P0 lists monster ids; each hated kill of one counts.
+/// P0 lists monster ids.
+///
+/// Each hated kill of one counts.
 pub(super) fn battle_for_monster_die_or(
     _: &Cx,
     config: &WatcherConfig,
@@ -103,7 +107,9 @@ pub(super) fn unlock_trans_point(
     trans_point_counts(data, config, scene_id, point_id).then_some(Step::Add(1))
 }
 
-/// Counts the recorded unlocks of the city scenes only; the live event reads no scene.
+/// Counts the recorded unlocks of the city scenes only.
+///
+/// The live event reads no scene.
 pub(super) fn unlock_trans_point_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let data = &cx.world.resource::<GameData>().0;
     let mut count = 0;
@@ -183,7 +189,9 @@ pub(super) fn unlock_specific_trans_point(
     matches.then_some(Step::Add(1))
 }
 
-/// Reads the saved unlocks only; no live row names a point unlocked from the start.
+/// Reads the saved unlocks only.
+///
+/// No live row names a point unlocked from the start.
 pub(super) fn unlock_specific_trans_point_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let scene = SceneId(config.param(0)?);
     let point = PointId(config.param(1)?);
@@ -191,7 +199,9 @@ pub(super) fn unlock_specific_trans_point_refresh(cx: &Cx, config: &WatcherConfi
     (cx.cur == 0 && unlocked).then_some(Step::Add(1))
 }
 
-/// P0 the scene, p1 the points; only domain entries count.
+/// P0 the scene, p1 the points.
+///
+/// Only domain entries count.
 pub(super) fn unlock_scene_point(
     cx: &Cx,
     config: &WatcherConfig,
@@ -407,7 +417,9 @@ pub(super) fn vehicle_duration(
     (config.param(0) == Some(vehicle_type) && long_enough).then_some(Step::Add(1))
 }
 
-/// P0 the vehicle type; the 7.2 row's p1 is unread.
+/// P0 the vehicle type.
+///
+/// The 7.2 row's p1 is unread.
 pub(super) fn vehicle_friends(
     _: &Cx,
     config: &WatcherConfig,
@@ -428,7 +440,9 @@ pub(super) fn vehicle_dash(_: &Cx, config: &WatcherConfig, event: &WatcherEvent)
     (config.param(0) == Some(vehicle_type) && long_enough).then_some(Step::Add(1))
 }
 
-/// P0 the vehicle type; the 7.2 row's p1 is unread.
+/// P0 the vehicle type.
+///
+/// The 7.2 row's p1 is unread.
 pub(super) fn vehicle_killed_by_monster(
     _: &Cx,
     config: &WatcherConfig,
@@ -471,7 +485,9 @@ fn is_area_marked(cx: &Cx, area: u32) -> bool {
         || scene_progress::is_area_unlocked(cx.world, cx.player, MAIN_WORLD_SCENE, area)
 }
 
-/// Recovered, assumed: `UNLOCK_AREA` with any listed area; p0 the scene, p1 the areas.
+/// Recovered, assumed: `UNLOCK_AREA` with any listed area.
+///
+/// P0 the scene, p1 the areas.
 pub(super) fn unlock_any_specific_area(
     _: &Cx,
     config: &WatcherConfig,

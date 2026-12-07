@@ -71,7 +71,9 @@ impl UpgradeCounters {
             .unwrap_or(0)
     }
 
-    /// Every rank from `lowest` up to the highest; none above has counts.
+    /// Every rank from `lowest` up to the highest.
+    ///
+    /// None above has counts.
     pub(crate) fn relic_levelups_from(&self, lowest: u32, level: u32) -> u32 {
         self.relic_levels
             .range(lowest..)
