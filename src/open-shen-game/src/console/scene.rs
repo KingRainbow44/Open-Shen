@@ -324,9 +324,7 @@ fn worktop_by_config(
     }
 }
 
-/// Changes the level tag without the cooldown check.
-///
-/// The tags are the world owner's.
+/// Changes the level tag, which is the world owner's, without the cooldown check.
 pub(super) fn level_tag(
     world: &mut World,
     player: Entity,

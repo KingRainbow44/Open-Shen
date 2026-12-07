@@ -156,9 +156,7 @@ impl<'a> ArgReader<'a> {
         lookup(what, kind, names, word, |id| id.to_string())
     }
 
-    /// A sub quest id, or a main quest title as its first sub quest.
-    ///
-    /// `finish` refuses a title.
+    /// A sub quest id, or a main quest title as its first sub quest, which `finish` refuses.
     pub fn quest(&mut self, action: QuestAction, names: &Names<'_>) -> Result<u32, ArgError> {
         let what = "quest_id";
         let word = self.word(what)?;

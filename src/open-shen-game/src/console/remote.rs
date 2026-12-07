@@ -11,9 +11,7 @@ use super::{CommandRegistry, CommandSpec, SpecKind, TargetRule};
 #[error("command target rule {0:?} is unset or unknown")]
 pub struct UnknownTargetRule(pub CommandTargetRule);
 
-/// `None` travels as `SERVER`.
-///
-/// `CommandTargetRule::NONE` (0) is unset.
+/// Maps `None` to `SERVER`, as `CommandTargetRule::NONE` (0) is unset.
 impl From<TargetRule> for CommandTargetRule {
     fn from(rule: TargetRule) -> Self {
         match rule {
@@ -50,9 +48,7 @@ pub fn command_info(spec: &CommandSpec) -> CommandInfo {
     }
 }
 
-/// Every spec of `registry`, so node can route a `run` line to it.
-///
-/// Node lists only the custom ones.
+/// Every spec of `registry` for node to route `run` lines, though it lists only the custom ones.
 pub fn reported(registry: &CommandRegistry) -> Vec<CommandInfo> {
     registry.specs().iter().map(command_info).collect()
 }
@@ -100,9 +96,7 @@ impl RemoteCommands {
         Ok(table)
     }
 
-    /// Names first, so an alias never shadows another row's name.
-    ///
-    /// Then the first alias wins.
+    /// Names first, so an alias never shadows another row's name, then the first alias wins.
     fn index_names(&mut self) {
         for (index, row) in self.rows.iter().enumerate() {
             self.by_name

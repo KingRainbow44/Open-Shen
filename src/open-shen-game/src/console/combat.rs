@@ -72,8 +72,6 @@ pub(super) fn kill_all(
 }
 
 /// `killall`'s kill, public for the group test.
-///
-/// Returns how many died.
 pub fn kill_monsters(
     world: &mut World,
     scene: Entity,
@@ -144,9 +142,7 @@ pub(super) fn energy(
     Ok(vec![format!("filled the energy of {} avatars", team.len())])
 }
 
-/// Sets each living field avatar to `percent` of its max HP, at least 1.
-///
-/// The dead stay down.
+/// Sets each living field avatar to `percent` of its max HP, at least 1, leaving the dead down.
 pub(super) fn hp(
     world: &mut World,
     player: Entity,

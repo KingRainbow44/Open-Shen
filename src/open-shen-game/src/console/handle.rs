@@ -166,9 +166,7 @@ impl Console {
         }
     }
 
-    /// Replaces the region's command table.
-    ///
-    /// A failed fetch keeps the previous one.
+    /// Replaces the region's command table, keeping the previous one on a failed fetch.
     pub(crate) async fn refresh(&self) {
         let broker = &self.env.broker;
         let route = broker.route(&node::COMMANDS_LIST);
@@ -234,8 +232,6 @@ impl Console {
     }
 
     /// Runs a local command off the async threads, since a quest report walks every main quest.
-    ///
-    /// The router never sees it.
     async fn local(
         &self,
         caller: &Caller,

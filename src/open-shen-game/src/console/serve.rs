@@ -171,9 +171,7 @@ pub(crate) async fn run(
     console.outcome(call).await.0
 }
 
-/// Sends one notify per world, to every player in it.
-///
-/// A world that stopped meanwhile is skipped.
+/// Sends one notify per world to every player in it, skipping a world stopped meanwhile.
 async fn announce_to_all(env: &RuntimeEnv, announce: &ServerAnnounce) {
     let notify = announce_notify(announce, env.clock.now());
     let mut worlds = Vec::new();

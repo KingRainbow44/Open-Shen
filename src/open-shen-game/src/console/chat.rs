@@ -24,9 +24,7 @@ const QUEUED_LINES: usize = 4;
 const BUSY: &str = "busy: wait for the last answer";
 const SIGNATURE: &str = "Type help";
 
-/// Switch for the chat frontend, `[game.console] chat`.
-///
-/// Off, every `ContactMessage` is dropped.
+/// Chat frontend switch, `[game.console] chat`, that drops every `ContactMessage` when off.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ChatFrontend {
     pub enabled: bool,
@@ -128,9 +126,7 @@ pub(crate) fn split_reply(lines: &[String]) -> Vec<String> {
     messages
 }
 
-/// A line in pieces of at most `MESSAGE_CHARS` characters.
-///
-/// An empty line is one empty piece.
+/// A line in pieces of at most `MESSAGE_CHARS` characters, an empty line being one empty piece.
 fn cut(line: &str) -> Vec<&str> {
     let mut pieces = Vec::new();
     let mut rest = line;
@@ -180,9 +176,7 @@ pub(crate) fn on_contact_message(world: &mut World, message: ContactMessage) {
     start_worker(world, player, uid, line);
 }
 
-/// Drops the player's chat worker on any login, a rebind included.
-///
-/// The next line starts a fresh one.
+/// Drops the player's chat worker on any login, a rebind included, so the next line starts fresh.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     world.entity_mut(player).remove::<ContactLines>();
 }

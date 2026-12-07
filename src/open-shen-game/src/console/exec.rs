@@ -165,7 +165,7 @@ fn gave(items: &[ItemCount], lost: &[ItemCount], uid: Uid) -> Vec<String> {
     lines
 }
 
-/// Keeps the avatar's facing.
+/// Teleports the player to a position, keeping the avatar's facing.
 fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<String>, ExecError> {
     let presence = *world
         .get::<ScenePresence>(player)
@@ -205,9 +205,7 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
     )])
 }
 
-/// Spawns at the player's position or `ahead_m` before it, `count` times.
-///
-/// A failure despawns the rest.
+/// Spawns `count` times at the player or `ahead_m` before it, a failure despawning the rest.
 fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>, ExecError> {
     within("count", op.count, SPAWN_COUNT)?;
     within("ahead", op.ahead_m, SPAWN_AHEAD_M)?;
@@ -333,9 +331,7 @@ fn spawn_one(
     spawned.map_err(|error: SpawnError| error.to_string())
 }
 
-/// Spawns the vehicle `CreateVehicleReq` would make for the player.
-///
-/// `None` for any other gadget.
+/// Spawns the vehicle `CreateVehicleReq` would make for the player, if the gadget is one.
 fn spawn_owned_vehicle(
     world: &mut World,
     scene: Entity,
@@ -388,7 +384,7 @@ fn stored(value: i64) -> u32 {
 
 /// Moves the currency to `value`: up through the GM grant, down through a payment.
 ///
-/// The grant repays a debt first. A debt prop is set directly.
+/// The grant repays a debt first, and a debt prop is set directly.
 fn set_currency(
     world: &mut World,
     player: Entity,
@@ -418,9 +414,7 @@ fn set_currency(
     Ok(())
 }
 
-/// Moves persistent stamina under the limit.
-///
-/// Nothing caps temporary stamina.
+/// Moves persistent stamina under the limit, leaving temporary stamina uncapped.
 fn set_stamina(world: &mut World, player: Entity, prop: PlayerProp, value: u32) {
     if prop == PlayerProp::CurTemporaryStamina {
         set_temporary_stamina(world, player, StaminaValue(value));
@@ -451,9 +445,7 @@ fn godmode(world: &mut World, player: Entity, op: &GodmodeOp) -> Result<Vec<Stri
     Ok(vec!["godmode off".to_owned()])
 }
 
-/// Accepts or finishes a quest, or clears or finishes its main quest.
-///
-/// Finishes run as normal.
+/// Accepts or finishes a quest, or clears or finishes its main quest, running finishes as normal.
 fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>, ExecError> {
     let quest = QuestId(op.quest_id);
     let refused = |error: QuestError| ExecError::QuestRefused(error.to_string());

@@ -911,9 +911,7 @@ enum DailyTaskAction {
     ResetVar(Option<u32>),
 }
 
-/// Replaces the daily tasks, claims the score reward or resets the task vars.
-///
-/// `claim` is Katheryne's score talk.
+/// Replaces the daily tasks, claims Katheryne's score reward or resets the task vars.
 fn daily_task(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let action = daily_task_arg(args)?;
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
@@ -1092,9 +1090,7 @@ fn avatar_add(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
     }
 }
 
-/// Breaks through and levels an owned avatar for free.
-///
-/// `args` is `<avatar_id> <level>`.
+/// Breaks through and levels an owned avatar for free, from `<avatar_id> <level>`.
 fn avatar_level(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let data = world.resource::<GameData>().0.clone();
     let names = english_names(&data);
@@ -1189,9 +1185,7 @@ fn team(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String
     Ok(vec![format!("set the team of {uid} to {}", ids.join(" "))])
 }
 
-/// The owned avatars' guids, in the order given.
-///
-/// The first one leads the team.
+/// The owned avatars' guids, in the order given, the first one leading the team.
 fn team_guids(world: &World, player: Entity, ids: &[String]) -> Result<Vec<Guid>, String> {
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     let mut guids = Vec::with_capacity(ids.len());
@@ -1520,9 +1514,7 @@ fn gcg(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>
     }
 }
 
-/// Sends a GM change to the target's running duel.
-///
-/// Refusals are only logged.
+/// Sends a GM change to the target's running duel, only logging a refusal.
 #[cfg(feature = "feature-gcg")]
 fn gcg_change(
     world: &mut World,
@@ -1549,9 +1541,7 @@ fn gcg_change(
     )])
 }
 
-/// Pins the weekly guests, for a check that cannot wait on the roll.
-///
-/// The next Monday's reset rolls again.
+/// Pins the weekly guests for a check that cannot wait on the roll, until the next Monday reset.
 #[cfg(feature = "feature-gcg")]
 fn gcg_week(
     world: &mut World,
@@ -1612,9 +1602,7 @@ fn gcg_deck(
     )])
 }
 
-/// Starts a duel for a level the tester cannot reach by its cat or board.
-///
-/// A boss needs no config.
+/// Starts a duel for a level the tester cannot reach by its cat or board, a boss needing no config.
 #[cfg(feature = "feature-gcg")]
 fn gcg_duel(
     world: &mut World,
@@ -1800,9 +1788,7 @@ fn home_arg(args: &[String]) -> Result<HomeOp, String> {
 const WEATHER_USAGE: &str =
     "weather sunny|cloudy|rain|thunderstorm|snow|mist|desert [forecasts] | weather clear";
 
-/// Forces a climate by its exact name.
-///
-/// The count also forces that many forecasts.
+/// Forces a climate by its exact name, and with a count that many forecasts too.
 fn weather(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let (climate, count) = weather_args(args)?;
     let area =
@@ -1911,9 +1897,7 @@ fn act_dungeon(world: &mut World, player: Entity, args: &[String]) -> Result<Vec
     Ok(vec![format!("entering dungeon {dungeon}")])
 }
 
-/// The effigy, slab, char amusement, chess and Irodori chess starts.
-///
-/// No fungus or mist trial.
+/// The effigy, slab, char amusement, chess and Irodori chess starts, but no fungus or mist trial.
 #[cfg(feature = "feature-activity")]
 fn start_of(
     world: &World,
@@ -1963,9 +1947,7 @@ fn start_of(
 #[cfg(feature = "feature-activity")]
 type FungusDungeonArg = (DungeonId, Option<Vec<u32>>);
 
-/// `fungus <dungeon_id>` or `fungusplot <dungeon_id> <fungus_id...>`.
-///
-/// `None` for another kind.
+/// Parses `fungus <dungeon_id>` or `fungusplot <dungeon_id> <fungus_id...>`, else `None`.
 #[cfg(feature = "feature-activity")]
 fn fungus_dungeon_arg(args: &[String]) -> Result<Option<FungusDungeonArg>, String> {
     let plot = match args
@@ -2157,9 +2139,7 @@ enum ActivityAction {
     SetScoreLimit { activity_id: u32, limit: u32 },
 }
 
-/// Adds to an activity's score, or sets its score limit.
-///
-/// `score` goes over `add_score`.
+/// Adds to an activity's score (going over `add_score`), or sets its score limit.
 #[cfg(feature = "feature-activity")]
 fn activity(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use open_shen_feature_activity::ids::ActivityId;

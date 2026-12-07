@@ -154,9 +154,7 @@ pub fn required(
     vec![node.clone(), others]
 }
 
-/// Lines a finished request prints.
-///
-/// An error is one line, "error: ...".
+/// Lines a finished request prints, an error being one line, "error: ...".
 pub fn render(result: Result<AdminOutcome, AdminError>) -> Vec<String> {
     match result {
         Ok(outcome) if outcome.lines.is_empty() => vec!["ok".to_owned()],
@@ -313,9 +311,7 @@ fn not_a_uid(word: &str) -> ArgError {
     ArgError::NotANumber { what: "uid", got: word.to_owned() }
 }
 
-/// Nodes another plan's code checks, not a command's.
-///
-/// `help` lists the ones the caller holds.
+/// Nodes other plans' code checks rather than a command's, listed by `help` when held.
 const OTHER_NODES: &[(&str, &str)] = &[
     #[cfg(feature = "feature-widget")]
     (
