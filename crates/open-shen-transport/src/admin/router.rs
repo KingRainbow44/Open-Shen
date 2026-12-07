@@ -37,6 +37,7 @@ use crate::proto::{
     get_account_req, offline_op,
 };
 use crate::settings::{ClockSetting, StopServerWindow, clock_key, maintenance_key};
+use crate::subject::SubjectError;
 use crate::typed::{Route, Rpc};
 
 /// Sends each admin op to the server that owns it, and writes one audit row per call.
@@ -550,7 +551,7 @@ impl AdminRouter {
 
     async fn ask<Q: Message, R: Message>(
         &self,
-        route: Result<Route<Q, R>, crate::subject::SubjectError>,
+        route: Result<Route<Q, R>, SubjectError>,
         request: &Q,
         service: &'static str,
     ) -> Result<R, AdminError> {
@@ -1533,7 +1534,7 @@ impl AdminRouter {
     /// Its refusals become operator errors.
     async fn import_step<Q: Message>(
         &self,
-        route: Result<Route<Q, ImportPlayerRsp>, crate::subject::SubjectError>,
+        route: Result<Route<Q, ImportPlayerRsp>, SubjectError>,
         request: &Q,
     ) -> Result<u32, AdminError> {
         let route = route.map_err(|error| AdminError::Internal(error.to_string()))?;
@@ -1799,7 +1800,7 @@ mod tests {
         TeleportOp, UnlockMapOp,
     };
     use crate::catalogue::gate;
-    use crate::config::BrokerConfig;
+    use crate::config::{BrokerConfig, DEFAULT_MAX_PAYLOAD};
     use crate::identity::Identity;
     use crate::in_process::InProcessBus;
     use crate::incoming::Service;
@@ -4456,7 +4457,7 @@ mod tests {
         }
 
         let total: usize = export.blocks.iter().map(|block| block.blob.len()).sum();
-        assert!(total > crate::config::DEFAULT_MAX_PAYLOAD);
+        assert!(total > DEFAULT_MAX_PAYLOAD);
 
         let imported = router(&bus)
             .import_player(&token(), None, UID, export, 4)

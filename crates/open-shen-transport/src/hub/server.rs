@@ -24,7 +24,7 @@ use crate::metrics::{self, BackendKind};
 use crate::router::{
     ConnId, Delivery, INBOX_PREFIX, Router, RouterError, is_inbox, is_inbox_target,
 };
-use crate::subject::{QueueGroup, ReplyTo, Subject};
+use crate::subject::{QueueGroup, ReplyTo, Subject, SubjectError};
 
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 /// EMFILE fails every accept at once.
@@ -525,7 +525,7 @@ fn read_error_code(error: &HubError) -> HubErrCode {
     }
 }
 
-fn invalid_subject(error: crate::subject::SubjectError) -> (HubErrCode, String) {
+fn invalid_subject(error: SubjectError) -> (HubErrCode, String) {
     (HubErrCode::InvalidSubject, error.to_string())
 }
 
