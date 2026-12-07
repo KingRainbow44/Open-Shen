@@ -143,7 +143,7 @@ impl MatchUnit {
         self.players.len() + self.slots.len() + self.offered.len()
     }
 
-    /// Back to waiting.
+    /// Puts the unit back to waiting.
     pub(crate) fn rematch(&mut self, now: Instant) {
         self.identity = Identity::None;
         self.begin = now;
