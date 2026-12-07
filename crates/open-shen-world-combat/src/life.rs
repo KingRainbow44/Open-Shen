@@ -1,4 +1,4 @@
-//! Life state with death and revive, as official `Creature::changeLifeState`.
+//! Life state with death and revive.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{self, AvatarLifeStateChangeNotify, LifeStateChangeNotify};
@@ -41,11 +41,13 @@ pub struct DieInfo {
 pub enum ReviveHp {
     Ratio(f32),
     Flat(f32),
-    /// Official `setLifeAlive`: no HP write, so a dead avatar comes back at 0.
+    /// No HP write, so a dead avatar comes back at 0.
     Kept,
 }
 
-/// The combat forwards of the same input already went out, so peers see the hit before the death.
+/// Moves the creature to `to`, zeroing its HP on death.
+///
+/// The combat forwards of the same input already went out, so peers see the hit first.
 pub fn set_life_state(
     world: &mut World,
     entity: Entity,
@@ -55,7 +57,7 @@ pub fn set_life_state(
     change_life(world, entity, to, to, info, DeadHp::Zeroed)
 }
 
-/// Official `changeLifeState` alone, as `allAvatarDie` calls it: dead with the HP left as it is.
+/// Marks the creature dead with its HP left as it is.
 pub(crate) fn set_dead_keeping_hp(
     world: &mut World,
     entity: Entity,
@@ -81,7 +83,7 @@ pub fn revive(
     revive_with(world, entity, hp, reason, DieInfo::default())
 }
 
-/// Official ability revive: its `ChangeHpContext` names the reviver and carries the move seq.
+/// Revives with the reviver as the notify's killer and the move seq a life notify carries.
 pub fn revive_by(
     world: &mut World,
     entity: Entity,
@@ -94,6 +96,7 @@ pub fn revive_by(
         move_reliable_seq: context_move_seq(world, entity),
         ..DieInfo::default()
     };
+
     revive_with(world, entity, hp, reason, info)
 }
 
@@ -107,9 +110,11 @@ fn revive_with(
     let Some(life) = world.get::<Life>(entity).copied() else {
         return Err(CombatError::NotACreature(entity));
     };
+
     if life.state != LifeState::Dead {
         return Err(CombatError::NotDead(entity));
     }
+
     let Some(max_hp) = world.get::<FightProps>(entity).map(FightProps::max_hp) else {
         return Err(CombatError::NotACreature(entity));
     };
@@ -119,6 +124,7 @@ fn revive_with(
         ReviveHp::Flat(hp) => Some(hp),
         ReviveHp::Kept => None,
     };
+
     if let Some(wanted) = wanted {
         write_hp(
             world,
@@ -157,6 +163,7 @@ fn change_life(
     let Some(life) = world.get::<Life>(entity).copied() else {
         return Err(CombatError::NotACreature(entity));
     };
+
     if life.state == to {
         return Err(CombatError::SameLifeState(entity, to));
     }
@@ -168,6 +175,7 @@ fn change_life(
     world
         .entity_mut(entity)
         .insert(Life { state: to, die_type });
+
     let hp_left = world.get::<FightProps>(entity).map(FightProps::cur_hp);
     if to == LifeState::Dead && dead_hp == DeadHp::Zeroed && hp_left.is_some_and(|hp| hp > 0.0) {
         write_hp(world, entity, 0.0, None, None, false);
@@ -183,6 +191,7 @@ fn change_life(
             killer: info.killer.filter(|_| to == LifeState::Dead),
         },
     );
+
     Ok(())
 }
 
@@ -195,26 +204,21 @@ fn notify(world: &mut World, entity: Entity, shown: LifeState, info: &DieInfo) {
     let attack_tag = info.attack_tag.clone().unwrap_or_default();
     let server_buff_list = server_buff_list(world, entity);
 
-    if let Some(in_scene) = world.get::<InScene>(entity).copied() {
-        let viewers = viewers_of(world, entity);
-        if !viewers.is_empty() {
-            let notify = LifeStateChangeNotify {
-                attack_tag: attack_tag.clone(),
-                life_state: shown.code(),
-                source_entity_id,
-                move_reliable_seq: info.move_reliable_seq,
-                die_type,
-                entity_id: in_scene.id.raw(),
-                server_buff_list: server_buff_list.clone(),
-                ..LifeStateChangeNotify::default()
-            };
-            send(world, Recipient::Players(viewers), notify);
-        }
-    }
+    let viewers_notify = LifeStateChangeNotify {
+        attack_tag: attack_tag.clone(),
+        life_state: shown.code(),
+        source_entity_id,
+        move_reliable_seq: info.move_reliable_seq,
+        die_type,
+        server_buff_list: server_buff_list.clone(),
+        ..LifeStateChangeNotify::default()
+    };
+    notify_viewers(world, entity, viewers_notify);
 
     let Some((guid, uid)) = avatar_owner(world, entity) else {
         return;
     };
+
     let notify = AvatarLifeStateChangeNotify {
         attack_tag,
         life_state: shown.code(),
@@ -225,11 +229,29 @@ fn notify(world: &mut World, entity: Entity, shown: LifeState, info: &DieInfo) {
         server_buff_list,
         ..AvatarLifeStateChangeNotify::default()
     };
+
     let to = match avatar_scene(world, entity) {
         Some(scene) => Recipient::Players(players_in_scene(world, scene)),
         None => Recipient::Player(uid),
     };
+
     send(world, to, notify);
+}
+
+/// Sends the notify to whoever sees the creature, once it is in a scene.
+fn notify_viewers(world: &mut World, entity: Entity, notify: LifeStateChangeNotify) {
+    let Some(in_scene) = world.get::<InScene>(entity).copied() else {
+        return;
+    };
+
+    let viewers = viewers_of(world, entity);
+    if viewers.is_empty() {
+        return;
+    }
+
+    let notify = LifeStateChangeNotify { entity_id: in_scene.id.raw(), ..notify };
+
+    send(world, Recipient::Players(viewers), notify);
 }
 
 /// The avatar's scene, or its player's while it is off the field.
@@ -237,6 +259,7 @@ fn avatar_scene(world: &World, avatar: Entity) -> Option<Entity> {
     if let Some(in_scene) = world.get::<InScene>(avatar) {
         return Some(in_scene.scene);
     }
+
     let (player, _) = owner_of(world, avatar)?;
     world
         .get::<ScenePresence>(player)
@@ -249,7 +272,7 @@ pub(crate) fn is_alive(world: &World, entity: Entity) -> bool {
         .is_some_and(|life| life.state == LifeState::Alive)
 }
 
-/// 039's `InfoHooks::dead`; an avatar not yet given `Life` still moves.
+/// `InfoHooks::dead`; an avatar not yet given `Life` still moves.
 pub(crate) fn is_dead(world: &World, entity: Entity) -> bool {
     world
         .get::<Life>(entity)

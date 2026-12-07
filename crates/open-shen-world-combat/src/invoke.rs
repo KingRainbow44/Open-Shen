@@ -1,4 +1,4 @@
-//! The `CombatInvocationsNotify` arguments official 3.4 stores state from.
+//! The `CombatInvocationsNotify` arguments the server stores state from.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::combat_invoke_entry::CombatData;
@@ -12,15 +12,15 @@ use open_shen_world_scene::invoke::{InvokeCtx, InvokeVerdict};
 
 use crate::forward::is_finite;
 
-/// Official `Entity::skill_anchor_position_`, returned in the entity's authority info.
+/// Returned in the entity's authority info.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct SkillAnchor(pub Vec3);
 
-/// Official `Monster::attack_target_id_`, sent on the monster's appear.
+/// Sent on the monster's appear.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AttackTarget(pub EntityId);
 
-/// `SET_ATTACK_TARGET`: cached on a monster whoever sent it; 039 forwards it under authority.
+/// `SET_ATTACK_TARGET`: cached on a monster whoever sent it, forwarded under authority.
 pub(crate) fn on_set_attack_target(
     world: &mut World,
     ctx: &InvokeCtx,
@@ -33,7 +33,7 @@ pub(crate) fn on_set_attack_target(
     InvokeVerdict::Forward { about: None }
 }
 
-/// Official `Monster::cacheAttackTargetInfo`, for the invoke and the standalone notify alike.
+/// Caches the attack target on its monster, for the invoke and the standalone notify alike.
 pub(crate) fn cache_attack_target(world: &mut World, scene: Entity, info: &EvtSetAttackTargetInfo) {
     let Some(monster) = entity_by_id(world, scene, EntityId::from_raw(info.entity_id)) else {
         return;
@@ -65,15 +65,17 @@ pub(crate) fn on_skill_anchor(
     InvokeVerdict::Drop
 }
 
-/// `InfoHooks::entity`, as official `Entity::toClient` fills `client_extra_info`.
+/// `InfoHooks::entity`: puts the skill anchor into `client_extra_info`.
 pub(crate) fn anchor_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(anchor) = world.get::<SkillAnchor>(entity) else {
         return;
     };
+
     let extra = EntityClientExtraInfo {
         skill_anchor_position: Some(to_vector(anchor.0)),
         ..EntityClientExtraInfo::default()
     };
+
     let authority = info.entity_authority_info.get_or_insert_default();
     authority.client_extra_info = Some(extra);
 }
@@ -177,7 +179,7 @@ mod tests {
     }
 
     #[test]
-    fn set_attack_target_stores_the_target_and_leaves_the_forward_to_039() {
+    fn set_attack_target_stores_the_target_and_forwards_it() {
         let mut scene = Scene::new();
         let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 100.0)]));
         let monster = scene.monster(with_base(&[(FightProp::BaseHp, 100.0)]));

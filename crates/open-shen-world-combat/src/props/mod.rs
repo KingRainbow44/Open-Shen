@@ -77,7 +77,7 @@ pub const CUR: [FightProp; 11] = [
     FightProp::CurSpecialEnergy,
 ];
 
-/// Element, max energy prop and current energy prop, as official `getMaxEnergyType`.
+/// Element, max energy prop and current energy prop.
 pub const ENERGY: [(ElementType, FightProp, FightProp); 7] = [
     (
         ElementType::Fire,
@@ -125,9 +125,11 @@ impl FightProps {
                 Layer::WithAbility => self.derived.get(prop),
             };
         }
+
         if CUR.contains(&prop) {
             return self.cur.get(prop);
         }
+
         self.layered(prop, layer)
     }
 
@@ -171,12 +173,16 @@ impl FightProps {
         for (code, value) in self.base.iter().chain(self.ability.iter()) {
             *map.entry(code).or_insert(0.0) += value;
         }
+
         map.extend(self.derived.iter());
         map.extend(self.cur.iter());
+
         map
     }
 
-    /// Official `getFightPropValueMap(false)`; the client adds the ability layer, max HP aside.
+    /// The base layer, derived base values and current props; the client adds the ability layer.
+    ///
+    /// Max HP and the max energy props already carry it.
     pub fn appear_map(&self) -> BTreeMap<u32, f32> {
         let with_ability = |code: u32| {
             code == FightProp::MaxHp.code() || ENERGY.iter().any(|(_, max, _)| max.code() == code)
@@ -185,9 +191,11 @@ impl FightProps {
         for (code, value) in self.ability.iter().filter(|(code, _)| with_ability(*code)) {
             *map.entry(code).or_insert(0.0) += value;
         }
+
         map.extend(self.derived_base.iter());
         map.insert(FightProp::MaxHp.code(), self.max_hp());
         map.extend(self.cur.iter());
+
         map
     }
 

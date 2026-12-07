@@ -1,4 +1,4 @@
-//! Client-reported hits: official `processEvtBeingHitInfo`, then `doHurt` once forwards are out.
+//! Client-reported hits: validated, then applied once the forwards are out.
 
 use std::sync::Arc;
 
@@ -79,7 +79,7 @@ pub struct AcceptedHit {
     pub source: HitSource,
 }
 
-/// What official `fromClient` reads off a hit: its ability, modifier applier and amplify.
+/// What a hit names: its ability, modifier applier and amplify reaction.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HitSource {
     pub ability: Option<Arc<ConfigAbility>>,
@@ -98,9 +98,11 @@ impl HitSource {
         let Site::Action(action) = site else {
             return None;
         };
+
         let ActionParams::Attack(info) = &action.params else {
             return None;
         };
+
         Some(&info.attack_tag)
     }
 }
@@ -108,7 +110,7 @@ impl HitSource {
 /// Resolves a hit's `ability_identifier` in its scene; world-ability fills it.
 pub type HitSourceFn = fn(&World, Entity, &AbilityIdentifier) -> HitSource;
 
-/// An accepted hit that reached a living creature; 047's challenges read it.
+/// An accepted hit that reached a living creature; challenges read it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CreatureDamaged {
     pub target: Entity,
@@ -122,18 +124,18 @@ pub struct CreatureDamaged {
 
 impl Event for CreatureDamaged {}
 
-/// A recomputed hit a shield absorbed; official `ChallengeComp::onShieldAbsorbDamage` reads it.
+/// A recomputed hit a shield absorbed; challenges read it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShieldAbsorbed {
     pub defender: Entity,
-    /// Official `findTopOwnerOrSelf` of the hit's attacker.
+    /// The hit attacker's top owner, or itself.
     pub attacker: Entity,
     pub amount: f32,
 }
 
 impl Event for ShieldAbsorbed {}
 
-/// Official `doHurt` on a defender not dead, damage or not; gadget controllers' `OnBeHurt`.
+/// A hit on a defender not dead, damage or not; gadget controllers' `OnBeHurt`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CreatureHurt {
     pub target: Entity,
@@ -153,7 +155,7 @@ pub struct AvatarBeaten {
 
 impl Event for AvatarBeaten {}
 
-/// Hits accepted by the handler, applied by `apply_pending_hits` after 039 pushed the forwards.
+/// Hits accepted by the handler, applied by `apply_pending_hits` once the forwards are pushed.
 #[derive(Resource, Debug, Default)]
 pub(crate) struct PendingHits(pub(crate) Vec<AcceptedHit>);
 
@@ -169,24 +171,62 @@ pub fn validate_hit(
     attack: &AttackResult,
     limits: &CombatLimits,
 ) -> HitVerdict {
-    if !all_finite(attack) {
-        return HitVerdict::Drop(DropHit::NonFinite);
-    }
-    let Some(defender) = entity_by_id(world, ctx.scene, EntityId::from_raw(attack.defense_id))
-    else {
-        return HitVerdict::NoDamage(NoDamage::DefenderMissing);
-    };
-    if owning_player(world, defender).is_some_and(|player| world.get::<Entering>(player).is_some())
-    {
-        return HitVerdict::NoDamage(NoDamage::InTransfer);
-    }
-    let Some(attacker) = find_attacker(world, ctx.scene, attack.attacker_id) else {
-        return HitVerdict::NoDamage(NoDamage::UnknownAttacker);
+    let (defender, attacker) = match locate_parties(world, ctx, attack) {
+        Ok(parties) => parties,
+        Err(verdict) => return verdict,
     };
 
-    if attack.damage < 0.0 {
-        return HitVerdict::Drop(DropHit::NegativeDamage);
+    if let Some(verdict) = reject_report(world, ctx, attack, limits, defender, &attacker) {
+        return verdict;
     }
+
+    if let Some(no_damage) = reject_defender(world, defender) {
+        return HitVerdict::NoDamage(no_damage);
+    }
+
+    HitVerdict::Apply(accept(world, ctx.scene, defender, attacker, attack))
+}
+
+/// The defender and attacker the hit names, or the verdict for a hit that can't name them.
+fn locate_parties(
+    world: &World,
+    ctx: &InvokeCtx,
+    attack: &AttackResult,
+) -> Result<(Entity, Attacker), HitVerdict> {
+    if !all_finite(attack) {
+        return Err(HitVerdict::Drop(DropHit::NonFinite));
+    }
+
+    let Some(defender) = entity_by_id(world, ctx.scene, EntityId::from_raw(attack.defense_id))
+    else {
+        return Err(HitVerdict::NoDamage(NoDamage::DefenderMissing));
+    };
+
+    if owning_player(world, defender).is_some_and(|player| world.get::<Entering>(player).is_some())
+    {
+        return Err(HitVerdict::NoDamage(NoDamage::InTransfer));
+    }
+
+    let Some(attacker) = find_attacker(world, ctx.scene, attack.attacker_id) else {
+        return Err(HitVerdict::NoDamage(NoDamage::UnknownAttacker));
+    };
+
+    Ok((defender, attacker))
+}
+
+/// The verdict for a hit that is negative, over the limit or sent by a stranger.
+fn reject_report(
+    world: &World,
+    ctx: &InvokeCtx,
+    attack: &AttackResult,
+    limits: &CombatLimits,
+    defender: Entity,
+    attacker: &Attacker,
+) -> Option<HitVerdict> {
+    if attack.damage < 0.0 {
+        return Some(HitVerdict::Drop(DropHit::NegativeDamage));
+    }
+
     if limits
         .max_hit_damage
         .is_some_and(|limit| attack.damage > limit)
@@ -195,35 +235,43 @@ pub fn validate_hit(
             "hit of {} from {} is over the damage limit, dropped",
             attack.damage, ctx.uid
         );
-        return HitVerdict::Drop(DropHit::OverLimit);
+        return Some(HitVerdict::Drop(DropHit::OverLimit));
     }
-    if limits.check_hit_sender && !involved(world, ctx, defender, &attacker) {
+
+    if limits.check_hit_sender && !involved(world, ctx, defender, attacker) {
         debug!(
             "hit from {} names neither of its creatures, no damage",
             ctx.uid
         );
-        return HitVerdict::NoDamage(NoDamage::NotInvolved);
+        return Some(HitVerdict::NoDamage(NoDamage::NotInvolved));
     }
 
+    None
+}
+
+/// Why the defender takes no damage, if it can't.
+fn reject_defender(world: &World, defender: Entity) -> Option<NoDamage> {
     let alive = world
         .get::<Life>(defender)
         .is_some_and(|life| life.state == LifeState::Alive);
     if world.get::<FightProps>(defender).is_none() || !alive {
-        return HitVerdict::NoDamage(NoDamage::DefenderDead);
+        return Some(NoDamage::DefenderDead);
     }
+
     if world
         .get::<HpGuards>(defender)
         .is_some_and(HpGuards::blocks_damage)
     {
-        return HitVerdict::NoDamage(NoDamage::Guarded);
+        return Some(NoDamage::Guarded);
     }
+
     let die_invincible = world.get::<Avatar>(defender).is_some()
         && owning_player(world, defender).is_some_and(|player| is_die_invincible(world, player));
     if die_invincible {
-        return HitVerdict::NoDamage(NoDamage::DieInvincible);
+        return Some(NoDamage::DieInvincible);
     }
 
-    HitVerdict::Apply(accept(world, ctx.scene, defender, attacker, attack))
+    None
 }
 
 fn accept(
@@ -256,11 +304,12 @@ fn accept(
     }
 }
 
-/// Official `fromClient`: an anim event attack names no ability.
+/// An anim event attack names no ability.
 fn hit_source(world: &World, scene: Entity, attack: &AttackResult) -> HitSource {
     if !attack.anim_event_id.is_empty() {
         return HitSource::default();
     }
+
     let resolve = world.resource::<DamageHooks>().hit_source;
     let (Some(id), Some(resolve)) = (attack.ability_identifier.as_ref(), resolve) else {
         return HitSource::default();
@@ -282,19 +331,22 @@ fn modifier_owner_died(world: &World, scene: Entity, id: &AbilityIdentifier) -> 
 
     let owner = EntityId::from_raw(id.modifier_owner_id);
     let now = world.resource::<WallClock>().now();
+
     world
         .resource::<DieRecords>()
         .find(scene, owner, now)
         .is_some()
 }
 
-/// Official `doHurt` still runs on a lock-HP or prop-less defender, at zero damage.
+/// A lock-HP or prop-less defender still gets hurt, at zero damage.
 fn undamaged_hit(world: &World, ctx: &InvokeCtx, attack: &AttackResult) -> Option<AcceptedHit> {
     let defender = entity_by_id(world, ctx.scene, EntityId::from_raw(attack.defense_id))?;
     if is_dead(world, defender) {
         return None;
     }
+
     let attacker = find_attacker(world, ctx.scene, attack.attacker_id)?;
+
     Some(accept(world, ctx.scene, defender, attacker, attack))
 }
 
@@ -304,7 +356,7 @@ fn is_dead(world: &World, entity: Entity) -> bool {
         .is_some_and(|life| life.state == LifeState::Dead)
 }
 
-/// Official `processEvtBeingHitInfo`'s list; anything else may be any float.
+/// Checks the damage, rates, angles and vectors; anything else may be any float.
 fn all_finite(attack: &AttackResult) -> bool {
     let collision = attack.hit_collision.clone().unwrap_or_default();
     let vectors = [
@@ -328,14 +380,16 @@ fn finite_vector(vector: &Vector) -> bool {
     vector.x.is_finite() && vector.y.is_finite() && vector.z.is_finite()
 }
 
-/// Official `findEntityWithDead`: the living creature, else its die record.
+/// The living creature, else its die record.
 fn find_attacker(world: &World, scene: Entity, raw_id: u32) -> Option<Attacker> {
     let id = EntityId::from_raw(raw_id);
     if let Some(entity) = entity_by_id(world, scene, id) {
         return Some(Attacker::Alive(entity));
     }
+
     let now = world.resource::<WallClock>().now();
     let record = world.resource::<DieRecords>().find(scene, id, now)?;
+
     Some(Attacker::Dead(record.clone()))
 }
 
@@ -361,7 +415,7 @@ fn involved(world: &World, ctx: &InvokeCtx, defender: Entity, attacker: &Attacke
     attacker_sent || sent_by(defender)
 }
 
-/// 039's `EVT_BEING_HIT` route: validates, writes the damage the peers see, queues the rest.
+/// The `EVT_BEING_HIT` route: validates, writes the damage the peers see, queues the rest.
 pub(crate) fn on_being_hit(
     world: &mut World,
     ctx: &InvokeCtx,
@@ -381,9 +435,6 @@ pub(crate) fn take_hit(
 ) -> InvokeVerdict {
     let attack = info.attack_result.get_or_insert_default();
     let limits = *world.resource::<CombatLimits>();
-    let defender = |attack: &AttackResult| {
-        entity_by_id(world, ctx.scene, EntityId::from_raw(attack.defense_id))
-    };
 
     match validate_hit(world, ctx, attack, &limits) {
         HitVerdict::Drop(DropHit::NonFinite) => InvokeVerdict::Drop,
@@ -395,52 +446,73 @@ pub(crate) fn take_hit(
             attack.critical_rand = u32::MAX;
             InvokeVerdict::Forward { about: None }
         }
-        HitVerdict::NoDamage(why) => {
-            attack.damage = 0.0;
-            let about = defender(attack);
-            if matches!(why, NoDamage::Guarded | NoDamage::DefenderDead)
-                && let Some(hit) = undamaged_hit(world, ctx, attack)
-            {
-                world.resource_mut::<PendingHits>().0.push(hit);
-            }
-            InvokeVerdict::Forward { about }
-        }
-        HitVerdict::Apply(mut hit) => {
-            let about = Some(hit.defender);
-            if limits.recompute_damage
-                && let Some(server) = server_damage(world, attack, &hit)
-            {
-                if (server.damage - hit.damage).abs() > 0.01 {
-                    debug!(
-                        "hit from {}: server damage {} for the client's {}",
-                        ctx.uid, server.damage, hit.damage
-                    );
-                }
-                hit.damage = server.damage;
-                hit.critical = server.critical;
-                attack.damage = server.damage;
-                attack.is_crit = server.critical;
-            }
-            world.resource_mut::<PendingHits>().0.push(hit);
-            InvokeVerdict::Forward { about }
-        }
+        HitVerdict::NoDamage(why) => forward_undamaged(world, ctx, attack, why),
+        HitVerdict::Apply(hit) => queue_hit(world, ctx, attack, hit, limits.recompute_damage),
     }
 }
 
-/// React system, before `CombatSet::Recalc`: official `doHurt` per queued hit in arrival order.
+/// Clears the damage; a guarded or dead defender still gets hurt, at zero.
+fn forward_undamaged(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    attack: &mut AttackResult,
+    why: NoDamage,
+) -> InvokeVerdict {
+    attack.damage = 0.0;
+    let about = entity_by_id(world, ctx.scene, EntityId::from_raw(attack.defense_id));
+    if matches!(why, NoDamage::Guarded | NoDamage::DefenderDead)
+        && let Some(hit) = undamaged_hit(world, ctx, attack)
+    {
+        world.resource_mut::<PendingHits>().0.push(hit);
+    }
+
+    InvokeVerdict::Forward { about }
+}
+
+/// Queues an accepted hit, first putting the server's own damage in it when recomputing.
+fn queue_hit(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    attack: &mut AttackResult,
+    mut hit: AcceptedHit,
+    recompute_damage: bool,
+) -> InvokeVerdict {
+    let about = Some(hit.defender);
+    if recompute_damage && let Some(server) = server_damage(world, attack, &hit) {
+        if (server.damage - hit.damage).abs() > 0.01 {
+            debug!(
+                "hit from {}: server damage {} for the client's {}",
+                ctx.uid, server.damage, hit.damage
+            );
+        }
+
+        hit.damage = server.damage;
+        hit.critical = server.critical;
+        attack.damage = server.damage;
+        attack.is_crit = server.critical;
+    }
+
+    world.resource_mut::<PendingHits>().0.push(hit);
+
+    InvokeVerdict::Forward { about }
+}
+
+/// React system, before `CombatSet::Recalc`: hurts per queued hit in arrival order.
 pub(crate) fn apply_pending_hits(world: &mut World) {
     let hits = std::mem::take(&mut world.resource_mut::<PendingHits>().0);
     for hit in hits {
-        // Official `doHurt` skips the dead; an earlier hit of this batch may have killed it.
+        // An earlier hit of this batch may have killed the defender.
         if is_dead(world, hit.defender) {
             continue;
         }
+
         let reaction = reaction::resolve(world, &hit);
         let outcome =
             (hit.damage > 0.0 && is_alive(world, hit.defender)).then(|| take_damage(world, &hit));
         if let Some(found) = reaction {
             reaction::report(world, found, hit.damage, outcome);
         }
+
         statistic::on_hurt(world, &hit);
         mist_trial::on_hurt(world, &hit);
 
@@ -449,6 +521,7 @@ pub(crate) fn apply_pending_hits(world: &mut World) {
             attacker_uid: hit.attacker_uid,
             element: hit.element,
         };
+
         emit(world, hurt);
     }
 }
@@ -464,6 +537,7 @@ fn take_damage(world: &mut World, hit: &AcceptedHit) -> HpOutcome {
         critical: hit.critical,
         ability: hit.source.ability.clone(),
     };
+
     emit(world, damaged);
     let scene = world.get::<InScene>(hit.defender).map(|at| at.scene);
     if let (Some((guid, uid)), Some(scene)) = (avatar_owner(world, hit.defender), scene) {
@@ -483,6 +557,7 @@ fn take_damage(world: &mut World, hit: &AcceptedHit) -> HpOutcome {
         hit_element: Some(hit.element),
         ..HpChange::new(-hit.damage, hit.reason)
     };
+
     change_hp(world, hit.defender, change)
 }
 

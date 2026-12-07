@@ -19,7 +19,7 @@ use tracing::debug;
 use crate::drown::is_boss;
 use crate::energy::zero_energy;
 use crate::hp::{HpChange, HpOutcome, HpReason, change_hp, die_info, forced_die_type};
-use crate::life::{is_alive, set_dead_keeping_hp};
+use crate::life::{Life, is_alive, set_dead_keeping_hp};
 use crate::mist_trial;
 use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
@@ -27,10 +27,10 @@ use crate::satiation::reset_satiation;
 use crate::stamina::StaminaMotion;
 use crate::statistic;
 
-/// Official `clearDieCreatureRecord` forgets a death a second after it.
+/// A death is forgotten a second after it.
 const DIE_RECORD_LIFETIME: Duration = Duration::from_secs(1);
 const DIE_INVINCIBLE: &str = "CONST_VALUE_DIE_INVINCIBLE_CONFIG";
-/// Official `EntityType` 39, the excel's `Lightning` gadgets.
+/// Entity type of the excel's `Lightning` gadgets.
 const ENVIR_GADGET_TYPE: u32 = 39;
 
 /// A creature that just died, so a hit or invoke it sent before dying still resolves.
@@ -70,7 +70,7 @@ pub struct DeadModifier {
     pub applier: EntityId,
 }
 
-/// Official `Scene::die_creature_record_map_`, oldest first.
+/// The recent deaths, oldest first.
 #[derive(Resource, Debug, Default)]
 pub struct DieRecords(VecDeque<DieRecord>);
 
@@ -99,17 +99,17 @@ fn expired(record: &DieRecord, now: UnixMillis) -> bool {
 pub struct CreatureDied {
     pub entity: Entity,
     pub scene: Entity,
-    /// Official `findOriginalPlayer` of the killer.
+    /// The player the killer belongs to, through gadget owners.
     pub killer: Option<Uid>,
     pub killer_entity: Option<Entity>,
     pub reason: HpReason,
     pub attack_tag: Option<String>,
     pub kill_self_type: KillSelfType,
-    /// The killing change's `ban_drop`: no die drop, as official `is_ban_all_drop_`.
+    /// The killing change's `ban_drop`: no die drop.
     pub ban_drop: bool,
     /// The killing hit's element; `None` for a death by anything but a hit.
     pub hit_element: Option<ElementType>,
-    /// The killing change's ability, official `ChangeHpContext::ability_wtr`.
+    /// The killing change's ability.
     pub ability: Option<Arc<ConfigAbility>>,
 }
 
@@ -122,29 +122,29 @@ pub struct AvatarDied {
     pub die_type: PlayerDieType,
     pub scene: Entity,
     pub killer: Option<Entity>,
-    /// The killing change's ability, for official `triggerKilledBySpecificAbility`.
+    /// The killing change's ability.
     pub ability: Option<Arc<ConfigAbility>>,
-    /// Official `isAllAvatarDead` right after this death: a wipe sets it on its last death only.
+    /// Whether the team is wiped right after this death; set on the last death only.
     pub team_wiped: bool,
 }
 
 impl Event for AvatarDied {}
 
-/// On the player: how its last avatar died (official `die_type_` and `murderer_entity_id_`).
+/// On the player: how its last avatar died, and by whom.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LastDeath {
     pub die_type: PlayerDieType,
     pub murderer: Option<Entity>,
 }
 
-/// Official `findTopOwner` gives up past this many owners.
+/// An owner chain is given up on past this many hops.
 pub(crate) const MAX_OWNER_HOPS: usize = 10;
 
 /// The `Gadget` and `Monster` fields this crate can't read; unset, a gadget names no murderer.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct KillHooks {
     pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>>,
-    /// The official `EntityType` code of the gadget's excel `type`.
+    /// The entity type code of the gadget's excel `type`.
     pub gadget_type: Option<fn(&World, Entity) -> Option<u32>>,
     /// The monster's excel `type` is `MONSTER_BOSS` or it has none; unset, no monster is one.
     pub monster_is_boss: Option<fn(&World, Entity) -> bool>,
@@ -152,7 +152,7 @@ pub struct KillHooks {
     pub dead_modifiers: Option<fn(&World, Entity) -> Vec<DeadModifier>>,
 }
 
-/// Official `getDieInfoFromAttacker`: a monster kills as itself, a gadget as its owner, if any.
+/// A monster kills as itself, a gadget as its owner, if any.
 pub(crate) fn attacker_die_info(
     world: &World,
     attacker: Entity,
@@ -172,7 +172,7 @@ pub(crate) fn gadget_owner(world: &World, gadget: Entity) -> Option<Entity> {
     owner(world, gadget)
 }
 
-/// Official `findTopOwner`: up the gadget owners, none for an entity nobody owns.
+/// Up the gadget owners; None for an entity nobody owns.
 pub(crate) fn top_owner(world: &World, entity: Entity) -> Option<Entity> {
     let mut top = gadget_owner(world, entity)?;
     for _ in 0..MAX_OWNER_HOPS {
@@ -181,10 +181,11 @@ pub(crate) fn top_owner(world: &World, entity: Entity) -> Option<Entity> {
             None => return Some(top),
         }
     }
+
     None
 }
 
-/// HP to zero under `reason`, as official `subCurHpToZero`; limbo and godmode still apply.
+/// Takes HP to zero under `reason`; limbo and godmode still apply.
 pub fn kill(
     world: &mut World,
     entity: Entity,
@@ -195,14 +196,28 @@ pub fn kill(
         .get::<FightProps>(entity)
         .map_or(0.0, FightProps::cur_hp);
     let change = HpChange { source: killer, ..HpChange::new(-hp, reason) };
+
     change_hp(world, entity, change)
 }
 
-/// Official `Creature::onDie` after `changeLifeState(LIFE_DEAD)`; `change` is the killing one.
+/// Runs a creature's death once it is dead; `change` is the killing one.
 pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
     let Some(in_scene) = world.get::<InScene>(entity).copied() else {
         return;
     };
+
+    record_death(world, entity, in_scene);
+    emit_creature_died(world, entity, in_scene, change);
+    statistic::on_killed(world, in_scene.scene, entity, change.source);
+    let tag = change.attack_tag.as_deref();
+    mist_trial::on_killed(world, in_scene.scene, entity, change.source, tag);
+
+    if let Some((guid, uid)) = avatar_owner(world, entity) {
+        on_avatar_killed(world, entity, in_scene.scene, (guid, uid), change);
+    }
+}
+
+fn record_death(world: &mut World, entity: Entity, in_scene: InScene) {
     let died_at = world.resource::<WallClock>().now();
     let modifiers = world
         .get_resource::<KillHooks>()
@@ -216,8 +231,11 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
         died_at,
         modifiers,
     };
-    world.resource_mut::<DieRecords>().push(record);
 
+    world.resource_mut::<DieRecords>().push(record);
+}
+
+fn emit_creature_died(world: &mut World, entity: Entity, in_scene: InScene, change: &HpChange) {
     let killer = change
         .source
         .and_then(|source| original_player(world, source));
@@ -233,56 +251,64 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
         hit_element: change.hit_element,
         ability: change.ability.clone(),
     };
-    emit(world, died);
-    statistic::on_killed(world, in_scene.scene, entity, change.source);
-    let tag = change.attack_tag.as_deref();
-    mist_trial::on_killed(world, in_scene.scene, entity, change.source, tag);
 
-    if let Some((guid, uid)) = avatar_owner(world, entity) {
-        let die_type = world
-            .get::<crate::life::Life>(entity)
-            .map_or(PlayerDieType::None, |life| life.die_type);
-        let team_wiped =
-            owner_of(world, entity).is_some_and(|(player, _)| all_avatars_dead(world, player));
-        let died = AvatarDied {
-            uid,
-            avatar: Guid(guid),
-            die_type,
-            scene: in_scene.scene,
-            killer: change.source,
-            ability: change.ability.clone(),
-            team_wiped,
-        };
-        emit(world, died);
-        if let Some((player, _)) = owner_of(world, entity) {
-            let murderer = change
-                .source
-                .filter(|_| forced_die_type(change.reason).is_none())
-                .and_then(|source| attacker_die_info(world, source).1);
-            let last = LastDeath { die_type, murderer };
-            world.entity_mut(player).insert(last);
-        }
-        zero_energy(world, entity);
-        reset_satiation(world, entity);
-        if let Some(mut motion) = world.get_mut::<StaminaMotion>(entity) {
-            motion.state = MotionState::STANDBY;
-        }
+    emit(world, died);
+}
+
+fn on_avatar_killed(
+    world: &mut World,
+    entity: Entity,
+    scene: Entity,
+    (guid, uid): (u64, Uid),
+    change: &HpChange,
+) {
+    let die_type = world
+        .get::<Life>(entity)
+        .map_or(PlayerDieType::None, |life| life.die_type);
+    let team_wiped =
+        owner_of(world, entity).is_some_and(|(player, _)| all_avatars_dead(world, player));
+    let died = AvatarDied {
+        uid,
+        avatar: Guid(guid),
+        die_type,
+        scene,
+        killer: change.source,
+        ability: change.ability.clone(),
+        team_wiped,
+    };
+
+    emit(world, died);
+
+    if let Some((player, _)) = owner_of(world, entity) {
+        let murderer = change
+            .source
+            .filter(|_| forced_die_type(change.reason).is_none())
+            .and_then(|source| attacker_die_info(world, source).1);
+        let last = LastDeath { die_type, murderer };
+        world.entity_mut(player).insert(last);
+    }
+
+    zero_energy(world, entity);
+    reset_satiation(world, entity);
+    if let Some(mut motion) = world.get_mut::<StaminaMotion>(entity) {
+        motion.state = MotionState::STANDBY;
     }
 }
 
-/// Official `isAllAvatarDead`: no field avatar alive; none on the field counts as dead.
+/// No field avatar alive; none on the field counts as dead.
 pub fn all_avatars_dead(world: &World, player: Entity) -> bool {
     on_field(world, player)
         .into_iter()
         .all(|avatar| !is_alive(world, avatar))
 }
 
-/// Official `allAvatarDie`: each living field avatar dead with its HP kept, `reason`'s die type.
+/// Kills each living field avatar, keeping its HP, with `reason`'s die type.
 pub fn all_avatar_die(world: &mut World, player: Entity, reason: HpReason) -> Result<(), Retcode> {
     let current = current_avatar(world, player);
     if current.is_none_or(|current| world.get::<InScene>(current).is_none()) {
         return Err(Retcode::FAIL);
     }
+
     let living: Vec<Entity> = on_field(world, player)
         .into_iter()
         .filter(|avatar| is_alive(world, *avatar))
@@ -292,7 +318,7 @@ pub fn all_avatar_die(world: &mut World, player: Entity, reason: HpReason) -> Re
     }
 
     let die_type = forced_die_type(reason).unwrap_or_default();
-    // Official's context has reason `NONE`, which `HpReason` lacks.
+    // `HpReason` has no `None`, so `reason` stands in.
     let change = HpChange { die_type, ..HpChange::new(0.0, reason) };
     for avatar in living {
         let info = die_info(world, avatar, &change);
@@ -307,7 +333,7 @@ pub fn all_avatar_die(world: &mut World, player: Entity, reason: HpReason) -> Re
     Ok(())
 }
 
-/// Official `Avatar::checkPosition`: an avatar moved out of the scene takes its team down.
+/// An avatar moved out of the scene takes its team down.
 pub(crate) fn on_avatar_out_of_bounds(world: &mut World, event: &AvatarOutOfBounds) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -320,11 +346,12 @@ pub(crate) fn on_avatar_out_of_bounds(world: &mut World, event: &AvatarOutOfBoun
     }
 }
 
-/// Official `Monster::checkPosition`: a living monster out of the scene dies, a boss only logs.
+/// A living monster out of the scene dies, a boss only logs.
 pub(crate) fn on_monster_out_of_bounds(world: &mut World, event: &MonsterOutOfBounds) {
     if !is_alive(world, event.monster) {
         return;
     }
+
     if is_boss(world, event.monster) {
         debug!(
             "boss {:?} moved out of the scene, left alive",
@@ -336,7 +363,7 @@ pub(crate) fn on_monster_out_of_bounds(world: &mut World, event: &MonsterOutOfBo
     kill(world, event.monster, HpReason::SubAbyss, None);
 }
 
-/// Official `Creature::findOriginalPlayer`: up the gadget owners, then an owned uid or `ChildOf`.
+/// Up the gadget owners, then an owned uid or `ChildOf`.
 pub fn original_player(world: &World, entity: Entity) -> Option<Uid> {
     let mut current = entity;
     for _ in 0..=MAX_OWNER_HOPS {
@@ -348,10 +375,11 @@ pub fn original_player(world: &World, entity: Entity) -> Option<Uid> {
             None => return owner_of(world, current).map(|(_, uid)| uid),
         }
     }
+
     None
 }
 
-/// Official `getAttackerChangeHpReason`: a gadget by its type, else by its owner's kind.
+/// A gadget by its type, else by its owner's kind.
 pub(crate) fn attacker_reason(world: &World, attacker: Entity) -> HpReason {
     let kind = |entity| world.get::<EntityKind>(entity).map(|kind| kind.0);
     let category = match kind(attacker) {
@@ -396,7 +424,7 @@ impl DieInvincibleWindow {
     }
 }
 
-/// Official `dieInvincible`, which `postEnterScene` runs after an entry with the whole team dead.
+/// Starts the window after a scene entry with the whole team dead.
 pub fn start_die_invincible(world: &mut World, player: Entity) {
     let Some(now_ms) = world
         .get::<PausableClock>(player)
@@ -404,12 +432,12 @@ pub fn start_die_invincible(world: &mut World, player: Entity) {
     else {
         return;
     };
+
     let window = world.resource::<DieInvincibleWindow>().0;
     let until_ms = now_ms.saturating_add(window.as_millis() as u64);
     world.entity_mut(player).insert(DieInvincible { until_ms });
 }
 
-/// Official `isDieInvincible`.
 pub fn is_die_invincible(world: &World, player: Entity) -> bool {
     let (Some(invincible), Some(clock)) = (
         world.get::<DieInvincible>(player),

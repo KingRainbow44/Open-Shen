@@ -1,4 +1,4 @@
-//! Fight prop notifies, as official `notifyDiffProp`, and the appear info pairs.
+//! Fight prop notifies and the appear info pairs.
 
 use std::collections::BTreeMap;
 
@@ -6,6 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AvatarFightPropNotify, AvatarFightPropUpdateNotify, EntityFightPropUpdateNotify, FightPropPair,
 };
+use open_shen_types::Uid;
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::ids::InScene;
 
@@ -25,9 +26,11 @@ pub fn diff(before: &BTreeMap<u32, f32>, after: &BTreeMap<u32, f32>) -> PropDiff
             changed.insert(*code, *value);
         }
     }
+
     for code in before.keys().filter(|code| !after.contains_key(code)) {
         changed.insert(*code, 0.0);
     }
+
     PropDiff(changed)
 }
 
@@ -77,14 +80,17 @@ pub fn send_full_avatar_props(world: &mut World, avatar: Entity) {
     let Some(map) = world.get::<FightProps>(avatar).map(FightProps::appear_map) else {
         return;
     };
+
     let Some((guid, uid)) = avatar_owner(world, avatar) else {
         return;
     };
+
     let notify = AvatarFightPropNotify {
         fight_prop_map: map,
         avatar_guid: guid,
         ..AvatarFightPropNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -93,6 +99,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let Some(children) = world.get::<Children>(player) else {
         return;
     };
+
     let avatars: Vec<Entity> = children
         .iter()
         .copied()
@@ -105,10 +112,11 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
 }
 
 /// The avatar's guid and its player's uid; `None` for anything but a player's avatar.
-pub(crate) fn avatar_owner(world: &World, entity: Entity) -> Option<(u64, open_shen_types::Uid)> {
+pub(crate) fn avatar_owner(world: &World, entity: Entity) -> Option<(u64, Uid)> {
     world.get::<Avatar>(entity)?;
     let guid = world.get::<ObjectGuid>(entity)?.0.0;
     let (_, uid) = owner_of(world, entity)?;
+
     Some((guid, uid))
 }
 

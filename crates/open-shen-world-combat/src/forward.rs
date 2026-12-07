@@ -1,4 +1,4 @@
-//! Combat notifies the server only forwards, as official `FightHandler` does.
+//! Combat notifies the server only forwards to the rest of the scene.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
@@ -24,13 +24,13 @@ use crate::invoke::cache_attack_target;
 use crate::mist_trial;
 use crate::statistic;
 
-/// A notify forwarded whole: what it is about, and the vectors official checks before that.
+/// A notify forwarded whole: what it is about, and the vectors checked before that.
 trait Forwarded: Command {
     fn forward_type(&self) -> ForwardType;
 
     fn entity_id(&self) -> u32;
 
-    /// Official answers 201 and forwards nothing when one of these is not finite.
+    /// A notify with a non-finite vector here is dropped.
     fn vectors(&self) -> Vec<Option<&Vector>> {
         Vec::new()
     }
@@ -40,26 +40,26 @@ trait Forwarded: Command {
     }
 }
 
-pub(crate) fn register(r: &mut Registrar) {
-    r.on_notify(on_do_skill_succ);
-    r.on_notify(on_entity_ai_sync);
-    r.on_notify(on_forwarded::<AnimatorForceSetAirMoveNotify>);
-    r.on_notify(on_forwarded::<EvtAnimatorParameterListNotify>);
-    r.on_notify(on_forwarded::<EvtAnimatorParameterNotify>);
-    r.on_notify(on_forwarded::<EvtAnimatorStateChangedNotify>);
-    r.on_notify(on_forwarded::<EvtAvatarEnterFocusNotify>);
-    r.on_notify(on_forwarded::<EvtAvatarExitFocusNotify>);
-    r.on_notify(on_forwarded::<EvtAvatarUpdateFocusNotify>);
-    r.on_notify(on_forwarded::<EvtBulletDeactiveNotify>);
-    r.on_notify(on_forwarded::<EvtBulletHitNotify>);
-    r.on_notify(on_forwarded::<EvtBulletMoveNotify>);
-    r.on_notify(on_forwarded::<EvtEntityRenderersChangedNotify>);
-    r.on_notify(on_forwarded::<EvtEntityStartDieEndNotify>);
-    r.on_notify(on_forwarded::<EvtFaceToDirNotify>);
-    r.on_notify(on_forwarded::<EvtFaceToEntityNotify>);
-    r.on_notify(on_forwarded::<EvtRushMoveNotify>);
-    r.on_notify(on_massive_element_op);
-    r.on_notify(on_set_attack_target);
+pub(crate) fn register(registrar: &mut Registrar) {
+    registrar.on_notify(on_do_skill_succ);
+    registrar.on_notify(on_entity_ai_sync);
+    registrar.on_notify(on_forwarded::<AnimatorForceSetAirMoveNotify>);
+    registrar.on_notify(on_forwarded::<EvtAnimatorParameterListNotify>);
+    registrar.on_notify(on_forwarded::<EvtAnimatorParameterNotify>);
+    registrar.on_notify(on_forwarded::<EvtAnimatorStateChangedNotify>);
+    registrar.on_notify(on_forwarded::<EvtAvatarEnterFocusNotify>);
+    registrar.on_notify(on_forwarded::<EvtAvatarExitFocusNotify>);
+    registrar.on_notify(on_forwarded::<EvtAvatarUpdateFocusNotify>);
+    registrar.on_notify(on_forwarded::<EvtBulletDeactiveNotify>);
+    registrar.on_notify(on_forwarded::<EvtBulletHitNotify>);
+    registrar.on_notify(on_forwarded::<EvtBulletMoveNotify>);
+    registrar.on_notify(on_forwarded::<EvtEntityRenderersChangedNotify>);
+    registrar.on_notify(on_forwarded::<EvtEntityStartDieEndNotify>);
+    registrar.on_notify(on_forwarded::<EvtFaceToDirNotify>);
+    registrar.on_notify(on_forwarded::<EvtFaceToEntityNotify>);
+    registrar.on_notify(on_forwarded::<EvtRushMoveNotify>);
+    registrar.on_notify(on_massive_element_op);
+    registrar.on_notify(on_set_attack_target);
 }
 
 fn on_forwarded<M: Forwarded>(world: &mut World, ctx: &HandlerCtx, msg: M) {
@@ -75,6 +75,7 @@ fn on_forwarded<M: Forwarded>(world: &mut World, ctx: &HandlerCtx, msg: M) {
     let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
         return;
     };
+
     let about = entity_by_id(world, scene, EntityId::from_raw(msg.entity_id()));
     let peers: Vec<PeerId> = match msg.forward_peer() {
         0 => Vec::new(),
@@ -84,9 +85,10 @@ fn on_forwarded<M: Forwarded>(world: &mut World, ctx: &HandlerCtx, msg: M) {
     forward_send(world, ctx, about, msg.forward_type(), &peers, msg);
 }
 
-/// Official `onEvtSetAttackTargetNotify`: cached as the combat invoke is, then forwarded.
+/// Caches the attack target as the combat invoke does, then forwards.
 fn on_set_attack_target(world: &mut World, ctx: &HandlerCtx, msg: EvtSetAttackTargetNotify) {
     let scene = world.get::<ScenePresence>(ctx.player).map(|at| at.scene);
+
     if let (Some(scene), Some(info)) = (scene, &msg.evt_set_attack_target_info) {
         cache_attack_target(world, scene, info);
     }
@@ -94,7 +96,7 @@ fn on_set_attack_target(world: &mut World, ctx: &HandlerCtx, msg: EvtSetAttackTa
     on_forwarded(world, ctx, msg);
 }
 
-/// Official `onEvtDoSkillSuccNotify`: about the caster only when it is an avatar.
+/// Forwards a skill success, about the caster only when it is an avatar.
 fn on_do_skill_succ(world: &mut World, ctx: &HandlerCtx, msg: EvtDoSkillSuccNotify) {
     if !msg.forward.as_ref().is_none_or(is_finite) {
         debug!(
@@ -107,10 +109,12 @@ fn on_do_skill_succ(world: &mut World, ctx: &HandlerCtx, msg: EvtDoSkillSuccNoti
     let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
         return;
     };
+
     let caster = entity_by_id(world, scene, EntityId::from_raw(msg.caster_id));
     let about = caster.filter(|caster| {
         world.get::<EntityKind>(*caster) == Some(&EntityKind(EntityCategory::Avatar))
     });
+
     if let Some(caster) = about {
         let succeeded = SkillSucceeded {
             uid: ctx.uid,
@@ -125,7 +129,7 @@ fn on_do_skill_succ(world: &mut World, ctx: &HandlerCtx, msg: EvtDoSkillSuccNoti
     forward_send(world, ctx, about, msg.forward_type, &[], msg);
 }
 
-/// Official `onEntityAiSyncNotify`'s alert list, ids unresolved; an empty list ends every alert.
+/// The alert list of an AI sync, ids unresolved; an empty list ends every alert.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AiSyncAlerts {
     pub player: Entity,
@@ -135,11 +139,12 @@ pub struct AiSyncAlerts {
 
 impl Event for AiSyncAlerts {}
 
-/// Official `onEntityAiSyncNotify`: the alert list to world-gadget, whole to the rest of the scene.
+/// Publishes the alert list to world-gadget, and sends the notify whole to the rest of the scene.
 fn on_entity_ai_sync(world: &mut World, ctx: &HandlerCtx, msg: EntityAiSyncNotify) {
     let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
         return;
     };
+
     let monsters = msg
         .local_avatar_alerted_monster_list
         .iter()
@@ -156,11 +161,11 @@ fn on_entity_ai_sync(world: &mut World, ctx: &HandlerCtx, msg: EntityAiSyncNotif
     }
 }
 
-/// Official `Scene::getNextMassiveEntityOpIndex`: one count per scene, from 0.
+/// The next massive element op index: one count per scene, from 0.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct MassiveOpIndex(u32);
 
-/// Official `onMassiveEntityElementOpBatchNotify`: grass and foliage element hits, to everyone.
+/// Stamps grass and foliage element hits with the scene's next op index, to everyone.
 fn on_massive_element_op(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -176,6 +181,7 @@ fn on_massive_element_op(
     let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
         return;
     };
+
     let Ok(mut scene_entity) = world.get_entity_mut(scene) else {
         debug!("element op from {} names a missing scene, dropped", ctx.uid);
         return;
@@ -192,7 +198,7 @@ fn on_massive_element_op(
     send(world, Recipient::Players(everyone), msg);
 }
 
-/// Official `Vector3::isValid` on each vector, and the sphere radius.
+/// Whether each vector and the sphere radius are finite.
 fn shape_is_finite(shape: &CheckShape) -> bool {
     let finite = |vector: &Option<Vector>| vector.as_ref().is_none_or(is_finite);
     match shape {
@@ -209,17 +215,18 @@ fn shape_is_finite(shape: &CheckShape) -> bool {
     }
 }
 
-/// Official sit down and stand up: `Scene::notifyAllPlayer` excluding nobody, so the sender too.
+/// Sends sit down and stand up to the whole scene, the sender included.
 pub(crate) fn on_to_whole_scene<M: Command>(world: &mut World, ctx: &HandlerCtx, msg: M) {
     let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
         return;
     };
+
     let everyone = players_in_scene(world, scene);
 
     send(world, Recipient::Players(everyone), msg);
 }
 
-/// Official `forwardSendPacket` with `should_be_authority` false.
+/// Sends the notify to the players `recipients` picks for `forward`.
 fn forward_send<M: Command>(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -234,7 +241,7 @@ fn forward_send<M: Command>(
     }
 }
 
-/// Official `Vector3::isValid`.
+/// Whether all three components are finite.
 pub(crate) fn is_finite(vector: &Vector) -> bool {
     vector.x.is_finite() && vector.y.is_finite() && vector.z.is_finite()
 }

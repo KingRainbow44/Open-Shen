@@ -1,4 +1,4 @@
-//! Official `PlayerShareCDComp`: cooldowns several skills share, with 7.2's charges.
+//! Cooldowns several skills share, with 7.2's charges.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -30,16 +30,16 @@ impl ShareCooldowns {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ShareCdError {
-    /// Official 11101.
+    /// Retcode 11101.
     #[error("share cd {0} has no row")]
     Unknown(u32),
-    /// Official 11102.
+    /// Retcode 11102.
     #[error("share cd {id} has no cooldown at index {index}")]
     BadIndex { id: u32, index: u32 },
-    /// Official -1: the clock reads less than the server buffer.
+    /// Retcode -1: the clock reads less than the server buffer.
     #[error("share cd {0} checked before the server buffer elapsed")]
     TooEarly(u32),
-    /// Official 11103.
+    /// Retcode 11103.
     #[error("share cd {0} has every charge cooling")]
     Cooling(u32),
 }
@@ -61,7 +61,7 @@ impl ShareCdBuffer {
     }
 }
 
-/// Official `checkShareCD`, failing only once `max(1, maxChargeNum)` charges are cooling.
+/// Fails only once `max(1, maxChargeNum)` charges of the id are cooling.
 pub fn check_share_cd(world: &World, player: Entity, id: ShareCdId) -> Result<(), ShareCdError> {
     let data = &world.resource::<GameData>().0;
     let row = data
@@ -80,12 +80,14 @@ pub fn check_share_cd(world: &World, player: Entity, id: ShareCdId) -> Result<()
     let since = now_ms(world, player, row)
         .checked_sub(buffer)
         .ok_or(ShareCdError::TooEarly(id.0))?;
+
     let mut cooling = 0;
     for charge in charges {
         if charge.start_ms + cool_down_ms(row, charge.index)? > since {
             cooling += 1;
         }
     }
+
     if cooling >= max_charges(row) {
         return Err(ShareCdError::Cooling(id.0));
     }
@@ -93,7 +95,7 @@ pub fn check_share_cd(world: &World, player: Entity, id: ShareCdId) -> Result<()
     Ok(())
 }
 
-/// Official `updateShareCD`: a use at `index` starts now; only the newest charges are kept.
+/// Starts a use at `index` now; only the newest charges are kept.
 pub fn update_share_cd(
     world: &mut World,
     player: Entity,
@@ -119,6 +121,7 @@ pub fn update_share_cd(
         cool_down_ms(row, charge.index).is_ok_and(|cd| charge.start_ms + cd > since)
     });
     charges.push(ShareCharge { index, start_ms: now });
+
     let excess = charges.len().saturating_sub(max_charges(row));
     charges.drain(..excess);
 
@@ -130,15 +133,17 @@ pub fn clear_share_cd(world: &mut World, player: Entity, id: ShareCdId) {
     let Some(mut cooldowns) = world.get_mut::<ShareCooldowns>(player) else {
         return;
     };
+
     if cooldowns.0.contains_key(&id) {
         cooldowns.0.remove(&id);
     }
 }
 
-/// Official `(int)(1000 * coolDownTime)`, computed in f32.
+/// The cooldown at `index` in whole ms, truncated from f32 seconds.
 fn cool_down_ms(row: &ShareCdRow, index: u32) -> Result<u64, ShareCdError> {
     let bad_index = ShareCdError::BadIndex { id: row.id, index };
     let cool_down = row.cool_down_list.get(index as usize).ok_or(bad_index)?;
+
     Ok((1000.0 * cool_down.cool_down_time_s) as u64)
 }
 
@@ -146,7 +151,7 @@ fn max_charges(row: &ShareCdRow) -> usize {
     row.max_charge_num.max(1) as usize
 }
 
-/// Official `getPlayerTimeMs`, or the wall clock for an `isUseRealTime` row.
+/// The player's game time, or the wall clock for an `isUseRealTime` row.
 fn now_ms(world: &World, player: Entity, row: &ShareCdRow) -> u64 {
     if row.is_use_real_time {
         return world.resource::<WallClock>().now().0;

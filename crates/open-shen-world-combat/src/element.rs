@@ -45,7 +45,7 @@ impl ElementAura {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ReactionType(pub u32);
 
-/// The 3.4 codes official's attack tag map names; the 7.2 achievement rows use the same.
+/// The 3.4 codes of the attack tag map; the 7.2 achievement rows use the same.
 impl ReactionType {
     pub const EXPLODE: Self = Self(1);
     pub const STREAM: Self = Self(2);
@@ -107,7 +107,7 @@ pub struct ElementReactionTriggered {
 
 impl Event for ElementReactionTriggered {}
 
-/// Official `metaHandleUpdateElementReaction` past its decode: a monster's reaction only.
+/// Emits `ElementReactionTriggered` for a client-reported reaction on a monster.
 pub fn record_reaction(world: &mut World, report: ReactionReport) {
     // Only 7.2 maps `element_reaction_type`; the older clients' reactions arrive as 0.
     if report.reaction.0 == 0 {
@@ -118,9 +118,11 @@ pub fn record_reaction(world: &mut World, report: ReactionReport) {
     if world.get::<EntityKind>(target).map(|kind| kind.0) != Some(EntityCategory::Monster) {
         return;
     }
+
     let Some(scene) = world.get::<InScene>(target).map(|in_scene| in_scene.scene) else {
         return;
     };
+
     let Some(source) = entity_by_id(world, scene, report.trigger) else {
         debug!(
             "reaction on {target} names {:?}, not in its scene",
@@ -137,6 +139,7 @@ pub fn record_reaction(world: &mut World, report: ReactionReport) {
         source_uid: original_player(world, source),
         by_avatar: world.get::<EntityKind>(top) == Some(&EntityKind(EntityCategory::Avatar)),
     };
+
     emit(world, triggered);
 }
 

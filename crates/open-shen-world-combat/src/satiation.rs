@@ -1,4 +1,4 @@
-//! Avatar satiation from food, official `Avatar::addSatiation` and its decay.
+//! Avatar satiation from food, and its decay.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -18,7 +18,7 @@ const SATIATION_PARAM: &str = "CONST_VALUE_SATIATION_PARAM";
 const PROP_SATIATION_VAL: u32 = 1003;
 const PROP_SATIATION_PENALTY_TIME: u32 = 1004;
 
-/// Times are seconds of the player's game time, as official `Avatar::getPlayerTime`.
+/// Times are seconds of the player's game time.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Satiation {
     pub value: f32,
@@ -53,11 +53,12 @@ impl SatiationParams {
     }
 }
 
-/// Official `refreshSatiation`: the penalty runs out first, then the value decays.
+/// The penalty runs out first, then the value decays.
 pub fn refresh(satiation: &mut Satiation, now_s: f64, params: &SatiationParams) {
     let Some(last) = satiation.last_refresh_s.replace(now_s) else {
         return;
     };
+
     let elapsed = (now_s - last).max(0.0) as f32;
     if satiation.penalty_s < elapsed {
         let decayed = params.recover_per_s * (elapsed - satiation.penalty_s);
@@ -68,12 +69,12 @@ pub fn refresh(satiation: &mut Satiation, now_s: f64, params: &SatiationParams) 
     }
 }
 
-/// Official `isSatiationFull`, on a refreshed value.
+/// Whether the avatar is full, on a refreshed value.
 pub fn is_full(satiation: &Satiation, params: &SatiationParams) -> bool {
     satiation.penalty_s > 0.0 || satiation.value >= params.bound
 }
 
-/// Official `addSatiation` after its refresh; every add that ends above the bound adds a penalty.
+/// Adds a meal to a refreshed satiation; every add that ends above the bound adds a penalty.
 pub fn add(
     satiation: &mut Satiation,
     param_a: f32,
@@ -88,7 +89,7 @@ pub fn add(
     }
 }
 
-/// Official `addSatiation`'s own check, stricter than `is_full`: a value at the bound is not full.
+/// Stricter than `is_full`, checked right after an add: a value at the bound is not full.
 fn ends_full(satiation: &Satiation, params: &SatiationParams) -> bool {
     satiation.penalty_s > 0.0 || satiation.value > params.bound
 }
@@ -97,14 +98,16 @@ pub fn satiation_full(world: &World, avatar: Entity) -> bool {
     let Some(mut satiation) = world.get::<Satiation>(avatar).copied() else {
         return false;
     };
+
     let params = world.resource::<SatiationParams>();
     if let Some(now_s) = player_now_s(world, avatar) {
         refresh(&mut satiation, now_s, params);
     }
+
     is_full(&satiation, params)
 }
 
-/// Official `afterUseItem`: each avatar's props notify, then one notify with every finish time.
+/// Adds a meal to each avatar: its props notify, then one notify with every finish time.
 pub fn add_satiation(
     world: &mut World,
     player: Entity,
@@ -116,30 +119,14 @@ pub fn add_satiation(
     let params = *world.resource::<SatiationParams>();
     let mut satiation_data_list = Vec::new();
     for &avatar in avatars {
-        let Some(now_s) = player_now_s(world, avatar) else {
-            continue;
-        };
-        let max_hp = world
-            .get::<FightProps>(avatar)
-            .map_or(0.0, FightProps::max_hp);
-        let mut satiation = world.get::<Satiation>(avatar).copied().unwrap_or_default();
-        refresh(&mut satiation, now_s, &params);
-        add(&mut satiation, param_a, param_b, count, max_hp, &params);
-        world.entity_mut(avatar).insert(satiation);
-        schedule_settle(world, player, avatar, &satiation, &params);
-        if ends_full(&satiation, &params)
-            && let Some((owner, _)) = owner_of(world, avatar)
-        {
-            emit(world, AvatarSatiationFull { player: owner });
-        }
-
-        notify_props(world, avatar, &satiation);
-        satiation_data_list.extend(satiation_data(world, avatar, &satiation, now_s, &params));
+        let meal = (param_a, param_b, count);
+        satiation_data_list.extend(feed_avatar(world, player, avatar, meal, &params));
     }
 
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     if !satiation_data_list.is_empty() {
         let notify = AvatarSatiationDataNotify {
             satiation_data_list,
@@ -149,7 +136,36 @@ pub fn add_satiation(
     }
 }
 
-/// Official `notifyAllData`'s entry for one avatar, refreshed to now so a reconnect is not stale.
+/// Feeds one avatar the meal and tells its props, returning its finish times.
+fn feed_avatar(
+    world: &mut World,
+    player: Entity,
+    avatar: Entity,
+    (param_a, param_b, count): (f32, f32, u32),
+    params: &SatiationParams,
+) -> Option<AvatarSatiationData> {
+    let now_s = player_now_s(world, avatar)?;
+    let max_hp = world
+        .get::<FightProps>(avatar)
+        .map_or(0.0, FightProps::max_hp);
+
+    let mut satiation = world.get::<Satiation>(avatar).copied().unwrap_or_default();
+    refresh(&mut satiation, now_s, params);
+    add(&mut satiation, param_a, param_b, count, max_hp, params);
+    world.entity_mut(avatar).insert(satiation);
+    schedule_settle(world, player, avatar, &satiation, params);
+    if ends_full(&satiation, params)
+        && let Some((owner, _)) = owner_of(world, avatar)
+    {
+        emit(world, AvatarSatiationFull { player: owner });
+    }
+
+    notify_props(world, avatar, &satiation);
+
+    satiation_data(world, avatar, &satiation, now_s, params)
+}
+
+/// One avatar's entry, refreshed to now so a reconnect is not stale.
 pub fn avatar_satiation_data(world: &World, avatar: Entity) -> Option<AvatarSatiationData> {
     let now_s = player_now_s(world, avatar)?;
     let params = world.resource::<SatiationParams>();
@@ -159,19 +175,22 @@ pub fn avatar_satiation_data(world: &World, avatar: Entity) -> Option<AvatarSati
     satiation_data(world, avatar, &satiation, now_s, params)
 }
 
-/// Official `resetSatiation`, which `Avatar::onDie` runs.
+/// Zeroes the satiation, as an avatar's death does.
 pub fn reset_satiation(world: &mut World, avatar: Entity) {
     let Some(satiation) = world.get::<Satiation>(avatar).copied() else {
         return;
     };
+
     if satiation.value == 0.0 && satiation.penalty_s == 0.0 {
         return;
     }
+
     let now_s = player_now_s(world, avatar);
     let reset = Satiation { last_refresh_s: now_s, ..Satiation::default() };
     world.entity_mut(avatar).insert(reset);
 
     notify_props(world, avatar, &reset);
+
     let params = *world.resource::<SatiationParams>();
     let Some((data, (_, uid))) = now_s
         .and_then(|now_s| satiation_data(world, avatar, &reset, now_s, &params))
@@ -179,6 +198,7 @@ pub fn reset_satiation(world: &mut World, avatar: Entity) {
     else {
         return;
     };
+
     let notify = AvatarSatiationDataNotify {
         satiation_data_list: vec![data],
         ..AvatarSatiationDataNotify::default()
@@ -186,11 +206,12 @@ pub fn reset_satiation(world: &mut World, avatar: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `Avatar::init` after a load, so the login burst's finish times hold through loading.
+/// Starts the decay of the loaded avatars, so the login burst's finish times hold.
 pub(crate) fn start_decay_on_load(world: &mut World, player: Entity) {
     let Some(clock) = world.get::<PausableClock>(player) else {
         return;
     };
+
     let now_s = clock.now_ms() as f64 / 1000.0;
 
     let mut satiations = world.query::<(Entity, &Satiation)>();
@@ -200,6 +221,7 @@ pub(crate) fn start_decay_on_load(world: &mut World, player: Entity) {
         .filter(|(avatar, _)| owner_of(world, *avatar).is_some_and(|(owner, _)| owner == player))
         .map(|(avatar, _)| avatar)
         .collect();
+
     let params = *world.resource::<SatiationParams>();
     for avatar in unstarted {
         let Some(mut satiation) = world.get_mut::<Satiation>(avatar) else {
@@ -214,7 +236,7 @@ pub(crate) fn start_decay_on_load(world: &mut World, player: Entity) {
 /// Past the decay's end, so the refresh lands on zero despite the f32 rounding.
 const SETTLE_MARGIN: Duration = Duration::from_secs(1);
 
-/// A game clock timer that writes the decayed satiation back, as official `toBin` refreshes it.
+/// A game clock timer that writes the decayed satiation back, so a save reads it refreshed.
 fn schedule_settle(
     world: &mut World,
     player: Entity,
@@ -225,6 +247,7 @@ fn schedule_settle(
     if params.recover_per_s <= 0.0 {
         return;
     }
+
     let left_s = satiation.penalty_s + satiation.value / params.recover_per_s;
     let Ok(left) = Duration::try_from_secs_f32(left_s) else {
         return;
@@ -238,6 +261,7 @@ fn schedule_settle(
         callback: settle,
         payload: 0,
     };
+
     if let Err(error) = schedule(world, spec) {
         debug!("{avatar}'s satiation settle was not scheduled: {error}");
     }
@@ -248,17 +272,19 @@ fn settle(world: &mut World, fired: Fired) {
     let Some(now_s) = player_now_s(world, fired.owner) else {
         return;
     };
+
     let params = *world.resource::<SatiationParams>();
     if let Some(mut satiation) = world.get_mut::<Satiation>(fired.owner) {
         refresh(&mut satiation, now_s, &params);
     }
 }
 
-/// Official `notifySatiation`.
+/// Tells the owner the avatar's satiation props.
 fn notify_props(world: &mut World, avatar: Entity, satiation: &Satiation) {
     let Some((guid, uid)) = avatar_owner(world, avatar) else {
         return;
     };
+
     let notify = AvatarPropNotify {
         prop_map: BTreeMap::from(props_of(satiation)),
         avatar_guid: guid,
@@ -267,7 +293,7 @@ fn notify_props(world: &mut World, avatar: Entity, satiation: &Satiation) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `getAvatarPropMap`'s pair for `AvatarInfo`: the stored values, not refreshed.
+/// Fills the satiation pair of `AvatarInfo` with the stored values, not refreshed.
 pub fn fill_info_props(satiation: &Satiation, prop_map: &mut BTreeMap<u32, PropValue>) {
     for (prop, value) in props_of(satiation) {
         let prop_value = PropValue {
@@ -280,7 +306,7 @@ pub fn fill_info_props(satiation: &Satiation, prop_map: &mut BTreeMap<u32, PropV
     }
 }
 
-/// Both props in hundredths, as `appendHundredIntPropValue`.
+/// Both props in hundredths.
 fn props_of(satiation: &Satiation) -> [(u32, i64); 2] {
     [
         (PROP_SATIATION_VAL, hundredths(satiation.value)),
@@ -292,7 +318,7 @@ fn hundredths(value: f32) -> i64 {
     (value * 100.0) as i64
 }
 
-/// Official `getProtoSatiationData`; a zero decay rate leaves the entry blank, not out.
+/// The proto entry; a zero decay rate leaves it blank, not out.
 fn satiation_data(
     world: &World,
     avatar: Entity,
@@ -304,9 +330,11 @@ fn satiation_data(
         warn!("satiation recover speed is 0, {avatar}'s satiation entry is blank");
         return Some(AvatarSatiationData::default());
     }
+
     let (avatar_guid, _) = avatar_owner(world, avatar)?;
     let penalty_finish = now_s + f64::from(satiation.penalty_s);
     let decayed = f64::from(satiation.value / params.recover_per_s);
+
     Some(AvatarSatiationData {
         avatar_guid,
         finish_time: (penalty_finish + decayed) as f32,

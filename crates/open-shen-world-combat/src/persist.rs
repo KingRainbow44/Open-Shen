@@ -47,7 +47,7 @@ pub const SHARE_CD: PersistEntry = PersistEntry {
     load: load_share_cds,
 };
 
-/// Godmode is ours, not official's, and follows the player across a relog and a world join.
+/// Godmode follows the player across a relog and a world join.
 pub const GM_INVINCIBLE: PersistEntry = PersistEntry {
     tag: "world-combat/gm-invincible",
     scope: PersistScope::Player,
@@ -65,6 +65,7 @@ fn avatars_changed(cx: &DirtyCx) -> bool {
     let last_death = changed_on_root::<LastDeath>(cx);
     let buffs = changed_on_objects::<ServerBuffs>(cx) | changed_on_root::<TeamBuffs>(cx);
     let satiation = changed_on_objects::<Satiation>(cx);
+
     props | life | saved | last_death | buffs | satiation | time_running(cx)
 }
 
@@ -75,6 +76,7 @@ fn time_running(cx: &DirtyCx) -> bool {
         team.iter()
             .any(|buff| matches!(buff.time, BuffTime::Until(_)))
     });
+
     let avatars = save.objects().any(|(_, object)| {
         let buffs = object.get::<ServerBuffs>().is_some_and(|buffs| {
             buffs
@@ -112,10 +114,11 @@ fn save_avatars(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..AvatarCombatStateCompBin::default()
     }
     .encode(out);
+
     Ok(())
 }
 
-/// The player's clock, the buff rows and the satiation params, for official `toBin`.
+/// The player's clock, the buff rows and the satiation params a save encodes with.
 struct CombatSave<'w> {
     now_ms: u64,
     data: Option<&'w GameData>,
@@ -144,7 +147,9 @@ impl<'w> CombatSave<'w> {
         if !row.is_persistent {
             return None;
         }
+
         let left_ms = time.left_ms(self.now_ms)?;
+
         Some(ServerBuffBin {
             buff_id: id.0,
             left_ms: u32::try_from(left_ms).unwrap_or(u32::MAX),
@@ -154,42 +159,23 @@ impl<'w> CombatSave<'w> {
     }
 }
 
-/// Ascending, as official `toBin` walks its `std::set`.
+/// Ascending, so the same set always encodes to the same bytes.
 fn sorted_guids(guids: &[Guid]) -> Vec<u64> {
     let mut sorted: Vec<u64> = guids.iter().map(|guid| guid.0).collect();
     sorted.sort_unstable();
+
     sorted
 }
 
 /// A state loaded but not yet applied is saved as loaded, so an early save loses nothing.
 fn avatar_bin(guid: Guid, object: EntityRef, saving: &CombatSave) -> Option<AvatarCombatBin> {
     object.get::<Avatar>()?;
-    let (saved, hp_debts) = match object.get::<SavedCombat>() {
-        Some(saved) => {
-            let debts = object.get::<SavedHpDebts>().map_or(0.0, |debts| debts.0);
-            (*saved, debts)
-        }
-        None => {
-            let props = object.get::<FightProps>()?;
-            // Never summed: a row of 0 HP would bring the avatar back alive at 0.
-            if props.max_hp() <= 0.0 {
-                return None;
-            }
-            let saved = SavedCombat {
-                cur_hp: props.cur_hp(),
-                energy: props
-                    .burst_pool()
-                    .map_or(0.0, |(_, cur)| props.get(cur, Layer::Base)),
-                life: object
-                    .get::<Life>()
-                    .map_or(LifeState::Alive, |life| life.state),
-            };
-            (saved, props.get(FightProp::CurHpDebts, Layer::Base))
-        }
-    };
+    let (saved, hp_debts) = combat_to_save(object)?;
+
     let mut satiation = object.get::<Satiation>().copied().unwrap_or_default();
     let now_s = saving.now_ms as f64 / 1000.0;
     satiation::refresh(&mut satiation, now_s, &saving.satiation);
+
     let buffs = object.get::<ServerBuffs>().map_or_else(Vec::new, |buffs| {
         buffs
             .iter()
@@ -202,6 +188,7 @@ fn avatar_bin(guid: Guid, object: EntityRef, saving: &CombatSave) -> Option<Avat
             })
             .collect()
     });
+
     Some(AvatarCombatBin {
         guid: guid.0,
         cur_hp: saved.cur_hp,
@@ -213,6 +200,32 @@ fn avatar_bin(guid: Guid, object: EntityRef, saving: &CombatSave) -> Option<Avat
         cur_hp_debts: hp_debts,
         ..AvatarCombatBin::default()
     })
+}
+
+/// The loaded state if still waiting, else the live one with its HP debt; None for 0 max HP.
+fn combat_to_save(object: EntityRef) -> Option<(SavedCombat, f32)> {
+    if let Some(saved) = object.get::<SavedCombat>() {
+        let debts = object.get::<SavedHpDebts>().map_or(0.0, |debts| debts.0);
+        return Some((*saved, debts));
+    }
+
+    let props = object.get::<FightProps>()?;
+    // Never summed: a row of 0 HP would bring the avatar back alive at 0.
+    if props.max_hp() <= 0.0 {
+        return None;
+    }
+
+    let saved = SavedCombat {
+        cur_hp: props.cur_hp(),
+        energy: props
+            .burst_pool()
+            .map_or(0.0, |(_, cur)| props.get(cur, Layer::Base)),
+        life: object
+            .get::<Life>()
+            .map_or(LifeState::Alive, |life| life.state),
+    };
+
+    Some((saved, props.get(FightProp::CurHpDebts, Layer::Base)))
 }
 
 /// Loaded buffs wait paused for the scene entry.
@@ -231,44 +244,11 @@ fn load_avatars(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         last_uid += 1;
         ServerBuffUid(last_uid)
     };
+
     for avatar in bin.avatars {
-        let entity = cx.object(Guid(avatar.guid))?;
-        let buffs = (1..)
-            .zip(&avatar.buffs)
-            .map(|(modifier_id, buff)| AvatarBuff {
-                uid: next_uid(),
-                id: BuffId(buff.buff_id),
-                source: BuffSource::Own(loaded_time(buff)),
-                modifier_id,
-                modifier_added: !buff.pending_avatar_guids.contains(&avatar.guid),
-            })
-            .collect::<Vec<_>>();
-        if !buffs.is_empty() {
-            cx.world().entity_mut(entity).insert(ServerBuffs(buffs));
-        }
-        if avatar.satiation != 0.0 || avatar.satiation_penalty_s != 0.0 {
-            let satiation = Satiation {
-                value: avatar.satiation,
-                penalty_s: avatar.satiation_penalty_s,
-                last_refresh_s: None,
-            };
-            cx.world().entity_mut(entity).insert(satiation);
-        }
-        let life = match LifeState::from_code(avatar.life_state) {
-            Some(LifeState::Dead) => LifeState::Dead,
-            _ => LifeState::Alive,
-        };
-        let saved = SavedCombat {
-            cur_hp: avatar.cur_hp,
-            energy: avatar.cur_energy,
-            life,
-        };
-        cx.world().entity_mut(entity).insert(saved);
-        if avatar.cur_hp_debts > 0.0 {
-            let debts = SavedHpDebts(avatar.cur_hp_debts);
-            cx.world().entity_mut(entity).insert(debts);
-        }
+        load_avatar(cx, &avatar, &mut next_uid)?;
     }
+
     if let Some(die_type) =
         PlayerDieType::from_code(bin.die_type).filter(|die| *die != PlayerDieType::None)
     {
@@ -276,6 +256,7 @@ fn load_avatars(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let last = LastDeath { die_type, murderer: None };
         cx.world().entity_mut(root).insert(last);
     }
+
     let buffs = bin
         .team_buffs
         .iter()
@@ -294,6 +275,56 @@ fn load_avatars(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let team = TeamBuffs { last_uid, buffs };
     cx.world().entity_mut(root).insert(team);
+
+    Ok(())
+}
+
+fn load_avatar(
+    cx: &mut LoadCx,
+    avatar: &AvatarCombatBin,
+    next_uid: &mut impl FnMut() -> ServerBuffUid,
+) -> Result<(), PartError> {
+    let entity = cx.object(Guid(avatar.guid))?;
+    let buffs = (1..)
+        .zip(&avatar.buffs)
+        .map(|(modifier_id, buff)| AvatarBuff {
+            uid: next_uid(),
+            id: BuffId(buff.buff_id),
+            source: BuffSource::Own(loaded_time(buff)),
+            modifier_id,
+            modifier_added: !buff.pending_avatar_guids.contains(&avatar.guid),
+        })
+        .collect::<Vec<_>>();
+    if !buffs.is_empty() {
+        cx.world().entity_mut(entity).insert(ServerBuffs(buffs));
+    }
+
+    if avatar.satiation != 0.0 || avatar.satiation_penalty_s != 0.0 {
+        let satiation = Satiation {
+            value: avatar.satiation,
+            penalty_s: avatar.satiation_penalty_s,
+            last_refresh_s: None,
+        };
+        cx.world().entity_mut(entity).insert(satiation);
+    }
+
+    let life = match LifeState::from_code(avatar.life_state) {
+        Some(LifeState::Dead) => LifeState::Dead,
+        _ => LifeState::Alive,
+    };
+    let saved = SavedCombat {
+        cur_hp: avatar.cur_hp,
+        energy: avatar.cur_energy,
+        life,
+    };
+
+    cx.world().entity_mut(entity).insert(saved);
+
+    if avatar.cur_hp_debts > 0.0 {
+        let debts = SavedHpDebts(avatar.cur_hp_debts);
+        cx.world().entity_mut(entity).insert(debts);
+    }
+
     Ok(())
 }
 
@@ -301,6 +332,7 @@ fn save_share_cds(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let Some(cooldowns) = cx.root().get::<ShareCooldowns>() else {
         return Ok(());
     };
+
     let mut charges = Vec::new();
     for (id, used) in &cooldowns.0 {
         for charge in used {
@@ -312,7 +344,9 @@ fn save_share_cds(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             });
         }
     }
+
     ShareCdCompBin { charges, ..ShareCdCompBin::default() }.encode(out);
+
     Ok(())
 }
 
@@ -326,8 +360,10 @@ fn load_share_cds(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             .or_default();
         used.push(ShareCharge { index: charge.index, start_ms: charge.start_ms });
     }
+
     let root = cx.root();
     cx.world().entity_mut(root).insert(cooldowns);
+
     Ok(())
 }
 
@@ -341,6 +377,7 @@ fn save_stamina(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..StaminaCompBin::default()
     }
     .encode(out);
+
     Ok(())
 }
 
@@ -351,6 +388,7 @@ fn load_stamina(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         cur_persist: StaminaValue(bin.cur_persist),
         cur_temporary: StaminaValue(bin.cur_temporary),
     });
+
     Ok(())
 }
 
@@ -365,8 +403,10 @@ fn load_gm_invincible(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     if !GmInvincibleCompBin::decode(bytes)?.invincible {
         return Ok(());
     }
+
     let root = cx.root();
     cx.world().entity_mut(root).insert(GmInvincible);
+
     Ok(())
 }
 
@@ -382,7 +422,7 @@ mod tests {
 
     const UID: Uid = Uid(10001);
 
-    /// Claims every avatar so 021 keeps it; player-core does this in the game.
+    /// Claims every avatar so it is kept; player-core does this in the game.
     const ROSTER: PersistEntry = PersistEntry {
         tag: "test/roster",
         scope: PersistScope::Player,

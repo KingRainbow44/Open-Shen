@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 
-/// The slot a writer owns, numbered as official `PileBoolValue::set(idx, value)` numbers it.
+/// The slot a writer owns; its number is its bit in a `Pile`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PileSlot {
     /// Entity configs, scripts, GM and the `LockHP` and `NoHeal` ability states share it.
@@ -11,7 +11,7 @@ pub enum PileSlot {
     InvincibleState = 1,
 }
 
-/// Official `PileBoolValue(OnceTrue)`: set while any slot is; a slot set twice clears at once.
+/// Set while any slot is; a slot set twice clears at once.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Pile(u8);
 
@@ -69,7 +69,7 @@ mod tests {
     }
 
     #[test]
-    fn a_slot_set_twice_clears_at_once_as_official() {
+    fn a_slot_set_twice_clears_at_once() {
         let mut pile = Pile::default();
         pile.set(PileSlot::Base, true);
         pile.set(PileSlot::Base, true);

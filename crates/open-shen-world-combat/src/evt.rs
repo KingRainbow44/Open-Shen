@@ -12,20 +12,21 @@ use tracing::warn;
 
 use crate::hit::{CombatLimits, take_hit};
 
-/// Official `onEvtBeingHitsCombineNotify` takes this many hits and ignores the rest.
+/// A combined notify counts this many hits; the rest are ignored.
 const MAX_COMBINED_HITS: usize = 50;
 
-/// Official `onEvtBeingHitNotify` forwards even a hit it refused, about no creature.
+/// Takes the hit, then forwards the notify whole, even when the hit was refused.
 pub(crate) fn on_being_hit(world: &mut World, ctx: &HandlerCtx, mut msg: EvtBeingHitNotify) {
     let Some(invoke) = invoke_ctx(world, ctx) else {
         return;
     };
     take_hit(world, &invoke, msg.being_hit_info.get_or_insert_default());
+
     let forward = msg.forward_type;
     forward_whole(world, ctx, msg, forward);
 }
 
-/// Official `onEvtBeingHitsCombineNotify` forwards to everyone whatever the notify asks.
+/// Takes each counted hit, then forwards to everyone whatever the notify asks.
 pub(crate) fn on_being_hits_combine(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -38,6 +39,7 @@ pub(crate) fn on_being_hits_combine(
     if count > MAX_COMBINED_HITS {
         warn_too_many_hits(count, ctx);
     }
+
     for info in msg
         .evt_being_hit_info_list
         .iter_mut()
@@ -46,7 +48,7 @@ pub(crate) fn on_being_hits_combine(
         take_hit(world, &invoke, info);
     }
 
-    // Official forwards the unchecked tail too; a strict switch must not let it through.
+    // Receivers get the unchecked tail too, unless a strict switch is on.
     let limits = *world.resource::<CombatLimits>();
     if limits.max_hit_damage.is_some() || limits.check_hit_sender {
         msg.evt_being_hit_info_list.truncate(MAX_COMBINED_HITS);
@@ -66,14 +68,15 @@ fn warn_too_many_hits(count: usize, ctx: &HandlerCtx) {
     }
 }
 
-/// 039's context for a sender in a scene with a peer, as its combat invoke handler builds it.
+/// The invoke context for a sender in a scene with a peer.
 fn invoke_ctx(world: &World, ctx: &HandlerCtx) -> Option<InvokeCtx> {
     let scene = world.get::<ScenePresence>(ctx.player)?.scene;
     let Peer(peer) = *world.get::<Peer>(ctx.player)?;
+
     Some(InvokeCtx { uid: ctx.uid, player: ctx.player, scene, peer })
 }
 
-/// Official `forwardSendPacket` about no creature: the sender's scene, by `forward`.
+/// Sends the notify to the sender's scene, by `forward`.
 fn forward_whole<M: Command>(world: &mut World, ctx: &HandlerCtx, msg: M, forward: ForwardType) {
     let receivers = recipients(world, ctx.uid, None, forward, &[]);
     if !receivers.is_empty() {

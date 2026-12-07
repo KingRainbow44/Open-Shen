@@ -62,6 +62,7 @@ pub(crate) fn restore_saved(world: &mut World, entity: Entity) {
     let Some(saved) = world.get::<SavedCombat>(entity).copied() else {
         return;
     };
+
     let debts = saved_debts(world, entity);
     world
         .entity_mut(entity)
@@ -144,20 +145,35 @@ pub fn init_monster_props(
     refresh(&mut fight, &sources);
 
     entity.insert((fight, CreatureLevel(level)));
+
+    attach_monster_state(world, monster, &data, row, mp_row.is_some());
+
+    Ok(())
+}
+
+/// A monster starts alive, with its config's guards and, if scaled for co-op, its mp prop row.
+fn attach_monster_state(
+    world: &mut World,
+    monster: Entity,
+    data: &ResourcePack,
+    row: &MonsterRow,
+    has_mp_row: bool,
+) {
+    let mut entity = world.entity_mut(monster);
     entity.entry::<Life>().or_insert(Life::ALIVE);
-    let property = config_property(&data, row);
+
+    let property = config_property(data, row);
     let mut guards = entity.entry::<HpGuards>().or_default().into_mut();
     guards
         .invincible
         .set(PileSlot::Base, property.is_invincible);
     guards.lock_hp.set(PileSlot::Base, property.is_lock_hp);
-    if mp_row.is_some() {
+    if has_mp_row {
         entity.insert(MonsterMpProp(row.mp_prop_id));
     }
-    Ok(())
 }
 
-/// Official `Monster::init`'s config flags; a monster without a config has neither.
+/// The monster's config flags; a monster without a config has neither.
 fn config_property(data: &ResourcePack, row: &MonsterRow) -> CombatProperty {
     data.path_hashes()
         .path(row.combat_config_hash)
@@ -166,31 +182,35 @@ fn config_property(data: &ResourcePack, row: &MonsterRow) -> CombatProperty {
         .unwrap_or_default()
 }
 
-/// Official `Monster::refreshMpProp`; does nothing for a monster without an mp prop row.
+/// Re-applies the co-op percents; does nothing for a monster without an mp prop row.
 pub fn refresh_mp_props(world: &mut World, monster: Entity, mp: MpScale) {
     let Some(MonsterMpProp(id)) = world.get::<MonsterMpProp>(monster).copied() else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(mp_row) = data.monster().multi_players.get(id) else {
         return;
     };
+
     let Some(mut props) = world.get::<FightProps>(monster).cloned() else {
         return;
     };
+
     let ratio = hp_ratio(props.cur_hp(), props.max_hp());
 
     let mut entity = world.entity_mut(monster);
     let Some(mut sources) = entity.get_mut::<PropSources>() else {
         return;
     };
+
     PropSources::set(
         &mut sources,
         PropSource::Extra,
         PropMap(mp_percents(mp_row, mp.players)),
     );
     refresh(&mut props, &sources);
-    // Official sets HP 1 below 1e-7, so a monster at 0 comes back with 1.
+    // A monster at 0 HP comes back with 1.
     let hp = (props.max_hp() * ratio).max(0.0);
     let hp = if hp < 1e-7 { 1.0 } else { hp };
     props.set_cur(FightProp::CurHp, hp);
@@ -203,12 +223,13 @@ pub fn refresh_mp_props(world: &mut World, monster: Entity, mp: MpScale) {
     send_diff(world, monster, PropDiff(changed));
 }
 
-/// `propValueVec[players - 2]` per prop; none alone, and none past a row too short, as official.
+/// `propValueVec[players - 2]` per prop; none alone, and none past a row too short.
 fn mp_percents(row: &EntityMultiPlayerRow, players: u8) -> Vec<(FightProp, f32)> {
     let players = usize::from(players);
     if players <= 1 {
         return Vec::new();
     }
+
     let mut percents = Vec::new();
     for prop in &row.prop_per {
         let Some(value) = prop.prop_value.get(players - 2) else {
@@ -222,24 +243,28 @@ fn mp_percents(row: &EntityMultiPlayerRow, players: u8) -> Vec<(FightProp, f32)>
             }
             break;
         };
+
         percents.push((prop.prop_type, *value));
     }
+
     percents
 }
 
 /// `CONST_VALUE_WORLD_LEVEL_FORMULA`: min offset, max offset, then the level cap.
 const WORLD_LEVEL_FORMULA: &str = "CONST_VALUE_WORLD_LEVEL_FORMULA";
-/// Official refuses an adjusted level above this and keeps the base level.
+/// An adjusted level above this is refused and the base level kept.
 const MAX_ADJUSTED_LEVEL: i32 = 10_000;
 
-/// Official `PlayerWorld::getAdjustedLevel`, rounded half up; the base level when not positive.
+/// The world level's monster level, rounded half up; the base level when not positive.
 pub fn adjust_monster_level(pack: &ResourcePack, world_level: u32, base_level: u32) -> u32 {
     if world_level == 0 {
         return base_level;
     }
+
     let Some(row) = pack.scene().world_levels.get(world_level) else {
         return base_level;
     };
+
     let consts = &pack.item().const_values;
     let slot = |index: usize| -> Option<i32> {
         consts
@@ -249,6 +274,7 @@ pub fn adjust_monster_level(pack: &ResourcePack, world_level: u32, base_level: u
             .parse()
             .ok()
     };
+
     let (Some(min), Some(max), Some(cap)) = (slot(0), slot(1), slot(2)) else {
         return base_level;
     };
@@ -258,12 +284,14 @@ pub fn adjust_monster_level(pack: &ResourcePack, world_level: u32, base_level: u
     if divisor == 0 {
         return base_level;
     }
+
     let spread = (max - min) as f32 / divisor as f32;
     let adjusted =
         (spread * (base_level as f32 - 1.0) + monster_level as f32 + min as f32 + 0.5) as i32;
     if adjusted <= 0 || adjusted > MAX_ADJUSTED_LEVEL {
         return base_level;
     }
+
     adjusted as u32
 }
 
@@ -593,7 +621,7 @@ mod tests {
     }
 
     #[test]
-    fn adjusted_level_follows_the_official_formula() {
+    fn adjusted_level_follows_the_world_level_formula() {
         let pack = pack(["-15", "15", "60"]);
 
         assert_eq!(adjust_monster_level(&pack, 1, 1), 11);
