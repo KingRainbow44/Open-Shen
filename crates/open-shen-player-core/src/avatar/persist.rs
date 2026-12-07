@@ -27,7 +27,9 @@ use crate::proto::{
 
 const SKILL_CD_MIN_PRESERVE_TIME: &str = "CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME";
 
-/// `[game.player] official_cooldown_restore`; off, a login brings every saved cooldown back.
+/// The `[game.player] official_cooldown_restore` setting.
+///
+/// Off, a login brings every saved cooldown back.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CooldownRestore {
     /// Only a `needStore` skill takes its saved cooldown back.
