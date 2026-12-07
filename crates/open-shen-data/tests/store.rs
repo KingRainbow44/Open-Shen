@@ -5,6 +5,7 @@ use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 #[cfg(feature = "mongodb")]
 use ::mongodb::bson::{Binary, Document, doc, spec::BinarySubtype};
@@ -2032,7 +2033,7 @@ const BLOCKED_BY_MARIADB: &str = "SELECT COUNT(*) \
     WHERE blocking.trx_mysql_thread_id = ?";
 
 #[cfg(any(feature = "postgres", feature = "mysql"))]
-const POLL_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
+const POLL_DEADLINE: Duration = Duration::from_secs(10);
 
 #[cfg(any(feature = "postgres", feature = "mysql"))]
 type AppendTask = tokio::task::JoinHandle<OfflineOpSeq>;
@@ -2214,7 +2215,7 @@ impl Gate {
             Self::MySql { gate, mariadb } => {
                 let query = if *mariadb {
                     // MariaDB refreshes its `INNODB_*` tables only after 100 ms without a read.
-                    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                    tokio::time::sleep(Duration::from_millis(150)).await;
                     BLOCKED_BY_MARIADB
                 } else {
                     BLOCKED_BY_MYSQL

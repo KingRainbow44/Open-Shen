@@ -1,6 +1,7 @@
 //! MySQL backend: no `RETURNING` and no `ON CONFLICT`, so writes report through `rows_affected`.
 
 use std::fmt::Display;
+use std::num::NonZeroU64;
 
 use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
 use sqlx::migrate::Migrator;
@@ -1468,7 +1469,7 @@ impl MySqlStore {
                 uid: Uid(columns.u32("uid")?),
                 op: offline_op_row(&columns)?,
                 reason: columns.text("reason")?,
-                replay_request: std::num::NonZeroU64::new(replay)
+                replay_request: NonZeroU64::new(replay)
                     .ok_or_else(|| columns.corrupt("replay_request", 0))?,
                 parked_at: columns.millis("parked_at")?,
             });
