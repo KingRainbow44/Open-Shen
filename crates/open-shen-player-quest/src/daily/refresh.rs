@@ -800,7 +800,9 @@ mod tests {
         ])
     }
 
-    /// City 1, pools 11 and 19; 11 gives 101, whose related tag 5 is also 901's.
+    /// City 1, pools 11 and 19.
+    ///
+    /// 11 gives 101, whose related tag 5 is also 901's.
     const RELATED_DRAWS: [(u32, u32); 7] = [(1, 0), (5, 0), (4, 3), (3, 2), (2, 1), (1, 0), (1, 0)];
 
     #[test]

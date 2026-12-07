@@ -347,7 +347,7 @@ pub fn check_picture(world: &World, player: Entity, cg: u32) -> Result<(), Retco
     picture_fits(row.cg_type, born_male(world, player), unlocked)
 }
 
-/// `checkPictureValid` past its row.
+/// The picture check past its row.
 ///
 /// A player without a born avatar fits neither gender.
 fn picture_fits(cg_type: CoopCgType, male: Option<bool>, unlocked: bool) -> Result<(), Retcode> {
@@ -1554,7 +1554,7 @@ pub(crate) fn on_set_viewed(
 
 /// Both ids echoed with 0.
 ///
-/// 3.4's `saveCoopDialog` stores nothing.
+/// 3.4 stores nothing here.
 pub(crate) fn on_save_dialog(
     _: &mut World,
     _: &HandlerCtx,
@@ -1810,7 +1810,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unlock_refuses_in_official_order_then_pays_and_starts_the_chapter() {
+    fn an_unlock_refuses_in_check_order_then_pays_and_starts_the_chapter() {
         use wire::coop_point::State;
 
         let mut harness = Harness::with_live_quest();
@@ -1877,7 +1877,7 @@ mod tests {
     }
 
     #[test]
-    fn a_point_start_refuses_in_official_order() {
+    fn a_point_start_refuses_in_check_order() {
         let mut harness = unlocked();
         let player = harness.player;
 
@@ -1955,7 +1955,7 @@ mod tests {
     }
 
     #[test]
-    fn a_save_refuses_in_official_order() {
+    fn a_save_refuses_in_check_order() {
         let mut harness = unlocked();
         let player = harness.player;
 
@@ -2553,7 +2553,7 @@ mod tests {
     }
 
     #[test]
-    fn a_cancel_refuses_in_official_order_then_clears_the_progress() {
+    fn a_cancel_refuses_in_check_order_then_clears_the_progress() {
         let mut harness = Harness::new();
         let player = harness.player;
         running(&mut harness);

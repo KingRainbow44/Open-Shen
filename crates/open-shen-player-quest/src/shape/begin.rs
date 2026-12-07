@@ -30,7 +30,9 @@ struct VarCond {
     value: i64,
 }
 
-/// A talk's begin conds; `None` is a cond on anything but a var, taken as met.
+/// A talk's begin conds.
+///
+/// `None` is a cond on anything but a var, taken as met.
 pub(super) struct BeginConds {
     comb: LogicType,
     conds: Vec<Option<VarCond>>,

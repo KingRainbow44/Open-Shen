@@ -8,13 +8,17 @@ use tracing::{error, warn};
 use crate::content::ContentEvent;
 use crate::gate::Gate;
 
-/// The base game asserts past this many; we clear the queue and log instead.
+/// The base game asserts past this many.
+///
+/// We clear the queue and log instead.
 pub(crate) const DRAIN_CAP: usize = 1_000_000;
 
 /// Well past the largest real burst (2143 accepts), so a runaway shows long before the cap.
 const DRAIN_WARN: usize = 10_000;
 
-/// Why a quest is being accepted; `Gm` and `Coop` (forced) skip the accept conds.
+/// Why a quest is being accepted.
+///
+/// `Gm` and `Coop` (forced) skip the accept conds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AcceptSource {
     Cond,
@@ -28,14 +32,18 @@ pub enum AcceptSource {
     Reputation,
 }
 
-/// Whether a removal tells the client; a parent's finish removes its children silently.
+/// Whether a removal tells the client.
+///
+/// A parent's finish removes its children silently.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Tell {
     Client,
     Nobody,
 }
 
-/// Remove log types; only a rollback's removal skips the post quests.
+/// Remove log types.
+///
+/// Only a rollback's removal skips the post quests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RemoveKind {
     ParentEnded,
@@ -94,7 +102,7 @@ pub(crate) enum QuestOp {
     AcceptRandomParent {
         main: MainQuestId,
     },
-    /// `startQuest` queues it at the back, `startQuestImm` at the front.
+    /// Queued at the back, or at the front when started at once.
     Start {
         quest: QuestId,
     },
@@ -135,7 +143,7 @@ pub(crate) fn push(world: &mut World, player: Entity, op: QuestOp) {
 pub(crate) fn push_all(world: &mut World, player: Entity, ops: impl IntoIterator<Item = QuestOp>) {
     push_with(world, player, ops, crate::lifecycle::run);
 
-    // Once the outermost drain has ended.
+    // Ended trials clear once the outermost drain has ended.
     let idle = world
         .get::<QuestOps>(player)
         .is_some_and(|ops| ops.draining == Draining::Idle);
@@ -314,9 +322,7 @@ mod tests {
         (world, player)
     }
 
-    /// Finishing 1 pushes 2 and 3.
-    ///
-    /// Finishing 2 pushes 4.
+    /// Finishing 1 pushes 2 and 3, finishing 2 pushes 4.
     fn nest(world: &mut World, player: Entity, op: QuestOp) {
         world.resource_mut::<Ran>().0.push(op.clone());
         let QuestOp::Finish { quest } = op else {

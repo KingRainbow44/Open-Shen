@@ -11,7 +11,7 @@ use crate::state::{ParentQuestState, QuestBook};
 use crate::tables;
 use crate::trigger::update;
 
-/// Plot types only (`isQuestContentProcessedByClient`).
+/// Plot types only, the rest the client does not process.
 pub(crate) fn on_add_content_progress(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -161,7 +161,7 @@ mod tests {
     }
 
     #[test]
-    fn a_running_parent_without_a_key_gets_zero_as_official() {
+    fn a_running_parent_without_a_key_gets_zero() {
         let mut harness = Harness::new();
         harness.push(QuestOp::Accept {
             quest: TIME_QUEST,

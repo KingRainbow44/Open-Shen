@@ -124,7 +124,9 @@ pub struct HolySoil {
     pub regions: BTreeMap<u32, bool>,
 }
 
-/// A dungeon exec waiting for its dungeon; `params` are the exec's own, dungeon first.
+/// A dungeon exec waiting for its dungeon.
+///
+/// `params` are the exec's own, dungeon first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeldExec {
     pub dungeon_id: DungeonId,

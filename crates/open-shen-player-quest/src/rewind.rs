@@ -13,7 +13,9 @@ use crate::tables;
 use crate::trigger::quest_var_changed;
 use crate::vars::{VarOp, VarWrite, quest_var, write_quest_vars};
 
-/// The scene and pose a login moves the player to; runtime only.
+/// The scene and pose a login moves the player to.
+///
+/// Runtime only.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct PendingRewindMove {
     pub scene_id: SceneId,

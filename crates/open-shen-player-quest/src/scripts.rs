@@ -42,7 +42,9 @@ pub struct QuestScript {
     pub enter_dungeon_points: Vec<EnterDungeonPointScript>,
 }
 
-/// A dummy point name of its scene; `placed` stays `None` until resolved, or when it never is.
+/// A dummy point name of its scene.
+///
+/// `placed` stays `None` until resolved, or when it never is.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScriptPoint {
     pub scene_id: SceneId,

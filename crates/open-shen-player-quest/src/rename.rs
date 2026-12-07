@@ -19,9 +19,7 @@ use crate::state::QuestState;
 use crate::tables;
 use crate::trigger::update;
 
-/// Refusals in its order.
-///
-/// The avatar the row renames.
+/// The avatar the row renames, or the first refusal in check order.
 pub(crate) fn check(
     world: &World,
     player: Entity,
@@ -100,7 +98,7 @@ pub(crate) fn avatar_rename_complete_now(cx: &ContentCx, content: &QuestContent)
     renamed_by_quest(cx.world, cx.player, row.related_avatar_id).then_some(1)
 }
 
-/// `checkQuestAvatarRename` on a `MiscRenameExcelConfigData` row, which names no avatar.
+/// The quest rename check on a `MiscRenameExcelConfigData` row, which names no avatar.
 pub(crate) fn check_misc(
     world: &World,
     player: Entity,
@@ -262,7 +260,7 @@ mod tests {
     }
 
     #[test]
-    fn check_refuses_in_the_official_order() {
+    fn check_refuses_in_a_fixed_order() {
         let mut harness = Harness::new();
         let player = harness.player;
         let check_of =

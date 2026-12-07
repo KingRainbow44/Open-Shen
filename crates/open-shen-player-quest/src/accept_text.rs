@@ -738,7 +738,7 @@ mod tests {
     }
 
     #[test]
-    fn calibration_counts_each_source_apart_and_a_match_only_on_the_official_conds() {
+    fn calibration_counts_each_source_apart_and_a_match_only_on_the_stated_conds() {
         let mains = (301..=304)
             .map(|id| main_row(id, MainQuestType::Archon))
             .collect();

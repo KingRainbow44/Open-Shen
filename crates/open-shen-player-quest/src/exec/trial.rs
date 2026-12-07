@@ -220,7 +220,7 @@ pub(crate) fn clear_ended_trials_on_login(world: &mut World, player: Entity) {
     clear_ended_trials(world, player, DelNotify::Skip);
 }
 
-/// Stands in for the server-only `trialAvatarList`: the step's grant has run, its main runs.
+/// Whether the trial avatar stays: the step's grant has run and its main runs.
 fn is_kept(world: &World, player: Entity, trial: TrialAvatar) -> bool {
     let TrialGrant::Quest { main, quest } = trial.grant else {
         return true;
@@ -491,7 +491,6 @@ mod tests {
         let unlock_v2 = super::super::exec_handler(QuestExecType::UnlockAvatarTeamV2).unwrap();
         run_exec(&mut harness, QUEST, MAIN, grant_trial_avatar, &["1"]).unwrap();
         run_exec(&mut harness, QUEST, MAIN, lock_avatar_team, &["10000021"]).unwrap();
-
         run_exec(&mut harness, QUEST, MAIN, unlock_v2.run, &[]).unwrap();
 
         assert!(!lock::is_locked(&harness.world, harness.player));

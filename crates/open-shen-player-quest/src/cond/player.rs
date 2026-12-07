@@ -83,9 +83,7 @@ pub(super) fn avatar_element_equal(cx: &CondCx, cond: &QuestCond) -> bool {
     element == i64::from(current.code())
 }
 
-/// `params[0]` differs from the current avatar's element.
-///
-/// None is false.
+/// `params[0]` differs from the current avatar's element, false with none.
 pub(super) fn avatar_element_not_equal(cx: &CondCx, cond: &QuestCond) -> bool {
     let (Some(&element), Some(current)) = (cond.params.first(), cur_element(cx.world, cx.player))
     else {
@@ -327,16 +325,12 @@ pub(super) fn player_have_avatar(cx: &CondCx, cond: &QuestCond) -> bool {
     formal.chain(lent).any(|held| wanted.matches(&data, held))
 }
 
-/// Recovered kind.
-///
-/// No current avatar is false.
+/// Recovered kind, false with no current avatar.
 pub(super) fn player_current_avatar(cx: &CondCx, cond: &QuestCond) -> bool {
     current_is(cx, cond) == Some(true)
 }
 
-/// Recovered kind.
-///
-/// No current avatar is false.
+/// Recovered kind, false with no current avatar.
 pub(super) fn player_current_not_avatar(cx: &CondCx, cond: &QuestCond) -> bool {
     current_is(cx, cond) == Some(false)
 }

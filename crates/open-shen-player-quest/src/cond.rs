@@ -96,7 +96,7 @@ const fn recovered(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) -
     }
 }
 
-/// Sorted by kind, the enum's declaration order; a test keeps it so.
+/// Sorted by kind, the enum's declaration order, which a test keeps.
 pub(crate) static CONDS: &[CondHandler] = &[
     official(QuestCondType::StateEqual, state::state_equal),
     official(QuestCondType::StateNotEqual, state::state_not_equal),
@@ -949,7 +949,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_or_unsupported_cond_holds_as_official_s_default() {
+    fn an_unknown_or_unsupported_cond_holds_by_default() {
         let level = TypeName::Known(QuestCondType::PlayerLevelEqualGreater);
         let unsupported = TypeName::Known(QuestCondType::StateEqual);
         let unknown = TypeName::Unknown("QUEST_COND_FROM_A_LATER_CLIENT".into());

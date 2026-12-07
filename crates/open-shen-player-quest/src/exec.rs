@@ -226,7 +226,7 @@ const fn recovered(
     }
 }
 
-/// Sorted by kind, the enum's declaration order; a test keeps it so.
+/// Sorted by kind, the enum's declaration order, which a test keeps.
 pub(crate) static EXECS: &[ExecHandler] = &[
     official(QuestExecType::DelPackItem, items::del_pack_item),
     official(QuestExecType::UnlockPoint, player::unlock_point),

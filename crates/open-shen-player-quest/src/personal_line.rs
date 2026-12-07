@@ -38,7 +38,9 @@ pub struct PersonalLines {
 #[derive(Component, Debug, Default)]
 pub(crate) struct Locked(BTreeSet<u32>);
 
-/// Why an unlock is refused; the level and chapter ride back in the response.
+/// Why an unlock is refused.
+///
+/// The level and chapter ride back in the response.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     Code(Retcode),
@@ -118,9 +120,7 @@ fn chapter_of(data: &ResourcePack, quest: QuestId) -> Option<(u32, ChapterId)> {
     Some((row.need_player_level, chapter))
 }
 
-/// One key paid, then the unlock accepts.
-///
-/// No notify.
+/// Pays one key, then the unlock accepts, with no notify.
 pub fn unlock(world: &mut World, player: Entity, line: u32) -> Result<(), Refusal> {
     let fail = Refusal::Code(Retcode::FAIL);
     if !is_open(world, player, OPEN_STATE) {
@@ -424,7 +424,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unlock_checks_in_official_order() {
+    fn an_unlock_checks_in_a_fixed_order() {
         let mut harness = Harness::with_live_quest();
         let player = harness.player;
         let unlock_line = |harness: &mut Harness, line| unlock(&mut harness.world, player, line);

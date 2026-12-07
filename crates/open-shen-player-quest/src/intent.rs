@@ -9,7 +9,9 @@ use open_shen_types::{
     TalkId, Uid, Vec3,
 };
 
-/// Added on start; the world reports leaving it once, then drops it.
+/// Added on start.
+///
+/// The world reports leaving it once, then drops it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RegisterQuestSceneRange {
     pub uid: Uid,
@@ -30,7 +32,9 @@ pub struct UnregisterQuestSceneRange {
 
 impl Intent for UnregisterQuestSceneRange {}
 
-/// The group loaded now if missing; suite 0 lets the group pick.
+/// The group loaded now if missing.
+///
+/// Suite 0 lets the group pick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RefreshGroupSuite {
     pub uid: Uid,
@@ -41,7 +45,9 @@ pub struct RefreshGroupSuite {
 
 impl Intent for RefreshGroupSuite {}
 
-/// Registers groups in the own world; `Refresh` then refreshes a loaded group.
+/// Registers groups in the own world.
+///
+/// `Refresh` then refreshes a loaded group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RegisterDynamicGroup {
     pub uid: Uid,
@@ -91,7 +97,9 @@ pub struct RefreshWorldQuestFlowSuite {
 
 impl Intent for RefreshWorldQuestFlowSuite {}
 
-/// The plain exec loads a missing group; the builtin one takes only an active group.
+/// The plain exec loads a missing group.
+///
+/// The builtin one takes only an active group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlowGroupLoad {
     IfMissing,
@@ -107,7 +115,9 @@ pub struct RefreshGroupMonster {
 
 impl Intent for RefreshGroupMonster {}
 
-/// Creates a pattern group in the player's own world; one live group per parent and pattern.
+/// Creates a pattern group in the player's own world.
+///
+/// One live group per parent and pattern.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CreatePatternGroup {
     pub uid: Uid,
@@ -196,7 +206,9 @@ pub struct SetWeatherArea {
 
 impl Intent for SetWeatherArea {}
 
-/// Modifies the climate area of the player's own scene; climate type 0 closes it.
+/// Modifies the climate area of the player's own scene.
+///
+/// Climate type 0 closes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetClimateArea {
     pub uid: Uid,
@@ -323,7 +335,9 @@ pub struct SetGadgetTalkState {
 
 impl Intent for SetGadgetTalkState {}
 
-/// `Named` is a scene dummy point; `Placed` is the 7.2 `[3_13648:x,y,z,rx,ry,rz]` form.
+/// `Named` is a scene dummy point.
+///
+/// `Placed` is the 7.2 `[3_13648:x,y,z,rx,ry,rz]` form.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ScenePoint {
     Named(Arc<str>),
@@ -349,7 +363,9 @@ pub enum Boarding {
     Empty,
 }
 
-/// Assumed for `EXIT_VEHICLE`: off the vehicle the player rides; `None` takes any gadget.
+/// Assumed for `EXIT_VEHICLE`: off the vehicle the player rides.
+///
+/// `None` takes any gadget.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ExitVehicle {
     pub uid: Uid,

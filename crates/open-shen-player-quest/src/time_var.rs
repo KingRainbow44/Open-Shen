@@ -713,7 +713,7 @@ mod tests {
     }
 
     #[test]
-    fn a_time_var_content_with_an_unreadable_param_str_matches_as_official() {
+    fn a_time_var_content_with_an_unreadable_param_str_still_matches() {
         let harness = timed();
         let content = QuestContent {
             kind: TypeName::Known(QuestContentType::TimeVarGtEq),

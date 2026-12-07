@@ -42,7 +42,9 @@ pub struct ContentCx<'w> {
     pub start_game_minutes: u32,
 }
 
-/// Update modes; nothing caps the counter at the content's `count`.
+/// Update modes.
+///
+/// Nothing caps the counter at the content's `count`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Add(u32),
@@ -236,7 +238,7 @@ const fn official(
     }
 }
 
-/// Sorted by kind, the enum's declaration order; a test keeps it so.
+/// Sorted by kind, the enum's declaration order, which a test keeps.
 pub(crate) static CONTENTS: &[ContentHandler] = &[
     official(QuestContentType::KillMonster, group::kill_monster, None),
     official(QuestContentType::CompleteTalk, talk::complete_talk, None),

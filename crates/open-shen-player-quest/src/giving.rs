@@ -449,7 +449,7 @@ pub(crate) fn finish_item_giving(
     first_is(content, giving).then_some(Step::Set(1))
 }
 
-/// What `activeItemGiving` answers is ignored.
+/// What the activation answers is ignored.
 ///
 /// Only a bad param fails the exec.
 pub(crate) fn active_item_giving(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
@@ -828,7 +828,7 @@ mod tests {
     }
 
     #[test]
-    fn a_giving_refuses_in_official_order() {
+    fn a_giving_refuses_in_check_order() {
         let mut harness = Harness::new();
         ready(&mut harness, 1);
 

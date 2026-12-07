@@ -175,9 +175,7 @@ fn set_var(cx: &mut ExecCx, index: u32, value: i32) -> Result<(), ExecError> {
     write_quest_vars(cx.world, cx.player, cx.main, &[write]).map_err(ExecError::Refused)
 }
 
-/// Key, then value.
-///
-/// The quest and talk execs alike.
+/// Key, then value, for the quest and talk execs alike.
 pub(crate) fn change_global_var(
     world: &mut World,
     player: Entity,
@@ -280,7 +278,7 @@ mod tests {
     }
 
     #[test]
-    fn an_increment_made_before_its_counter_is_accepted_is_lost_as_in_official() {
+    fn an_increment_made_before_its_counter_is_accepted_is_lost() {
         let harness = finish_every_counter_producer();
         let late = harness.book().quest(COUNTER_LATE).unwrap();
         assert_eq!(late.state, QuestState::Unfinished);

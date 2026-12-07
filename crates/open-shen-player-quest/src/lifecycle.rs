@@ -737,37 +737,9 @@ fn rollback_parent(
     to: QuestId,
     mode: RewindMove,
 ) -> Result<(), QuestError> {
-    let data = tables(world);
-    let quests = data.quest();
-    let row = quests.subs.get(to).ok_or(QuestError::UnknownQuest(to))?;
-    let main_row = quests.mains.get(main).ok_or(QuestError::UnknownQuest(to))?;
-    if main_row.active_mode == PlayMode::Single && players(world, player) > 1 {
-        return Err(QuestError::SingleMode(to));
-    }
+    check_rollback(world, player, main, to)?;
 
-    if !row.is_rewind {
-        return Err(QuestError::NotRewind(to));
-    }
-
-    let book = world
-        .get::<QuestBook>(player)
-        .ok_or(QuestError::ParentNotLive(main))?;
-    let open = book
-        .parent(main)
-        .is_some_and(|parent| parent.state == ParentQuestState::None);
-    if !open || row.main != main {
-        return Err(QuestError::ParentNotLive(main));
-    }
-
-    let later: Vec<QuestId> = quests
-        .subs_of(main)
-        .iter()
-        .rev()
-        .copied()
-        .filter(|&quest| book.quest(quest).is_some())
-        .take_while(|&quest| quest != to)
-        .collect();
-    let target = book.quest(to).map(|quest| quest.state);
+    let (later, target) = rollback_span(world, player, main, to);
     let removes = later.into_iter().map(|quest| QuestOp::Remove {
         quest,
         tell: Tell::Client,
@@ -800,6 +772,61 @@ fn rollback_parent(
     rewind::move_player(world, player, main, to, mode);
 
     Ok(())
+}
+
+fn check_rollback(
+    world: &World,
+    player: Entity,
+    main: MainQuestId,
+    to: QuestId,
+) -> Result<(), QuestError> {
+    let data = tables(world);
+    let quests = data.quest();
+    let row = quests.subs.get(to).ok_or(QuestError::UnknownQuest(to))?;
+    let main_row = quests.mains.get(main).ok_or(QuestError::UnknownQuest(to))?;
+    if main_row.active_mode == PlayMode::Single && players(world, player) > 1 {
+        return Err(QuestError::SingleMode(to));
+    }
+
+    if !row.is_rewind {
+        return Err(QuestError::NotRewind(to));
+    }
+
+    let book = world
+        .get::<QuestBook>(player)
+        .ok_or(QuestError::ParentNotLive(main))?;
+    let open = book
+        .parent(main)
+        .is_some_and(|parent| parent.state == ParentQuestState::None);
+    if !open || row.main != main {
+        return Err(QuestError::ParentNotLive(main));
+    }
+
+    Ok(())
+}
+
+/// The live steps after the target, last first, and the target's own state.
+fn rollback_span(
+    world: &World,
+    player: Entity,
+    main: MainQuestId,
+    to: QuestId,
+) -> (Vec<QuestId>, Option<QuestState>) {
+    let data = tables(world);
+    let book = world
+        .get::<QuestBook>(player)
+        .expect("checked by check_rollback");
+    let later = data
+        .quest()
+        .subs_of(main)
+        .iter()
+        .rev()
+        .copied()
+        .filter(|&quest| book.quest(quest).is_some())
+        .take_while(|&quest| quest != to)
+        .collect();
+
+    (later, book.quest(to).map(|quest| quest.state))
 }
 
 /// Updates a live quest whose counters moved.
@@ -1297,7 +1324,6 @@ mod tests {
         let execs = EXECS;
         harness.world.insert_resource(Handlers { execs, ..test });
         harness.push(accept_op(GAIN_QUEST, AcceptSource::Gm));
-
         harness.push(QuestOp::Finish { quest: GAIN_QUEST });
 
         let held = item::count(&harness.world, harness.player, MATERIAL);
@@ -1314,7 +1340,6 @@ mod tests {
         let reason = ActionReason::new(ActionReasonType::GM);
         item::grant(&mut harness.world, harness.player, &stock, reason);
         harness.push(accept_op(GAIN_QUEST, AcceptSource::Gm));
-
         harness.push(QuestOp::Finish { quest: GAIN_QUEST });
 
         let held = item::count(&harness.world, harness.player, MATERIAL);
@@ -1731,7 +1756,6 @@ mod tests {
     fn a_step_waiting_on_the_finish_step_leaves_with_its_finished_repeatable_parent() {
         let mut harness = Harness::new();
         harness.push(accept_op(COMMISSION_END, AcceptSource::Cond));
-
         harness.push(QuestOp::Finish { quest: COMMISSION_END });
 
         let book = harness.book();

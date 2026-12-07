@@ -247,7 +247,9 @@ impl Memo {
     }
 }
 
-/// Shared by every world; a `Weak` holds a dropped pack's address, so no new pack can reuse it.
+/// Shared by every world.
+///
+/// A `Weak` holds a dropped pack's address, so no new pack can reuse it.
 static MEMOS: Mutex<Vec<Arc<Memo>>> = Mutex::new(Vec::new());
 
 /// `startability_with` on a world's pack, plugins and handlers, each main worked out once.

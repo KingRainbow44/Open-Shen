@@ -33,7 +33,9 @@ pub struct NpcSpot {
     pub pos: Vec3,
 }
 
-/// The rest of what decides who holds an NPC; player-quest loads none of it.
+/// The rest of what decides who holds an NPC.
+///
+/// Player-quest loads none of it.
 pub struct NpcFacts<'a> {
     /// `NpcExcelConfigData.isDaily`.
     pub is_daily: &'a dyn Fn(NpcId) -> bool,
@@ -225,7 +227,7 @@ pub struct Waiting {
     pub accept_time_secs: u32,
 }
 
-/// A step's NPC and place lists: a random step's as `initChildQuestConfig` fills them.
+/// A step's NPC and place lists: a random step's as the roll fills them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StepNpcs {
     pub exclusive: Vec<NpcId>,

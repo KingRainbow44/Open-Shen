@@ -58,7 +58,9 @@ const RELATED_TAG_PROB: &str = "CONST_VALUE_DAILY_TASK_RELATED_TAG_EFFECT_PROB";
 const UNREGISTER_DELAY: Duration = Duration::from_secs(1800);
 /// The 7.2 client opens the encounter point page on either of these.
 const ATTENDANCE_OPEN_STATES: [OpenStateId; 2] = [OpenStateId(4104), OpenStateId(4105)];
-/// The `DailyTaskRewardExcelConfigData` row most commissions carry; the client names none.
+/// The `DailyTaskRewardExcelConfigData` row most commissions carry.
+///
+/// The client names none.
 const ATTENDANCE_REWARD: u32 = 2;
 /// 7.2's `ACTION_REASON_DAILY_ATTENDANCE`, which the base schema lacks.
 const DAILY_ATTENDANCE: ActionReasonType = ActionReasonType(116);
@@ -123,7 +125,9 @@ pub enum DailyEvent {
     },
 }
 
-/// Whether a refresh tells the client; the `Login` one leaves it to the burst.
+/// Whether a refresh tells the client.
+///
+/// The `Login` one leaves it to the burst.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Tell {
     Client,
@@ -625,9 +629,7 @@ fn counts(row: &DailyTaskRow, event: &DailyEvent) -> bool {
     }
 }
 
-/// One step.
-///
-/// The notify goes out before the reward.
+/// Adds one step, the notify going out before the reward.
 fn add_progress(world: &mut World, player: Entity, row: &DailyTaskRow) {
     let finish = row.finish_progress();
     let Some(mut tasks) = world.get_mut::<DailyTasks>(player) else {
@@ -1076,7 +1078,7 @@ pub(crate) fn take_score_reward(
     Ok(items)
 }
 
-/// The console's `dailytask claim`: Katheryne's score talk, refresh then `takeScoreReward`.
+/// The console's `dailytask claim`: Katheryne's score talk, refresh then the reward claim.
 pub fn claim_by_gm(world: &mut World, player: Entity) -> Result<Vec<ItemCount>, Retcode> {
     try_refresh(world, player, Tell::Client);
     take_score_reward(world, player)

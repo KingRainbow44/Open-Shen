@@ -14,7 +14,9 @@ use super::{ExecCx, ExecError, ExecParams};
 use crate::state::ParentQuestState;
 use crate::{api, tables};
 
-/// The held mirror team and the main that lent it; unsaved, as the quest lock it holds.
+/// The held mirror team and the main that lent it.
+///
+/// Unsaved, as the quest lock it holds.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 struct MirrorTeamLoan {
     main: MainQuestId,

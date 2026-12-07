@@ -157,7 +157,9 @@ pub fn render_json(findings: &[ShapeFinding]) -> String {
     serde_json::Value::from(rows).to_string()
 }
 
-/// `finished_before` memoized over one main; a cycle stops where it closes.
+/// `finished_before` memoized over one main.
+///
+/// A cycle stops where it closes.
 struct Before<'a> {
     tables: &'a QuestTables,
     main: MainQuestId,
@@ -258,7 +260,9 @@ fn common(sets: &[BTreeSet<QuestId>]) -> BTreeSet<QuestId> {
     common
 }
 
-/// Which contents of a step's list are met; the rest are taken as met.
+/// Which contents of a step's list are met.
+///
+/// The rest are taken as met.
 enum Met {
     AllBut(usize),
     Only(usize),

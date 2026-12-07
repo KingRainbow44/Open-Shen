@@ -8,10 +8,14 @@ use open_shen_types::{DropId, GroupId, ItemLimitType, UnixMillis};
 
 use crate::daily::grant_drop;
 
-/// Finishes the rand task on the scene; `None` when the group was not created by one.
+/// Finishes the rand task on the scene.
+///
+/// `None` when the group was not created by one.
 pub type FinishRandTask = fn(&mut World, Entity, GroupId, u32, bool) -> Option<i64>;
 
-/// The seam's scene encounter, which bindings can't reach; unset, no group is a rand task's.
+/// The seam's scene encounter, which bindings can't reach.
+///
+/// Unset, no group is a rand task's.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct RandTaskHooks {
     pub finish: Option<FinishRandTask>,

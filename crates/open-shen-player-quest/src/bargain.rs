@@ -320,7 +320,7 @@ pub(crate) fn item_less_than_bargain_now(cx: &ContentCx, content: &QuestContent)
     below_limit(cx.world, cx.player, id).then_some(1)
 }
 
-/// What `startBargain` answers is ignored.
+/// What the bargain start answers is ignored.
 ///
 /// Only a bad param fails the exec.
 pub(crate) fn start_bargain(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {

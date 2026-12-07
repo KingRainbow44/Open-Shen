@@ -58,7 +58,9 @@ pub enum Class {
     Group,
 }
 
-/// A client event a step needs; kinds are excel names, `QUEST_CONTENT_GADGET_STATE_CHANGE`.
+/// A client event a step needs.
+///
+/// Kinds are excel names, `QUEST_CONTENT_GADGET_STATE_CHANGE`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Touch {
     Talk(TalkId),
@@ -103,7 +105,9 @@ pub struct Touchpoint {
     pub touch: Touch,
 }
 
-/// Why a chain stops; a kind is the excel name of the cond or content that never holds.
+/// Why a chain stops.
+///
+/// A kind is the excel name of the cond or content that never holds.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stall {
     NoAcceptRow,
@@ -520,7 +524,7 @@ impl Writers {
     }
 }
 
-/// What the walk already used; each fires once.
+/// What the walk already used, each firing once.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Spent {
     Talk(TalkId),
@@ -570,7 +574,9 @@ struct CondProbe {
     leans_on_held: bool,
 }
 
-/// Which accepts an action pass may make; the server's own come before any player action.
+/// Which accepts an action pass may make.
+///
+/// The server's own come before any player action.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Accepts {
     Unassisted,
@@ -1014,9 +1020,7 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// Accepts a step whose conds hold, its client and external ones counted true.
-    ///
-    /// Once each.
+    /// Accepts a step whose conds hold, its client and external ones counted true, once each.
     fn try_accept(&mut self, step: QuestId, accepts: Accepts) -> bool {
         if self.spent.contains(&Spent::Accept(step)) || self.state(step) != QuestState::None {
             return false;
@@ -1078,7 +1082,9 @@ impl<'a> Walk<'a> {
         true
     }
 
-    /// Which conds of an accept row hold now, which could be assumed, and whether one leans on a held client cond.
+    /// Which conds of an accept row hold now, and which could be assumed.
+    ///
+    /// Also whether one leans on a held client cond.
     fn probe_conds(&self, step: QuestId, conds: &[QuestCond]) -> CondProbe {
         let mut probe = CondProbe {
             holds: Vec::with_capacity(conds.len()),

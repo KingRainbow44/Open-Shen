@@ -75,7 +75,7 @@ const fn recovered(
     }
 }
 
-/// Sorted by kind, the enum's declaration order; a test keeps it so.
+/// Sorted by kind, the enum's declaration order, which a test keeps.
 pub(crate) static TALK_EXECS: &[TalkExecHandler] = &[
     official(TalkExecType::SetGadgetState, set_gadget_state),
     official(TalkExecType::SetGameTime, set_game_time),
@@ -109,6 +109,8 @@ pub fn talk_exec_handler(kind: TalkExecType) -> Option<&'static TalkExecHandler>
     Some(&TALK_EXECS[index])
 }
 
+/// Runs a finished talk's execs, then its quest effects.
+///
 /// A failed talk keeps `current` set.
 pub fn on_talk(
     world: &mut World,
@@ -159,7 +161,7 @@ pub fn is_talk_finished(world: &World, player: Entity, talk: TalkId) -> bool {
         .is_some_and(|book| book.finished.contains(&talk))
 }
 
-/// No NPC entity or distance check, a scene and the avatar.
+/// Checks a scene and the avatar, but no NPC entity or distance.
 pub(crate) fn on_npc_talk(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -212,7 +214,7 @@ pub(crate) fn on_meet_npc(
     }
 }
 
-/// The talk being finished right now.
+/// Holds while the cond's talk is the one being finished.
 pub(crate) fn complete_talk_cond(cx: &CondCx, cond: &QuestCond) -> bool {
     let current = cx
         .world
@@ -583,7 +585,9 @@ mod tests {
         harness.world.insert_resource(handlers);
     }
 
-    /// A group gadget whose row names it, `TALK_GADGET`'s; `LOOSE` is a gadget off any group.
+    /// A group gadget whose row names it, `TALK_GADGET`'s.
+    ///
+    /// `LOOSE` is a gadget off any group.
     const GADGET: EntityId = EntityId::from_raw(0x1000_0007);
     const LOOSE: EntityId = EntityId::from_raw(0x1000_0008);
 

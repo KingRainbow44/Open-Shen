@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_types::{ChapterId, DungeonId, MainQuestId, QuestId};
 
-/// The 7.2 client copies this many quest vars from every parent; 3.4 kept 5.
+/// The 7.2 client copies this many quest vars from every parent, where 3.4 kept 5.
 pub const QUEST_VAR_COUNT: usize = 40;
 
 /// Wire values: proto `QuestState`.
@@ -120,7 +120,9 @@ pub struct CheckRecord {
     pub bonus_ids: Vec<u32>,
 }
 
-/// One unlocked deduction word; `unlocked_by` is `None` for a `defaultUnlock` word.
+/// One unlocked deduction word.
+///
+/// `unlocked_by` is `None` for a `defaultUnlock` word.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WordState {
     pub unlocked_by: Option<u32>,
@@ -187,7 +189,9 @@ pub struct Chapter {
     pub notified: Notified,
 }
 
-/// The player's quests; a finished parent stays for ever, a failed or cancelled one is dropped.
+/// The player's quests.
+///
+/// A finished parent stays for ever, a failed or cancelled one is dropped.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct QuestBook {
     pub(crate) quests: BTreeMap<QuestId, SubQuest>,

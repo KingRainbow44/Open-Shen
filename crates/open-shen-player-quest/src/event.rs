@@ -43,7 +43,9 @@ pub struct ItemGivingFinished {
     pub giving_id: u32,
 }
 
-/// A gadget giving given or taken back; the group of `group_id` in the player's scene hears it.
+/// A gadget giving given or taken back.
+///
+/// The group of `group_id` in the player's scene hears it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GadgetGivingChanged {
     pub uid: Uid,
