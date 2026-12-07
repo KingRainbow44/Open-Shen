@@ -121,7 +121,7 @@ const RESIN: ItemId = Currency::Resin.item_id();
 
 /// `onSubValue` and `onResinChange`.
 ///
-/// 055 calls it on every resin change.
+/// Called on every resin change.
 pub fn on_changed(world: &mut World, player: Entity) {
     if world.get::<ResinRecord>(player).is_none() {
         return;
@@ -157,7 +157,7 @@ fn follow_count(world: &mut World, player: Entity) {
     reschedule(world, player, next_add_at, now);
 }
 
-/// Also the login burst's, since 031's silent stage drops the one the `Spawned` catch-up sent.
+/// Also the login burst's, since its silent stage drops the one the `Spawned` catch-up sent.
 pub(crate) fn send_change(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -855,7 +855,7 @@ mod tests {
     }
 
     #[test]
-    // Not needless: 017 rows gain fields on another branch.
+    // Not needless: these rows gain fields on another branch.
     #[allow(clippy::needless_update)]
     fn rules_read_the_7_2_const_values() {
         let row = ConstValueRow {

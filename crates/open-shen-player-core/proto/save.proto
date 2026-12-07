@@ -13,7 +13,7 @@ message BasicCompBin {
   reserved 6;
   uint64 player_time_ms = 7;
   uint32 guid_seq = 8;
-  // Levels whose reward was taken, official `reward_taken_level_set_`.
+  // Levels whose reward was taken.
   repeated uint32 reward_taken_levels = 9;
   // Was `world_level_adjust_cd_ms`, a copy of prop 10040.
   reserved 10;
@@ -22,19 +22,19 @@ message BasicCompBin {
   ContentAuditBin signature_audit = 13;
   // Calendar month, year * 12 + month, the submit counts belong to.
   uint32 audit_month = 14;
-  // The total tick time check's pivot, official `pivot_client_time` and `pivot_unix_time`.
+  // The total tick time check's pivot.
   double tick_pivot_client_secs = 15;
   double tick_pivot_unix_secs = 16;
-  // The highest `PingReq.total_tick_time` seen, official `client_total_tick_time`.
+  // The highest `PingReq.total_tick_time` seen.
   double client_total_tick_secs = 17;
-  // Official `last_login_time_` and `cur_login_time_`, Unix ms.
+  // Previous and current login time, Unix ms.
   fixed64 last_login_time_ms = 18;
   fixed64 cur_login_time_ms = 19;
-  // Official `last_grant_benefit_year_`: the calendar year the birthday mail last went out.
+  // The calendar year the birthday mail last went out.
   uint32 birthday_benefit_year = 20;
-  // Official `chat_block_end_time_`, Unix seconds; 0 or past is no ban.
+  // Unix seconds; 0 or past is no ban.
   uint32 chat_block_end_time = 21;
-  // Official `is_login_on_birthday_`, never cleared once set.
+  // Never cleared once set.
   bool login_on_birthday = 22;
 }
 
@@ -69,7 +69,7 @@ message ResinRecordBin {
 // The `player-core/avatars` part.
 message AvatarCompBin {
   repeated AvatarBin avatars = 1;
-  // Owned costumes, the official `owned_costume_id_list`.
+  // Owned costumes.
   repeated uint32 costumes = 2;
   // Gained wind gliders; the default one is owned without being listed.
   repeated uint32 flycloaks = 3;
@@ -98,18 +98,18 @@ message AvatarRenameAuditBin {
   fixed64 submit_time_ms = 2;
 }
 
-// Official `avatar_rename_during_last_time_count` and its two times.
+// Rename count within the last window, and its two times.
 message RenameCooldownBin {
   uint32 count = 1;
   fixed64 window_end_ms = 2;
   fixed64 next_rename_ms = 3;
 }
 
-// Official `TrialAvatar::toBin` keeps only the id and the grant; the rest is rebuilt on load.
+// Keeps only the id and the grant; the rest is rebuilt on load.
 message TrialAvatarBin {
   fixed64 guid = 1;
   uint32 trial_id = 2;
-  // Official `TrialAvatarGrantRecord`: reason 1 is a quest, `grant_id` its main quest.
+  // Reason 1 is a quest, `grant_id` its main quest.
   uint32 grant_reason = 3;
   uint32 grant_id = 4;
   // The granting sub quest, which the keep rule reads in place of the server-only list.
@@ -135,7 +135,7 @@ message AvatarBin {
   uint32 flycloak_id = 12;
   FetterBin fetter = 13;
   ExpeditionBin expedition = 14;
-  // Promote levels whose reward was taken, official `taken_promote_reward_level_list`.
+  // Promote levels whose reward was taken.
   repeated uint32 taken_promote_rewards = 16;
   // 0 when none is worn.
   uint32 trace_effect_id = 19;
@@ -143,17 +143,17 @@ message AvatarBin {
   uint32 weapon_skin_id = 20;
   // Set only for a mirror avatar.
   MirrorBin mirror = 21;
-  // Skill id to its queued cooldowns, only with the preserve time left, official `skill_map`.
+  // Skill id to its queued cooldowns, only with the preserve time left.
   map<uint32, SkillCdBin> skill_cds = 22;
-  // Equip affixes still cooling, ascending by id, official `avatar_equip_affix_list`.
+  // Equip affixes still cooling, ascending by id.
   repeated EquipAffixCdBin equip_affix_cds = 23;
-  // Official `FormalAvatarBin.is_focus`.
+  // Whether the avatar is the focused one.
   bool is_focus = 24;
-  // Extra prop id to its use count, official `extra_prop_list`.
+  // Extra prop id to its use count.
   map<uint32, uint32> extra_props = 25;
 }
 
-// Official `AvatarEquipAffixBin` keeps the passed time; as for `SkillCdBin`, a start holds.
+// Keeps the passed time; as for `SkillCdBin`, a start holds.
 message EquipAffixCdBin {
   uint32 id = 1;
   uint32 cd_ms = 2;
@@ -161,7 +161,7 @@ message EquipAffixCdBin {
   fixed64 cd_start_ms = 3;
 }
 
-// Official `AvatarSkillBin` keeps the passed time; the player clock stops offline, so a start holds.
+// Keeps the passed time; the player clock stops offline, so a start holds.
 message SkillCdBin {
   // Player clock ms the oldest charge started.
   fixed64 cd_start_ms = 1;
@@ -185,7 +185,7 @@ message ExpeditionBin {
 
 // A mirror keeps copies of its source's gear, rebuilt with fresh guids on load.
 message MirrorBin {
-  // The official `AvatarSnapshotType`.
+  // The snapshot kind.
   uint32 kind = 1;
   fixed64 source_guid = 2;
   WeaponBin weapon = 3;
@@ -206,34 +206,34 @@ message ItemCompBin {
   repeated WeaponBin weapons = 2;
   repeated ReliquaryBin reliquaries = 3;
   repeated uint32 history = 4;
-  // Cooldown group to the player time in ms it ends at, the official `item_cd_map`.
+  // Cooldown group to the player time in ms it ends at.
   map<uint32, uint64> item_cd_map = 5;
-  // Currency item id to debt, the official `wait_sub_*`.
+  // Currency item id to debt.
   map<uint32, uint32> currency_debt = 6;
-  // Expiring material id to its batches, the official `delete_time_num_map_`.
+  // Expiring material id to its batches.
   map<uint32, DeleteBatchesBin> deletes = 7;
-  // The official `MaterialDeleteReturnRecordBin`, owed until `TakeMaterialDeleteReturnReq`.
+  // Owed until `TakeMaterialDeleteReturnReq`.
   map<uint32, uint32> deleted_owed = 8;
   map<uint32, uint32> returns_owed = 9;
-  // Item limit type to its record, the official `item_limit_record_map_`.
+  // Item limit type to its record.
   map<uint32, ItemLimitRecordBin> item_limits = 10;
-  // The official drop `OutputControlRecord` and `activity_output_control_record_map_`.
+  // Drop output counts, including the activity ones.
   DropCountsBin drop_counts = 11;
-  // Item id to all ever obtained, the official `item_total_obtain_count_map_`.
+  // Item id to all ever obtained.
   map<uint32, uint32> obtain_totals = 12;
-  // Item limit type to times it handed out, the official `OUTPUT_CONTROL_NONE` record.
+  // Item limit type to times it handed out.
   DropCountsBin limit_type_counts = 13;
-  // Reward id to times granted, the official `OUTPUT_CONTROL_REWARD` record.
+  // Reward id to times granted.
   DropCountsBin reward_counts = 14;
-  // Guarantee depot to its counts, the official `reliquary_guarantee_depot_list`.
+  // Guarantee depot to its counts.
   map<uint32, GuaranteeDepotBin> guarantee_depots = 15;
-  // Activity coin item id to its count, official `addActivityCoin` and its kin.
+  // Activity coin item id to its count.
   map<uint32, uint32> activity_coins = 16;
   // Items of the 7.2-only unlock ops used on gain; 3.4 has no such ops to name it.
   repeated uint32 used_unlocks = 17;
 }
 
-// Main prop id to its counts, the official `ReliquaryMainPropGuaranteeDataBin`.
+// Main prop id to its counts.
 message GuaranteeDepotBin {
   map<uint32, MainPropGuaranteeBin> main_props = 1;
 }
@@ -262,7 +262,7 @@ message ItemLimitRecordBin {
   repeated ItemLimitCountBin counts = 2;
 }
 
-// The official `ItemIndexKey` (item type code, then the item id or a weapon or artifact rank).
+// Item index key: item type code, then the item id or a weapon or artifact rank.
 message ItemLimitCountBin {
   uint32 item_type = 1;
   uint32 index_value = 2;
@@ -324,13 +324,13 @@ message SceneProgressCompBin {
   repeated MapMarkBin marks = 3;
   // Gadget chain id to level.
   map<uint32, uint32> gadget_chains = 4;
-  // Official `obtained_wood_type_list`: tree types that dropped wood.
+  // Tree types that dropped wood.
   repeated uint32 obtained_wood_types = 5;
   // Map layer ids a quest unlocked.
   repeated uint32 unlocked_map_layers = 6;
   // Map layer groups the client asked to unlock.
   repeated uint32 unlocked_map_layer_groups = 7;
-  // Official `monster_seen_list`: monster ids a `SeeMonsterReq` recorded.
+  // Monster ids a `SeeMonsterReq` recorded.
   repeated uint32 seen_monsters = 8;
 }
 
@@ -341,14 +341,14 @@ message ScenePointsBin {
   repeated uint32 hidden_points = 4;
   repeated uint32 unhidden_points = 5;
   repeated uint32 group_unlimit_points = 6;
-  // Official `PlayerWorldScene::is_locked_`, kept negated: a world scene starts locked.
+  // Kept negated: a world scene starts locked.
   bool unlocked = 7;
   repeated uint32 unlocked_forces = 8;
-  // Official `interacted_to_be_explored_point_list`, though it holds entry config ids.
+  // Holds entry config ids.
   repeated uint32 interacted_entries = 9;
 }
 
-// One custom map pin, official `MapMarkPoint`.
+// One custom map pin.
 message MapMarkBin {
   uint32 scene_id = 1;
   string name = 2;
@@ -362,7 +362,7 @@ message MapMarkBin {
   uint32 map_layer_id = 10;
 }
 
-// Official `PlayerDungeonCompBin`'s passes and daily records, and the weekly boss discount.
+// Dungeon passes, daily records and the weekly boss discount.
 message DungeonRecordsCompBin {
   repeated uint32 passed = 1;
   // Dungeon id to its successes since the daily reset.
@@ -376,7 +376,7 @@ message DungeonRecordsCompBin {
   map<uint32, SerialBossChestBin> serial_boss_chests = 7;
 }
 
-// Official `SceneBossChestBin`, its group and config maps flattened.
+// Scene boss chests, the group and config maps flattened.
 message SceneBossChestsBin {
   fixed64 last_take_ms = 1;
   repeated BossChestTakeBin takes = 2;
@@ -388,7 +388,7 @@ message BossChestTakeBin {
   uint32 count = 3;
 }
 
-// Official `DungeonSerialBossChestBin`.
+// Serial boss chests.
 message SerialBossChestBin {
   uint32 take_num = 1;
   fixed64 take_ms = 2;

@@ -366,7 +366,7 @@ mod tests {
     }
 
     #[test]
-    fn a_worn_artifact_fails_as_official_check_sub_item_batch() {
+    fn a_worn_artifact_fails_the_batch_check() {
         let mut harness = open_harness();
         let guids = artifacts(&mut harness, 3);
         let worn = harness

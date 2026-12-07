@@ -448,7 +448,7 @@ mod tests {
     }
 
     #[test]
-    fn a_swap_raises_the_take_offs_then_the_wears_in_official_order() {
+    fn a_swap_raises_the_take_offs_then_the_wears() {
         let mut party = Party::new();
         let (first, second) = (party.first, party.second);
         let (_, aquila) = party.grant(AQUILA_FAVONIA);

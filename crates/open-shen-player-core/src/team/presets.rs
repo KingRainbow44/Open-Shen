@@ -556,7 +556,7 @@ mod tests {
     }
 
     #[test]
-    fn a_set_up_is_refused_in_the_official_order() {
+    fn a_set_up_is_refused_in_check_order() {
         let (mut harness, [traveler, other, _]) = party();
         let unknown = Guid(traveler.0 + 999);
         let cases = [
@@ -747,7 +747,7 @@ mod tests {
     }
 
     #[test]
-    fn a_team_name_is_refused_in_the_official_order() {
+    fn a_team_name_is_refused_in_check_order() {
         let (mut harness, _) = party();
         let cases = [
             (9, "Name", Retcode::CAN_NOT_FIND_TEAM),

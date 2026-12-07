@@ -1952,7 +1952,7 @@ pub(crate) const PLAYER_EXP_7_2: [u32; 60] = [
     18250, 19200, 26400, 28800, 31200, 33600, 36000, 232350, 258950, 285750, 312825, 340125, 0,
 ];
 
-// Not needless: 017 rows gain fields on other branches.
+// Not needless: these rows gain fields on other branches.
 #[allow(clippy::needless_update)]
 fn player_level_rows() -> Vec<PlayerLevelRow> {
     let reward_of = |level| match level {
@@ -2257,7 +2257,7 @@ impl Harness {
         Self::restored(&SaveEnvelope::default(), NOW, true)
     }
 
-    /// Settled, its packets dropped as 031's silent stage drops them.
+    /// Settled, its packets dropped as the login's silent stage drops them.
     ///
     /// Its events stay logged.
     pub fn restored(envelope: &SaveEnvelope, now: UnixMillis, first_login: bool) -> Self {

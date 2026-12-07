@@ -57,7 +57,7 @@ impl ChatBlock {
     }
 }
 
-/// The columns 014 promotes onto the player row.
+/// The columns promoted onto the player row.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProfileSummary {
     pub nickname: String,

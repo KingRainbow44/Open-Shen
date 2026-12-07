@@ -994,7 +994,7 @@ mod tests {
     }
 
     #[test]
-    fn talent_sources_follow_official_order_with_each_skill_s_level_proud_skill_last() {
+    fn talent_sources_follow_the_walk_order_with_each_skill_s_level_proud_skill_last() {
         let harness = Harness::spawned();
         let data = harness.world.resource::<GameData>().0.clone();
         let skill_levels = [(90011, 1), (90021, 2), (90031, 2), (90032, 1)]

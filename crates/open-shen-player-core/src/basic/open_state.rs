@@ -444,7 +444,7 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_row_reads_open_as_official() {
+    fn a_missing_row_reads_open() {
         let harness = Harness::spawned();
         assert!(is_open(&harness, 404));
     }

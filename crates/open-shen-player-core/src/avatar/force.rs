@@ -218,7 +218,7 @@ mod tests {
     }
 
     #[test]
-    fn the_7_2_force_row_parses_in_official_order() {
+    fn the_7_2_force_row_parses_in_prop_code_order() {
         let params = ForceParams::from_consts(&consts(PARAM_7_2)).unwrap();
 
         let expected = [

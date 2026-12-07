@@ -896,7 +896,7 @@ mod tests {
         assert!(profile.name_cards.contains(&ItemId(210_001)));
     }
 
-    // Not needless: 017 rows gain fields on another branch.
+    // Not needless: these rows gain fields on another branch.
     #[allow(clippy::needless_update)]
     #[test]
     fn the_default_name_card_is_read_from_the_7_2_const_values() {

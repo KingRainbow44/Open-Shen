@@ -826,7 +826,7 @@ mod tests {
     }
 
     #[test]
-    fn each_reset_reason_clears_the_name_and_mails_as_official() {
+    fn each_reset_reason_clears_the_name_and_mails() {
         let cases = [
             (ResetReason::IpBlackList, Some(ip_reset_mail())),
             (ResetReason::QuestAudit, Some(reset_mail())),

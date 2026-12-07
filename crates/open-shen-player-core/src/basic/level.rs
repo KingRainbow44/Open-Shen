@@ -32,7 +32,7 @@ pub struct ExpOutcome {
     pub new_level: u32,
     /// The gain minus its spill: what the result lists as item 102.
     pub absorbed: u32,
-    /// What the spill converts to; 055's grant hands it out, `add_exp` grants nothing.
+    /// What the spill converts to; the item grant hands it out, `add_exp` grants nothing.
     pub converted: Vec<ItemCount>,
 }
 
@@ -551,7 +551,7 @@ mod tests {
 
     const MAX_TOTAL: u32 = 1_880_200;
 
-    // Not needless: 017 rows gain fields on another branch.
+    // Not needless: these rows gain fields on another branch.
     #[allow(clippy::needless_update)]
     fn row(level: u32, exp: u32) -> PlayerLevelRow {
         PlayerLevelRow { level, exp, ..Default::default() }
@@ -1165,7 +1165,7 @@ mod tests {
     }
 
     #[test]
-    fn a_level_above_the_player_s_answers_the_official_140() {
+    fn a_level_above_the_player_s_answers_140() {
         let mut harness = harness_at(1);
         let player = harness.player;
         let refused = take_level_reward(&mut harness.world, player, 2);
@@ -1238,7 +1238,7 @@ mod tests {
     }
 
     #[test]
-    // Not needless: 017 rows gain fields on another branch.
+    // Not needless: these rows gain fields on another branch.
     #[allow(clippy::needless_update)]
     fn world_level_adjust_rules_read_the_7_2_const_values() {
         let row = open_shen_resources::ConstValueRow {

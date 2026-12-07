@@ -267,7 +267,7 @@ pub fn duplicate_items(pack: &ResourcePack, avatar_id: AvatarId, talents: u32) -
         .into_iter()
         .collect();
 
-    // 056's count stands in for the stored repeat count, so this copy is one past it.
+    // The constellation count stands in for the stored repeat count, so this copy is one past it.
     let repeat = talents.saturating_add(1);
     match card_change_award(pack.avatar(), avatar_id, repeat) {
         Some(award) => items.extend(award),

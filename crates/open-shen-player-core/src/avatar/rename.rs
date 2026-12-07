@@ -310,7 +310,7 @@ mod tests {
     }
 
     #[test]
-    fn an_item_rename_refuses_in_the_official_order_and_pays_nothing() {
+    fn an_item_rename_refuses_in_check_order_and_pays_nothing() {
         let mut harness = Harness::spawned();
         let player = harness.player;
         assert_eq!(refusal(&harness, 99, "Scara"), Retcode::FAIL);

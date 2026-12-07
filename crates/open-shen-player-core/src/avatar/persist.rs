@@ -151,98 +151,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
 fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let bin = AvatarCompBin::decode(bytes)?;
     for avatar in bin.avatars {
-        // The login fails on an avatar that will not init.
-        if avatar.avatar_id == 0 || avatar.depot_id == 0 {
-            return Err(PartError::Invalid("avatar or depot id 0"));
-        }
-
-        let guid = Guid(avatar.guid);
-        let entity = cx.claim(guid)?;
-        load_equipment(cx, entity, guid, &avatar)?;
-        cx.world().entity_mut(entity).insert((
-            Avatar { avatar_id: AvatarId(avatar.avatar_id) },
-            AvatarCore {
-                level: avatar.level,
-                exp: avatar.exp,
-                promote_level: avatar.promote_level,
-                born: UnixMillis(avatar.born_ms),
-            },
-            AvatarDepots {
-                current: SkillDepotId(avatar.depot_id),
-                depots: avatar.depots.into_iter().map(depot_from_bin).collect(),
-            },
-        ));
-        let fashion = AvatarFashion {
-            costume: (avatar.costume_id != 0).then_some(CostumeId(avatar.costume_id)),
-            trace_effect: (avatar.trace_effect_id != 0)
-                .then_some(TraceEffectId(avatar.trace_effect_id)),
-            weapon_skin: (avatar.weapon_skin_id != 0)
-                .then_some(WeaponSkinId(avatar.weapon_skin_id)),
-            flycloak: (avatar.flycloak_id != 0).then_some(FlycloakId(avatar.flycloak_id)),
-        };
-
-        if fashion != AvatarFashion::default() {
-            cx.world().entity_mut(entity).insert(fashion);
-        }
-
-        if let Some(fetter) = avatar.fetter {
-            let fetter = AvatarFetter {
-                level: fetter.level,
-                exp: fetter.exp,
-                rewarded: fetter.rewarded_levels.into_iter().collect(),
-            };
-            cx.world().entity_mut(entity).insert(fetter);
-        }
-
-        if let Some(bin) = avatar.expedition {
-            match ExpeditionState::from_code(bin.state) {
-                Some(state) => {
-                    let expedition = AvatarExpedition {
-                        state,
-                        id: bin.exp_id,
-                        hours: bin.hour_time,
-                        started: UnixMillis(bin.start_ms),
-                        shorten_ratio: bin.shorten_ratio,
-                    };
-                    cx.world().entity_mut(entity).insert(expedition);
-                }
-                None => warn!("avatar {guid} has expedition state {}", bin.state),
-            }
-        }
-
-        if let Some(bin) = avatar.mirror {
-            let mirror = MirrorAvatar {
-                kind: SnapshotKind(bin.kind),
-                source: Guid(bin.source_guid),
-            };
-            cx.world()
-                .entity_mut(entity)
-                .insert((mirror, gear_from_bin(bin)));
-        }
-
-        let cooldowns = skill_cds_from_bin(cx.world(), avatar.skill_cds);
-        if !cooldowns.0.is_empty() {
-            cx.world().entity_mut(entity).insert(cooldowns);
-        }
-
-        if !avatar.equip_affix_cds.is_empty() {
-            let cooldowns = affix_cds_from_bin(avatar.equip_affix_cds);
-            cx.world().entity_mut(entity).insert(cooldowns);
-        }
-
-        if avatar.is_focus {
-            cx.world().entity_mut(entity).insert(AvatarFocus(true));
-        }
-
-        if !avatar.extra_props.is_empty() {
-            let extra = AvatarExtraProps(avatar.extra_props.into_iter().collect());
-            cx.world().entity_mut(entity).insert(extra);
-        }
-
-        if !avatar.taken_promote_rewards.is_empty() {
-            let taken = TakenPromoteRewards(avatar.taken_promote_rewards.into_iter().collect());
-            cx.world().entity_mut(entity).insert(taken);
-        }
+        load_avatar(cx, avatar)?;
     }
 
     for trial in bin.trials {
@@ -286,6 +195,103 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             next_rename: UnixMillis(cooldown.next_rename_ms),
         };
         cx.world().entity_mut(root).insert(cooldown);
+    }
+
+    Ok(())
+}
+
+/// Spawns one saved avatar with the parts its bin holds.
+fn load_avatar(cx: &mut LoadCx, avatar: AvatarBin) -> Result<(), PartError> {
+    // The login fails on an avatar that will not init.
+    if avatar.avatar_id == 0 || avatar.depot_id == 0 {
+        return Err(PartError::Invalid("avatar or depot id 0"));
+    }
+
+    let guid = Guid(avatar.guid);
+    let entity = cx.claim(guid)?;
+    load_equipment(cx, entity, guid, &avatar)?;
+    cx.world().entity_mut(entity).insert((
+        Avatar { avatar_id: AvatarId(avatar.avatar_id) },
+        AvatarCore {
+            level: avatar.level,
+            exp: avatar.exp,
+            promote_level: avatar.promote_level,
+            born: UnixMillis(avatar.born_ms),
+        },
+        AvatarDepots {
+            current: SkillDepotId(avatar.depot_id),
+            depots: avatar.depots.into_iter().map(depot_from_bin).collect(),
+        },
+    ));
+    let fashion = AvatarFashion {
+        costume: (avatar.costume_id != 0).then_some(CostumeId(avatar.costume_id)),
+        trace_effect: (avatar.trace_effect_id != 0)
+            .then_some(TraceEffectId(avatar.trace_effect_id)),
+        weapon_skin: (avatar.weapon_skin_id != 0).then_some(WeaponSkinId(avatar.weapon_skin_id)),
+        flycloak: (avatar.flycloak_id != 0).then_some(FlycloakId(avatar.flycloak_id)),
+    };
+
+    if fashion != AvatarFashion::default() {
+        cx.world().entity_mut(entity).insert(fashion);
+    }
+
+    if let Some(fetter) = avatar.fetter {
+        let fetter = AvatarFetter {
+            level: fetter.level,
+            exp: fetter.exp,
+            rewarded: fetter.rewarded_levels.into_iter().collect(),
+        };
+        cx.world().entity_mut(entity).insert(fetter);
+    }
+
+    if let Some(bin) = avatar.expedition {
+        match ExpeditionState::from_code(bin.state) {
+            Some(state) => {
+                let expedition = AvatarExpedition {
+                    state,
+                    id: bin.exp_id,
+                    hours: bin.hour_time,
+                    started: UnixMillis(bin.start_ms),
+                    shorten_ratio: bin.shorten_ratio,
+                };
+                cx.world().entity_mut(entity).insert(expedition);
+            }
+            None => warn!("avatar {guid} has expedition state {}", bin.state),
+        }
+    }
+
+    if let Some(bin) = avatar.mirror {
+        let mirror = MirrorAvatar {
+            kind: SnapshotKind(bin.kind),
+            source: Guid(bin.source_guid),
+        };
+        cx.world()
+            .entity_mut(entity)
+            .insert((mirror, gear_from_bin(bin)));
+    }
+
+    let cooldowns = skill_cds_from_bin(cx.world(), avatar.skill_cds);
+    if !cooldowns.0.is_empty() {
+        cx.world().entity_mut(entity).insert(cooldowns);
+    }
+
+    if !avatar.equip_affix_cds.is_empty() {
+        let cooldowns = affix_cds_from_bin(avatar.equip_affix_cds);
+        cx.world().entity_mut(entity).insert(cooldowns);
+    }
+
+    if avatar.is_focus {
+        cx.world().entity_mut(entity).insert(AvatarFocus(true));
+    }
+
+    if !avatar.extra_props.is_empty() {
+        let extra = AvatarExtraProps(avatar.extra_props.into_iter().collect());
+        cx.world().entity_mut(entity).insert(extra);
+    }
+
+    if !avatar.taken_promote_rewards.is_empty() {
+        let taken = TakenPromoteRewards(avatar.taken_promote_rewards.into_iter().collect());
+        cx.world().entity_mut(entity).insert(taken);
     }
 
     Ok(())

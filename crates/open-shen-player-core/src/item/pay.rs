@@ -1,5 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
+use open_shen_resources::ResourcePack;
 use open_shen_types::{Guid, ItemCount, ItemId};
 use tracing::error;
 
@@ -173,115 +174,15 @@ pub fn check_cost(
 pub fn pay(world: &mut World, token: CostToken) {
     let CostToken { player, lines, equipment, reason } = token;
     let data = world.resource::<GameData>().0.clone();
-    let mut taken = Vec::new();
-    for line in &lines {
-        if classify(&data, line.item) == Some(ItemClass::Applied(AppliedVirtual::SlabToken)) {
-            let spend = world.get_resource::<SlabTokenSpend>().copied();
-            match spend {
-                Some(spend) => (spend.pay)(world, player, line.count),
-                None => error!("paid {} slab tokens with no spend installed", line.count),
-            }
-            taken.push(*line);
-            continue;
-        }
-
-        let class = classify(&data, line.item);
-        if matches!(
-            class,
-            Some(ItemClass::Applied(
-                AppliedVirtual::AsterCredit | AppliedVirtual::AsterToken
-            ))
-        ) {
-            let spend = world.get_resource::<AsterCurrencySpend>().copied();
-            match spend {
-                Some(spend) => (spend.pay)(world, player, line.item, line.count),
-                None => error!(
-                    "paid {} of item {} with no spend installed",
-                    line.count, line.item
-                ),
-            }
-            taken.push(*line);
-            continue;
-        }
-
-        if let Some(ItemClass::Applied(AppliedVirtual::RoguelikeCoin(coin))) = class {
-            let spend = world.get_resource::<RoguelikeCoinSpend>().copied();
-            match spend {
-                Some(spend) => (spend.pay)(world, player, coin, line.count),
-                None => error!(
-                    "paid {} of roguelike coin {} with no spend installed",
-                    line.count, line.item
-                ),
-            }
-            taken.push(*line);
-            continue;
-        }
-
-        if ActivityCoins::holds(line.item) {
-            take_activity_coins(world, player, *line);
-            taken.push(*line);
-            continue;
-        }
-
-        let Some(stack) = world
-            .get::<ItemStacks>(player)
-            .and_then(|stacks| stacks.stack(line.item))
-        else {
-            error!(
-                "paid {} of item {} the player does not hold",
-                line.count, line.item
-            );
-            continue;
-        };
-
-        if stack.count < line.count {
-            error!(
-                "paid {} of item {} with only {} held",
-                line.count, line.item, stack.count
-            );
-        }
-
-        let count = stack.count.min(line.count);
-        let left = Stack { count: stack.count - count, ..stack };
-        let mut entity = world.entity_mut(player);
-        let mut stacks = entity.entry::<ItemStacks>().or_default().into_mut();
-        stacks.set(line.item, left);
-        match classify(&data, line.item) {
-            Some(ItemClass::Currency(currency)) => {
-                queue_currency_notify(world, player, currency.prop(), i64::from(stack.count));
-                if currency == Currency::Resin {
-                    resin::on_changed(world, player);
-                }
-            }
-            Some(ItemClass::Material) if left.count == 0 => {
-                super::expire::take_batches(world, player, line.item, count);
-                queue_stack_deleted(world, player, stack.guid);
-            }
-            Some(ItemClass::Material) => {
-                super::expire::take_batches(world, player, line.item, count);
-                queue_stack_change(world, player, line.item);
-            }
-            _ => {}
-        }
-
-        taken.push(ItemCount { item: line.item, count });
-    }
-
-    for entity in equipment {
-        let item_id = world
-            .get::<Weapon>(entity)
-            .map(|weapon| weapon.item_id)
-            .or_else(|| world.get::<Reliquary>(entity).map(|relic| relic.item_id));
-        let (Some(item), Some(guid)) = (item_id, world.get::<ObjectGuid>(entity).map(|id| id.0))
-        else {
-            error!("paid equipment {entity} that no longer exists");
-            continue;
-        };
-
-        queue_stack_deleted(world, player, guid);
-        world.despawn(entity);
-        taken.push(ItemCount { item, count: 1 });
-    }
+    let mut taken: Vec<ItemCount> = lines
+        .iter()
+        .filter_map(|line| pay_line(world, player, &data, line))
+        .collect();
+    taken.extend(
+        equipment
+            .into_iter()
+            .filter_map(|entity| pay_equipment(world, player, entity)),
+    );
 
     if taken.is_empty() {
         return;
@@ -292,6 +193,116 @@ pub fn pay(world: &mut World, token: CostToken) {
         player,
         PlayerEventKind::ItemsLost { items: taken, reason },
     );
+}
+
+/// What was taken for one line, `None` when the player holds none of it.
+fn pay_line(
+    world: &mut World,
+    player: Entity,
+    data: &ResourcePack,
+    line: &ItemCount,
+) -> Option<ItemCount> {
+    if classify(data, line.item) == Some(ItemClass::Applied(AppliedVirtual::SlabToken)) {
+        let spend = world.get_resource::<SlabTokenSpend>().copied();
+        match spend {
+            Some(spend) => (spend.pay)(world, player, line.count),
+            None => error!("paid {} slab tokens with no spend installed", line.count),
+        }
+        return Some(*line);
+    }
+
+    let class = classify(data, line.item);
+    if matches!(
+        class,
+        Some(ItemClass::Applied(
+            AppliedVirtual::AsterCredit | AppliedVirtual::AsterToken
+        ))
+    ) {
+        let spend = world.get_resource::<AsterCurrencySpend>().copied();
+        match spend {
+            Some(spend) => (spend.pay)(world, player, line.item, line.count),
+            None => error!(
+                "paid {} of item {} with no spend installed",
+                line.count, line.item
+            ),
+        }
+        return Some(*line);
+    }
+
+    if let Some(ItemClass::Applied(AppliedVirtual::RoguelikeCoin(coin))) = class {
+        let spend = world.get_resource::<RoguelikeCoinSpend>().copied();
+        match spend {
+            Some(spend) => (spend.pay)(world, player, coin, line.count),
+            None => error!(
+                "paid {} of roguelike coin {} with no spend installed",
+                line.count, line.item
+            ),
+        }
+        return Some(*line);
+    }
+
+    if ActivityCoins::holds(line.item) {
+        take_activity_coins(world, player, *line);
+        return Some(*line);
+    }
+
+    let Some(stack) = world
+        .get::<ItemStacks>(player)
+        .and_then(|stacks| stacks.stack(line.item))
+    else {
+        error!(
+            "paid {} of item {} the player does not hold",
+            line.count, line.item
+        );
+        return None;
+    };
+
+    if stack.count < line.count {
+        error!(
+            "paid {} of item {} with only {} held",
+            line.count, line.item, stack.count
+        );
+    }
+
+    let count = stack.count.min(line.count);
+    let left = Stack { count: stack.count - count, ..stack };
+    let mut entity = world.entity_mut(player);
+    let mut stacks = entity.entry::<ItemStacks>().or_default().into_mut();
+    stacks.set(line.item, left);
+    match classify(data, line.item) {
+        Some(ItemClass::Currency(currency)) => {
+            queue_currency_notify(world, player, currency.prop(), i64::from(stack.count));
+            if currency == Currency::Resin {
+                resin::on_changed(world, player);
+            }
+        }
+        Some(ItemClass::Material) if left.count == 0 => {
+            super::expire::take_batches(world, player, line.item, count);
+            queue_stack_deleted(world, player, stack.guid);
+        }
+        Some(ItemClass::Material) => {
+            super::expire::take_batches(world, player, line.item, count);
+            queue_stack_change(world, player, line.item);
+        }
+        _ => {}
+    }
+
+    Some(ItemCount { item: line.item, count })
+}
+
+fn pay_equipment(world: &mut World, player: Entity, entity: Entity) -> Option<ItemCount> {
+    let item_id = world
+        .get::<Weapon>(entity)
+        .map(|weapon| weapon.item_id)
+        .or_else(|| world.get::<Reliquary>(entity).map(|relic| relic.item_id));
+    let (Some(item), Some(guid)) = (item_id, world.get::<ObjectGuid>(entity).map(|id| id.0)) else {
+        error!("paid equipment {entity} that no longer exists");
+        return None;
+    };
+
+    queue_stack_deleted(world, player, guid);
+    world.despawn(entity);
+    Some(ItemCount { item, count: 1 })
 }
 
 fn take_activity_coins(world: &mut World, player: Entity, line: ItemCount) {

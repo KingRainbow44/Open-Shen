@@ -388,7 +388,7 @@ mod tests {
     }
 
     #[test]
-    fn each_currency_past_its_cap_answers_the_official_retcode() {
+    fn each_currency_past_its_cap_answers_its_own_retcode() {
         let codes: Vec<_> = Currency::ALL
             .into_iter()
             .map(|currency| (currency, currency.exceed_limit().0))

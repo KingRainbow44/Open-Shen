@@ -1618,7 +1618,7 @@ mod tests {
     }
 
     #[test]
-    fn genesis_crystals_and_home_exp_are_refused_as_official_add_virtual_item_does() {
+    fn genesis_crystals_and_home_exp_are_refused() {
         let mut harness = Harness::spawned();
         let genesis = Currency::Genesis.item_id();
         let report = give(&mut harness, &[(genesis, 60), (ItemId(121), 10)]);
