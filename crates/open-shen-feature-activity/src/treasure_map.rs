@@ -1586,6 +1586,7 @@ mod tests {
         };
         let mut first = |_: u32| 0;
         let tokens = draw_spot_tokens(&tables, &mut first);
+
         // Index 0 then swap_remove's tail each time: 1, 4, 3.
         assert_eq!(tokens, BTreeMap::from([(1, 20), (4, 8), (3, 8)]));
     }

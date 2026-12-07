@@ -715,6 +715,7 @@ mod tests {
             let sign_ins = SignIns(BTreeMap::from([(1, record(count, days))]));
             sign_in_tags(&tables, &sign_ins, 30)[0].has_reward
         };
+
         assert_eq!(
             [
                 tag(0, vec![]),
